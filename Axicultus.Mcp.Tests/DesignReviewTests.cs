@@ -63,13 +63,13 @@ public static class DesignTricks
         string ns = $"xmlns:dgm=\"{dgm}\" xmlns:a=\"{a}\" xmlns:r=\"{r}\"";
         var slide = d.Slide(3);
         slide.AddNewPart<DiagramDataPart>("rIdDm").DataModelRoot = new(
-            $$"""<dgm:dataModel {{ns}}><dgm:ptLst><dgm:pt modelId="{00000000-0000-0000-0000-000000000001}" type="doc"><dgm:prSet loTypeId="urn:microsoft.com/office/officeart/2005/8/layout/default" loCatId="list" qsTypeId="urn:microsoft.com/office/officeart/2005/8/quickstyle/simple1" qsCatId="simple" csTypeId="urn:microsoft.com/office/officeart/2005/8/colors/accent1_2" csCatId="accent1"/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="ko-KR"/></a:p></dgm:t></dgm:pt><dgm:pt modelId="{00000000-0000-0000-0000-000000000002}"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="ko-KR"/><a:t>{{text}}</a:t></a:r></a:p></dgm:t></dgm:pt></dgm:ptLst><dgm:cxnLst><dgm:cxn modelId="{00000000-0000-0000-0000-000000000003}" srcId="{00000000-0000-0000-0000-000000000001}" destId="{00000000-0000-0000-0000-000000000002}" srcOrd="0" destOrd="0"/></dgm:cxnLst><dgm:bg/><dgm:whole/><dgm:extLst><a:ext uri="http://schemas.microsoft.com/office/drawing/2008/diagram"><dsp:dataModelExt xmlns:dsp="{{dsp}}" relId="rIdDsp" minVer="http://schemas.openxmlformats.org/drawingml/2006/diagram"/></a:ext></dgm:extLst></dgm:dataModel>""");
+            $$"""<dgm:dataModel {{ns}}><dgm:ptLst><dgm:pt modelId="{00000000-0000-0000-0000-000000000001}" type="doc"><dgm:prSet loTypeId="urn:microsoft.com/office/officeart/2005/8/layout/default" loCatId="list" qsTypeId="urn:microsoft.com/office/officeart/2005/8/quickstyle/simple1" qsCatId="simple" csTypeId="urn:microsoft.com/office/officeart/2005/8/colors/accent1_2" csCatId="accent1"/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="ko-KR"/></a:p></dgm:t></dgm:pt><dgm:pt modelId="{00000000-0000-0000-0000-000000000002}"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="ko-KR"/><a:t>{{text}}</a:t></a:r></a:p></dgm:t></dgm:pt><dgm:pt modelId="{00000000-0000-0000-0000-000000000004}" type="pres"><dgm:prSet presAssocID="{00000000-0000-0000-0000-000000000001}" presName="diagram" presStyleCnt="0"/><dgm:spPr/></dgm:pt><dgm:pt modelId="{00000000-0000-0000-0000-000000000005}" type="pres"><dgm:prSet presAssocID="{00000000-0000-0000-0000-000000000002}" presName="node" presStyleLbl="node1" presStyleIdx="0" presStyleCnt="1"/><dgm:spPr/></dgm:pt></dgm:ptLst><dgm:cxnLst><dgm:cxn modelId="{00000000-0000-0000-0000-000000000003}" srcId="{00000000-0000-0000-0000-000000000001}" destId="{00000000-0000-0000-0000-000000000002}" srcOrd="0" destOrd="0"/><dgm:cxn modelId="{00000000-0000-0000-0000-000000000006}" type="presOf" srcId="{00000000-0000-0000-0000-000000000001}" destId="{00000000-0000-0000-0000-000000000004}" srcOrd="0" destOrd="0" presId="urn:microsoft.com/office/officeart/2005/8/layout/default"/><dgm:cxn modelId="{00000000-0000-0000-0000-000000000007}" type="presOf" srcId="{00000000-0000-0000-0000-000000000002}" destId="{00000000-0000-0000-0000-000000000005}" srcOrd="0" destOrd="0" presId="urn:microsoft.com/office/officeart/2005/8/layout/default"/><dgm:cxn modelId="{00000000-0000-0000-0000-000000000008}" type="presParOf" srcId="{00000000-0000-0000-0000-000000000004}" destId="{00000000-0000-0000-0000-000000000005}" srcOrd="0" destOrd="0" presId="urn:microsoft.com/office/officeart/2005/8/layout/default"/></dgm:cxnLst><dgm:bg/><dgm:whole/><dgm:extLst><a:ext uri="http://schemas.microsoft.com/office/drawing/2008/diagram"><dsp:dataModelExt xmlns:dsp="{{dsp}}" relId="rIdDsp" minVer="http://schemas.openxmlformats.org/drawingml/2006/diagram"/></a:ext></dgm:extLst></dgm:dataModel>""");
         slide.AddNewPart<DiagramLayoutDefinitionPart>("rIdLo").LayoutDefinition = new(
             $"""<dgm:layoutDef {ns} uniqueId="urn:microsoft.com/office/officeart/2005/8/layout/default"><dgm:title val=""/><dgm:desc val=""/><dgm:catLst><dgm:cat type="list" pri="400"/></dgm:catLst><dgm:layoutNode name="diagram"><dgm:alg type="snake"/><dgm:shape r:blip=""><dgm:adjLst/></dgm:shape><dgm:presOf/><dgm:forEach name="n" axis="ch" ptType="node"><dgm:layoutNode name="node"><dgm:alg type="tx"/><dgm:shape type="rect" r:blip=""><dgm:adjLst/></dgm:shape><dgm:presOf axis="desOrSelf" ptType="node"/></dgm:layoutNode></dgm:forEach></dgm:layoutNode></dgm:layoutDef>""");
         slide.AddNewPart<DiagramStylePart>("rIdQs").StyleDefinition = new($"""<dgm:styleDef {ns} uniqueId="urn:microsoft.com/office/officeart/2005/8/quickstyle/simple1"><dgm:title val=""/><dgm:desc val=""/><dgm:catLst><dgm:cat type="simple" pri="10100"/></dgm:catLst><dgm:styleLbl name="node1"><dgm:style><a:lnRef idx="2"><a:scrgbClr r="0" g="0" b="0"/></a:lnRef><a:fillRef idx="1"><a:scrgbClr r="0" g="0" b="0"/></a:fillRef><a:effectRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:effectRef><a:fontRef idx="minor"/></dgm:style></dgm:styleLbl></dgm:styleDef>""");
         slide.AddNewPart<DiagramColorsPart>("rIdCs").ColorsDefinition = new($"""<dgm:colorsDef {ns} uniqueId="urn:microsoft.com/office/officeart/2005/8/colors/accent1_2"><dgm:title val=""/><dgm:desc val=""/><dgm:catLst><dgm:cat type="accent1" pri="11200"/></dgm:catLst><dgm:styleLbl name="node1"><dgm:fillClrLst><a:schemeClr val="accent1"/></dgm:fillClrLst></dgm:styleLbl></dgm:colorsDef>""");
         var drawing = slide.AddNewPart<DiagramPersistLayoutPart>("rIdDsp");
-        drawing.Drawing = new($$"""<dsp:drawing xmlns:dsp="{{dsp}}" xmlns:a="{{a}}"><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/><dsp:sp modelId="{00000000-0000-0000-0000-000000000002}"><dsp:nvSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="6000000" cy="2000000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFF00"/></a:solidFill></dsp:spPr><dsp:style><a:lnRef idx="2"><a:scrgbClr r="0" g="0" b="0"/></a:lnRef><a:fillRef idx="1"><a:scrgbClr r="0" g="0" b="0"/></a:fillRef><a:effectRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:effectRef><a:fontRef idx="minor"/></dsp:style><dsp:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="ko-KR" sz="4400"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:rPr><a:t>{{text}}</a:t></a:r></a:p></dsp:txBody><dsp:txXfrm><a:off x="0" y="0"/><a:ext cx="6000000" cy="2000000"/></dsp:txXfrm></dsp:sp></dsp:spTree></dsp:drawing>""");
+        drawing.Drawing = new($$"""<dsp:drawing xmlns:dsp="{{dsp}}" xmlns:a="{{a}}"><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/><dsp:sp modelId="{00000000-0000-0000-0000-000000000005}"><dsp:nvSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="6000000" cy="2000000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFF00"/></a:solidFill></dsp:spPr><dsp:style><a:lnRef idx="2"><a:scrgbClr r="0" g="0" b="0"/></a:lnRef><a:fillRef idx="1"><a:scrgbClr r="0" g="0" b="0"/></a:fillRef><a:effectRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:effectRef><a:fontRef idx="minor"/></dsp:style><dsp:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="ko-KR" sz="4400"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:rPr><a:t>{{text}}</a:t></a:r></a:p></dsp:txBody><dsp:txXfrm><a:off x="0" y="0"/><a:ext cx="6000000" cy="2000000"/></dsp:txXfrm></dsp:sp></dsp:spTree></dsp:drawing>""");
         slide.Slide!.CommonSlideData!.ShapeTree!.Append(new P.GraphicFrame(DesignDecks.Rooted(
             $"""<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="40" name="조직도"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="600000" y="4000000"/><a:ext cx="6000000" cy="2000000"/></p:xfrm><a:graphic><a:graphicData uri="{dgm}"><dgm:relIds xmlns:dgm="{dgm}" r:dm="rIdDm" r:lo="rIdLo" r:qs="rIdQs" r:cs="rIdCs"/></a:graphicData></a:graphic></p:graphicFrame>""")));
     });
@@ -141,8 +141,10 @@ public sealed partial class DesignTests
         (paragraph.ParagraphProperties ??= new()).Append(new A.AutoNumberedBullet { Type = A.TextAutoNumberSchemeValues.ArabicPeriod });
     }
 
-    private static void Known(PresentationDocument d, string shown, string old) => d.Tree(3).Append(new AlternateContent(
-        $"""<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><mc:Choice Requires="p14">{DesignTricks.Box(70, "두 모양", shown).OuterXml}</mc:Choice><mc:Fallback>{DesignTricks.Box(70, "두 모양", old).OuterXml}</mc:Fallback></mc:AlternateContent>"""));
+    private static void Known(PresentationDocument d, string shown, string old) => d.Tree(3).Append(Forms(shown, old));
+
+    private static AlternateContent Forms(string shown, string old) => new(
+        $"""<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><mc:Choice Requires="p14">{DesignTricks.Box(70, "두 모양", shown).OuterXml}</mc:Choice><mc:Fallback>{DesignTricks.Box(70, "두 모양", old).OuterXml}</mc:Fallback></mc:AlternateContent>""");
 
     private static readonly Dictionary<string, (string Reason, Action<PresentationDocument>? Before, Action<PresentationDocument> Change)> OtherWords = new()
     {
@@ -176,6 +178,23 @@ public sealed partial class DesignTests
             $"""<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:zz="http://schemas.microsoft.com/office/nothing/2099/main"><mc:Choice Requires="zz"/><mc:Fallback>{DesignDecks.Panel().OuterXml}</mc:Fallback></mc:AlternateContent>"""))),
         ["oldForm"] = ("Slide 3: the words of text box 3", d => Known(d, "새 모양", "옛 모양"), d => d.Tree(3).Descendants<AlternateContentFallback>().Single().Descendants<A.Text>().Single().Text = "다른 모양"),
         ["newForm"] = ("Slide 3: the words of text box 2", d => Known(d, "새 모양", "옛 모양"), d => d.Tree(3).Descendants<AlternateContentChoice>().Single().Descendants<A.Text>().Single().Text = "다른 모양"),
+        ["layoutOldForm"] = ("the layout or master shows text the deck does not show there: \"다른 모양\"", d => d.Layout().CommonSlideData!.ShapeTree!.Append(Forms("새 모양", "옛 모양")), d => d.Layout().Descendants<AlternateContentFallback>().Single().Descendants<A.Text>().Single().Text = "다른 모양"),
+        ["layoutMadeVisible"] = ("the layout or master shows text the deck does not show there: \"산소망 예배\"", d => (d.Layout().Descendants<A.Run>().Single().RunProperties ??= new()).PrependChild(new A.NoFill()), d => d.Layout().Descendants<A.NoFill>().Single().Remove()),
+        ["foreignBody"] = ("Slide 3: a text box of the deck is not in the draft", null, d => // (what a program may leave out unread)
+        {
+            var slide = d.Slide(3).Slide!;
+            slide.AddNamespaceDeclaration("zz", "http://schemas.microsoft.com/office/nothing/2099/main");
+            slide.MCAttributes = new() { Ignorable = "zz" };
+            DesignDecks.Shape(d.Slide(3), 2).Remove();
+            d.Tree(3).Append(d.Slide(3).CreateUnknownElement("""<zz:txBody xmlns:zz="http://schemas.microsoft.com/office/nothing/2099/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>맺음</a:t></a:r></a:p></zz:txBody>"""));
+        }),
+        ["chartShape"] = ("Slide 3: the words", d =>
+        {
+            Chart(d, "출석");
+            var chart = d.Slide(3).ChartParts.Single();
+            chart.AddNewPart<ChartDrawingPart>("rIdShapes").UserShapes = new("""<c:userShapes xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:cdr="http://schemas.openxmlformats.org/drawingml/2006/chartDrawing"><cdr:relSizeAnchor><cdr:from><cdr:x>0</cdr:x><cdr:y>0</cdr:y></cdr:from><cdr:to><cdr:x>1</cdr:x><cdr:y>1</cdr:y></cdr:to><cdr:sp><cdr:nvSpPr><cdr:cNvPr id="2" name="글"/><cdr:cNvSpPr txBox="1"/></cdr:nvSpPr><cdr:spPr/><cdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>목표</a:t></a:r></a:p></cdr:txBody></cdr:sp></cdr:relSizeAnchor></c:userShapes>""");
+            chart.ChartSpace!.Append(new DocumentFormat.OpenXml.Drawing.Charts.UserShapesReference { Id = "rIdShapes" });
+        }, d => d.Slide(3).ChartParts.Single().ChartDrawingPart!.UserShapes!.Descendants<A.Text>().Single().Text = "다른 목표"),
         ["startAt"] = ("Slide 3: a number starts at 5 in the draft and at 1 in the deck", Numbered, d => d.Tree(3).Descendants<A.AutoNumberedBullet>().Single().StartAt = 5), // [W18]
         ["firstSlideNumber"] = ("The first slide number is 10 in the draft and 1 in the deck", null, d => d.PresentationPart!.Presentation!.FirstSlideNum = 10), // [W19]
         ["extension"] = ("Slide 3: a text box of the deck is not in the draft", null, d => // [W17]
@@ -260,6 +279,32 @@ public sealed partial class DesignTests
     private static void Comments(PresentationDocument d) => d.Slide(1).AddNewPart<SlideCommentsPart>().CommentList = new P.CommentList(DesignDecks.Rooted(
         "<p:cmLst><p:cm authorId=\"0\" dt=\"2026-12-25T00:00:00.000\" idx=\"1\"><p:pos x=\"0\" y=\"0\"/><p:text>하나</p:text></p:cm><p:cm authorId=\"0\" dt=\"2026-12-25T00:00:00.000\" idx=\"2\"><p:pos x=\"0\" y=\"0\"/><p:text>둘</p:text></p:cm></p:cmLst>"));
 
+    // The words of slide 3 in a placeholder without a size of their own, and the shape it inherits from.
+    private static void Placeholder(PresentationDocument d, P.CommonSlideData from)
+    {
+        DesignDecks.Shape(d.Slide(3), 2).NonVisualShapeProperties!.ApplicationNonVisualDrawingProperties = new(new P.PlaceholderShape { Type = P.PlaceholderValues.Body, Index = 1 });
+        d.Letters().FontSize = null;
+        var box = DesignTricks.Box(97, "자리", "예");
+        box.NonVisualShapeProperties!.ApplicationNonVisualDrawingProperties = new(new P.PlaceholderShape { Type = P.PlaceholderValues.Body, Index = 1 });
+        from.ShapeTree!.Append(box);
+    }
+
+    private static void Tiny(OpenXmlElement root) => root.Descendants<P.Shape>().Single(s => s.NonVisualShapeProperties!.NonVisualDrawingProperties!.Id!.Value == 97)
+        .TextBody!.ListStyle = new(new A.Level1ParagraphProperties(new A.DefaultRunProperties { FontSize = 100 }));
+
+    // A panel in a group as large as the slide.
+    private static P.GroupShape Group(string box, string turn = "", string fill = "", string? panelFill = null) => new(DesignDecks.Rooted(
+        $"""<p:grpSp><p:nvGrpSpPr><p:cNvPr id="91" name="묶음"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm {turn}><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/><a:chOff x="0" y="0"/><a:chExt cx="12192000" cy="6858000"/></a:xfrm>{fill}</p:grpSpPr>{(panelFill is null ? DesignDecks.Panel(box).OuterXml : Regex.Replace(DesignDecks.Panel(box).OuterXml, "<a:solidFill>.*?</a:solidFill>", panelFill))}</p:grpSp>"""));
+
+    // An empty table over all of slide 3.
+    private static void TableOver(PresentationDocument d, string style = "")
+    {
+        var frame = new P.GraphicFrame(DesignDecks.Rooted(DesignDecks.Table.Replace("<a:tblPr/>", $"<a:tblPr>{style}</a:tblPr>")));
+        foreach (var text in frame.Descendants<A.Text>()) text.Text = "";
+        (frame.Transform!.Offset!.X, frame.Transform.Offset.Y, frame.Transform.Extents!.Cx, frame.Transform.Extents.Cy) = (0, 0, 12_192_000, 6_858_000);
+        d.Tree(3).Append(frame);
+    }
+
     private static P.Picture Logo(PresentationDocument d) => d.Master().Descendants<P.Picture>().Single();
     private static P.Picture Photo(PresentationDocument d) => d.Tree(2).Descendants<P.Picture>().First();
 
@@ -281,12 +326,40 @@ public sealed partial class DesignTests
     {
         ["1pt"] = ("[3] text \"맺음\": very small letters (1 pt)", null, d => d.Letters().FontSize = 100), // [W05]
         ["1ptInherited"] = ("[3] text \"맺음\": very small letters (1 pt)", null, d => { d.Letters().FontSize = null; DesignDecks.Shape(d.Slide(3), 2).TextBody!.ListStyle = new(new A.Level1ParagraphProperties(new A.DefaultRunProperties { FontSize = 100 })); }),
+        ["1ptLayout"] = ("[3] text \"맺음\": very small letters (1 pt)", d => Placeholder(d, d.Layout().CommonSlideData!), d => Tiny(d.Layout())),
+        ["1ptMaster"] = ("[3] text \"맺음\": very small letters (1 pt)", d => Placeholder(d, d.Master().CommonSlideData!), d => Tiny(d.Master())),
+        ["1ptInTable"] = ("[1] text \"유치부\": very small letters (1 pt)", null, d => (d.Tree(1).Descendants<A.TableCell>().First().Descendants<A.Run>().Single().RunProperties ??= new()).FontSize = 100),
         ["shrunkTo2pt"] = ("[3] text \"맺음\": very small letters (4.8 pt)", null, d => DesignDecks.Shape(d.Slide(3), 2).TextBody!.BodyProperties!.Append(new A.NormalAutoFit { FontScale = 10_000 })),
         ["alpha"] = ("[3] text \"맺음\": letters one can see through", null, Alpha), // [W06]
         ["noFill"] = ("[3] text \"맺음\": letters one can see through", null, d => { d.Letters().RemoveAllChildren<A.SolidFill>(); d.Letters().PrependChild(new A.NoFill()); }), // [W07]
         ["noSize"] = ("[3] text \"맺음\": it has (nearly) no size", null, d => { var e = DesignDecks.Shape(d.Slide(3), 2).ShapeProperties!.Transform2D!.Extents!; (e.Cx, e.Cy) = (0, 0); }), // [W13]
         ["flat"] = ("[3] text \"맺음\": it has (nearly) no size", null, d => DesignDecks.Shape(d.Slide(3), 2).ShapeProperties!.Transform2D!.Extents!.Cy = 1), // [W28]
         ["mergedAway"] = ("[1] text \"기쁘다 구주\": in a table cell merged away", null, d => { var cells = d.Tree(1).Descendants<A.TableCell>().ToList(); (cells[0].GridSpan, cells[1].HorizontalMerge) = (2, true); }), // [W11]
+        ["mergedDown"] = ("[1] text \"기쁘다 구주\": in a table cell merged away", null, d => d.Tree(1).Descendants<A.TableCell>().Last().VerticalMerge = true),
+        ["mirroredGroup"] = ("[3] text \"맺음\": may be covered", null, d => d.Tree(3).Append(Group("""<a:off x="6000000" y="0"/><a:ext cx="6192000" cy="6858000"/>""", "flipH=\"1\""))),
+        ["groupUpsideDown"] = ("[3] text \"맺음\": may be covered", null, d => d.Tree(3).Append(Group("""<a:off x="0" y="2500000"/><a:ext cx="12192000" cy="4358000"/>""", "flipV=\"1\""))),
+        ["turnedPanel"] = ("[3] text \"맺음\": may be covered", null, d =>
+        {
+            var panel = DesignDecks.Panel("""<a:off x="3607200" y="-2042800"/><a:ext cx="1700000" cy="8000000"/>""");
+            panel.ShapeProperties!.Transform2D!.Rotation = 5_400_000;
+            d.Tree(3).Append(panel);
+        }),
+        ["logoGroupHidden"] = ("[2] " + LogoGone, d =>
+        {
+            var (logo, group) = (Logo(d), Group("""<a:off x="0" y="0"/><a:ext cx="1" cy="1"/>"""));
+            logo.InsertAfterSelf(group);
+            logo.Remove();
+            group.ReplaceChild(logo, group.GetFirstChild<P.Shape>()!);
+        }, d => d.Master().Descendants<P.GroupShape>().Single().NonVisualGroupShapeProperties!.NonVisualDrawingProperties!.Hidden = true),
+        ["logoNew"] = ("[2] picture '새 로고' of the layout or master (a logo?): new; words in it are not read", null, d =>
+        {
+            var part = d.Slide(3).SlideLayoutPart!.AddNewPart<ImagePart>("image/png", "rIdNew");
+            using (var data = new MemoryStream(DesignDecks.Png(Colors.Red))) part.FeedData(data);
+            var copy = (P.Picture)Logo(d).CloneNode(true);
+            (copy.BlipFill!.Blip!.Embed, copy.NonVisualPictureProperties!.NonVisualDrawingProperties!.Name) = ("rIdNew", "새 로고");
+            d.Layout().CommonSlideData!.ShapeTree!.Append(copy);
+        }),
+        ["transitionInTwoForms"] = ("[3] transition (and its timing): new", null, d => d.Slide(3).Slide!.Append(Two("slow", "slow"))), // (no shape in another form: told, not refused)
         ["turnedGroup"] = ("[1] text \"묶음 안의 글↵둘째 줄\": reaches outside the slide", null, d => Turned(d, 90_000_000)), // [W15]
         ["threePanels"] = ("[3] text \"맺음\": may be covered", null, d => ThreePanels(d, 2)), // [W16]
         ["tableOutside"] = ("[1] table '표': reaches outside the slide", null, d => DesignTricks.Frame(d, x => x.Replace("x=\"6000000\"", "x=\"60000000\""))), // [W09]
@@ -385,6 +458,15 @@ public sealed partial class DesignTests
     {
         ["lessThanHalf"] = (null, d => d.Tree(3).Append(DesignDecks.Panel("""<a:off x="457200" y="457200"/><a:ext cx="8000000" cy="1490000"/>"""))), // [mutation 27]
         ["twoOverOnePlace"] = (null, d => { for (int i = 0; i < 2; i++) d.Tree(3).Append(DesignDecks.Panel("""<a:off x="457200" y="457200"/><a:ext cx="8000000" cy="1000000"/>""")); }),
+        ["unfilledGroup"] = (null, d => d.Tree(3).Append(Group("""<a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/>""", "", "<a:noFill/>", "<a:grpFill/>"))),
+        ["unfilledTable"] = (null, d => TableOver(d)),
+        ["unfilledTableStyle"] = (null, d => TableOver(d, "<a:tableStyleId>{2D5ABB26-0587-4C30-8999-92F81FD0307C}</a:tableStyleId>")),
+        ["unfilledChart"] = (d =>
+        {
+            Chart(d, "출석");
+            d.Slide(3).ChartParts.Single().ChartSpace!.GetFirstChild<DocumentFormat.OpenXml.Drawing.Charts.Chart>()!.InsertAfterSelf(new DocumentFormat.OpenXml.Drawing.Charts.ShapeProperties(new A.NoFill()));
+            Over(d, 4_000_000);
+        }, d => Over(d, 0)),
         ["emptyFrontBox"] = (null, d => { var panel = DesignDecks.Panel(); panel.ShapeProperties!.RemoveAllChildren<A.SolidFill>(); panel.ShapeProperties.Append(new A.NoFill()); d.Tree(3).Append(panel); }), // [mutation 26]
         ["clearPicture"] = (null, d =>
         {
@@ -405,8 +487,19 @@ public sealed partial class DesignTests
         ["masterBulletsOfAPlainBox"] = (MasterBullets, NoMasterBullets), // [L09 as the probe had it: a text box takes no body style, so nobody sees a change]
         ["newSlideIds"] = (null, d => { uint id = 700; foreach (var slide in d.PresentationPart!.Presentation!.SlideIdList!.Elements<P.SlideId>()) slide.Id = id++; }), // [mutation 5]
         ["oldTransition"] = (d => d.Slide(3).Slide!.Append(Two("slow", "slow")), d => { d.Slide(3).Slide!.Descendants<AlternateContent>().Single().Remove(); d.Slide(3).Slide!.Append(Two("slow", "fast")); }), // [mutation 18]
+        ["lettersForOldProgramsOnly"] = (Formula, d => d.Tree(3).Descendants<AlternateContentFallback>().Single().Descendants<A.RunProperties>().Single().FontSize = 100), // [mutation 7]
         ["language"] = (null, d => (d.Letters().Language, d.Letters().SpellingError) = ("en-US", true)), // [W24]
     };
+
+    // A paragraph with a run for programs that know p14 and one for the others.
+    private static void Formula(PresentationDocument d) => DesignDecks.Shape(d.Slide(3), 2).Descendants<A.Paragraph>().First().Append(new AlternateContent(
+        """<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><mc:Choice Requires="p14"><a:r><a:rPr/><a:t>식</a:t></a:r></mc:Choice><mc:Fallback><a:r><a:rPr/><a:t>식</a:t></a:r></mc:Fallback></mc:AlternateContent>"""));
+
+    private static void Over(PresentationDocument d, long y)
+    {
+        var place = d.Tree(3).Descendants<P.GraphicFrame>().Single().Transform!;
+        (place.Offset!.X, place.Offset.Y, place.Extents!.Cx, place.Extents.Cy) = (0, y, 12_192_000, 6_858_000);
+    }
 
     private static AlternateContent Two(string shown, string old) => new(
         $"""<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><mc:Choice Requires="p14"><p:transition spd="{shown}"/></mc:Choice><mc:Fallback><p:transition spd="{old}"/></mc:Fallback></mc:AlternateContent>""");
@@ -504,8 +597,9 @@ public sealed partial class DesignTests
     public void AnOversizedPartIsRefusedInTheDraftAndInTheDeck()
     {
         byte[] good = DesignDecks.Redesigned(original);
-        Assert.Contains("inflates to more than 64 MB", Refusal(original, DesignTricks.Oversized(good)));
-        Assert.Contains("inflates to more than 64 MB", Refusal(DesignTricks.Oversized(original), good));
+        // (not through the tool: its stand-in for PowerPoint reads both files too, and refuses the same)
+        foreach (var (from, draft) in new[] { (original, DesignTricks.Oversized(good)), (DesignTricks.Oversized(original), good) })
+            Assert.Contains("inflates to more than 64 MB", Assert.Throws<InvalidDataException>(() => DesignDraft.Compare(from, draft, _ => true)).Message);
     }
 
     [Theory] // [P03, L9]
@@ -653,6 +747,7 @@ public sealed partial class DesignTests
     [Theory]
     [InlineData(@"2026\해설 교독문.pptx")]
     [InlineData(@"2026\설 교독문.pptx")]
+    [InlineData(@"2026\해설 교.pptx")]
     public void ANameThatOnlyLooksLikeASermonIsTaken(string name)
     {
         string other = church.File(@"성탄예배\" + name);
@@ -660,6 +755,11 @@ public sealed partial class DesignTests
         Recipe(new { redesignFiles = new[] { other }, serviceFolder = service });
         Assert.Equal(other, Answer(Tools.DesignDraftTool(List, other, Draft())).Result.Path);
     }
+
+    // Before the recipe is looked at: "the operator names the decks there" would be the wrong advice.
+    [Fact]
+    public void ASermonTheRecipeDoesNotNameIsSaidToBeOne() =>
+        Assert.Contains("a sermon is never redesigned", Refused(() => Tools.DesignDraftTool(List, Path.Combine(service, "2026", "설교.pptx"), Draft())));
 
     [Theory] // [D05, D06, L5]
     [InlineData(@"2025\1부.pptx", false)]

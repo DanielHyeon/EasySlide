@@ -64,7 +64,6 @@ public static class DesignDraft
             CheckForms($"Slide {i + 1}", [old.Slide], [now.Slide]);
             var (was, @is) = (Words(old, old.Slide), Words(now, now.Slide));
             CheckWords($"Slide {i + 1}", was, @is);
-            CheckForms($"The notes of slide {i + 1}", [old.NotesSlidePart?.NotesSlide], [now.NotesSlidePart?.NotesSlide]);
             CheckWords($"The notes of slide {i + 1}", Words(old.NotesSlidePart, old.NotesSlidePart?.NotesSlide), Words(now.NotesSlidePart, now.NotesSlidePart?.NotesSlide));
             CheckForms($"The layout or master of slide {i + 1}", Shared(old).Select(s => s.Data), Shared(now).Select(s => s.Data));
             var shown = SharedWords(before, old);
@@ -433,7 +432,7 @@ public static class DesignDraft
         Gone(Lines(was), Lines(@is), text => $"text \"{Part(text, 0)}\" of the layout or master: not shown any more");
         if (Background(after, now) is { } background && background != Background(before, old)) lost.Add($"background picture: {New}");
 
-        Gone(@is.Where(i => !i.Shared || !i.Unseen).SelectMany(i => i.Flaws), was.SelectMany(i => i.Flaws), flaw => flaw);
+        Gone(@is.SelectMany(i => i.Flaws), was.SelectMany(i => i.Flaws), flaw => flaw);
         foreach (var seen in @is.Where(i => !i.Shared && !i.Unseen && was.Any(w => w.Unseen && w.Said == i.Said))) lost.Add($"{seen.Said}: could not be seen in the deck and can be now");
         Gone(Covered(@is), Covered(was), what => $"{what}: may be covered by something in front of it");
         Gone(Hidden(now), Hidden(old), name => $"shape '{name}': hidden");

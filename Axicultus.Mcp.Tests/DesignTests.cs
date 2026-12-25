@@ -771,7 +771,10 @@ public class DesignPowerPointTests
     public void PowerPointShowsOtherWordsForTheDraftsThatAreRefused()
     {
         using var folder = new TempFolder();
-        byte[] church = DesignDecks.Church(folder.File("1부.pptx")), smart = DesignTricks.SmartArt(church, "원래 글");
+        byte[] church = DesignDecks.Church(folder.File("1부.pptx"));
+        // A SmartArt Office itself wrote (slide 3 of its preview template, as a deck): PowerPoint lays out one written by hand anew, and shows no drawing part.
+        string office = Directory.EnumerateFiles(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft Office\root\Office16"), "PREVIEWTEMPLATE.POTX", SearchOption.AllDirectories).First();
+        byte[] smart = TestPackages.Change(File.ReadAllBytes(office), zip => TestPackages.Put(zip, "[Content_Types].xml", TestPackages.Read(zip, "[Content_Types].xml").Replace("presentationml.template.main", "presentationml.presentation.main")));
         static byte[] Shown(byte[] deck)
         {
             var drawn = new Dictionary<int, byte[]>();
@@ -786,7 +789,7 @@ public class DesignPowerPointTests
             ["forms"] = Shown(DesignDecks.Edit(church, d => DesignTricks.TwoForms(DesignDecks.Shape(d.Slide(3), 2), "다른 말"))),
             ["forms-as-words"] = Shown(DesignDecks.Edit(church, d => DesignDecks.Run(d.Slide(3), 2).Text!.Text = "다른 말")),
             ["smartart"] = Shown(smart),
-            ["smartart-drawing"] = Shown(DesignTricks.SmartArtDrawing(smart, "원래 글", "바뀐 글"))
+            ["smartart-drawing"] = Shown(DesignTricks.SmartArtDrawing(smart, "<a:t>하나</a:t>", "<a:t>바뀜</a:t>"))
         };
         if (Environment.GetEnvironmentVariable("AXICULTUS_KEEP_PICTURES") is { Length: > 0 } keep)
             foreach (var (name, picture) in pictures) File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(keep).FullName, name + ".png"), picture);
