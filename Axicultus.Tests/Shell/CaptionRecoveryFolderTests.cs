@@ -10,6 +10,7 @@ using Xunit;
 namespace Axicultus.Wpf.Tests.Shell;
 
 // a120, the user's decision of 2026-12-25: a crash draft is kept per working folder.
+[Collection("WPF Application")] // loads caption XAML the caption tab tests load too (see WpfApplicationCollection)
 public sealed class CaptionRecoveryFolderTests : IDisposable
 {
     private const string Plan = "주일", One = @"X:\church\one", Two = @"X:\church\two"; // (neither is there: the name alone counts)
