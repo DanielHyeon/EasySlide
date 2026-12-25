@@ -713,7 +713,7 @@ public class PptxPictureTests
             metadata.SetQuery("/app1/ifd/gps/{ushort=29}", "OWNER GPS date");
             byte[] plain = TestPictures.Encode(TestPictures.Halves(400, 200), metadata, [new ColorContext(PixelFormats.Bgr24)]);
             static byte[] Segment(byte marker, string text) => [0xFF, marker, 0, (byte)(text.Length + 2), .. System.Text.Encoding.ASCII.GetBytes(text)];
-            byte[] made = [.. plain[..2], .. Segment(0xE1, "http://ns.adobe.com/xap/1.0/\0<x>OWNER</x>"), .. Segment(0xED, "Photoshop 3.0\0OWNER"), .. Segment(0xFE, "OWNER"), .. plain[2..]];
+            byte[] made = [.. plain[..2], .. Segment(0xE1, "http://ns.adobe.com/xap/1.0/\0<x>OWNER</x>"), .. Segment(0xED, "Photoshop 3.0\0OWNER"), .. Segment(0xFE, "OWNER"), .. Segment(0xEE, "Adobe\0d\0\0\0\0\u0001"), .. plain[2..]];
             File.WriteAllBytes(photo, made);
             static bool Has(byte[] bytes, string text) => bytes.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(text)) >= 0;
             Assert.True(Has(made, "OWNER GPS date") && Has(made, "OWNER Hong") && Has(made, "ICC_PROFILE"), "the photo holds what the test looks for");
@@ -721,7 +721,7 @@ public class PptxPictureTests
             var result = root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo)]);
             byte[] put = ImageOf(deck, 1, result.Slides[0].Pictures![0].ShapeId);
             Assert.False(Has(put, "OWNER") || Has(put, "Exif"));
-            Assert.True(Has(put, "ICC_PROFILE"));
+            Assert.True(Has(put, "ICC_PROFILE") && Has(put, "Adobe\0d"), "what says how the colours are written stays");
             Assert.Null(((BitmapMetadata?)BitmapFrame.Create(new MemoryStream(put)).Metadata)?.GetQuery("/app1/ifd/gps"));
             Assert.Equal(TestPictures.Pixels(plain), TestPictures.Pixels(put));
             Assert.Contains("EXIF and other added data left out", result.PictureChanges![0]);
@@ -891,6 +891,18 @@ public class PptxPictureTests
             Assert.Equal(3u, Assert.Single(result.Slides[0].Pictures!).ShapeId);
             var (start, end, external, last) = Slide(deck, 1, p => (p.Slide!.Descendants<A.StartConnection>().Count(), p.Slide.Descendants<A.EndConnection>().Count(), p.ExternalRelationships.Count(), p.Slide.CommonSlideData!.ShapeTree!.LastChild!.LocalName));
             Assert.Equal((0, 1, 0, "extLst"), (start, end, external, last));
+        }
+    }
+
+    // A slide deleted after its picture was removed is neither looked for nor told of.
+    [Fact]
+    public void ASlideDeletedAfterItsPictureWasRemovedIsGone()
+    {
+        var (root, deck, _) = Deck();
+        using (root)
+        {
+            var result = root.Tools.PptxEdit(deck, [new("remove_picture", 2, 7), new("delete_slide", 2)]);
+            Assert.Equal((2, null), (result.SlideCount, result.PictureChanges));
         }
     }
 
