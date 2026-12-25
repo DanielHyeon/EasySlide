@@ -409,8 +409,8 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                  ".hwpx, .pdf and the sound and video files the app plays, at most 64 MB. An existing name is refused, never overwritten: ask the " +
                  "operator. Also refused: a target outside the folder or through a link, a hymn or song library folder, a source on the network, " +
                  "and one in Admin\\Mcp other than a drawn score's deck or a download that passes its check. Show the operator source and target " +
-                 "first; operatorApproved must be true. The file does not become editable: a tool changes it only when the operator puts its path " +
-                 "into editableFiles. backup_restore of the job does not delete it. It changes no existing file, so it works while a show is on " +
+                 "first; operatorApproved must be true. With the same job id the writing tools may then change this file without an editableFiles " +
+                 "entry, as long as nobody else changed it; in another job editableFiles decides. backup_restore of the job does not delete it. It changes no existing file, so it works while a show is on " +
                  "air. Leave job out on the first change of a service preparation; the answer gives the job id. Pass that id to every later " +
                  "change of the same preparation.")]
     public ServiceFileAddResult ServiceFileAdd(
@@ -445,7 +445,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                 JobStore.Replace(file, bytes, createNew: true, verify: true);
                 written = true;
                 AfterAddedFileWritten?.Invoke(file);
-                jobs.RecordAdded(jobId, file, sha, from);
+                jobs.RecordAdded(jobId, file, sha, from, list);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

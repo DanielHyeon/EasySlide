@@ -16,8 +16,10 @@ State (2026-12-25, branch `feat/a122-mcp-more-services`): 1.1-1.5 done, not revi
 
 ## WP2 files into the service folder
 - [x] 2.1 Recipe key `serviceFolder` (per PC; left out of the Setup comparison); tool `service_file_add` (new file only, inside the folder, local paths, approval, job).
-- [ ] 2.2 Whether a file added this way may be edited without an `editableFiles` entry: the user's decision (question 7).
+- [x] 2.2 A file added this way may be edited without an `editableFiles` entry, in the same job only (user's decision 2026-12-25).
 - [ ] 2.3 Adversarial review of WP2.
+
+State (2026-12-25): 2.1 and 2.2 done, not reviewed, not installed. `serviceFolder` is the service's own folder, set once; each year is a sub-folder (user, 2026-12-25). `Test-Installer.ps1` was not run (it also writes a test key into the registry); the changed comparison was run alone.
 
 ## WP3 pictures
 - [ ] 3.1 `pptx_read`: slide size, pictures (`shapeId`, name, box), boxes of text shapes.

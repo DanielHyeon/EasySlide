@@ -9,8 +9,8 @@ namespace Axicultus.Mcp;
 public sealed record RestoreResult(string Job, IReadOnlyList<string> Restored, string? BackupOfCurrent, IReadOnlyList<string>? StillThere);
 
 /// <summary>
-/// The writing tools (package 2). Each refuses while a show is on air and changes only a list with a recipe or a file a
-/// recipe's editableFiles names. Before a file first changes in a job its bytes go into the job's backup; the new bytes
+/// The writing tools (package 2). Each refuses while a show is on air and changes only a list with a recipe, a file a
+/// recipe's editableFiles names, or one service_file_add made in the same job. Before a file first changes in a job its bytes go into the job's backup; the new bytes
 /// are written to a temp file in the same folder and moved over the file.
 /// </summary>
 [McpServerToolType]
@@ -46,7 +46,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
 
     [McpServerTool(Name = "text_write", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Writes the text of an existing .txt file in the file's own encoding, byte order mark and line breaks. Refused: a file " +
-                 "no recipe lists in editableFiles, a hymn or song library file, a file that does not exist yet, a file open in another program, " +
+                 "no recipe lists in editableFiles (but one service_file_add made in this same job, unchanged by others since, is taken), a hymn or song library file, a file that does not exist yet, a file open in another program, " +
                  "text the file's encoding cannot hold (nothing is replaced by \"?\"), and anything while a show is on air. " + JobHelp)]
     public TextWriteResult TextWrite(
         [Description("Full path of the .txt file.")] string path,
@@ -55,15 +55,14 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
         Run("text_write", job, path, () =>
         {
             jobs.RefuseOnAir();
-            string file = jobs.Editable(path);
+            string file = jobs.Editable(path, job);
             DataRoot.CheckFile(file, ".txt");
             string id = Job(job);
             JobStore.RefuseHeldOpen(file);
             byte[] original = DataRoot.ReadShared(file);
             var (result, bytes) = TextFileWriter.Prepare(file, original, content);
             if (!result.Changed) return result with { Job = job };
-            jobs.Backup(id, file, original);
-            JobStore.Replace(file, bytes);
+            jobs.Change(id, file, original, bytes);
             return result with { Job = id };
         });
 
@@ -83,7 +82,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "{\"op\": \"move_slide\", \"slide\": n, \"to\": m}. All or nothing: the file changes only when every operation worked and the result " +
                  "passed its checks (fonts, theme, masters, layouts and untouched slides unchanged; text read back). Refused: one string for a " +
                  "paragraph of mixed formats (the answer lists its runs), text in a box that fits itself to its text (shrink on overflow or " +
-                 "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles, a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
+                 "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles (but one service_file_add made in this same job, unchanged by others since, is taken), a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
                  "it is never closed for you), and anything while a show is on air. The answer is the deck read back, and Options: for each " +
                  "slide and shape the set_text options applied, as written. " + JobHelp)]
     public PptxEditResult PptxEdit(
@@ -95,15 +94,14 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
             jobs.RefuseOnAir();
             if (Path.GetExtension(path).Equals(".ppt", StringComparison.OrdinalIgnoreCase))
                 throw new McpException($"'{path}' is an old .ppt file; only .pptx is edited.");
-            string file = jobs.Editable(path);
+            string file = jobs.Editable(path, job);
             DataRoot.CheckFile(file, ".pptx");
             string id = Job(job);
             JobStore.RefuseHeldOpen(file);
             byte[] original = DataRoot.ReadShared(file);
             var (bytes, readBack, fits, applied) = PptxEditor.Edit(file, original, operations, refit);
             jobs.RefuseOnAir(); // again: PowerPoint's refit can take a while
-            jobs.Backup(id, file, original);
-            JobStore.Replace(file, bytes);
+            jobs.Change(id, file, original, bytes);
             var slides = readBack.Slides.Select(s => new SlideText(s.Number,
                 s.Shapes.Select(shape => new ShapeText(shape.Id, shape.Name, shape.Paragraphs.Select(p => p.Text).ToList())).ToList())).ToList();
             return new PptxEditResult(file, id, slides.Count, slides, fits, applied);

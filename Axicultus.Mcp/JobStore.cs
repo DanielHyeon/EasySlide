@@ -11,8 +11,10 @@ namespace Axicultus.Mcp;
 /// SHA-256, length and last write time when it was copied (the first time the job changed it).</summary>
 public sealed record BackupEntry(string Path, string Backup, string Sha256, long Length, DateTime LastWriteUtc, DateTime BackedUp);
 
-/// <summary>A new file library_add or service_file_add made: never deleted by a restore.</summary>
-public sealed record AddedFile(string Path, string Sha256, string Source, DateTime Added);
+/// <summary>A new file library_add or service_file_add made: never deleted by a restore. List: the list whose service
+/// folder service_file_add put it into (null for library_add). Edits: the SHA-256 after each change this server made to it in
+/// the same job.</summary>
+public sealed record AddedFile(string Path, string Sha256, string Source, DateTime Added, string? List = null, List<string>? Edits = null);
 
 public sealed record BackupManifest(string Job, DateTime Created, string? Note, List<BackupEntry> Files, List<AddedFile>? Added = null);
 
@@ -171,9 +173,10 @@ public sealed class JobStore
                                    "Try again after the show has ended.");
     }
 
-    /// <summary>The full path of a file a recipe lets the tools change. Refused: a path that is not a full local path, the
-    /// server's own folder (Admin\Mcp), the hymn and song library folders, and anything no recipe lists in editableFiles.</summary>
-    public string Editable(string path)
+    /// <summary>The full path of a file a recipe lets the tools change, or one service_file_add put into its list's service
+    /// folder in the same <paramref name="job"/> (the user's decision, 2026-12-25). Refused: a path that is not a full local
+    /// path, the server's own folder (Admin\Mcp), the hymn and song library folders, and anything else.</summary>
+    public string Editable(string path, string? job = null)
     {
         DataRoot.CheckLocalPath(path);
         string full = Path.GetFullPath(path);
@@ -193,8 +196,47 @@ public sealed class JobStore
             }
             catch (JsonException ex) { problems.Add($"{recipe} is not valid JSON ({ex.Message})"); }
         }
-        throw new McpException($"'{path}' is not in the editableFiles of any recipe ({root.RecipesFolder}\\*.json), so it is not changed." +
+        if (AddedInJob(full, job, out string? why)) return HoldFile(full);
+        throw new McpException($"'{path}' is not in the editableFiles of any recipe ({root.RecipesFolder}\\*.json), so it is not changed." + why +
                                (problems.Count > 0 ? " Not read: " + string.Join("; ", problems) + "." : ""));
+    }
+
+    // Whether service_file_add made the file in this very job, and it is still in that list's service folder with the bytes the
+    // server gave it: the copy, or a change recorded since. Why: what a file of the job lacks (null when the job made no such file).
+    private bool AddedInJob(string full, string? job, out string? why)
+    {
+        why = null;
+        if (job is null || !JobId.IsMatch(job) || FindJobFolder(job) is not { } jobFolder || Path.Combine(jobFolder, "manifest.json") is var manifest && !File.Exists(manifest)) return false;
+        if (LastAdded(ReadManifest(manifest), full) is not { } added) return false;
+        string folder;
+        try { folder = ServiceFolder(added.List!); }
+        catch (McpException ex)
+        {
+            why = " " + ex.Message;
+            return false;
+        }
+        if (!IsUnder(full, folder) || LinkUnder(full, folder) is not null)
+            why = $" Job {job} put it there, but it is not in the service folder of '{added.List}' ({folder}) now, or it is reached through a link.";
+        else if (Sha(DataRoot.ReadShared(full)) is var now && now != added.Sha256 && added.Edits?.Contains(now) != true)
+            why = $" Job {job} put it there, but it was changed or replaced outside this server since.";
+        return why is null;
+    }
+
+    private static AddedFile? LastAdded(BackupManifest manifest, string path) =>
+        manifest.Added?.LastOrDefault(a => a.List is not null && a.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Changes a file <see cref="Editable"/> gave: its bytes as they are go into the job's backup, then the new ones
+    /// replace them. For a file the job added, the new bytes are recorded first, so the job may change it again.</summary>
+    public void Change(string job, string path, byte[] original, byte[] bytes)
+    {
+        Backup(job, path, original);
+        var (_, manifestPath, manifest) = OpenJob(job, null);
+        if (LastAdded(manifest, path) is { } added)
+        {
+            manifest.Added![manifest.Added.LastIndexOf(added)] = added with { Edits = [.. added.Edits ?? [], Sha(bytes)] };
+            Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson));
+        }
+        Replace(path, bytes);
     }
 
     /// <summary>Refuses a path in the server's own folder (Admin\Mcp) or in a hymn or song library folder.</summary>
@@ -319,12 +361,12 @@ public sealed class JobStore
     }
 
     /// <summary>Notes in the job that library_add or service_file_add created <paramref name="path"/> (already written): a restore of the job
-    /// leaves it and says it is still there.</summary>
-    public void RecordAdded(string job, string path, string sha256, string source)
+    /// leaves it and says it is still there. <paramref name="list"/>: the list whose service folder it went into.</summary>
+    public void RecordAdded(string job, string path, string sha256, string source, string? list = null)
     {
         Touched = true;
         var (_, manifestPath, manifest) = OpenJob(job, null);
-        var added = (manifest.Added ?? []).Append(new AddedFile(path, sha256, source, DateTime.Now)).ToList();
+        var added = (manifest.Added ?? []).Append(new AddedFile(path, sha256, source, DateTime.Now, list)).ToList();
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest with { Added = added }, ManifestJson), createNew: !File.Exists(manifestPath));
     }
 
