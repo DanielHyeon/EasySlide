@@ -109,6 +109,18 @@ public partial class MainViewModelTests
         internal int SavedRows => _settings.Get(AxicultusSettingKeys.MainNextSlideRows);
         internal (GridLength, GridLength) ListAndPicture => (Split.RowDefinitions[0].Height, Split.RowDefinitions[2].Height);
 
+        // a120: the start with the live picture hidden: the settings are applied before the window has a handle, and the kept
+        // split is read when it gets one. What the rows are then, and what they are when the picture shows again.
+        internal (GridLength, GridLength)? StartWithThePictureHidden(int savedList)
+        {
+            _settings.Set(AxicultusSettingKeys.MainLiveListPercent, savedList);
+            Set("_settings", _settings);
+            Set("_livePictureRows", ListAndPicture);
+            (Split.RowDefinitions[0].Height, Split.RowDefinitions[2].Height) = (new(1, GridUnitType.Star), GridLength.Auto);
+            Handler<Action>("RestoreBrowserSplit")();
+            return ((GridLength, GridLength)?)typeof(MainWindow).GetField("_livePictureRows", Any)!.GetValue(_window);
+        }
+
         internal void HasSlidesRow()
         {
             Split.RowDefinitions.Add(new() { Height = new(100, GridUnitType.Star) });
@@ -335,6 +347,15 @@ public partial class MainViewModelTests
         window.EscapesToTheShow.Should().Be(0, "the same press, held");
         window.Escape();
         window.EscapesToTheShow.Should().Be(1, "the drag is over");
+    });
+
+    [Fact]
+    public void AStartWithThePictureHidden_LeavesTheListTheWholeHeight_AndKeepsTheSplitForThePicture() => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        window.HasSlidesRow();
+        window.StartWithThePictureHidden(savedList: 70).Should().Be((new GridLength(70, GridUnitType.Star), new GridLength(30, GridUnitType.Star)));
+        window.ListAndPicture.Should().Be((new GridLength(1, GridUnitType.Star), GridLength.Auto));
     });
 
     [Fact]

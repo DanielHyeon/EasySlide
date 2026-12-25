@@ -5240,8 +5240,12 @@ public partial class MainWindow : Window
 
         try
         {
-            // Before LiveView_Loaded: a hidden live picture keeps these rows for when it shows again.
-            if (LiveListRows(_settings) is var (list, picture)) (OutputTopControlRow.Height, OutputBottomScreenRow.Height) = (list, picture);
+            if (LiveListRows(_settings) is var (list, picture))
+            {
+                // The settings may have hidden the live picture already: the rows are then for when it shows again.
+                if (_livePictureRows is not null) _livePictureRows = (list, picture);
+                else (OutputTopControlRow.Height, OutputBottomScreenRow.Height) = (list, picture);
+            }
 
             var percent = _settings.Get(AxicultusSettingKeys.MainBrowserSplitPercent);
             // 저장된 적 없음(0)이거나 안전 범위 밖이면 XAML 기본 비율을 그대로 둔다(무회귀).
