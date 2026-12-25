@@ -305,7 +305,7 @@ public sealed partial class DesignTests
         {
             var run = DesignDecks.Run(d.Slide(3), 2);
             run.Text!.Text = "가가";
-            var field = new A.Field(new A.Text("가")) { Id = "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}", Type = "slidenum" };
+            var field = new A.Field(new A.Text("가")) { Id = "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}", Type = "footer" }; // (one whose letters are words)
             if (last) run.InsertAfterSelf(field); else run.InsertBeforeSelf(field);
         });
         Assert.Contains("not the same fields", Refusal(With(original, last: false), With(original, last: true)));

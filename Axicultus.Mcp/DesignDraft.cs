@@ -511,15 +511,24 @@ public static partial class DesignDraft
             if (!first) yield return ("\n", paragraph, paragraph);
             first = false;
             if (paragraph.LocalName != "p") yield return (paragraph.InnerText, paragraph, paragraph);
-            else foreach (var e in paragraph.Descendants().Where(e => e.LocalName is "t" or "br" && (everyForm || !PptxReader.Skipped(e))))
-                yield return (e.LocalName == "br" ? "\v" : e.InnerText, e, paragraph);
+            else foreach (var e in paragraph.Descendants().Where(e => (e.LocalName is "br" or "fld" || e.LocalName == "t" && e.Parent?.LocalName != "fld") && (everyForm || !PptxReader.Skipped(e))))
+                yield return (e.LocalName switch { "br" => "\v", "fld" => OfField(e), _ => e.InnerText }, e, paragraph);
         }
     }
+
+    // Measured (a122): PowerPoint writes the number of the slide itself, whatever letters the file holds for it, or none. For a date it does so too, but not always: the
+    // third date in a paragraph was drawn with the letters of the file. Of any other field it draws the letters. (The notes, a chart and a SmartArt were not measured.)
+    private static string OfField(OpenXmlElement field) => Attribute(field, "type") == "slidenum" && field.Ancestors().Last() is P.Slide or P.SlideLayout or P.SlideMaster
+        ? "[slidenum]" : string.Concat(field.ChildElements.Where(e => e.LocalName == "t").Select(t => t.InnerText));
+
+    // Its kind; of a date the language too, which chooses how it is written (measured: the field's own only, nothing inherited).
+    private static string KindOf(OpenXmlElement field) => Attribute(field, "type") is { } type && type.StartsWith("datetime", StringComparison.Ordinal)
+        ? $"{type} {(RunProperties(field) is { } own ? Attribute(own, "lang") : null) ?? "in no language"}" : Attribute(field, "type") ?? "";
 
     private static IEnumerable<OpenXmlElement> Paragraphs(OpenXmlElement body, bool everyForm)
     {
         static bool Value(OpenXmlElement e) => e.LocalName == "v" || e.LocalName == "pt" && e.NamespaceUri == NewerChart;
-        static bool Format(OpenXmlElement p) => p.Parent?.LocalName == "txPr" && !p.Descendants().Any(e => e.LocalName is "t" or "br");
+        static bool Format(OpenXmlElement p) => p.Parent?.LocalName == "txPr" && !p.Descendants().Any(e => e.LocalName is "t" or "br" or "fld");
         return body.Descendants().Where(e => (e.LocalName == "p" && e.NamespaceUri == Drawing && !Format(e) || Value(e)) && (everyForm || !PptxReader.Skipped(e)));
     }
 
@@ -542,7 +551,7 @@ public static partial class DesignDraft
                 string here = (seen.Hidden && !whole.Hidden ? "[hidden]" : "") + seen.Around[whole.Around.Length..];
                 if (here != last) around.Append(CultureInfo.InvariantCulture, $"{(here.Length > 0 ? here : "[nothing]")} from {text.Length}");
                 last = here;
-                if (element.Parent is { LocalName: "fld" } field) fields.Append(CultureInfo.InvariantCulture, $"[{Attribute(field, "type")} at {text.Length}, {letters.Length}]");
+                if (element.LocalName == "fld") fields.Append(CultureInfo.InvariantCulture, $"[{KindOf(element)} at {text.Length}, {letters.Length}]");
                 text.Append(letters);
             }
             fields.Append(BulletWords(deck, body));
@@ -761,7 +770,7 @@ public static partial class DesignDraft
         return (AllMarks(deck, body), letters);
     }
 
-    private static OpenXmlElement? RunProperties(OpenXmlElement text) => text.Parent?.ChildElements.FirstOrDefault(e => e.LocalName == "rPr");
+    private static OpenXmlElement? RunProperties(OpenXmlElement text) => (text.LocalName == "fld" ? text : text.Parent)?.ChildElements.FirstOrDefault(e => e.LocalName == "rPr");
 
     // Letters nobody reads from their seat, though they are there: the file says it of a run.
     private static IEnumerable<string> LetterFlaws(Deck deck, SlidePart slide, OpenXmlElement body)

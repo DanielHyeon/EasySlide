@@ -148,9 +148,9 @@ public sealed partial class DesignTests
 
     private static readonly Dictionary<string, (string Reason, Action<PresentationDocument>? Before, Action<PresentationDocument> Change)> OtherWords = new()
     {
-        ["field"] = ("Slide 3: text box 1", null, d => DesignTricks.Field(d)), // [W01]
-        ["fieldOther"] = ("Slide 3: text box 1", d => DesignTricks.Field(d), d => d.Tree(3).Descendants<A.Field>().Single().Type = "datetime1"),
-        ["fieldGone"] = ("Slide 3: text box 1", d => DesignTricks.Field(d), d =>
+        ["field"] = ("Slide 3: the words of text box 1", null, d => DesignTricks.Field(d)), // [W01]
+        ["fieldOther"] = ("Slide 3: the words of text box 1", d => DesignTricks.Field(d), d => d.Tree(3).Descendants<A.Field>().Single().Type = "datetime1"),
+        ["fieldGone"] = ("Slide 3: the words of text box 1", d => DesignTricks.Field(d), d =>
         {
             var field = d.Tree(3).Descendants<A.Field>().Single();
             field.InsertAfterSelf(new A.Run(new A.Text(field.Text!.Text)));
