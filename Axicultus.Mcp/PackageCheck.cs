@@ -214,6 +214,9 @@ public static class PackageCheck
         string mainPart = Normalize(target.Trim());
         if (!names.Contains(mainPart) || !(TypeOf(mainPart) ?? "").Split(';')[0].Trim().Equals(PresentationMain, StringComparison.OrdinalIgnoreCase))
             return "Its main document is not a PowerPoint presentation (.pptx).";
+        // The one part this check loads (the slide count): one nested without end would end the server.
+        using (var stream = zip.Entries.First(e => Normalize(e.FullName).Equals(mainPart, StringComparison.OrdinalIgnoreCase)).Open())
+            if (DataRoot.TooDeep(DataRoot.ReadCapped(stream, mainPart))) return $"Its main document is nested deeper than {DataRoot.MaxDepth} levels, which PowerPoint never writes.";
 
         // The raw relationships too, for what PowerPoint may read and the SDK's reader skips (a relationships part under a
         // percent-encoded name, or one without a content type).

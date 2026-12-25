@@ -25,9 +25,13 @@ public sealed record DesignDifferences(IReadOnlyList<IReadOnlyList<string>> Slid
 /// cells), and in their place the words of a SmartArt (its data and its drawing) or chart. Of a box every character of its runs,
 /// a line break and a new paragraph each as one character, and which characters are a field (slide number, date) of which kind;
 /// runs may be split otherwise. A box without a character or field does not count, so panels and empty placeholders may come and
-/// go. Compared as written, code unit by code unit, in every form a shape is written in (mc:AlternateContent); a form more is
-/// refused. Words in an extension list are nobody's. The layout's and master's words a slide shows may be gone (told), never new.
-/// A number of a numbered paragraph starts where it did, and so does the deck's slide number. No words here, but told: bullets.
+/// go. Compared as written, code unit by code unit. Words in an extension list are nobody's. The layout's and master's words a slide shows
+/// may be gone (told), never new. A number of a numbered paragraph starts where it did, and so does the deck's slide number. No words
+/// here, but told: bullets.
+///
+/// PowerPoint works out mc:AlternateContent and mc:Ignorable before it shows a word, by what it knows, which the names of the elements
+/// do not tell. So these are not judged but kept: in every part whose words count the draft has the deck's blocks, each as often, marks
+/// no other namespace as one to skip, and has no element this server does not know which the deck does not have.
 ///
 /// Not to be decided from the file: words inside a picture, letters in the colour of what is behind them, text that runs out of
 /// its box. The answer says so, and the pictures show it.
@@ -55,6 +59,7 @@ public static class DesignDraft
 
         using var before = Deck.Open(deckFile, "The deck");
         using var after = Deck.Open(draftFile, "The draft");
+        if (before.Slides.Count == 0) throw new McpException("The deck has no slide, so there is nothing to redesign.");
         if (after.Slides.Count != before.Slides.Count)
             throw new McpException($"The draft has {after.Slides.Count} slides and the deck has {before.Slides.Count}. A new design keeps every slide, in the same order.");
         if (!after.Ids.SequenceEqual(before.Ids) && after.Ids.Order().SequenceEqual(before.Ids.Order()))
@@ -65,11 +70,10 @@ public static class DesignDraft
         for (int i = 0; i < before.Slides.Count; i++)
         {
             var (old, now) = (before.Slides[i], after.Slides[i]);
-            CheckForms($"Slide {i + 1}", [old.Slide], [now.Slide]);
+            CheckMarkup(i + 1, before, old, after, now);
             var (was, @is) = (Words(old, old.Slide), Words(now, now.Slide));
             CheckWords($"Slide {i + 1}", was, @is);
             CheckWords($"The notes of slide {i + 1}", Words(old.NotesSlidePart, old.NotesSlidePart?.NotesSlide), Words(now.NotesSlidePart, now.NotesSlidePart?.NotesSlide));
-            CheckForms($"The layout or master of slide {i + 1}", Shared(old).Select(s => s.Data), Shared(now).Select(s => s.Data));
             var shown = SharedWords(before, old);
             if (SharedWords(after, now).FirstOrDefault(w => !shown.Remove(w)) is { } added)
                 throw new McpException($"Slide {i + 1}: the layout or master shows text the deck does not show there: \"{Part(added.Text, 0)}\". {Rule}");
@@ -96,10 +100,12 @@ public static class DesignDraft
     private sealed class Deck : IDisposable
     {
         private readonly Dictionary<Uri, string> hashes = [];
+        private readonly Dictionary<Uri, Markup> markups = [];
 
         public static Deck Open(Stream file, string what)
         {
             try { return new(file); }
+            catch (RingException ex) { throw new McpException($"{what} is not taken: {ex.Message}"); }
             catch (XmlException) { throw new McpException($"{what} is not taken: one of its XML parts is not well-formed or declares a DTD."); }
         }
 
@@ -112,6 +118,8 @@ public static class DesignDraft
             Ids = [.. ids.Select(id => id.Id?.Value ?? 0)];
             Slides = [.. ids.Select(id => id.RelationshipId?.Value is { } r && Part.TryGetPartById(r, out var part) && part is SlidePart { Slide: not null } slide
                 ? slide : throw new InvalidDataException("The slide list names a slide that is not in the file."))];
+            foreach (var slide in Slides)
+                foreach (var (_, owner) in Owners(slide)) Frames(owner).Count(); // (a ring among them is refused here, before a word is read)
             Size = Part.Presentation!.SlideSize is { Cx.Value: var width, Cy.Value: var height } ? new(0, 0, width, height) : null;
         }
 
@@ -123,6 +131,9 @@ public static class DesignDraft
         public Area? Size { get; }
         public int FirstNumber => Part.Presentation!.FirstSlideNum?.Value ?? 1;
 
+        /// <summary>What a part has of markup PowerPoint works out first, read once.</summary>
+        public Markup Markup(OpenXmlPart part) => markups.TryGetValue(part.Uri, out var read) ? read : markups[part.Uri] = ReadMarkup(part);
+
         /// <summary>The SHA-256 of the picture a blip shows; null for none.</summary>
         public string? Picture(OpenXmlPart owner, A.Blip? blip)
         {
@@ -133,6 +144,115 @@ public static class DesignDraft
         }
 
         public void Dispose() => Document.Dispose();
+    }
+
+    // --- what PowerPoint works out before it shows a word ---
+
+    private const string Compatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
+    /// <summary>Blocks: the outermost mc:AlternateContent elements, each as one text that is the same when they say the same. Skips: the namespaces
+    /// mc:Ignorable names, with their prefix.</summary>
+    private sealed record Markup(List<string> Blocks, HashSet<(string Prefix, string? Namespace)> Skips);
+
+    private static Markup ReadMarkup(OpenXmlPart part)
+    {
+        var markup = new Markup([], []);
+        using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
+        using var reader = XmlReader.Create(stream, Safe);
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element) continue;
+            foreach (string prefix in (reader.GetAttribute("Ignorable", Compatibility) ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) markup.Skips.Add((prefix, reader.LookupNamespace(prefix)));
+            if (reader.LocalName != "AlternateContent" || reader.NamespaceURI != Compatibility) continue;
+            using var block = reader.ReadSubtree();
+            markup.Blocks.Add(Canonical(block));
+        }
+        return markup;
+    }
+
+    // An element as one text whatever prefixes, order of attributes, quotes, comments and line ends between elements it is written with. A prefix that a
+    // value names (Requires="p14") counts as its namespace. (U+0001 is in no XML, so nothing in the file looks like the marks here.)
+    private static string Canonical(XmlReader reader)
+    {
+        var text = new StringBuilder();
+        bool inText = false; // right after <a:t>: there a space is a word
+        while (reader.Read())
+            switch (reader.NodeType)
+            {
+                case XmlNodeType.Element:
+                    bool empty = reader.IsEmptyElement;
+                    inText = reader.LocalName == "t";
+                    text.Append(CultureInfo.InvariantCulture, $"\u0001<{{{reader.NamespaceURI}}}{reader.LocalName}");
+                    var attributes = new List<string>();
+                    for (bool more = reader.MoveToFirstAttribute(); more; more = reader.MoveToNextAttribute())
+                        if (reader.NamespaceURI != "http://www.w3.org/2000/xmlns/")
+                            attributes.Add($"\u0001 {{{reader.NamespaceURI}}}{reader.LocalName}={(reader.NamespaceURI == Compatibility || reader.LocalName == "Requires" ? Named(reader.Value) : reader.Value)}");
+                    text.AppendJoin("", attributes.Order(StringComparer.Ordinal)).Append("\u0001>");
+                    if (empty) text.Append("\u0001/");
+                    break;
+                case XmlNodeType.EndElement:
+                    text.Append("\u0001/");
+                    inText = false;
+                    break;
+                case XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace:
+                case XmlNodeType.Whitespace when inText:
+                    text.Append(reader.Value);
+                    break;
+            }
+        return text.ToString();
+
+        string Named(string value) => string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(name => name.Split(':') is var parts && reader.LookupNamespace(parts[0]) is { } space ? string.Join(':', parts.Skip(1).Prepend(space)) : name));
+    }
+
+    // The parts of a slide that hold words: its own, its layout's and master's (whether it shows them or not), its notes'.
+    private static IEnumerable<(string What, OpenXmlPart Part)> Owners(SlidePart slide)
+    {
+        yield return ("", slide);
+        if (slide.SlideLayoutPart is { } layout) yield return ("layout", layout);
+        if (slide.SlideLayoutPart?.SlideMasterPart is { } master) yield return ("master", master);
+        if (slide.NotesSlidePart is { } notes) yield return ("notes", notes);
+    }
+
+    private static void CheckMarkup(int slide, Deck before, SlidePart old, Deck after, SlidePart now)
+    {
+        var (was, @is) = (Owners(old).ToDictionary(o => o.What, o => o.Part), Owners(now).ToDictionary(o => o.What, o => o.Part));
+        foreach (string what in new[] { "", "layout", "master", "notes" })
+        {
+            var (first, second) = (was.GetValueOrDefault(what), @is.GetValueOrDefault(what));
+            string where = what.Length == 0 ? $"slide {slide}" : $"the {what} of slide {slide}";
+            Check(where, first is null ? [] : [first], second is null ? [] : [second]);
+            var known = Strangers(first?.RootElement).ToHashSet(StringComparer.Ordinal);
+            if (second?.RootElement is { } root && root.Descendants<OpenXmlUnknownElement>().FirstOrDefault(e => e.Parent is not OpenXmlUnknownElement && !known.Contains(Canonical(e))) is { } added)
+                throw new McpException($"{Start(where)} ({second.Uri}): an element this server does not know ({added.Prefix}:{added.LocalName}) was added or changed, so nobody can say here what PowerPoint shows of it. " +
+                                       $"Leave it exactly as the deck has it, or build the shape without it. {Rule}");
+            Check($"a SmartArt or chart of {where}", first is null ? [] : [.. Frames(first)], second is null ? [] : [.. Frames(second)]);
+        }
+
+        static string Start(string where) => char.ToUpperInvariant(where[0]) + where[1..];
+
+        void Check(string where, List<OpenXmlPart> deck, List<OpenXmlPart> draft)
+        {
+            var left = deck.SelectMany(p => before.Markup(p).Blocks).ToList();
+            var strange = draft.FirstOrDefault(p => after.Markup(p).Blocks.Any(b => !left.Remove(b)));
+            if (strange is not null || left.Count > 0)
+                throw new McpException($"{Start(where)} ({(strange ?? draft.FirstOrDefault() ?? deck[0]).Uri}): a block that newer and older PowerPoint read differently (mc:AlternateContent) was added, changed or taken out. " +
+                                       $"Leave such a block exactly as the deck has it, or build the shape without it. {Rule}");
+            var skips = deck.SelectMany(p => before.Markup(p).Skips).ToHashSet();
+            foreach (var part in draft)
+                if (after.Markup(part).Skips.Except(skips).ToList() is { Count: > 0 } more)
+                    throw new McpException($"{Start(where)} ({part.Uri}): the draft marks a namespace as one that a program may skip (mc:Ignorable {string.Join(' ', more.Select(m => m.Prefix))}), which the deck does not. " +
+                                           $"Leave these marks exactly as the deck has them. {Rule}");
+        }
+    }
+
+    // The outermost elements the reader has no class for.
+    private static IEnumerable<string> Strangers(OpenXmlElement? root) => root?.Descendants<OpenXmlUnknownElement>().Where(e => e.Parent is not OpenXmlUnknownElement).Select(Canonical) ?? [];
+
+    private static string Canonical(OpenXmlElement element)
+    {
+        using var reader = XmlReader.Create(new StringReader(element.OuterXml), Safe);
+        return Canonical(reader);
     }
 
     // --- words ---
@@ -152,8 +272,7 @@ public static class DesignDraft
             var (text, fields) = element.LocalName switch
             {
                 "txBody" when element.NamespaceUri is Presentation or Drawing => Box(element, everyForm: true),
-                "chart" => (PartWords(part!, Relation(element, "id")), ""),
-                "relIds" => (PartWords(part!, Relation(element, "dm")), ""),
+                "chart" or "relIds" => Box(Frame(part!, element).Select(p => p.RootElement).OfType<OpenXmlElement>(), everyForm: true),
                 _ => ("", "")
             };
             if (text.Trim('\n').Length == 0 && fields.Length == 0 || element.Ancestors().Any(a => a.LocalName == "extLst") || counts?.Invoke(element) == false) continue;
@@ -170,57 +289,82 @@ public static class DesignDraft
         _ => null
     };
 
-    // Which form PowerPoint shows depends on what it knows, so a draft gets no new one.
-    private static void CheckForms(string where, IEnumerable<OpenXmlElement?> before, IEnumerable<OpenXmlElement?> after)
-    {
-        static List<string> Forms(IEnumerable<OpenXmlElement?> roots) => [.. roots.SelectMany(r => r?.Descendants() ?? [])
-            .Where(e => Form(e) is not null && e.Descendants().Any(d => d.LocalName is "sp" or "pic" or "graphicFrame" or "grpSp" or "cxnSp")).Select(e => Form(e)!)];
-        var left = Forms(before);
-        if (Forms(after).FirstOrDefault(f => !left.Remove(f)) is { } added)
-            throw new McpException($"{where}: the draft has a shape in another form for other programs (mc:AlternateContent {added}), which the deck does not have. Write the shape once. {Rule}");
-    }
-
-    // A text body's letters, run by run, with the breaks: t is a run's, a field's and a formula's text.
+    // The letters of a text body, or of all text bodies of a chart's or SmartArt's part, run by run, with the breaks: t is a run's, a field's and a
+    // formula's text. Of a chart its values and labels too (v; pt in a newer chart), each as a line.
     private static IEnumerable<(string Text, OpenXmlElement Element, OpenXmlElement Paragraph)> Letters(OpenXmlElement body, bool everyForm = false)
     {
+        static bool Value(OpenXmlElement e) => e.LocalName == "v" || e.LocalName == "pt" && e.NamespaceUri == NewerChart;
         bool first = true;
-        foreach (var paragraph in body.ChildElements.Where(p => p.LocalName == "p"))
+        foreach (var paragraph in body.Descendants().Where(e => (e.LocalName == "p" && e.NamespaceUri == Drawing || Value(e)) && (everyForm || !PptxReader.Skipped(e))))
         {
             if (!first) yield return ("\n", paragraph, paragraph);
             first = false;
-            foreach (var e in paragraph.Descendants().Where(e => e.LocalName is "t" or "br" && (everyForm || !PptxReader.Skipped(e))))
+            if (Value(paragraph)) yield return (paragraph.InnerText, paragraph, paragraph);
+            else foreach (var e in paragraph.Descendants().Where(e => e.LocalName is "t" or "br" && (everyForm || !PptxReader.Skipped(e))))
                 yield return (e.LocalName == "br" ? "\v" : e.InnerText, e, paragraph);
         }
     }
 
-    private static (string Text, string Fields) Box(OpenXmlElement body, bool everyForm = false)
+    private static (string Text, string Fields) Box(OpenXmlElement body, bool everyForm = false) => Box([body], everyForm);
+
+    // The text and its fields, the one way for a shape, a table cell, a SmartArt and a chart.
+    private static (string Text, string Fields) Box(IEnumerable<OpenXmlElement> bodies, bool everyForm = false)
     {
         var (text, fields) = (new StringBuilder(), new StringBuilder());
-        foreach (var (letters, element, _) in Letters(body, everyForm))
+        foreach (var body in bodies)
         {
-            if (element.Parent is A.Field field) fields.Append(CultureInfo.InvariantCulture, $"[{field.Type?.Value} at {text.Length}, {letters.Length}]");
-            text.Append(letters);
+            if (text.Length > 0) text.Append('\n');
+            foreach (var (letters, element, _) in Letters(body, everyForm))
+            {
+                if (element.Parent is { LocalName: "fld" } field) fields.Append(CultureInfo.InvariantCulture, $"[{Attribute(field, "type")} at {text.Length}, {letters.Length}]");
+                text.Append(letters);
+            }
         }
         return (text.ToString(), fields.ToString());
     }
 
-    // The words of a chart (its own shapes too) or of a SmartArt: its data, which PowerPoint shows, and the drawing the data names, for programs that show that.
-    private static string PartWords(OpenXmlPart owner, string? id)
+    private const string NewerChart = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+
+    private sealed class RingException(string message) : Exception(message);
+
+    // The parts whose words a chart or SmartArt shows: a chart and its own shapes; a SmartArt's data, which PowerPoint shows, and the drawing the data names, for
+    // programs that show that. One step each: what a drawing names is not looked up, and a part that comes twice is refused.
+    private static List<OpenXmlPart> Frame(OpenXmlPart owner, OpenXmlElement frame)
     {
-        if (id is null || !owner.TryGetPartById(id, out var part)) return "";
-        var words = new StringBuilder();
-        string? drawing = null;
-        using (var stream = part!.GetStream(FileMode.Open, FileAccess.Read))
-        using (var reader = XmlReader.Create(stream, Safe))
-            for (bool more = reader.Read(); more;)
-            {
-                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "dataModelExt") drawing = reader.GetAttribute("relId");
-                if (reader.NodeType == XmlNodeType.Element && (reader.LocalName == "t" && reader.NamespaceURI == Drawing || reader.LocalName == "v")) words.Append(reader.ReadElementContentAsString()).Append('\n');
-                else more = reader.Read();
-            }
-        foreach (var shapes in part.Parts.Where(p => p.OpenXmlPart is ChartDrawingPart)) words.Append(PartWords(part, shapes.RelationshipId));
-        return words + (drawing is null || drawing == id ? "" : PartWords(owner, drawing));
+        var (parts, seen) = (new List<OpenXmlPart>(), new HashSet<Uri>());
+        OpenXmlPart? Take(string? id)
+        {
+            if (id is null || !owner.TryGetPartById(id, out var part)) return null;
+            Add(part!);
+            return part;
+        }
+        void Add(OpenXmlPart part)
+        {
+            if (!seen.Add(part.Uri)) throw Ring(part);
+            parts.Add(part);
+        }
+        RingException Ring(OpenXmlPart part) => new($"a SmartArt or chart of {owner.Uri} names a part that is in it already, so its words have no end ({part.Uri}). PowerPoint writes no such file; when the deck itself has this, it is not redesigned through this server.");
+
+        if (frame.LocalName == "chart")
+        {
+            if (Take(Relation(frame, "id")) is { } chart) foreach (var shapes in chart.Parts.Select(p => p.OpenXmlPart).OfType<ChartDrawingPart>()) Add(shapes);
+        }
+        else if (Take(Relation(frame, "dm")) is { } data && Take(DrawingOf(data)) is { } drawing && DrawingOf(drawing) is not null) throw Ring(drawing);
+        return parts;
     }
+
+    // The relationship under which a SmartArt's data names its drawing.
+    private static string? DrawingOf(OpenXmlPart part)
+    {
+        using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
+        using var reader = XmlReader.Create(stream, Safe);
+        while (reader.Read())
+            if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "dataModelExt" && reader.GetAttribute("relId") is { } id) return id;
+        return null;
+    }
+
+    private static IEnumerable<OpenXmlPart> Frames(OpenXmlPart owner) =>
+        (owner.RootElement?.Descendants().Where(e => e.LocalName is "chart" or "relIds").SelectMany(e => Frame(owner, e)) ?? []).DistinctBy(p => p.Uri);
 
     private static readonly XmlReaderSettings Safe = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
@@ -419,6 +563,8 @@ public static class DesignDraft
 
         Differs(Written(old, "transition"), Written(now, "transition"), "transition (and its timing)");
         Differs(Animation(before, old), Animation(after, now), "animation");
+        Differs(Above(old, p => Written(p, "transition")), Above(now, p => Written(p, "transition")), "transition of the layout or master (and its timing)");
+        Differs(Above(old, p => Animation(before, p)), Above(now, p => Animation(after, p)), "animation of the layout or master");
         var shapes = now.Slide!.Descendants<P.NonVisualDrawingProperties>().Select(p => p.Id?.InnerText).ToHashSet();
         if (Moves(now) && now.Slide.Timing!.Descendants<P.ShapeTarget>().Any(t => !shapes.Contains(t.ShapeId?.Value)))
             lost.Add("animation: it moves a shape that is not on the slide any more");
@@ -439,6 +585,8 @@ public static class DesignDraft
         Gone(@is.SelectMany(i => i.Flaws), was.SelectMany(i => i.Flaws), flaw => flaw);
         foreach (var seen in @is.Where(i => !i.Shared && !i.Unseen && was.Any(w => w.Unseen && w.Said == i.Said))) lost.Add($"{seen.Said}: could not be seen in the deck and can be now");
         Gone(Covered(@is), Covered(was), what => $"{what}: may be covered by something in front of it");
+        Gone(Mirrored(@is), Mirrored(was), name => $"table '{name}': its columns stand from right to left now");
+        Gone(Mirrored(was), Mirrored(@is), name => $"table '{name}': its columns stand from left to right now");
         Gone(Hidden(now), Hidden(old), name => $"shape '{name}': hidden");
         Gone(Hidden(old), Hidden(now), name => $"shape '{name}': was hidden and is shown now");
         Gone(Links(before, old), Links(after, now), link => $"link to {link}: gone");
@@ -465,26 +613,33 @@ public static class DesignDraft
 
     private static bool Off(OpenXmlElement element, string flag) => Attribute(element, flag) is "0" or "false";
 
-    private static string Written(SlidePart slide, string name) =>
-        string.Concat(slide.Slide!.Descendants().Where(e => e.LocalName == name && !PptxReader.Skipped(e)).Select(e => e.OuterXml));
+    // What a slide's layout and master have of something.
+    private static string Above(SlidePart slide, Func<OpenXmlPart, string> read) => string.Concat(Owners(slide).Where(o => o.What is "layout" or "master").Select(o => read(o.Part)));
+
+    // A table drawn from right to left shows the same cells in another order.
+    private static IEnumerable<string> Mirrored(List<Item> items) => items.Select(i => i.Element).OfType<P.GraphicFrame>()
+        .Where(f => f.Descendants<A.TableProperties>().Any(t => t.RightToLeft?.Value == true)).Select(f => f.NonVisualGraphicFrameProperties?.NonVisualDrawingProperties?.Name?.Value ?? "");
+
+    private static string Written(OpenXmlPart part, string name) =>
+        string.Concat(part.RootElement!.Descendants().Where(e => e.LocalName == name && !PptxReader.Skipped(e)).Select(e => e.OuterXml));
 
     // (PowerPoint and other programs write an empty timing tree: only one with a target moves anything)
-    private static bool Moves(SlidePart slide) => slide.Slide!.Timing?.Descendants().Any(e => e.LocalName is "spTgt" or "sldTgt" or "sndTgt" or "inkTgt") == true;
+    private static bool Moves(OpenXmlPart part) => part.RootElement!.GetFirstChild<P.Timing>()?.Descendants().Any(e => e.LocalName is "spTgt" or "sldTgt" or "sndTgt" or "inkTgt") == true;
 
     // The animation, each shape by what it holds: another program numbers the shapes anew, and a number may be another shape's.
-    private static string Animation(Deck deck, SlidePart slide)
+    private static string Animation(Deck deck, OpenXmlPart part)
     {
-        if (!Moves(slide)) return "";
-        var timing = slide.Slide!.Timing!.CloneNode(true);
+        if (!Moves(part)) return "";
+        var timing = part.RootElement!.GetFirstChild<P.Timing>()!.CloneNode(true);
         foreach (var element in timing.Descendants().Where(e => Attribute(e, "spid") is not null))
             element.SetAttribute(new OpenXmlAttribute("spid", "", Holds(Attribute(element, "spid")!)));
         return timing.OuterXml;
 
         string Holds(string id)
         {
-            var named = slide.Slide.Descendants<P.NonVisualDrawingProperties>().FirstOrDefault(p => p.Id?.InnerText == id && !PptxReader.Skipped(p));
+            var named = part.RootElement.Descendants<P.NonVisualDrawingProperties>().FirstOrDefault(p => p.Id?.InnerText == id && !PptxReader.Skipped(p));
             if (named?.Parent?.Parent is not { } shape) return id;
-            string holds = string.Join('\n', Words(slide, shape).Select(w => w.Text).Concat(shape.Descendants<A.Blip>().Select(b => deck.Picture(slide, b) ?? "")));
+            string holds = string.Join('\n', Words(part, shape).Select(w => w.Text).Concat(shape.Descendants<A.Blip>().Select(b => deck.Picture(part, b) ?? "")));
             return holds.Length > 0 ? holds : named.Name?.Value ?? id;
         }
     }
@@ -560,7 +715,7 @@ public static class DesignDraft
         var items = new List<Item>();
         void Add(OpenXmlPart owner, P.CommonSlideData? data, bool shared)
         {
-            foreach (var element in data?.ShapeTree?.Descendants().Where(e => e is P.Shape or P.Picture or P.GraphicFrame && !PptxReader.Skipped(e)).Cast<OpenXmlCompositeElement>() ?? [])
+            foreach (var element in data?.ShapeTree?.Descendants().Where(e => e is P.Shape or P.Picture or P.GraphicFrame or P.ConnectionShape && !PptxReader.Skipped(e)).Cast<OpenXmlCompositeElement>() ?? [])
             {
                 if (shared && IsPlaceholder(element) || element.Ancestors().Prepend(element).Any(a => a.FirstChild?.GetFirstChild<P.NonVisualDrawingProperties>()?.Hidden?.Value == true)) continue;
                 string name = element.FirstChild?.GetFirstChild<P.NonVisualDrawingProperties>()?.Name?.Value ?? "", ours = shared ? " of the layout or master (a logo?)" : "";
@@ -601,16 +756,31 @@ public static class DesignDraft
                             flaws.Add(flaw);
                             unseen |= element is P.Shape;
                         }
+                    if (text is not null && Depth(element) is { Length: > 0 } depth) flaws.Add($"{said}: set in 3D ({depth}), so it may be turned away or stand behind");
                     foreach (var cell in element.Descendants<A.TableCell>().Where(c => c.HorizontalMerge?.Value == true || c.VerticalMerge?.Value == true))
                         if (cell.TextBody is { } gone && Box(gone).Text is var hidden && hidden.Trim('\n').Length > 0) flaws.Add($"text \"{Part(hidden, 0)}\": in a table cell merged away");
                 }
-                items.Add(new(element, said ?? "", picture, text, box, Covers(owner, element), shared, unseen, flaws));
+                // A line covers what is as wide as it is itself: a line, not a frame round something.
+                double line = Line(element);
+                bool stroke = line >= NoLine && box is { } about && line >= Math.Min(about.Width, about.Height);
+                if (stroke) box = new(box!.Value.Left - line / 2, box.Value.Top - line / 2, box.Value.Right + line / 2, box.Value.Bottom + line / 2);
+                items.Add(new(element, said ?? "", picture, text, box, stroke || Covers(owner, element), shared, unseen, flaws));
             }
         }
         foreach (var (part, data) in Shared(slide)) Add(part, data, true);
         Add(slide, slide.Slide!.CommonSlideData, false);
         return items;
     }
+
+    // How wide the line of a shape is that says so itself; 0 for one without, or one that is see-through.
+    private static double Line(OpenXmlElement element) => element.GetFirstChild<P.ShapeProperties>()?.GetFirstChild<A.Outline>() is { Width.Value: var width } line
+        && line.ChildElements.FirstOrDefault(IsFill) is var fill && fill?.LocalName != "noFill" && (fill is null || !Clear(fill)) ? width : 0;
+
+    // The turn and depth a shape with words, its letters or a group round it are set in.
+    private static string Depth(OpenXmlElement shape) => string.Join("; ", shape.ChildElements.Where(e => e.LocalName is "spPr" or "txBody").SelectMany(e => e.LocalName == "txBody" ? e.ChildElements.Where(b => b.LocalName == "bodyPr") : [e])
+        .Concat(shape.Ancestors<P.GroupShape>().Select(g => g.GroupShapeProperties).OfType<OpenXmlElement>())
+        .SelectMany(e => e.ChildElements).Where(e => e.LocalName is "scene3d" or "sp3d").Select(e => e.LocalName == "sp3d" ? "depth " + string.Join(' ', e.GetAttributes().Select(a => a.Value))
+            : string.Join(' ', e.Descendants().Where(d => d.LocalName is "camera" or "rot" && d.Ancestors().All(a => a.LocalName != "lightRig")).SelectMany(d => d.GetAttributes()).Select(a => a.Value))));
 
     private static string Kind(P.GraphicFrame frame) => frame.Graphic?.GraphicData?.Uri?.Value?.Split('/')[^1] switch { "table" => "table", "chart" or "chartex" => "chart", "diagram" => "SmartArt", _ => "object" };
 
@@ -650,9 +820,18 @@ public static class DesignDraft
 
     private static bool IsFill(OpenXmlElement e) => e.LocalName is "solidFill" or "gradFill" or "pattFill" or "blipFill" or "grpFill" or "noFill";
 
-    // More than half transparent.
-    private static bool Clear(OpenXmlElement e) => e.Descendants().Any(d => d.LocalName is "alpha" or "alphaModFix"
-        && int.TryParse(Attribute(d, d.LocalName == "alpha" ? "val" : "amt"), out int part) && part < 50_000);
+    // More than half transparent: a colour's alpha, as the changes it names one after another make it; a picture's.
+    private static bool Clear(OpenXmlElement e) => e.Descendants().Where(d => d.LocalName is "alpha" or "alphaMod" or "alphaOff" or "alphaModFix").GroupBy(d => d.Parent)
+        .Any(colour => colour.Aggregate(1.0, (part, change) => (change.LocalName, Percent(Attribute(change, change.LocalName == "alphaModFix" ? "amt" : "val"))) switch
+        {
+            (_, null) => part,
+            ("alpha", { } to) => to,
+            ("alphaOff", { } by) => part + by,
+            (_, { } by) => part * by
+        }) < 0.5);
+
+    // (another way to write a percentage is a fault of the draft)
+    private static double? Percent(string? value) => int.TryParse(value, out int part) ? part / 100_000.0 : null;
 
     // Filled, and not more than half transparent.
     private static bool Covers(OpenXmlPart owner, OpenXmlCompositeElement element)
@@ -661,6 +840,8 @@ public static class DesignDraft
         switch (element)
         {
             case P.Picture picture: return picture.BlipFill is not { } blip || !Clear(blip);
+            case P.ConnectionShape: return false; // (nothing but its line)
+            case P.Shape { UseBackgroundFill.Value: true }: return true; // filled with the slide's background
             case P.Shape shape:
                 var fill = shape.ShapeProperties?.ChildElements.FirstOrDefault(IsFill);
                 if (fill?.LocalName == "grpFill") fill = shape.Ancestors<P.GroupShape>().Select(g => g.GroupShapeProperties?.ChildElements.FirstOrDefault(IsFill)).FirstOrDefault(f => f is not null && f.LocalName != "grpFill");

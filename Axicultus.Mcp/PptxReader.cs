@@ -182,7 +182,7 @@ public static class PptxReader
             (choice.Requires?.Value ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).All(prefix =>
                 choice.LookupNamespace(prefix)?.StartsWith("http://schemas.microsoft.com/office/", StringComparison.Ordinal) == true));
 
-    // The parts the SDK may parse (XML and relationships) are inflated and counted before it loads any. Pictures, sound,
+    // The parts the SDK may parse (XML and relationships) are inflated, counted and looked at for their depth before it loads any. Pictures, sound,
     // video and embedded objects are never inflated: their size does not matter to the reader. A part counts as XML when
     // its content type says so, or when it has none, so a slide renamed to another extension is still counted.
     internal static void CheckPartSizes(Stream package)
@@ -215,7 +215,7 @@ public static class PptxReader
                 string? type = overrides.GetValueOrDefault(entry.FullName) ?? defaults.GetValueOrDefault(Path.GetExtension(entry.FullName).TrimStart('.'));
                 if (type is not null && !type.Contains("xml", StringComparison.OrdinalIgnoreCase)) continue;
                 using var stream = entry.Open();
-                DataRoot.Drain(stream, entry.FullName, Stream.Null);
+                DataRoot.RefuseDeep(DataRoot.ReadCapped(stream, entry.FullName), entry.FullName);
             }
         }
     }

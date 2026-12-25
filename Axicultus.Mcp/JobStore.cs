@@ -225,17 +225,30 @@ public sealed class JobStore
         var problems = new List<string>();
         foreach (string recipe in Directory.Exists(root.RecipesFolder) ? Directory.EnumerateFiles(root.RecipesFolder, "*.json") : [])
         {
+            // Whatever is wrong with one recipe or one entry (no object, half a character, a path no path can be, held by another program): the others count.
+            bool open = false;
             try
             {
                 using var document = JsonDocument.Parse(DataRoot.ReadJson(recipe), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
                 if (!document.RootElement.TryGetProperty("editableFiles", out var files) || files.ValueKind != JsonValueKind.Array) continue;
                 foreach (var file in files.EnumerateArray())
-                    // (a path with a character no path has would throw, and hide every entry after it)
-                    if (file.ValueKind != JsonValueKind.String || file.GetString() is not { } listed || listed.Contains('\0') || DataRoot.LocalPathProblem(listed) is not null)
-                        problems.Add($"{recipe}: {file.GetRawText()} is no full path of this PC");
-                    else if (Path.GetFullPath(listed).Equals(full, StringComparison.OrdinalIgnoreCase)) return HoldFile(full);
+                {
+                    bool isPath = false;
+                    try
+                    {
+                        if (file.ValueKind == JsonValueKind.String && file.GetString() is { } listed && !listed.Contains('\0') && DataRoot.LocalPathProblem(listed) is null)
+                        {
+                            open |= Path.GetFullPath(listed).Equals(full, StringComparison.OrdinalIgnoreCase);
+                            isPath = true;
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { }
+                    if (!isPath) problems.Add($"{recipe}: {(file.GetRawText() is { Length: > 200 } raw ? raw[..200] + "…" : file.GetRawText())} is no full path of this PC");
+                }
             }
             catch (JsonException ex) { problems.Add($"{recipe} is not valid JSON ({ex.Message})"); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { problems.Add($"{recipe} cannot be read as a recipe ({(ex is InvalidOperationException ? "it holds no object" : ex.Message)})"); }
+            if (open) return HoldFile(full);
         }
         if (AddedInJob(full, job, out string? why)) return HoldFile(full);
         why ??= AdderOf(full) is not var (added, adder) ? null
@@ -281,12 +294,12 @@ public sealed class JobStore
         : $" It was added on {added.Added:yyyy-MM-dd} in job {job}, and the {EditDays} days are over in which that job may change it: only editableFiles opens it now.";
 
     /// <summary>Null when the first folder of <paramref name="full"/> in the service folder is the year of <paramref name="day"/> or
-    /// the next one (the user's decision, 2026-12-25), else what to say.</summary>
-    internal static string? YearFolderProblem(string full, string folder, DateTime day)
+    /// the next one (the user's decision, 2026-12-25), else what to say; <paramref name="what"/> begins it.</summary>
+    internal static string? YearFolderProblem(string full, string folder, DateTime day, string what = "A new file goes into the folder of its year")
     {
         string[] parts = Path.GetRelativePath(folder, full).Split(Path.DirectorySeparatorChar), years = [$"{day.Year:0000}", $"{day.Year + 1:0000}"];
         return parts.Length > 1 && years.Contains(parts[0]) ? null
-            : $"A new file goes into the folder of its year: {Path.Combine(folder, years[0])} (this year) or {Path.Combine(folder, years[1])} (next year), " +
+            : $"{what}: {Path.Combine(folder, years[0])} (this year) or {Path.Combine(folder, years[1])} (next year), " +
               $"but '{full}' is in neither.";
     }
 
@@ -796,10 +809,10 @@ public sealed class JobStore
 
     /// <summary>Copies <paramref name="source"/> to a name nothing has yet, block by block through a temp file in the same folder,
     /// and gives the length and SHA-256 of what was written. Refused, with nothing left: a source that changed meanwhile, or
-    /// that is not the file <paramref name="checkedSha"/> was made from.</summary>
-    internal static (long Length, string Sha) CopyNew(string source, string target, string? checkedSha, Action? afterBlock)
+    /// that is not the file <paramref name="checkedSha"/> was made from. The temp file is recorded, as those of <see cref="Change(string, string, string, string, string)"/>.</summary>
+    internal (long Length, string Sha) CopyNew(string source, string target, string? checkedSha, Action? afterBlock)
     {
-        string temp = TempOf(target);
+        string temp = BeginTemp(target);
         try
         {
             var before = new FileInfo(source);
@@ -807,6 +820,7 @@ public sealed class JobStore
             var time = before.LastWriteTimeUtc;
             string sha = "";
             using (var from = OpenComplete(source)) WriteNew(temp, to => (length, sha) = CopyBlocks(from, to, expected, afterBlock));
+            MarkTemp(temp, sha);
             afterBlock?.Invoke();
             var after = new FileInfo(source);
             if (!after.Exists || length != expected || after.Length != expected || after.LastWriteTimeUtc != time || checkedSha is not null && sha != checkedSha)
@@ -815,7 +829,7 @@ public sealed class JobStore
             File.Move(temp, target);
             return (length, sha);
         }
-        finally { File.Delete(temp); }
+        finally { EndTemp(temp); }
     }
 
     // Nobody may be writing it, also not one that shares it: its length may be there before its bytes are.

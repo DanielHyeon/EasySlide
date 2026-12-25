@@ -255,6 +255,28 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
         return copy.ToArray();
     }
 
+    /// <summary>How deep an element of a file may stand: PowerPoint and Hangul stay far below it.</summary>
+    internal const int MaxDepth = 256;
+
+    /// <summary>Refuses XML whose elements stand in each other without end: whoever loads or walks it calls itself for each level, and a full stack
+    /// ends the server without a word. What is no XML is left to its reader.</summary>
+    internal static void RefuseDeep(byte[] xml, string what)
+    {
+        if (TooDeep(xml)) throw new InvalidDataException($"{what} is nested deeper than {MaxDepth} levels, which no program writes; the file is refused.");
+    }
+
+    internal static bool TooDeep(byte[] xml)
+    {
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(new MemoryStream(xml), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+            while (reader.Read())
+                if (reader.Depth > MaxDepth) return true;
+        }
+        catch (System.Xml.XmlException) { }
+        return false;
+    }
+
     /// <summary>Reads <paramref name="source"/> to its end into <paramref name="destination"/> (Stream.Null only counts).</summary>
     public static void Drain(Stream source, string what, Stream destination)
     {

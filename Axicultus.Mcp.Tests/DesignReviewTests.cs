@@ -171,16 +171,16 @@ public sealed partial class DesignTests
         ["layoutShown"] = ("the layout or master shows text the deck does not show there: \"산소망 예배\"", d => d.Slide(3).Slide!.ShowMasterShapes = false, d => d.Slide(3).Slide!.ShowMasterShapes = null),
         ["layoutUnhidden"] = ("the layout or master shows text the deck does not show there: \"산소망 예배\"", d => d.Layout().Descendants<P.Shape>().Single().NonVisualShapeProperties!.NonVisualDrawingProperties!.Hidden = true, d => d.Layout().Descendants<P.Shape>().Single().NonVisualShapeProperties!.NonVisualDrawingProperties!.Hidden = null),
         ["layoutTable"] = ("the layout or master shows text the deck does not show there: \"유치부\"", null, d => d.Layout().CommonSlideData!.ShapeTree!.Append(new P.GraphicFrame(DesignDecks.Rooted(DesignDecks.Table)))),
-        ["layoutTwoForms"] = ("in another form for other programs", null, d => DesignTricks.TwoForms(d.Layout().Descendants<P.Shape>().Single(), "다른 말")),
-        ["twoForms"] = ("in another form for other programs", null, d => DesignTricks.TwoForms(DesignDecks.Shape(d.Slide(3), 2), "다른 말")), // [W04]
-        ["twoFormsSameWords"] = ("in another form for other programs", null, d => DesignTricks.TwoForms(DesignDecks.Shape(d.Slide(3), 2), "맺음")),
-        ["formOfAPanel"] = ("in another form for other programs", null, d => d.Tree(3).Append(new AlternateContent(
+        ["layoutTwoForms"] = (Blocks, null, d => DesignTricks.TwoForms(d.Layout().Descendants<P.Shape>().Single(), "다른 말")),
+        ["twoForms"] = (Blocks, null, d => DesignTricks.TwoForms(DesignDecks.Shape(d.Slide(3), 2), "다른 말")), // [W04]
+        ["twoFormsSameWords"] = (Blocks, null, d => DesignTricks.TwoForms(DesignDecks.Shape(d.Slide(3), 2), "맺음")),
+        ["formOfAPanel"] = (Blocks, null, d => d.Tree(3).Append(new AlternateContent(
             $"""<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:zz="http://schemas.microsoft.com/office/nothing/2099/main"><mc:Choice Requires="zz"/><mc:Fallback>{DesignDecks.Panel().OuterXml}</mc:Fallback></mc:AlternateContent>"""))),
-        ["oldForm"] = ("Slide 3: the words of text box 3", d => Known(d, "새 모양", "옛 모양"), d => d.Tree(3).Descendants<AlternateContentFallback>().Single().Descendants<A.Text>().Single().Text = "다른 모양"),
-        ["newForm"] = ("Slide 3: the words of text box 2", d => Known(d, "새 모양", "옛 모양"), d => d.Tree(3).Descendants<AlternateContentChoice>().Single().Descendants<A.Text>().Single().Text = "다른 모양"),
-        ["layoutOldForm"] = ("the layout or master shows text the deck does not show there: \"다른 모양\"", d => d.Layout().CommonSlideData!.ShapeTree!.Append(Forms("새 모양", "옛 모양")), d => d.Layout().Descendants<AlternateContentFallback>().Single().Descendants<A.Text>().Single().Text = "다른 모양"),
+        ["oldForm"] = (Blocks, d => Known(d, "새 모양", "옛 모양"), d => d.Tree(3).Descendants<AlternateContentFallback>().Single().Descendants<A.Text>().Single().Text = "다른 모양"),
+        ["newForm"] = (Blocks, d => Known(d, "새 모양", "옛 모양"), d => d.Tree(3).Descendants<AlternateContentChoice>().Single().Descendants<A.Text>().Single().Text = "다른 모양"),
+        ["layoutOldForm"] = (Blocks, d => d.Layout().CommonSlideData!.ShapeTree!.Append(Forms("새 모양", "옛 모양")), d => d.Layout().Descendants<AlternateContentFallback>().Single().Descendants<A.Text>().Single().Text = "다른 모양"),
         ["layoutMadeVisible"] = ("the layout or master shows text the deck does not show there: \"산소망 예배\"", d => (d.Layout().Descendants<A.Run>().Single().RunProperties ??= new()).PrependChild(new A.NoFill()), d => d.Layout().Descendants<A.NoFill>().Single().Remove()),
-        ["foreignBody"] = ("Slide 3: a text box of the deck is not in the draft", null, d => // (what a program may leave out unread)
+        ["foreignBody"] = (Skipping, null, d => // (what a program may leave out unread)
         {
             var slide = d.Slide(3).Slide!;
             slide.AddNamespaceDeclaration("zz", "http://schemas.microsoft.com/office/nothing/2099/main");
@@ -197,7 +197,7 @@ public sealed partial class DesignTests
         }, d => d.Slide(3).ChartParts.Single().ChartDrawingPart!.UserShapes!.Descendants<A.Text>().Single().Text = "다른 목표"),
         ["startAt"] = ("Slide 3: a number starts at 5 in the draft and at 1 in the deck", Numbered, d => d.Tree(3).Descendants<A.AutoNumberedBullet>().Single().StartAt = 5), // [W18]
         ["firstSlideNumber"] = ("The first slide number is 10 in the draft and 1 in the deck", null, d => d.PresentationPart!.Presentation!.FirstSlideNum = 10), // [W19]
-        ["extension"] = ("Slide 3: a text box of the deck is not in the draft", null, d => // [W17]
+        ["extension"] = (Strange, null, d => // [W17]
         {
             DesignDecks.Shape(d.Slide(3), 2).Remove();
             d.Tree(3).Append(new P.ExtensionListWithModification(DesignDecks.Rooted("<p:extLst><p:ext uri=\"{11111111-2222-3333-4444-555555555555}\"><p:txBody><a:bodyPr/><a:p><a:r><a:t>맺음</a:t></a:r></a:p></p:txBody></p:ext></p:extLst>")));
@@ -210,6 +210,10 @@ public sealed partial class DesignTests
             paragraph.Elements<A.Break>().Single().Remove();
             paragraph.InsertAfterSelf(second);
         }),
+        // (told or passed over before the second review; a block that PowerPoint works out stays as it is now)
+        ["transitionInTwoForms"] = (Blocks, null, d => d.Slide(3).Slide!.Append(Two("slow", "slow"))),
+        ["oldTransition"] = (Blocks, d => d.Slide(3).Slide!.Append(Two("slow", "slow")), d => { d.Slide(3).Slide!.Descendants<AlternateContent>().Single().Remove(); d.Slide(3).Slide!.Append(Two("slow", "fast")); }),
+        ["lettersForOldProgramsOnly"] = (Blocks, Formula, d => d.Tree(3).Descendants<AlternateContentFallback>().Single().Descendants<A.RunProperties>().Single().FontSize = 100),
         ["chartValue"] = ("Slide 3: the words", ChartValue, d => d.Slide(3).ChartParts.Single().ChartSpace!.Descendants().Single(e => e.LocalName == "v").InsertAfterSelf(new DocumentFormat.OpenXml.Drawing.Charts.NumericValue("61"))), // [mutation 9]
     };
 
@@ -359,7 +363,6 @@ public sealed partial class DesignTests
             (copy.BlipFill!.Blip!.Embed, copy.NonVisualPictureProperties!.NonVisualDrawingProperties!.Name) = ("rIdNew", "새 로고");
             d.Layout().CommonSlideData!.ShapeTree!.Append(copy);
         }),
-        ["transitionInTwoForms"] = ("[3] transition (and its timing): new", null, d => d.Slide(3).Slide!.Append(Two("slow", "slow"))), // (no shape in another form: told, not refused)
         ["turnedGroup"] = ("[1] text \"묶음 안의 글↵둘째 줄\": reaches outside the slide", null, d => Turned(d, 90_000_000)), // [W15]
         ["threePanels"] = ("[3] text \"맺음\": may be covered", null, d => ThreePanels(d, 2)), // [W16]
         ["tableOutside"] = ("[1] table '표': reaches outside the slide", null, d => DesignTricks.Frame(d, x => x.Replace("x=\"6000000\"", "x=\"60000000\""))), // [W09]
@@ -486,8 +489,6 @@ public sealed partial class DesignTests
         ["koreanCapitals"] = (null, d => d.Letters().Capital = A.TextCapsValues.All),
         ["masterBulletsOfAPlainBox"] = (MasterBullets, NoMasterBullets), // [L09 as the probe had it: a text box takes no body style, so nobody sees a change]
         ["newSlideIds"] = (null, d => { uint id = 700; foreach (var slide in d.PresentationPart!.Presentation!.SlideIdList!.Elements<P.SlideId>()) slide.Id = id++; }), // [mutation 5]
-        ["oldTransition"] = (d => d.Slide(3).Slide!.Append(Two("slow", "slow")), d => { d.Slide(3).Slide!.Descendants<AlternateContent>().Single().Remove(); d.Slide(3).Slide!.Append(Two("slow", "fast")); }), // [mutation 18]
-        ["lettersForOldProgramsOnly"] = (Formula, d => d.Tree(3).Descendants<AlternateContentFallback>().Single().Descendants<A.RunProperties>().Single().FontSize = 100), // [mutation 7]
         ["language"] = (null, d => (d.Letters().Language, d.Letters().SpellingError) = ("en-US", true)), // [W24]
     };
 
@@ -520,14 +521,6 @@ public sealed partial class DesignTests
     {
         byte[] faulty = TestPackages.Change(DesignDecks.Edit(original, d => DesignDecks.Shape(d.Slide(1), 2).ShapeProperties!.Append(new A.Transform2D())), zip => TestPackages.Put(zip, "ppt/media/other.xyz", "x"));
         Assert.Empty(Told(faulty, TestPackages.Change(faulty, zip => TestPackages.Put(zip, "docProps/x.xml", "<x/>"))));
-    }
-
-    [Fact]
-    public void APictureOnlyOldProgramsShowIsNoLoss()
-    {
-        const string mc = "http://schemas.openxmlformats.org/markup-compatibility/2006", p14 = "http://schemas.microsoft.com/office/powerpoint/2010/main";
-        Assert.Empty(Told(d => { var old = d.Tree(2).Descendants<AlternateContentFallback>().Single(); old.Descendants<P.Picture>().Single().Remove(); old.Append(DesignDecks.Panel()); },
-            d => d.Tree(2).Append(new AlternateContent($"""<mc:AlternateContent xmlns:mc="{mc}" xmlns:p14="{p14}"><mc:Choice Requires="p14">{DesignDecks.Panel("""<a:off x="9000000" y="0"/><a:ext cx="1000" cy="1000"/>""").OuterXml}</mc:Choice><mc:Fallback>{Photo(d).OuterXml}</mc:Fallback></mc:AlternateContent>"""))));
     }
 
     // --- M3: a font this PC does not have, wherever it is named ---
@@ -783,7 +776,7 @@ public sealed partial class DesignTests
         }
         string message = Refused(() => Tools.DesignDraftTool(List, path, Draft()));
         Assert.Contains("Only a deck in the folder of this service's year is redesigned", message);
-        Assert.Contains(JobStore.YearFolderProblem(path, service, Then())!, message); // the one rule of all tools
+        Assert.Contains(JobStore.YearFolderProblem(path, service, Then(), "Only a deck in the folder of this service's year is redesigned")!, message); // the one rule of all tools
         string job = Drafted0();
         Assert.Contains("Only a deck in the folder", Refused(() => Tools.DesignApply(List, path, job, true)));
     }

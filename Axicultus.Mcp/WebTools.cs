@@ -446,7 +446,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             var (from, note, checkedSha) = ServiceSource(source);
             if (!Path.GetExtension(file).Equals(Path.GetExtension(source), StringComparison.OrdinalIgnoreCase))
                 throw new McpException($"'{target}' must end in {Path.GetExtension(source)} as its source does. Nothing was added.");
-            return AddNew(list, folder, file, target, note, new FileInfo(from).Length, job, () => JobStore.CopyNew(from, file, checkedSha, DuringCopy));
+            return AddNew(list, folder, file, target, note, new FileInfo(from).Length, job, () => jobs.CopyNew(from, file, checkedSha, DuringCopy));
         }, "was not added");
 
     [McpServerTool(Name = "picture_deck_create", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -484,7 +484,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             {
                 var (readBack, changes) = PictureDeck.Make(made, pictures, ScoreDeck.ScoresFolder(root), jobs.Limits);
                 var added = AddNew(list, folder, file, target, "picture_deck_create: " + string.Join("; ", pictures.Select(p => p.Picture)), new FileInfo(made).Length, job,
-                    () => JobStore.CopyNew(made, file, null, null));
+                    () => jobs.CopyNew(made, file, null, null));
                 return new PictureDeckResult(added.Path, added.Job, added.Size, added.Sha256, readBack.Slides.Count, changes, added.Note);
             }
             finally { Delete(work); }

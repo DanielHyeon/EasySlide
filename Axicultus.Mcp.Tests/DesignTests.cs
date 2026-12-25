@@ -731,7 +731,7 @@ public sealed partial class DesignTests : IDisposable
 
 // The one test with PowerPoint: the real pictures of a draft, and a drafted and an applied deck open with the alerts on without a question.
 [Collection(PowerPointCollection.Name)]
-public class DesignPowerPointTests
+public partial class DesignPowerPointTests
 {
     [PowerPointFact]
     public void ADraftIsDrawnAndTheAppliedDeckOpensWithoutAQuestion()

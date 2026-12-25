@@ -119,6 +119,13 @@ public static class TestPackages
         return reader.ReadToEnd();
     }
 
+    /// <summary>The XML of all parts whose name begins so, one after another.</summary>
+    public static string ReadAll(byte[] deck, string start)
+    {
+        using var zip = new ZipArchive(new MemoryStream(deck));
+        return string.Concat(zip.Entries.Where(e => e.FullName.StartsWith(start, StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)).Select(e => Read(zip, e.FullName)));
+    }
+
     public static void Put(ZipArchive zip, string name, string text) => Put(zip, name, Encoding.UTF8.GetBytes(text));
 
     public static void Put(ZipArchive zip, string name, byte[] bytes)
