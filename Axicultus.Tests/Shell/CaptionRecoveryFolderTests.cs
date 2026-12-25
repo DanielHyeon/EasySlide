@@ -67,6 +67,8 @@ public sealed class CaptionRecoveryFolderTests : IDisposable
         Assert.Equal(bytes, await File.ReadAllBytesAsync(_folder.GetFiles("*.json").Single().FullName));
         await Save(Draft("second", second));
         Assert.Equal(("old", "second"), (Read(first), Read(second)));
+        await File.WriteAllTextAsync(_folder.GetFiles("*.json").Single(file => File.ReadAllText(file.FullName).Contains("\"old\"")).FullName, "{");
+        Assert.Equal("before", Read(first)); // (its backup is the folder's too)
     }
 
     // The order is journalled before the caption tab was ever opened: the old draft's text stays with it.
