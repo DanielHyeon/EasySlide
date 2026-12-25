@@ -331,6 +331,34 @@ public partial class MainViewModelTests
         rig.Options.Should().Be((60, 0, true, false, false, (string?)null));
     }
 
+    // Open question for the user: a row that carries no media field still gets the default of the list before. Pinned so that it
+    // does not change unnoticed, not because it is wanted.
+    [Fact]
+    public async Task MediaRow_WithoutAnyField_StillGetsTheDefaultOfTheListBefore()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, MutedList, "");
+        await OpenNextListAsync(folder, rig, "", "");
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        rig.Options.Should().Be((70, 0, true, false, false, (string?)null));
+    }
+
+    [Fact]
+    public async Task RowsRecoveredFromAnotherList_TakeNothingFromTheOpenOne()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, MutedList, "52=60>");
+        rig.Vm.LoadRecoveredQueue([rig.Vm.Queue[0]], "another").Should().BeTrue();
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        rig.Options.Should().Be((60, 0, false, false, true, (string?)null));
+    }
+
     private sealed class RowRecorder : IMediaPlaybackBackend
     {
         public List<string> Calls { get; } = [];
@@ -443,6 +471,7 @@ public partial class MainViewModelTests
         rig.Output.MoveTo(rig.Output.Current.Display!, windowed);
         rig.Vm.OutputItem = rig.Vm.Queue[0];
         rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null); // (paused; the window is on the row's monitor already)
         rig.Output.Current.Placement.IsWindowed.Should().BeFalse();
 
         rig.Vm.OutputItem = rig.Vm.Queue[1];
@@ -481,5 +510,47 @@ public partial class MainViewModelTests
         rig.Vm.PlayOutputMediaCommand.Execute(null);
         rig.Output.Current.Display!.Id.Should().Be(ThirdScreen, "the play button moves it");
         rig.Playback.Current.OutputDisplayId.Should().Be(ThirdScreen);
+    }
+
+    // The window does not move here, so nothing but the send itself can name its monitor.
+    [Theory]
+    [InlineData("live")]
+    [InlineData("hidden")]
+    [InlineData("restart")]
+    public async Task RowWithItsOwnMonitor_SentToAWindowThatStays_TheStateNamesThatMonitor(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "", $"56={ThirdScreen}>");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        if (how == "hidden") await rig.Vm.HideOutputCommand.ExecuteAsync(null);
+
+        await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
+        if (how == "restart")
+        {
+            rig.Vm.Media.Unload();
+            await rig.Vm.RestartCurrentItemCommand.ExecuteAsync(null);
+        }
+
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Output.Current.Display!.Id.Should().Be(UsualDisplay.Id);
+        rig.Playback.Current.OutputDisplayId.Should().Be(UsualDisplay.Id);
+    }
+
+    [Fact]
+    public async Task RowsMonitorGivenByItsName_AndTheWindowMovedByTheOperator_AreNamedById()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "56=Side>");
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Output.Current.Display!.Id.Should().Be(ThirdScreen);
+        rig.Playback.Current.OutputDisplayId.Should().Be(ThirdScreen);
+
+        rig.Vm.SelectedOutputDisplay = OperatorDisplay;
+
+        rig.Output.Current.Display!.Id.Should().Be(OperatorDisplay.Id);
+        rig.Playback.Current.OutputDisplayId.Should().Be(OperatorDisplay.Id);
     }
 }
