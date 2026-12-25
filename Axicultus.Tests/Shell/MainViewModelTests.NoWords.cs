@@ -124,13 +124,18 @@ public partial class MainViewModelTests
         (sut.Queue[0].Lyrics ?? "").Should().Be(shown);
     }
 
-    // A typed row and a passage have no file: their title stands in for words, as before.
-    [Fact]
-    public void TypedRowWithoutWords_StillShowsItsTitle()
-    {
-        LiveSessionService.CreateSnapshot(LiveSessionSnapshot.Off, new LiveQueueItem("text:1", "환영", LiveItemKinds.Notice), "", LiveState.Active, false, false)
-            .CurrentItemBodyText.Should().Be("환영");
-    }
+    // A typed row has no file: its title stands in for words, as before. Any row that is titled after a file has none, also
+    // when it is sent as it is, without its pages cut.
+    [Theory]
+    [InlineData("text:1", "환영", null, "환영")]
+    [InlineData("esw:I:x", "notice.esi", @"C:\none\notice.esi", "")]
+    [InlineData("esw:T:x", "환영", @"C:\none\notice.txt", "")]
+    [InlineData("esw:T:x", @"C:\none\notice.txt", null, "")]
+    [InlineData("esw:W:x", @"C:\none\notice.docx", null, "")]
+    [InlineData("infoscreen:notice", "notice", null, "")] // (of the library)
+    public void RowWithoutWords_ShowsItsTitleOnlyWhenItIsNoFiles(string id, string title, string? path, string shown)
+        => Drawn(LiveSessionService.CreateSnapshot(LiveSessionSnapshot.Off, new LiveQueueItem(id, title, LiveItemKinds.Notice) { ContentPath = path },
+            "", LiveState.Active, false, false)).Should().Be(shown);
 
     // The words are taken out of an info screen while the list is open.
     [Theory]
