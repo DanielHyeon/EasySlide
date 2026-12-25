@@ -185,6 +185,8 @@ internal static partial class Program
         ["a086b"] = A086Kept,
         ["a117"] = A117Phase,
         ["a118"] = A118Phase,
+        ["a124"] = A124Phase,
+        ["a124ppt"] = A124PowerPointPhase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
