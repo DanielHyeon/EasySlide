@@ -378,6 +378,7 @@ public sealed class SettingsKeepTests : IDisposable
     [InlineData("Axicultus/MainWindow.xaml.cs", "SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth,")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "_livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height), place);")]
     [InlineData("Axicultus/Shell/ManageWorshipListsWindow.xaml.cs", "await _viewModel.SaveWorshipListAsync(NameBox.Text, name => Replace(\"ListExists\", name));")]
+    [InlineData("Axicultus/Localization/Text/ManageWorshipListsWindow.ko.resx", "덮어쓰면 그 예배 순서의 지금 내용은 사라집니다.</value>")]
     [InlineData("Axicultus/Shell/ManageWorshipListsWindow.xaml.cs", "MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "var place = PlaceOf(this, BrowserRow.ActualHeight, WorshipQueueRow.ActualHeight);")]
     [InlineData("Axicultus/App.xaml.cs", "GetRequiredService<ISettingsService>().LoadProblem is { } problem)")]
