@@ -43,6 +43,28 @@ internal static partial class Program
         return a.Where((p, i) => Off(p, b[i]) > 24).Count() / (double)a.Length;
     }
 
+    // Where the changed points lie: a small spot of another program is told from the scene.
+    private static string A128Where(Rectangle screen, int[] a, int[] b)
+    {
+        int columns = (screen.Width - 4 + 7) / 8;
+        var spots = Enumerable.Range(0, a.Length).Where(i => a[i] != b[i]).Select(i => new Rectangle(i % columns * 8, i / columns * 8, 8, 8)).ToList();
+        return spots.Count == 0 ? "" : $" in {spots.Aggregate(Rectangle.Union)}";
+    }
+
+    // Only the output window's own place: the rest of the screen belongs to other programs.
+    private static void A128Picture(Rectangle screen, string name)
+    {
+        using var shot = new Bitmap(screen.Width, screen.Height);
+        using (var graphics = Graphics.FromImage(shot)) graphics.CopyFromScreen(screen.Location, System.Drawing.Point.Empty, screen.Size);
+        shot.Save(Path.Combine(_logDirectory, name + ".png"));
+    }
+
+    private static Rectangle A128Place(OutputWindow output)
+    {
+        GetWindowRect(new System.Windows.Interop.WindowInteropHelper(output).Handle, out Rect32 place);
+        return Rectangle.FromLTRB(place.Left, place.Top, place.Right, place.Bottom);
+    }
+
     private static double A128Black(int[] a) => a.Count(p => (p & 255) < 12 && (p >> 8 & 255) < 12 && p >> 16 < 12) / (double)a.Length;
 
     // The screen while and after a change of the operator's: how much of it ever differed from the screen before.
@@ -50,6 +72,7 @@ internal static partial class Program
     {
         var before = A128Read(screen);
         double most = 0;
+        string where = "";
         long first = -1;
         bool stop = false;
         var watch = Stopwatch.StartNew();
@@ -57,9 +80,10 @@ internal static partial class Program
         {
             while (!Volatile.Read(ref stop))
             {
-                double changed = A128Changed(before, A128Read(screen));
+                var now = A128Read(screen);
+                double changed = A128Changed(before, now);
                 if (changed > 0.001 && first < 0) first = watch.ElapsedMilliseconds;
-                most = Math.Max(most, changed);
+                if (changed > most) (most, where) = (changed, A128Where(screen, before, now));
             }
         });
         await change();
@@ -68,9 +92,9 @@ internal static partial class Program
         await reader;
         Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
         var after = A128Read(screen);
-        string line = $"{what}: at most {most:P1} of the screen changed (first after {first} ms), {A128Changed(before, after):P1} at the end; black {A128Black(before):P0} -> {A128Black(after):P0}; media {_vm.Media.State} {_vm.Media.MediaType}, live {_vm.Session.Current.State}";
+        string line = $"{what}: at most {most:P1} of the screen changed{where} (first after {first} ms), {A128Changed(before, after):P1} at the end; black {A128Black(before):P0} -> {A128Black(after):P0}; media {_vm.Media.State} {_vm.Media.MediaType}, live {_vm.Session.Current.State}";
         if (fails) A128(most <= 0.001, line); else Log("A128", "NOTE " + line);
-        if (most > 0.001) ScreenPictures("a128 " + string.Join('_', what.Split(Path.GetInvalidFileNameChars())));
+        if (most > 0.001) A128Picture(screen, "a128 " + string.Join('_', what.Split(Path.GetInvalidFileNameChars())));
     }
 
     private static (string Clip, string Clip2, string Sound) A128Media()
@@ -135,8 +159,7 @@ internal static partial class Program
             await Settle(800);
             await Exec("GoLiveCommand", null, 2500);
             if (OutputWin() is not OutputWindow output) { A128(false, "no output window"); return; }
-            GetWindowRect(new System.Windows.Interop.WindowInteropHelper(output).Handle, out Rect32 place);
-            var screen = Rectangle.FromLTRB(place.Left, place.Top, place.Right, place.Bottom);
+            var screen = A128Place(output);
             var secondLive = A128Read(screen);
             _vm.SelectedItem = song;
             await Settle(800);
@@ -194,7 +217,7 @@ internal static partial class Program
                 moved.Add(position);
                 if (i == 0)
                 {
-                    ScreenPictures(panel ? "a128-plays-panel" : "a128-plays");
+                    A128Picture(screen, panel ? "a128-plays-panel" : "a128-plays");
                     await Select(song2);
                     await Settle(700);
                     var (one, two) = (_vm.Media.Position, _vm.Media.Source);
@@ -220,7 +243,7 @@ internal static partial class Program
             await Settle(1000);
             await Exec("GoLiveCommand", null, 2500);
             Log("A128", $"NOTE {with}the video row live, not played: black {A128Black(A128Read(screen)):P0}, media {_vm.Media.State}");
-            ScreenPictures(panel ? "a128-video-live-panel" : "a128-video-live");
+            A128Picture(screen, panel ? "a128-video-live-panel" : "a128-video-live");
             foreach (string state in new[] { "not played", "stopped" })
             {
                 foreach (var row in new[] { video2, mp3, song })
@@ -245,11 +268,15 @@ internal static partial class Program
             _vm.SelectedItem = song;
             await Settle(500);
             if (OutputWin() is null) await Exec("OpenOutputCommand", null, 1500);
-            var open = A128Read(screen);
-            await A128Same(screen, $"{with}no show, the output window open, video row selected", () => Select(video));
+            // (without a show the window need not fill the screen; its frame and the shadow beside it are left out)
+            Rectangle Inside() => OutputWin() is { } window ? Rectangle.Inflate(A128Place(window), -48, -48) : screen;
+            var opened = Inside();
+            var open = A128Read(opened);
+            await A128Same(opened, $"{with}no show, the output window open, video row selected", () => Select(video));
             await Exec("CloseOutputCommand", null, 1500);
             await Exec("OpenOutputCommand", null, 2000);
-            A128(OutputWin() is not null && A128Changed(open, A128Read(screen)) <= 0.001, $"{with}no show, the output window opens with the video row selected: black {A128Black(A128Read(screen)):P0}, media {_vm.Media.State}");
+            var again = A128Read(Inside());
+            A128(OutputWin() is not null && Inside().Size == opened.Size && A128Changed(open, again) <= 0.001, $"{with}no show, the output window opens with the video row selected: black {A128Black(again):P0}, media {_vm.Media.State}");
         }
         finally
         {

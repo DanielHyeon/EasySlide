@@ -193,6 +193,17 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     });
 
     [Fact]
+    public void AClipThatFailsWhilePlaying_GivesTheLiveItemBack() => Run(s =>
+    {
+        s.Session.GoLive(s.Song2 with { ContentPath = "words.txt" }, "Display 2");
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken"));
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
     public void AFileThatOpensTheDirectShowWay_IsNotSeenBeforePlayEither() => Run(s =>
     {
         s.GoLive(s.Song);
@@ -259,6 +270,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.GoLive(s.Clip);
         s.Vm.SelectedItem = s.Song;
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Empty);
+        s.Vm.SelectedItem = s.Clip;
+        s.ClipIsSeen.Should().BeFalse("its own row is only selected again");
         s.Vm.SelectedItem = s.Clip2;
         s.ClipIsSeen.Should().BeFalse();
 
@@ -293,6 +306,9 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Vm.Media.StopCommand.Execute(null);
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
         s.ClipIsSeen.Should().BeFalse();
+
+        s.GoLive(s.Clip);
+        s.ClipIsSeen.Should().BeTrue("now it is sent");
     });
 
     [Fact]

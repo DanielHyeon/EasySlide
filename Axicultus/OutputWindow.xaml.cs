@@ -112,7 +112,7 @@ public partial class OutputWindow : Window, IOutputSurface
         UpdateCameraPanel();
     }
 
-    private bool _clipShown = true;
+    private bool _clipShown;
 
     // a128: a selected media row is loaded into this window's player for a fast start, and a loaded player draws black. It is
     // shown from play on, or from the moment its own row goes live. Loading another clip never brings it on the screen.
@@ -121,8 +121,8 @@ public partial class OutputWindow : Window, IOutputSurface
         if (_playback?.Current is not { } media) return;
         string? live = _viewModel?.LiveMediaPath;
         bool sent = sceneChanged && live is not null && string.Equals(live, media.Source, StringComparison.OrdinalIgnoreCase);
-        // (a sound file has no picture, and the player over the slides has a window of its own)
-        _clipShown = media is { PlayerDisplay: null, MediaType: not "Audio" } && media.State switch
+        // (a sound file has no picture)
+        _clipShown = media.MediaType != "Audio" && media.State switch
         {
             MediaPlaybackState.Playing or MediaPlaybackState.Paused => true,
             MediaPlaybackState.Stopped => _clipShown || sent,
