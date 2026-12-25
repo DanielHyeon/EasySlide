@@ -83,5 +83,12 @@ State (2026-12-25, branch `feat/a122-mcp-redesign`): 4.1-4.5 written, not instal
 ## Closing
 Texts (after the re-review of the whole change, 2026-12-25): a text file that is neither sound UTF-8 nor sound cp949, or UTF-16 with half a letter pair or an odd last byte, is read with U+FFFD at each damaged place, told, and never written. Such a file is shown in the reading with fewer damaged places, UTF-8 for as many; more Hangul letters than damaged places in the UTF-8 reading say UTF-8 without that comparison. Known limit: a damaged UTF-8 text whose bytes happen to be valid cp949, with no more Hangul letters than damaged places, cannot be told from a real cp949 text (3 of 184 one-byte damages of eight very short texts); it is read as cp949 and nothing is told.
 
-- [ ] 5.1 Whole Mcp suite, installer test, a rehearsal on the isolated copy.
+- [x] 5.1 Whole Mcp suite, installer test, a rehearsal on the isolated copy. Cut by the user on 2026-12-26 to the tests of the changed part: the whole suite, `Test-Installer.ps1` and the rehearsal were not run after the merge with main and the switch.
 - [ ] 5.2 Setup exes and installation of the server: only on the user's word (Claude closed).
+
+State (2026-12-26, branch `feat/a122-design-tools-off`): a122 goes into main with the design tools off, by the user's decision of 2026-12-26.
+- The key is `designTools` in `Admin\Mcp\service-prep.json`. Only JSON `true` turns `design_draft` and `design_apply` on. No file, no key, any other value and a file that cannot be read mean off. The server reads it once, at its start.
+- Off: the two tools are not registered. All other tools stay, and `backup_restore` still knows the decks `design_apply` once kept.
+- Task 4.4 (the review of the design tools) stays open in the branch `feat/a122-mcp-redesign`. The key stays off until that review says MERGE.
+- `Install.ps1` is unchanged: it never rewrites a settings file that is there, and a missing key is off. `Build-Installer.ps1` stops when this PC's own `service-prep.json`, which goes to new PCs, has `designTools` with anything but `false`.
+- Run on this branch: `DesignToolsSettingTests`, `ServerProcessTests`, `RecipeFilesTests`, `AppSettingsTests`, `ArgumentTests`, `WpfAppTests`.
