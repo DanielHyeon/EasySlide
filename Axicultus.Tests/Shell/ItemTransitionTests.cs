@@ -190,7 +190,7 @@ public sealed class ItemTransitionTests : IDisposable
     public void ATransitionChosenForTheLiveItemMovesNothing_AndIsPlayedAtItsNextChange(string song) => InAShow([song switch
     {
         "own look" => Song("song:1", "22=4>45=30"),
-        "chords" => Song("song:1", "22=4") with { Notations = "(1;G;0;)(2;D;0;)" },
+        "chords" => Song("song:1", "22=4") with { Notations = "(1;G;0;)(4;D;0;)" },
         _ => Song("song:1", ownFormat: false),
     }], (shell, output) =>
     {
@@ -201,12 +201,31 @@ public sealed class ItemTransitionTests : IDisposable
         shell.SelectedSlideTransitionKindInput = TransitionEffectKind.Heart;
         shell.SelectedItemTransitionKindInput = TransitionEffectKind.Cross;
         Assert.Equal(0, changes);
+        List("Fade", "Fade");
+        Assert.Equal(LyricsTransitionKind.Cross, Played(output)); // the output knows the choice now, not only at the next step
         Page(shell, 1);
         Assert.Equal(LyricsTransitionKind.Heart, Played(output));
         changes = 0;
         ((LiveSessionService)shell.Session).Refresh();
         Assert.Equal(2, changes); // the operator's redraw still draws
     });
+
+    // The chord lines of a text are kept from one publish to the next, so that a choice above is not a new screen.
+    [Fact]
+    public void OtherWordsOrOtherChordsHaveTheirOwnChordLines()
+    {
+        var session = new LiveSessionService();
+        var song = Song("song:1") with { Notations = "(1;G;0;)(4;D;0;)" };
+        session.GoLive(song, "Display 2");
+        var first = session.Current.StageRegion1;
+        session.GoLive(song with { Title = "other" }, "Display 2");
+        Assert.Same(first, session.Current.StageRegion1);
+        session.GoLive(song with { Notations = "(1;Am;0;)(4;D;0;)" }, "Display 2");
+        Assert.Equal(first!.Lyrics, session.Current.StageRegion1!.Lyrics);
+        Assert.Contains("Am", session.Current.StageRegion1!.WithChords);
+        session.GoLive(song with { LyricsPageIndex = 1 }, "Display 2");
+        Assert.Contains("two", session.Current.StageRegion1!.Lyrics);
+    }
 
     // ---- the list's settings ----
 
