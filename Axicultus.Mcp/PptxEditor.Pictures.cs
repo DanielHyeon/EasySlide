@@ -97,11 +97,11 @@ public static partial class PptxEditor
         var beside = session.At(Math.Max(after, 1), "after");
         var given = PictureFile.Load(op.Picture, session.ScoresFolder);
         var layout = PictureLayout(beside);
-        // What the neighbour shows behind its shapes, written on the new slide unless the layout gives the same; when it shows
-        // no background at all, that is written too, so that the layout's own does not appear.
+        // What the neighbour shows behind its shapes, written on the new slide unless the layout gives the same; when no
+        // background is written for it, PowerPoint paints the first background colour: written too, against the layout's own.
         var (background, owner) = PptxReader.Background(beside);
         if (owner == layout || owner is SlideMasterPart or null && layout.SlideLayout?.CommonSlideData?.Background is null) background = null;
-        else background ??= new P.Background(new P.BackgroundProperties(new A.NoFill(), new A.EffectList()));
+        else background ??= new P.Background(new P.BackgroundProperties(new A.SolidFill(new A.SchemeColor { Val = A.SchemeColorValues.Background1 }), new A.EffectList()));
         var shown = beside.SlideLayoutPart!.SlideLayout;
 
         var data = new P.CommonSlideData(new P.ShapeTree(

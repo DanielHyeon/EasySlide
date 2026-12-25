@@ -754,7 +754,7 @@ public class PptxPictureTests
             var behind = PptxReader.Background(slide).Background;
             return ((slide.Slide!.ColorMapOverride?.OverrideColorMapping ?? layout.SlideLayout!.ColorMapOverride?.OverrideColorMapping)?.Background1?.InnerText ?? master.SlideMaster!.ColorMap!.Background1!.InnerText!,
                 slide.Slide.ShowMasterShapes?.Value == false || layout.SlideLayout!.ShowMasterShapes?.Value == false,
-                behind is null || behind.Descendants<A.NoFill>().Any() ? "none" : behind.FirstChild!.LocalName);
+                behind is null || behind.Descendants<A.SchemeColor>().Any(c => c.Parent is A.SolidFill && c.Val?.InnerText == "bg1") ? "none" : behind.FirstChild!.LocalName);
         }
     }
 
@@ -1261,10 +1261,10 @@ public class PptxPicturePowerPointTests
         var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
         try
         {
-            foreach (var (kind, edge, below) in new[]
+            foreach (var (kind, edge, below) in new (string, string, string)[]
             {
                 ("colourMap", "0,176,80", "0,0,0"), ("emptyColourMap", "0,176,80", "255,255,255"), ("hidden", "255,255,255", "255,255,255"),
-                ("noBackground", "0,176,80", "255,255,255"), ("noBackgroundColourMap", "0,176,80", null)
+                ("noBackground", "0,176,80", "255,255,255"), ("noBackgroundColourMap", "0,176,80", "0,0,0")
             })
             {
                 using var root = new WriteRoot();
@@ -1284,7 +1284,7 @@ public class PptxPicturePowerPointTests
                 }).ToList();
                 Directory.Delete(rendered.Folder, recursive: true);
                 Assert.True(drawn[0] == drawn[1], $"{kind}: {drawn[0]} and {drawn[1]}");
-                Assert.Equal((edge, below ?? drawn[0].Below), drawn[0]);
+                Assert.Equal((edge, below), drawn[0]);
             }
         }
         finally
