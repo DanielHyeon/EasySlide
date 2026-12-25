@@ -2369,7 +2369,7 @@ public partial class MainWindow : Window
 
         _bibleDragStarted = true;
         _bibleDragArmed = false; // 한 제스처에서 한 번만 시작.
-        DragDrop.DoDragDrop(BiblePassageBox, new DataObject(typeof(BibleSelection), selection), DragDropEffects.Copy);
+        AppDragDrop.DoDragDrop(BiblePassageBox, new DataObject(typeof(BibleSelection), selection), DragDropEffects.Copy);
     }
 
     // 곡 목록에서 항목 위를 누르면 드래그 후보로 무장(빈 공간 클릭에선 이전 선택 곡이 끌려가지 않도록 항목 위인지 확인).
@@ -2418,7 +2418,7 @@ public partial class MainWindow : Window
         }
 
         _librarySongDragArmed = false; // 한 제스처에서 한 번만 시작.
-        DragDrop.DoDragDrop(LibrarySongList, new DataObject(typeof(Axicultus.Wpf.Data.SongSummary), song), DragDropEffects.Copy);
+        AppDragDrop.DoDragDrop(LibrarySongList, new DataObject(typeof(Axicultus.Wpf.Data.SongSummary), song), DragDropEffects.Copy);
     }
 
     internal static string EditItemMenuHeader(string? title)
@@ -2632,7 +2632,7 @@ public partial class MainWindow : Window
         var data = selections.Count == 1
             ? new DataObject(typeof(InfoScreenSelection), selections[0])
             : new DataObject(typeof(InfoScreenSelection[]), selections.ToArray());
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             InlineInfoScreenList,
             data,
             DragDropEffects.Copy);
@@ -2964,7 +2964,7 @@ public partial class MainWindow : Window
         }
 
         _powerPointDragArmed = false;
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             powerPointList,
             new DataObject(DataFormats.FileDrop, selection.Select(file => file.FilePath).ToArray()),
             DragDropEffects.Copy);
@@ -3216,7 +3216,7 @@ public partial class MainWindow : Window
         }
 
         _mediaDragArmed = false;
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             InlineMediaList,
             new DataObject(DataFormats.FileDrop, selection.Select(file => file.FilePath).ToArray()),
             DragDropEffects.Copy);
@@ -3450,7 +3450,7 @@ public partial class MainWindow : Window
 
         var image = _imageDragCandidate;
         _imageDragCandidate = null;
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             InlineImagesList,
             new DataObject(DataFormats.FileDrop, new[] { image.FilePath }),
             DragDropEffects.Copy);
@@ -4621,7 +4621,7 @@ public partial class MainWindow : Window
         var data = selection.Count == 1
             ? new DataObject(typeof(PraiseBookIndexEntry), selection[0])
             : new DataObject(typeof(PraiseBookIndexEntry[]), selection.ToArray());
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             PraiseBookItems,
             data,
             DragDropEffects.Copy);

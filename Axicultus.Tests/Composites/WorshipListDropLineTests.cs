@@ -685,8 +685,11 @@ public sealed class WorshipListDropLineTests
     }
 
     // The press as the window delivers it: the list's preview handler, then the row takes the focus and the selection.
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetKeyboardState(byte[] keys);
+
     private static DataObject Press(WorshipListPanel panel, int index, double y)
     {
+        SetKeyboardState(new byte[256]); // (this thread's view: the user may hold the real button, which would start a drag here)
         panel.PressAt(new Point(20, y));
         var row = (ListViewItem)panel.QueueList.ItemContainerGenerator.ContainerFromIndex(index);
         row.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
