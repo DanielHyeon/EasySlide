@@ -780,6 +780,30 @@ public class ItemSettingsWidthTests
         }, null, 30, 30);
     }
 
+    // Windows runs one drag at a time on a desktop. While another program's drag runs or hangs (one left by another test host
+    // waits until the mouse moves), DoDragDrop fails at once and asks its source nothing. A drag that was not asked anything is
+    // the desktop's doing only when a plain one, without the app, is refused too: the test is then skipped. Else it is tried
+    // again (the other may just have ended), and one the app does not start at all fails.
+    private static void DragOrSkip(Func<bool> asked, Action drag)
+    {
+        for (int i = 0; i < 3 && !asked(); i++)
+        {
+            drag();
+            if (!asked()) Skip.If(APlainDragIsRefused(), "Windows refused the drag, and a plain one without the app too: another program's drag runs (or hangs) on this desktop.");
+        }
+        Assert.True(asked(), "The app started no drag, though Windows runs one.");
+    }
+
+    private static bool APlainDragIsRefused()
+    {
+        bool asked = false;
+        using var plain = new Control();
+        plain.QueryContinueDrag += (_, e) => (asked, e.Action) = (true, DragAction.Cancel);
+        using var mouse = MouseForTheDrag();
+        plain.DoDragDrop(new DataObject("axicultus test", ""), DragDropEffects.Link);
+        return !asked;
+    }
+
     // Runs the list's own drag handler; the button counts as held until Esc comes or it has gone on long enough (never dropped:
     // the pointer is where the user has it).
     private static bool DragEndsByEsc(Columns columns, string source, string handler, Action inTheDrag)
@@ -788,10 +812,11 @@ public class ItemSettingsWidthTests
         columns.Panes.Panel2.Controls.Add(list);
         (list as RichTextBox)?.SelectAll();
         columns.Set(source, list);
-        bool byEsc = false;
+        bool byEsc = false, asked = false;
         int left = 10;
         list.QueryContinueDrag += (_, e) =>
         {
+            asked = true;
             byEsc |= e.EscapePressed;
             e.Action = e.EscapePressed || left <= 0 ? DragAction.Cancel : DragAction.Continue;
         };
@@ -801,15 +826,19 @@ public class ItemSettingsWidthTests
         {
             if (left-- == 9) inTheDrag();
         };
-        timer.Start();
         object args = source == "BibleText" ? new MouseEventArgs(MouseButtons.Left, 1, 0, 0, 0) : new ItemDragEventArgs(MouseButtons.Left);
-        typeof(FrmMain).GetMethod(handler, Part)!.Invoke(columns.Form, [list, args]);
+        DragOrSkip(() => asked, () =>
+        {
+            timer.Start();
+            typeof(FrmMain).GetMethod(handler, Part)!.Invoke(columns.Form, [list, args]);
+            timer.Stop();
+        });
         Assert.InRange(left, -5, 8); // (it did run)
         return byEsc;
     }
 
     // What Windows' loop needs: the key's own message. With the key taken by the hook there is none.
-    [Theory]
+    [SkippableTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void ADragAndDropEndsByTheMessageOfEscOnly(bool sent) => WithShow((columns, _, _, _) =>
@@ -818,7 +847,7 @@ public class ItemSettingsWidthTests
             if (sent) PostMessage(columns.Main.Handle, 0x100, (nint)(int)Keys.Escape, 0x10001);
         })));
 
-    [Theory]
+    [SkippableTheory]
     [InlineData("WorshipListItems", "WorshipList_ItemDrag", "App", "CloseVideo")]
     [InlineData("WorshipListItems", "WorshipList_ItemDrag", "Other", "CloseVideo")]
     [InlineData("WorshipListItems", "WorshipList_ItemDrag", "LiveDeck", "EndShow")]
@@ -849,7 +878,7 @@ public class ItemSettingsWidthTests
     // Windows calls the drop's handler inside DoDragDrop, and its work can take long (a PowerPoint file's slides) and handle
     // messages: Esc then is the show's. A real drop, or one the target does not take (it hears that the drag left), on a window
     // of the test's own that cannot be seen and stays under the pointer; the drag is let go over that window only.
-    [Theory]
+    [SkippableTheory]
     [InlineData(true, "App", "CloseVideo")]
     [InlineData(true, "LiveDeck", "EndShow")]
     [InlineData(false, "App", "CloseVideo")]
@@ -859,7 +888,7 @@ public class ItemSettingsWidthTests
         using var target = new UnseenForm { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, TopMost = true, Opacity = .01, AllowDrop = true };
         void Follow() => target.Bounds = new Rectangle(Cursor.Position.X - 60, Cursor.Position.Y - 60, 120, 120);
         Follow();
-        bool over = false, letGo = false;
+        bool asked = false, entered = false, over = false, letGo = false;
         int left = 200;
         var work = new System.Collections.Generic.List<string>(); // (Windows would lose an exception here)
         void Work()
@@ -870,13 +899,14 @@ public class ItemSettingsWidthTests
             SendEsc(columns.Form);
             work.Add($"{string.Join(",", end.Posted)} main {end.ByTheMainWindow}");
         }
-        target.DragEnter += (_, e) => (over, e.Effect) = (true, taken ? DragDropEffects.Link : DragDropEffects.None);
+        target.DragEnter += (_, e) => (entered, over, e.Effect) = (true, true, taken ? DragDropEffects.Link : DragDropEffects.None);
         target.DragLeave += (_, _) => { over = false; Work(); };
         target.DragDrop += (_, _) => Work();
         using var list = new ListView();
         columns.Panes.Panel2.Controls.Add(list);
         list.QueryContinueDrag += (_, e) =>
         {
+            asked = true;
             letGo = over && WindowFromPoint(Cursor.Position) == target.Handle;
             e.Action = letGo ? DragAction.Drop : left <= 0 ? DragAction.Cancel : DragAction.Continue;
         };
@@ -885,7 +915,8 @@ public class ItemSettingsWidthTests
         timer.Tick += (_, _) => { left--; Follow(); };
         target.Show();
         timer.Start();
-        typeof(FrmMain).GetMethod("DragAndDrop", Part)!.Invoke(columns.Form, [list, new DataObject("axicultus test", "")]);
+        DragOrSkip(() => asked, () => typeof(FrmMain).GetMethod("DragAndDrop", Part)!.Invoke(columns.Form, [list, new DataObject("axicultus test", "")]));
+        Skip.IfNot(entered, "The drag never came over the test's window under the pointer: something else lies over it there.");
         Assert.Equal([$"{action} main True"], work); // (one: the drop did happen)
     });
 
@@ -911,6 +942,20 @@ public class ItemSettingsWidthTests
         columns.Set("_escCancelledDrag", !pressBetween);
         Application.DoEvents();
         Assert.Equal((true, false, 0), (asked, end.ByTheMainWindow, end.ByItsWindow));
+    });
+
+    // A drag that fails with an exception leaves nothing behind either. (No drag runs here: Windows is given no data.)
+    [Fact]
+    public void ADragLeavesNoListenerAndNoSource() => WithShow((columns, _, _, _) =>
+    {
+        object? Source() => typeof(FrmMain).GetField("_dragSource", Part)!.GetValue(columns.Form);
+        using var list = new ListView();
+        Assert.Throws<TargetInvocationException>(() => typeof(FrmMain).GetMethod("DragAndDrop", Part)!.Invoke(columns.Form, [list, null]));
+        Assert.Null(Source());
+        columns.Set("_dragSource", list);
+        typeof(Control).GetMethod("OnQueryContinueDrag", Part)!.Invoke(list, [new QueryContinueDragEventArgs(0, false, DragAction.Drop)]);
+        Assert.Same(list, Source());
+        columns.Set("_dragSource", null);
     });
 
     // The window closed while its list is dragged from: the cancel, posted before, finds the list gone.
