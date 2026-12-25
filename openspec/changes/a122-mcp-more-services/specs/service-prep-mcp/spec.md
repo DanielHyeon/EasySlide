@@ -34,12 +34,18 @@
 #### Scenario: 음량과 반복
 
 - **WHEN** `volume` 60과 `repeat` true를 준다
-- **THEN** 행의 `formatData`에 그 둘만 들어가고, 두 앱이 음량 60과 반복으로 읽는다
+- **THEN** 행의 `formatData`에 목록의 미디어 설정(음량, 균형, 플래그, 출력 모니터)이 들어가고 그 위에 준 값이 놓인다. 두 앱이 음량 60과 반복으로 읽고, 목록의 다른 설정은 그대로다
 
 #### Scenario: 옵션이 없다
 
 - **WHEN** 옵션 없이 `media` 행을 넣는다
-- **THEN** 행의 `formatData`는 비어 있고, 앱의 기본값으로 재생된다
+- **THEN** 행의 `formatData`는 비어 있고, 목록의 미디어 설정으로 재생된다
+
+#### Scenario: 있던 미디어 행의 값
+
+- **GIVEN** 미디어 행에 자신의 음량이나 반복, 소리 끄기가 있다
+- **WHEN** `service_list_get`을 부른다
+- **THEN** 그 행의 답에 `volume`, `repeat`, `mute`가 있고, 목록과 다른 균형·출력 모니터·와이드 화면은 `otherMedia`에 이름이 나온다
 
 #### Scenario: 사진 파일
 
@@ -48,7 +54,7 @@
 
 #### Scenario: 없는 파일
 
-- **WHEN** 없는 경로를 준다
+- **WHEN** 없는 경로나 크기가 0인 파일을 준다
 - **THEN** 거절하고 목록은 바뀌지 않는다
 
 ### Requirement: 예배 폴더에 새 파일을 넣는다

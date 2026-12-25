@@ -21,7 +21,7 @@
 - 저장은 그 목록 자신의 `.json`이 생길 때까지 계속 거절한다. 레시피가 곧 허락이기 때문이다. 서버는 레시피를 쓰지 않는다.
 - `service_lists`는 목록마다 `recipe: "own" | "general"`을 알린다.
 - 저장소에 레시피 추가: `04.송구영신`, 그리고 연도에 묶이지 않게 고친 `04.성탄예배`. 레시피에는 사람 이름을 넣지 않는다.
-- `service_list_save`의 새 행 종류 `{"kind":"media","path":…, "volume"?:0-100, "repeat"?:bool, "mute"?:bool}`. "M1", 전체 경로, 준 옵션만 `formatData`(52 음량, 54 플래그)에 쓴다. 확장자는 앱의 `AudioExtensions.txt`, `VideoExtensions.txt`에서 온다. 없는 파일, 틀린 확장자, 사진 파일은 거절한다. 두 앱의 읽는 코드로 저장한 행을 다시 읽는 테스트를 둔다. 시작 위치는 두 앱이 저장하지 못하므로 받지 않는다.
+- `service_list_save`의 새 행 종류 `{"kind":"media","path":…, "volume"?:0-100, "repeat"?:bool, "mute"?:bool}`. "M1", 전체 경로, 옵션이 없으면 `formatData`는 비어 있다. 하나라도 있으면 목록의 미디어 설정(52 음량, 53 균형, 54 플래그, 56 출력 모니터) 위에 준 값을 놓아 쓴다. 확장자는 앱의 `AudioExtensions.txt`, `VideoExtensions.txt`에서 온다. 없는 파일, 틀린 확장자, 사진 파일은 거절한다. 두 앱의 읽는 코드로 저장한 행을 다시 읽는 테스트를 둔다. 시작 위치는 두 앱이 저장하지 못하므로 받지 않는다.
 
 ### WP2 예배 폴더에 파일 넣기
 

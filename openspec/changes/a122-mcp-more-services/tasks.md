@@ -6,13 +6,14 @@
 - [x] 1.3 Recipes in the repo: `04.송구영신` and a year-independent `04.성탄예배` (no people's names; `editableFiles: []`).
 - [x] 1.4 `service_list_save`: row kind `media` with optional volume, repeat, mute; file checks; picture refused with the hint. The saved row is read back by the readers of both apps in tests.
 - [x] 1.5 Fixed-set tests, `Test-Installer.ps1`, `New-RehearsalCopy.ps1`, `docs\MCP_연결_방법.md` follow the new recipes and row kind.
-- [ ] 1.6 Adversarial review of WP1.
+- [x] 1.6 Adversarial review of WP1; its findings fixed (2026-12-25). The WPF reader itself is change a123.
 
-State (2026-12-25, branch `feat/a122-mcp-more-services`): 1.1-1.5 done, not reviewed, not installed.
+State (2026-12-25, branch `feat/a122-mcp-more-services`): 1.1-1.6 done, not installed.
 - `service_list_get` also names, per text row, the other lists that hold the same file (`alsoIn`).
 - `Axicultus.Mcp.Tests\MediaRows.json` is the list the server must save. The tests of both apps hold it against their own writer and reader, so there is no project reference from an app's tests to the server.
-- Repeat and mute share one field (54) with widescreen. That field replaces the list's own, so the server takes the flags it was not given from the list's header.
-- `04.송구영신` was drafted from the row structure of the list only. Its bulletin word and its text files' content are not checked. `New-RehearsalCopy.ps1` and `Test-Installer.ps1` were only parsed, not run.
+- Repeat and mute share one field (54) with widescreen. A row with any option of its own takes none of the list's in Axicultus, so the server writes the list's volume, balance, flags and output monitor (52, 53, 54, 56) into such a row with the given values over them. The row then keeps the list's settings of that day.
+- `service_list_get` gives a media row's `volume`, `repeat` and `mute`, and `otherMedia`; `notCompared` names lists it could not read.
+- `04.송구영신` was drafted from the row structure of the list only. Its bulletin word and its text files' content are not checked. `Test-Installer.ps1` was only parsed; `New-RehearsalCopy.ps1` was run on made-up folders only.
 
 ## WP2 files into the service folder
 - [x] 2.1 Recipe key `serviceFolder` (per PC; left out of the Setup comparison); tool `service_file_add` (new file only, inside the folder, local paths, approval, job).
