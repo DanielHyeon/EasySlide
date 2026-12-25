@@ -543,6 +543,8 @@ public partial class MainViewModelTests
     {
         using var folder = TempSettingsFolder.Create();
         using var rig = await OpenMediaListAsync(folder, "", "56=Side>");
+        rig.Vm.OpenOutputCommand.Execute(null);
+        rig.Vm.Media.Unload(); // (with the window open the selected row is not loaded again: the play button does it)
         rig.Vm.OutputItem = rig.Vm.Queue[0];
         rig.Vm.PlayOutputMediaCommand.Execute(null);
         rig.Output.Current.Display!.Id.Should().Be(ThirdScreen);
