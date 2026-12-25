@@ -496,7 +496,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                                    "name with a leading or trailing space or dot, e.g. \"2027\\성탄예배-1부.pptx\". Nothing was added.");
         string[] names = Path.GetRelativePath(home, full).Split(Path.DirectorySeparatorChar);
         if (names.Any(name => name.EnumerateRunes().Any(Unseen)))
-            throw new McpException($"'{target}' has a character that cannot be seen (a zero-width or direction mark, a control character, a space that is not the plain " +
+            throw new McpException($"'{target}' has a character that cannot be seen (a zero-width or direction mark, a filler, a control character, a space that is not the plain " +
                                    "one): the operator could not tell it from another name. Write the name without it. Nothing was added.");
         full = Path.Combine(folder, Path.Combine(names)); // the folder as it is on the disk, the new names composed (NFC)
         if (JobStore.YearFolderProblem(full, folder, jobs.Now()) is { } problem)
@@ -521,7 +521,8 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
     // Composed Hangul and accents, so names that look the same are the same; half a character becomes U+FFFD.
     private static string Nfc(string text) => string.Concat(text.EnumerateRunes()).Normalize();
 
-    private static bool Unseen(Rune rune) => rune == Rune.ReplacementChar || rune.Value != ' ' && Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format
+    // (the named ones are letters and marks that show nothing: combining joiner, Hangul fillers, empty braille cell, variation selector)
+    private static bool Unseen(Rune rune) => rune == Rune.ReplacementChar || rune.Value is 0x034F or 0x115F or 0x1160 or 0x2800 or 0x3164 or 0xFE0F or 0xFFA0 || rune.Value != ' ' && Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format
         or UnicodeCategory.Control or UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
     // The file to copy, what the job records as its source, and for a file of the server's own folder the hash it was checked with.

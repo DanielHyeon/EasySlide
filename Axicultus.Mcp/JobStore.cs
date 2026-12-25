@@ -201,7 +201,8 @@ public sealed class JobStore
             catch (JsonException ex) { problems.Add($"{recipe} is not valid JSON ({ex.Message})"); }
         }
         if (AddedInJob(full, job, out string? why)) return HoldFile(full);
-        why ??= AddedElsewhere(full);
+        why ??= AdderOf(full) is not var (added, adder) ? null
+            : Expired(added, adder) ?? $" service_file_add put it there in job {adder}: if this is the same preparation, call again with that job id.";
         throw new McpException($"'{path}' is not in the editableFiles of any recipe ({root.RecipesFolder}\\*.json), so it is not changed." + why +
                                " To change it, the operator approves the file in the list's recipe (editableFiles), or service_file_add copies it into the service " +
                                "folder and the copy is edited with the job id of that answer." +
@@ -235,7 +236,11 @@ public sealed class JobStore
 
     private static bool Wrote(AddedFile added, string sha) => sha == added.Sha256 || added.Edits?.Contains(sha) == true;
 
-    private string? Expired(AddedFile added, string job) => Now() < added.Added.AddDays(EditDays) ? null
+    // (a clock set back would never end the 30 days; a day is left for a time change or a small correction)
+    private string? Expired(AddedFile added, string job) =>
+        Now() < added.Added.AddDays(-1) ? $" It was added on {added.Added:yyyy-MM-dd} in job {job}, but the clock of this PC says {Now():yyyy-MM-dd}: " +
+                                          "the operator corrects the date, or editableFiles opens the file."
+        : Now() < added.Added.AddDays(EditDays) ? null
         : $" It was added on {added.Added:yyyy-MM-dd} in job {job}, and the {EditDays} days are over in which that job may change it: only editableFiles opens it now.";
 
     /// <summary>Null when the first folder of <paramref name="full"/> in the service folder is the year of <paramref name="day"/> or
@@ -248,8 +253,8 @@ public sealed class JobStore
               $"but '{full}' is in neither.";
     }
 
-    // The newest job in which service_file_add made the file, as the refusal says it.
-    private string? AddedElsewhere(string full)
+    // The newest job in which service_file_add made the file, for the refusal and for the restore of another job.
+    private (AddedFile Added, string Job)? AdderOf(string full)
     {
         if (!Directory.Exists(BackupFolder)) return null;
         foreach (string manifest in Directory.EnumerateDirectories(BackupFolder).Where(d => JobFolder.IsMatch(Path.GetFileName(d))).OrderDescending(StringComparer.Ordinal)
@@ -257,8 +262,7 @@ public sealed class JobStore
         {
             try
             {
-                if (ReadManifest(manifest) is var job && LastAdded(job, full) is { } added)
-                    return Expired(added, job.Job) ?? $" service_file_add put it there in job {job.Job}: if this is the same preparation, call again with that job id.";
+                if (ReadManifest(manifest) is var job && LastAdded(job, full) is { } added) return (added, job.Job);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { }
         }
@@ -289,9 +293,11 @@ public sealed class JobStore
             manifest.Added![manifest.Added.LastIndexOf(added)] = added with { Edits = [.. added.Edits ?? [], Sha(bytes)] };
             Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson));
         }
-        BeforeReplace?.Invoke(path);
-        RefuseChanged();
-        Replace(path, bytes);
+        Replace(path, bytes, lastCheck: () =>
+        {
+            BeforeReplace?.Invoke(path);
+            RefuseChanged();
+        });
     }
 
     /// <summary>Refuses a path in the server's own folder (Admin\Mcp) or in a hymn or song library folder.</summary>
@@ -498,8 +504,10 @@ public sealed class JobStore
 
     /// <summary>Writes <paramref name="bytes"/> to a temp file in the same folder and moves it over <paramref name="path"/>.
     /// When anything fails the temp file is deleted and the file is as it was. <paramref name="createNew"/>: only when nothing
-    /// has that name.</summary>
-    public static void Replace(string path, byte[] bytes, bool createNew = false)
+    /// has that name. <paramref name="lastCheck"/>: runs when the temp file is complete, right before the move; it throws to refuse.
+    /// What another program saves after that check has read the file is still lost: the time it takes to read the file once and to
+    /// move the temp file, not the time to write it.</summary>
+    public static void Replace(string path, byte[] bytes, bool createNew = false, Action? lastCheck = null)
     {
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -509,6 +517,7 @@ public sealed class JobStore
             else
             {
                 if (!File.Exists(path)) throw new FileNotFoundException($"'{path}' is gone; it is not created again.", path);
+                lastCheck?.Invoke();
                 File.Move(temp, path, overwrite: true);
             }
         }
@@ -673,7 +682,7 @@ public sealed class JobStore
     /// <summary>
     /// Puts every file of a job back to its bytes before the job. First every backup copy is checked against its hash and
     /// every file for being writable: one problem and nothing changes. Then the files as they are now go into a new job
-    /// (so the restore can be undone the same way; ChangedSince: those that are not as this job last wrote them), and each file is replaced. Files the job added stay (StillThere);
+    /// (so the restore can be undone the same way; ChangedSince: those that are not as this job last wrote them), and each file is replaced. Files the job added stay (StillThere: those that are there now);
     /// with nothing else in the job nothing is changed and no backup is made (Backup is null). Skipped, with the reason, and no
     /// hindrance for the others: an added file this job may not change now (<see cref="Editable"/>: replaced by the operator, 30
     /// days old…), and a file whose path leads to another place than when it was backed up.
@@ -689,11 +698,12 @@ public sealed class JobStore
         {
             if (DataRoot.LocalPathProblem(entry.Path) is { } problem) throw new McpException($"The backup names '{entry.Path}': {problem}");
             HoldFile(Path.GetFullPath(entry.Path));
-            string? addedIn = LastAdded(manifest, entry.Path) is null ? entry.AddedIn : job;
+            // (another job edited the file under an editableFiles entry: the job that added it still decides)
+            string? addedIn = LastAdded(manifest, entry.Path) is null ? entry.AddedIn ?? AdderOf(entry.Path)?.Job : job;
             try
             {
                 if (addedIn is not null) Editable(entry.Path, addedIn);
-                else if (entry.Real is { } then && RealPath(entry.Path) is var leads && !leads.Equals(then, StringComparison.OrdinalIgnoreCase))
+                if (entry.Real is { } then && RealPath(entry.Path) is var leads && !leads.Equals(then, StringComparison.OrdinalIgnoreCase))
                     throw new McpException($"'{entry.Path}' leads through a link to {leads} now, not to {then} as when it was backed up.");
             }
             catch (McpException ex)
@@ -710,7 +720,7 @@ public sealed class JobStore
             else throw new McpException($"'{entry.Path}' no longer exists; nothing was restored. The backup copy is {copy}.");
             plan.Add((entry.Path, bytes, entry, addedIn));
         }
-        var stillThere = manifest.Added?.Select(a => a.Path).ToList();
+        var stillThere = manifest.Added?.Select(a => a.Path).Where(File.Exists).ToList();
         if (plan.Count == 0) return ([], null, stillThere, [], skipped);
         PurgeOld(folder); // the first change of a run purges; never the job being restored
         string undo = JobOf(null);
@@ -730,10 +740,13 @@ public sealed class JobStore
             var (path, bytes, _, _) = plan[i];
             try
             {
-                BeforeReplace?.Invoke(path);
-                if (ShaOf(path) != shas[i]) throw new IOException("it was changed by another program during the restore");
                 RecordWritten(undo, path, bytes);
-                Replace(path, bytes);
+                string sha = shas[i];
+                Replace(path, bytes, lastCheck: () =>
+                {
+                    BeforeReplace?.Invoke(path);
+                    if (ShaOf(path) != sha) throw new IOException("it was changed by another program during the restore");
+                });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -750,7 +763,7 @@ public sealed class JobStore
         return (restored, undo, stillThere, changedSince, skipped);
     }
 
-    /// <summary>Set by tests: runs before a file is replaced, in a change and for each file of a restore.</summary>
+    /// <summary>Set by tests: runs before the last check of a file that is replaced (its new bytes are in the temp file), in a change and for each file of a restore.</summary>
     internal Action<string>? BeforeReplace { get; set; }
 
     /// <summary>The clock of the year folder and of the 30 days; a test sets its own.</summary>

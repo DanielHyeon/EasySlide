@@ -212,6 +212,7 @@ public sealed class ServiceFileEditTests : IDisposable
         Assert.Equal("지난해", File.ReadAllText(second.Path));
         string skipped = Assert.Single(restored.Skipped!);
         Assert.Contains(added.Path, skipped);
+        Assert.Equal(what == "gone" ? [second.Path] : new[] { added.Path, second.Path }, restored.StillThere);
         Assert.Contains(what switch { "replaced" => "outside this server", "gone" => "is not there", _ => "30 days are over" }, skipped);
         Assert.Equal(before, File.Exists(added.Path) ? File.ReadAllText(added.Path) : null);
         Assert.DoesNotContain(root.Tools.Backups().Single(b => b.Id == restored.BackupOfCurrent).Files, f => f.Path == added.Path);
@@ -244,6 +245,41 @@ public sealed class ServiceFileEditTests : IDisposable
             Assert.Contains("outside this server", Assert.Single(restored.Skipped!));
         }
         Assert.Equal("운영자의 마지막 글", File.ReadAllText(added.Path));
+    }
+
+    // Another job edited the added file while the operator's entry was there: its restore asks the job that added the file.
+    [Fact]
+    public void TheRestoreOfAnotherJobThatEditedTheFileFollowsTheSameRule()
+    {
+        var added = Add();
+        Recipe(List, service, added.Path);
+        string other = root.Tools.TextWrite(added.Path, "다른 준비").Job!;
+        Assert.Equal([added.Path], root.Tools.BackupRestore(other).Restored); // the entry is there
+        Recipe(List, service);
+        File.WriteAllText(added.Path, "운영자의 마지막 글");
+        var restored = root.Tools.BackupRestore(other);
+        Assert.Empty(restored.Restored);
+        Assert.Contains($"Job {added.Job} put it there, but it was changed or replaced outside this server", Assert.Single(restored.Skipped!));
+        Assert.Equal("운영자의 마지막 글", File.ReadAllText(added.Path));
+        Refused(added.Path, added.Job);
+    }
+
+    // The entry opens the added file for the restore, but not another folder's file at the end of a junction.
+    [Fact]
+    public void AnAddedAndListedFileIsNotRestoredThroughALaterJunction()
+    {
+        var added = Add();
+        Recipe(List, service, added.Path);
+        string job = root.Tools.TextWrite(added.Path, "다른 준비").Job!, year = Path.Combine(service, "2027");
+        string other = church.File(@"다른 예배\안내.txt", "다른 예배의 글");
+        Directory.Move(year, Path.Combine(church.Path, "옮김"));
+        Junction(year, Path.GetDirectoryName(other)!);
+        try
+        {
+            Assert.Contains("link", Assert.Single(root.Tools.BackupRestore(job).Skipped!));
+            Assert.Equal("다른 예배의 글", File.ReadAllText(other));
+        }
+        finally { Directory.Delete(year); }
     }
 
     // The year folder became a junction to another folder with a file of that name (for a file the recipe lists too); a link the
@@ -323,6 +359,19 @@ public sealed class ServiceFileEditTests : IDisposable
         Assert.True(root.Tools.TextWrite(added.Path, "적은 뒤", added.Job).Changed);
     }
 
+    // The clock was set back: the 30 days would never end. A day of difference is no matter (a summer time, a small correction).
+    [Fact]
+    public void AClockBeforeTheDayOfTheAddGivesNoPermission()
+    {
+        var added = Add();
+        root.Tools.TextWrite(added.Path, "올해", added.Job);
+        now = now.AddDays(-1);
+        root.Tools.TextWrite(added.Path, "하루 전", added.Job);
+        now = now.AddSeconds(-1);
+        foreach (string? job in new[] { added.Job, null }) Assert.Contains("clock of this PC", Refused(added.Path, job));
+        Assert.Contains("clock of this PC", Assert.Single(root.Tools.BackupRestore(added.Job).Skipped!));
+    }
+
     // The year is the one of the day it was added: a file of 31 December is still edited in January.
     [Fact]
     public void ThePermissionHoldsOnlyInAYearFolder()
@@ -386,7 +435,8 @@ public sealed class ServiceFileEditTests : IDisposable
         }
         int jobs = root.Tools.Backups().Count;
         void Save() => File.WriteAllText(path, "운영자의 마지막 PPT");
-        if (last) root.Jobs.BeforeReplace = _ => Save();
+        bool written = false; // the new deck lies complete beside the old one: writing it is no part of the window
+        if (last) root.Jobs.BeforeReplace = _ => { written = Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp").Length == 1; Save(); };
         else root.Refit = new Meanwhile(Save);
         var box = PptxReader.Read(path).Slides.SelectMany(s => s.Shapes.Select(shape => (s.Number, Shape: shape))).First(s => s.Shape.Name == "TextBox 2");
         PptxOperation[] edit = last ? [new("move_slide", Slide: 1, To: 2)]
@@ -394,6 +444,8 @@ public sealed class ServiceFileEditTests : IDisposable
         string message = Assert.Throws<McpException>(() => root.Tools.PptxEdit(path, edit, job)).Message;
         Assert.Contains("changed by another program during the edit", message);
         Assert.Equal("운영자의 마지막 PPT", File.ReadAllText(path));
+        Assert.Equal(last, written);
+        Assert.Equal([path], Directory.GetFiles(Path.GetDirectoryName(path)!)); // no temp file
         if (!last) Assert.Equal(jobs, root.Tools.Backups().Count); // not even a backup
     }
 
@@ -402,9 +454,16 @@ public sealed class ServiceFileEditTests : IDisposable
     {
         var added = Add();
         root.Tools.TextWrite(added.Path, "서버", added.Job);
-        root.Jobs.BeforeReplace = path => File.WriteAllText(path, "운영자의 마지막 글");
+        bool written = false;
+        root.Jobs.BeforeReplace = path =>
+        {
+            written = Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp").Length == 1;
+            File.WriteAllText(path, "운영자의 마지막 글");
+        };
         Assert.Contains("changed by another program", Assert.Throws<McpException>(() => root.Tools.BackupRestore(added.Job)).Message);
+        Assert.True(written);
         Assert.Equal("운영자의 마지막 글", File.ReadAllText(added.Path));
+        Assert.Equal([added.Path], Directory.GetFiles(Path.GetDirectoryName(added.Path)!));
     }
 
     // Recorded first: a server that ends right after the replacement leaves a file its job still knows.

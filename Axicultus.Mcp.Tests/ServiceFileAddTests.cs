@@ -448,7 +448,24 @@ public sealed class ServiceFileAddTests : IDisposable
     [InlineData("설\u2028교.pptx")]
     [InlineData("설교\uD800.pptx")] // half a character
     [InlineData("자\u200B료\\설교.pptx")]
+    [InlineData("설교\u3164.pptx")] // letters and signs that show nothing: Hangul fillers, the empty braille cell, joiners
+    [InlineData("설교\u115F.pptx")]
+    [InlineData("설교\u1160.pptx")]
+    [InlineData("설교\uFFA0.pptx")]
+    [InlineData("설교\u2800.pptx")]
+    [InlineData("설교\uFE0F.pptx")]
+    [InlineData("설교\u034F.pptx")]
     public void ANameWithCharactersNobodySeesIsRefused(string name) => Assert.Contains("cannot be seen", Refused(() => Add(@"2027\" + name)));
+
+    [Theory]
+    [InlineData("■예배 찬송 (1부).pptx")]
+    [InlineData("★★★사도신경★★★ [값없이] 닭읽기, 꽃·빛 100%.pptx")]
+    [InlineData("1부 자료\\설교-송구영신 Ä é.pptx")]
+    public void OrdinaryNamesAreTakenInBothForms(string name)
+    {
+        Assert.Equal(Path.Combine(service, "2027", name), Add(@"2027\" + name).Path);
+        Assert.Equal(Path.Combine(service, "2028", name), Add(@"2028\" + Nfd(name)).Path);
+    }
 
     [Fact]
     public void ANameThatLooksLikeAnExistingOneIsTheExistingOne()
