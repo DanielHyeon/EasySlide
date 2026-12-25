@@ -365,7 +365,7 @@ public sealed partial class CaptionConsoleTests
     private sealed class FailingRecovery : ICaptionQueueRecovery
     {
         public (JsonElement[] Items, int Selected) Capture() => ([], -1);
-        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected) => throw new InvalidDataException("되돌릴 수 없는 순서");
+        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected, string? folder) => throw new InvalidDataException("되돌릴 수 없는 순서");
         public event Action? Replacing { add { } remove { } }
     }
 
@@ -381,6 +381,49 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal(CaptionText.Format("CaptionConsole", "RecoverFailed", "되돌릴 수 없는 순서"), console.Status.Text);
         Assert.Equal(["recover worship list"], host.Errors);
     }, setUp: host => host.Recovery = new FailingRecovery());
+
+    // A look file that is broken and appears only after the start (put in place by another program): the console says it once.
+    [Fact]
+    public Task ABrokenLookFileFoundLaterIsTold() => FakeCaptionHost.WithConsole(async (console, session, _, directory) =>
+    {
+        File.WriteAllText(Path.Combine(directory.FullName, "caption-style.json"), "{ \"Size\": 14");
+        session.SetStyle(session.Style with { Size = 140 });
+        var told = CaptionText.Format("CaptionConsole", "StyleNotUsable", Directory.GetFiles(directory.FullName, "caption-style.invalid-*.json").Single());
+        Assert.Equal(told, console.Status.Text);
+        Assert.True(session.StyleRejectedTold);
+        Assert.Equal(140, session.Style.Size);
+        await Task.CompletedTask;
+    });
+
+    // A recovery kept by the tab carries the folder of its plan, though the host has gone on to another one since.
+    private sealed class FolderRecovery : ICaptionQueueRecovery
+    {
+        public string? Folder { get; set; } = "one";
+        public (JsonElement[] Items, int Selected) Capture() => ([], -1);
+        public List<string?> Restored { get; } = [];
+        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected, string? folder) => Restored.Add(folder);
+        public event Action? Replacing { add { } remove { } }
+    }
+
+    [Fact]
+    public async Task ARecoveryIsOfTheFolderItsPlanWasOpenedIn()
+    {
+        var recovery = new FolderRecovery();
+        await FakeCaptionHost.WithConsole(async (console, _, host, directory) =>
+        {
+            recovery.Folder = "two";
+            console.DirectMode.IsChecked = true;
+            console.Draft.SetCurrentValue(TextBox.TextProperty, "초안");
+            console.EndSession();
+            using var store = new CaptionRecoveryStore(Path.Combine(directory.FullName, "CaptionRecovery"));
+            for (int i = 0; i < 100 && store.Read(host.PlanName) == null; i++) await Task.Delay(50);
+            var saved = store.Read(host.PlanName)!;
+            Assert.Equal("one", saved.Folder);
+        }, setUp: host => host.Recovery = recovery);
+        await FakeCaptionHost.WithConsole((console, _, host, _) =>
+            console.RestoreAsync(new CaptionRecovery(1, 1, host.PlanName, "", null, 1, "", [], [], [], Folder: "one")), setUp: host => host.Recovery = recovery);
+        Assert.Equal(["one"], recovery.Restored);
+    }
 
     // ---- the WPF app's adapter ----
 

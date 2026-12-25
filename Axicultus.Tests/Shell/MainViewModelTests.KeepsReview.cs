@@ -500,6 +500,8 @@ public partial class MainViewModelTests
         for (int i = 0; i < 6 && ReferenceEquals(sut.SelectedItem, sut.Queue[0]); i++) sut.AdvanceAutoRotation();
         sut.SelectedItem.Should().BeSameAs(sut.Queue[1], "precondition");
         var next = sut.Queue[1];
+        sut.SelectedBibleVersions(edited).Region1!.Name.Should().Be("KJV");
+        sut.SelectedBibleVersions(next).Region1.Should().NotBeNull();
 
         sut.ChangeSelectedBibleVersions(sut.Bible.Versions.Single(v => v.Name == "NIV"), null, edited).Should().BeTrue();
 

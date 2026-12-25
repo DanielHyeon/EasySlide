@@ -371,8 +371,8 @@ public sealed class SettingsKeepTests : IDisposable
     }
 
     // What only the windows' own code shows (the main window is not made here): the two splitters are put back and saved, the
-    // split is the one kept while the picture is hidden, what could not be read or saved is told, a row's editor names its row,
-    // and an item's own look starts from the operator's defaults and not from a key's look for the running show.
+    // split is the one kept while the picture is hidden, what could not be read or saved is told, the library's media dialog names
+    // the screen it opened, and the editors ask and open through the methods the tests run.
     [Theory]
     [InlineData("Axicultus/MainWindow.LiveView.cs", "SetSourceColumnWidth(SourceShare(_settings) *")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth,")]
@@ -380,12 +380,23 @@ public sealed class SettingsKeepTests : IDisposable
     [InlineData("Axicultus/App.xaml.cs", "GetRequiredService<ISettingsService>().LoadProblem is { } problem)")]
     [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "_captions.StyleSaveFailed += TellStyleNotSaved;")]
     [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "if (_captions.StyleNotRead is { } unread)")]
-    [InlineData("Axicultus/MainWindow.xaml.cs", "viewModel.ChangeSelectedBibleVersions(first, second, passage)")]
-    [InlineData("Axicultus/MainWindow.xaml.cs", "viewModel.UpdateSelectedTextQueueItem(title, text, openedText, item)")]
-    [InlineData("Axicultus/MainWindow.xaml.cs", "if (_services.GetRequiredService<IInfoScreenStore>().HasNewerEditThan(item.ContentPath)")]
-    [InlineData("Axicultus/MainWindow.OperatorMenus.cs", "var settings = _viewModel.SettingsWithoutShowKeys();")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "var editor = PassageEditorOf(viewModel, passage);")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "if (!MayEditText(_services.GetRequiredService<IInfoScreenStore>(), item, (question, otherwise) =>")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "MessageBoxImage.Warning, otherwise))) return;")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "var editor = TextEditorOf(viewModel, item);")]
+    [InlineData("Axicultus/MainWindow.OperatorMenus.cs", "var (look, notations) = _viewModel.ItemLookDefaults();")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "LegacyFormatData = savedOptions.ApplyTo(screen.LegacyFormatData) }, opened: screen);")]
     public void TheWindowsKeepAndTell(string file, string code)
         => File.ReadAllText(Path.Combine(XamlAccessibilityScanner.FindRepoRoot(), file)).Should().Contain(code);
+
+    // The song editor's row: taken before the first wait, in which the rotation can select another one.
+    [Fact]
+    public void TheSongEditor_TakesItsRowBeforeItWaits()
+    {
+        string code = File.ReadAllText(Path.Combine(XamlAccessibilityScanner.FindRepoRoot(), "Axicultus/MainWindow.xaml.cs"));
+        code = code[code.IndexOf("private async Task OpenSelectedWorshipSongEditorAsync", StringComparison.Ordinal)..];
+        code.IndexOf("var row = viewModel.SelectedItem;", StringComparison.Ordinal).Should().BeInRange(0, code.IndexOf("await ", StringComparison.Ordinal));
+    }
 
     // OK by Enter while a name is typed: the font boxes are lists one can type in, and the field with the keyboard is inside them.
     [Fact]
