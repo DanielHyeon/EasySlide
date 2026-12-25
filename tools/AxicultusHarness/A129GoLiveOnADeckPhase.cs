@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+using Axicultus.Wpf;
+using Axicultus.Wpf.Rendering;
+using Axicultus.Wpf.Settings;
+using Axicultus.Wpf.Shell;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Harness;
+
+// a129: Go Live on a PowerPoint row while nothing is live. The pixels of the audience's screen are read from before the command
+// until PowerPoint's own show stands there. The background is green and the text magenta for the run, so that "the background
+// alone" and "a name in large letters" can be told from the slide. Copies of the first two decks of the copy's list are shown,
+// so that "no picture made yet" is true for a new copy. Every setting is put back. Results are [A129] PASS/FAIL lines.
+internal static partial class Program
+{
+    private static void A129(bool pass, string what) => Log("A129", (pass ? "PASS " : "FAIL ") + what);
+
+    // Every 8th pixel of every 8th row of the output's screen.
+    private sealed record ScreenSeen(long At, int[] Pixels, string App);
+
+    private static int[] ReadScreen(Bitmap shot, Rectangle screen)
+    {
+        using (var graphics = Graphics.FromImage(shot)) graphics.CopyFromScreen(screen.Location, System.Drawing.Point.Empty, screen.Size);
+        var data = shot.LockBits(new Rectangle(System.Drawing.Point.Empty, shot.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+        try
+        {
+            var row = new int[shot.Width];
+            var points = new List<int>(shot.Width * shot.Height / 64);
+            for (int y = 4; y < shot.Height; y += 8)
+            {
+                Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, row.Length);
+                for (int x = 4; x < shot.Width; x += 8) points.Add(row[x] & 0xFFFFFF);
+            }
+            return [.. points];
+        }
+        finally { shot.UnlockBits(data); }
+    }
+
+    private static (int R, int G, int B) Parts(int p) => (p >> 16, p >> 8 & 255, p & 255);
+    private static bool IsBackground(int p) => Parts(p) is { R: < 40, G: > 215, B: < 40 };
+    private static bool IsLetter(int p) => Parts(p) is { R: > 215, G: < 40, B: > 215 };
+    private static bool Alike(int p, int q)
+    {
+        var (a, b) = (Parts(p), Parts(q));
+        return Math.Abs(a.R - b.R) <= 40 && Math.Abs(a.G - b.G) <= 40 && Math.Abs(a.B - b.B) <= 40;
+    }
+
+    // command: what the operator does. pictureMade: the deck's preview is drawn, so its slide has to be the first picture.
+    private static async Task<(long Slide, long Background, long Letters, long Show)> A129Look(string what, Rectangle screen, Func<Task> command, bool pictureMade)
+    {
+        Ctx("a129 " + what);
+        var show = _sp.GetRequiredService<IPowerPointSlideShowControl>();
+        int powerPoints = Process.GetProcessesByName("POWERPNT").Length;
+        string before = $"PowerPoint processes {powerPoints}, native show {show.HasOutputShow}, preview {_vm.PowerPoint.State} slide {_vm.PowerPoint.SlideNumber}/{_vm.PowerPoint.SlideCount}, output {(OutputWin() is null ? "closed" : "open")}";
+        var watch = new Stopwatch();
+        var sent = new List<string>();
+        void Changed(object? sender, LiveSessionChangedEventArgs e) => sent.Add(FormattableString.Invariant($"{watch.ElapsedMilliseconds}:{e.Snapshot.State} slide {e.Snapshot.PptSlideNumber} {(e.Snapshot.CurrentItemPreviewSource is null ? "NO PICTURE" : "picture")}"));
+        _vm.Session.SessionChanged += Changed;
+        var seen = new List<ScreenSeen>();
+        var stop = false;
+        long shown = -1;
+        OutputWindowViewModel? view = null;
+        using var shot = new Bitmap(screen.Width, screen.Height, PixelFormat.Format32bppRgb);
+        seen.Add(new ScreenSeen(0, ReadScreen(shot, screen), ""));
+        watch.Start();
+        var reader = Task.Run(() =>
+        {
+            while (!Volatile.Read(ref stop))
+            {
+                var at = watch.ElapsedMilliseconds;
+                var pixels = ReadScreen(shot, screen);
+                if (shown < 0 && show.HasOutputShow) shown = watch.ElapsedMilliseconds;
+                var v = Volatile.Read(ref view);
+                seen.Add(new ScreenSeen(at, pixels, v is null ? "" : $"{(v.ContentVisibility == Visibility.Visible ? "picture" : "")}{(v.DisplayTitleVisibility == Visibility.Visible ? "+\"" + v.DisplayTitle + "\"" : "")}"));
+                Thread.Sleep(5);
+            }
+        });
+        await command();
+        long back = watch.ElapsedMilliseconds;
+        while (watch.ElapsedMilliseconds < 30000 && !(show.HasOutputShow && _vm.Session.Current.CurrentItemPreviewSource is not null))
+        {
+            Volatile.Write(ref view, OutputWin()?.DataContext as OutputWindowViewModel);
+            await Task.Delay(5);
+        }
+        await Idle(2500);
+        Volatile.Write(ref stop, true);
+        await reader;
+        _vm.Session.SessionChanged -= Changed;
+
+        var last = seen[^1].Pixels;
+        double Share(ScreenSeen s, Func<int, int, bool> holds) => s.Pixels.Where((p, i) => holds(p, i)).Count() / (double)last.Length;
+        string Kind(ScreenSeen s)
+        {
+            double slide = Share(s, (p, i) => Alike(p, last[i])), background = Share(s, (p, _) => IsBackground(p)), letters = Share(s, (p, _) => IsLetter(p));
+            string name = letters > 0.0001 ? "+LETTERS" : ""; // (over the slide's picture too: the last reading may hold the name)
+            return slide > 0.97 && name == "" ? "slide" : slide > 0.85 ? "slide" + name + "~" : background > 0.5 ? "BACKGROUND" + name : "other" + name;
+        }
+        var kinds = seen.Select(s => (s.At, Kind: Kind(s), s.App)).ToList();
+        var line = new List<string>();
+        foreach (var k in kinds) if (line.Count == 0 || !line[^1].EndsWith(":" + k.Kind + "[" + k.App + "]", StringComparison.Ordinal)) line.Add($"{k.At}:{k.Kind}[{k.App}]");
+        // What stood there before the command is no fault of it: counted from the first reading that is another one.
+        int changed = Math.Max(0, seen.FindIndex(s => Share(s, (p, i) => !Alike(p, seen[0].Pixels[i])) > 0.02));
+        long Sum(Func<string, bool> of) => Enumerable.Range(changed, kinds.Count - 1 - changed).Where(i => of(kinds[i].Kind)).Sum(i => kinds[i + 1].At - kinds[i].At);
+        long firstSlide = kinds.FirstOrDefault(k => k.Kind.StartsWith("slide", StringComparison.Ordinal)).At;
+        long background = Sum(k => k.StartsWith("BACKGROUND", StringComparison.Ordinal)), letters = Sum(k => k.Contains("LETTERS", StringComparison.Ordinal));
+        Log("A129", $"NOTE {what}: before: {before}; command back after {back} ms; session {string.Join(", ", sent)}; native show at {shown} ms; status \"{_vm.StatusText}\"");
+        Log("A129", $"NOTE {what}: windows over the output's screen, top first: {WindowsOver(screen)}");
+        Log("A129", $"NOTE {what}: {kinds.Count} readings: {string.Join(" ", line)}");
+        Log("A129", $"NOTE {what}: slide first seen at {firstSlide} ms, background alone {background} ms, letters {letters} ms");
+        if (Environment.GetEnvironmentVariable("A129_SHOTS") is { Length: > 0 } shots)
+        {
+            string kind = "";
+            foreach (var (s, k) in seen.Zip(kinds)) if (k.App.Length > 0 && (k.Kind + k.App) != kind)
+            {
+                kind = k.Kind + k.App;
+                int width = (screen.Width + 3) / 8, height = s.Pixels.Length / width;
+                using var small = new Bitmap(width, height);
+                for (var i = 0; i < width * height; i++) small.SetPixel(i % width, i / width, Color.FromArgb(unchecked((int)0xFF000000) | s.Pixels[i]));
+                small.Save(Path.Combine(shots, string.Concat($"{what} {s.At:0000} {k.Kind}.png".Where(c => !Path.GetInvalidFileNameChars().Contains(c)))));
+            }
+        }
+        // One or two readings are left to the window's own opening ("OUTPUT READY" for a frame, the start of a Fade from it).
+        const int Opening = 120;
+        A129(letters <= Opening && !kinds.Any(k => k.App.Contains(".ppt", StringComparison.OrdinalIgnoreCase)), $"{what}: no name in large letters ({letters} ms)");
+        A129(firstSlide > 0 || kinds.Count > 0 && kinds[0].Kind == "slide", $"{what}: the slide comes ({firstSlide} ms)");
+        if (pictureMade) A129(background <= Opening, $"{what}: the background alone is not shown before the slide ({background} ms)");
+        return (firstSlide, background, letters, shown);
+    }
+
+    private static async Task A129Phase()
+    {
+        Ctx("a129 prepare");
+        var queue = _vm.Queue.ToList();
+        var files = queue.Where(q => q.Kind.Contains("Power", StringComparison.OrdinalIgnoreCase) && File.Exists(q.ContentPath)).Select(q => q.ContentPath!).Distinct().Take(2).ToArray();
+        if (files.Length < 2) { A129(false, "the copy's list has no two decks"); return; }
+        string folder = Directory.CreateDirectory(Path.Combine(_work, "a129")).FullName;
+        int number = 0;
+        LiveQueueItem NewDeck(int file)
+        {
+            string name = $"a129 deck {++number}{Path.GetExtension(files[file])}", path = Path.Combine(folder, name);
+            File.Copy(files[file], path, overwrite: true);
+            File.SetAttributes(path, FileAttributes.Normal);
+            return new LiveQueueItem("a129-" + number, name, LiveItemKinds.PowerPoint) { ContentPath = path };
+        }
+        using var settings = new A124Settings();
+        settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundImagePath, "");
+        settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundIsGradient, false);
+        settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundColorArgb, unchecked((int)0xFF00FF00));
+        settings.Set(AxicultusSettingKeys.LyricsMonitorTextColorArgb, unchecked((int)0xFFFF00FF));
+        settings.Set(AxicultusSettingKeys.LyricsMonitorUseFadeTransition, true);
+        settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, 250);
+        void Transition(string name)
+        {
+            settings.Set(AxicultusSettingKeys.LyricsMonitorItemTransitionName, name);
+            settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionName, name);
+        }
+        async Task Stop()
+        {
+            await Exec("StopLiveCommand", null, 2500);
+            if (OutputWin() is not null && _vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1500);
+        }
+        async Task Ready() { for (var i = 0; i < 150 && _vm.PowerPoint.State != PowerPointPreviewState.Ready; i++) await Idle(200); await Idle(500); }
+        Task Do(string command) { Command(command)!.Execute(null); return Task.CompletedTask; }
+        try
+        {
+            // The screen the output takes: opened once and closed again.
+            await Exec("OpenOutputCommand", null, 1500);
+            await Exec("CloseOutputCommand", null, 800);
+            var display = _vm.SelectedOutputDisplay;
+            var screen = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => display is not null && s.DeviceName == display.Id)?.Bounds
+                ?? System.Windows.Forms.Screen.AllScreens.First(s => !s.Primary).Bounds;
+            Log("A129", $"NOTE output display {display?.Id} \"{display?.Name}\", screen {screen}");
+
+            foreach (var panel in new[] { true, false })
+            {
+                string with = panel ? "(panel) " : "(no panel) ";
+                settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, panel);
+                Transition("None");
+                var deck = NewDeck(0);
+                _vm.LoadQueue([deck]);
+                _vm.SelectedItem = _vm.Queue[0];
+                await A129Look(with + "deck without pictures, Go Live at once", screen, () => Do("GoLiveCommand"), pictureMade: false);
+                await Stop();
+                await Ready();
+                await A129Look(with + "deck with pictures, output closed", screen, () => Do("GoLiveCommand"), pictureMade: true);
+                await Stop();
+                await Ready();
+                await Exec("OpenOutputCommand", null, 1500);
+                await A129Look(with + "deck with pictures, output opened before", screen, () => Do("GoLiveCommand"), pictureMade: true);
+                await Stop();
+                await Ready();
+                await A129Look(with + "deck with pictures, double click on the row", screen, () => Do("WorshipListDoubleClickCommand"), pictureMade: true);
+                await Stop();
+                await Ready();
+                await A129Look(with + "deck with pictures, the output's own start (F9)", screen, () => Do("ToggleOutputLiveCommand"), pictureMade: true);
+                await Stop();
+                await Ready();
+                Transition("Fade");
+                await A129Look(with + "deck with pictures, Fade", screen, () => Do("GoLiveCommand"), pictureMade: true);
+                await Stop();
+                Transition("None");
+
+                var second = NewDeck(1);
+                _vm.LoadQueue([new LiveQueueItem("a129-song", "a129 song", LiveItemKinds.Song) { Lyrics = "[1]\na129 song\na129 song" }, second]);
+                _vm.SelectedItem = _vm.Queue[1];
+                await Ready();
+                _vm.SelectedItem = _vm.Queue[0];
+                await Idle(500);
+                await Exec("GoLiveCommand", null, 2000);
+                await A129Look(with + "from a live song to a deck", screen, () => Do("NextOutputItemCommand"), pictureMade: true);
+                await Stop();
+            }
+        }
+        finally
+        {
+            await Stop();
+            _vm.LoadQueue(queue);
+        }
+    }
+}
