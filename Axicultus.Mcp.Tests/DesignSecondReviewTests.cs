@@ -419,9 +419,10 @@ public sealed partial class DesignTests
     [Fact] // [mutation 2]
     public void WordsDeepInAnExtensionAreNobodysWords()
     {
-        const string ext = "<p:extLst><p:ext uri=\"{11111111-2222-3333-4444-555555555555}\"><p:sp><p:nvSpPr><p:cNvPr id=\"88\" name=\"안\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>맺음</a:t></a:r></a:p></p:txBody></p:sp></p:ext></p:extLst>";
-        byte[] from = RawDrafts.Slide3(original, x => RawDrafts.InTree(x, ext));
-        Assert.Contains("a text box of the deck is not in the draft", Refusal(from, DesignDecks.Edit(from, d => d.Tree(3).Elements<P.Shape>().Single().Remove())));
+        // A shape without words, but with words in an extension that no program shows, goes from under the text to over it: no word of the slide changes its place.
+        const string shape = "<p:sp><p:nvSpPr><p:cNvPr id=\"88\" name=\"무늬\"><a:extLst><a:ext uri=\"{11111111-2222-3333-4444-555555555555}\"><p:sp><p:txBody><a:bodyPr/><a:p><a:r><a:t>숨은 말</a:t></a:r></a:p></p:txBody></p:sp></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>";
+        byte[] under = RawDrafts.Slide3(original, x => RawDrafts.Wrap(x, "p:sp", shape, "")), over = RawDrafts.Slide3(original, x => RawDrafts.Wrap(x, "p:sp", "", shape));
+        Assert.Empty(Told(under, over));
     }
 
     // The layout's placeholder shows nothing on a slide, also in the form for older programs: a slide that shows the layout's shapes again shows no new word by it.
@@ -536,7 +537,9 @@ public sealed partial class DesignTests
         Assert.Contains("already exists", message);
         Assert.Contains("byte for byte the deck as it is now", message);
         Assert.Contains("the operator may delete it", message);
-        File.WriteAllText(kept, "another");
+        byte[] another = File.ReadAllBytes(deck); // as long as the deck, one bit of it other
+        another[^1] ^= 1;
+        File.WriteAllBytes(kept, another);
         message = Refused(() => Tools.DesignApply(List, deck, job, true));
         Assert.Contains("already exists", message);
         Assert.DoesNotContain("may delete it", message);

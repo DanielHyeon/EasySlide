@@ -328,26 +328,21 @@ public static class DesignDraft
     private sealed class RingException(string message) : Exception(message);
 
     // The parts whose words a chart or SmartArt shows: a chart and its own shapes; a SmartArt's data, which PowerPoint shows, and the drawing the data names, for
-    // programs that show that. One step each: what a drawing names is not looked up, and a part that comes twice is refused.
+    // programs that show that. One step each: what a drawing names is not followed but refused, so nothing here can go round.
     private static List<OpenXmlPart> Frame(OpenXmlPart owner, OpenXmlElement frame)
     {
-        var (parts, seen) = (new List<OpenXmlPart>(), new HashSet<Uri>());
+        var parts = new List<OpenXmlPart>();
         OpenXmlPart? Take(string? id)
         {
             if (id is null || !owner.TryGetPartById(id, out var part)) return null;
-            Add(part!);
+            parts.Add(part!);
             return part;
-        }
-        void Add(OpenXmlPart part)
-        {
-            if (!seen.Add(part.Uri)) throw Ring(part);
-            parts.Add(part);
         }
         RingException Ring(OpenXmlPart part) => new($"a SmartArt or chart of {owner.Uri} names a part that is in it already, so its words have no end ({part.Uri}). PowerPoint writes no such file; when the deck itself has this, it is not redesigned through this server.");
 
         if (frame.LocalName == "chart")
         {
-            if (Take(Relation(frame, "id")) is { } chart) foreach (var shapes in chart.Parts.Select(p => p.OpenXmlPart).OfType<ChartDrawingPart>()) Add(shapes);
+            if (Take(Relation(frame, "id")) is { } chart) foreach (var shapes in chart.Parts.Select(p => p.OpenXmlPart).OfType<ChartDrawingPart>()) parts.Add(shapes);
         }
         else if (Take(Relation(frame, "dm")) is { } data && Take(DrawingOf(data)) is { } drawing && DrawingOf(drawing) is not null) throw Ring(drawing);
         return parts;
