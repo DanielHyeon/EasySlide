@@ -177,6 +177,32 @@ Claude가 지난해의 PPT나 받은 자료를 그 예배의 폴더에 복사할
 - 화면은 16:9이고 배경은 검은색입니다. 사진은 자르거나 늘이지 않고, 둘레에 여백을 둡니다. 설명은 사진 아래에 두 줄까지 들어갑니다.
 - 사진 하나라도 거절되면 파일을 만들지 않습니다. 사진의 규칙은 8에 있습니다.
 
+### 3-8. 특별예배 PPT를 새로 디자인하기
+
+"성탄예배 PPT를 새로 디자인해 줘"처럼 말하면 Claude가 글은 그대로 두고 배경, 글꼴, 색, 자리를 바꾼 파일을 만들어 보여 줍니다. 도구의 이름은 `design_draft`와 `design_apply`입니다. 설교는 바꾸지 않습니다.
+
+1. 3-6의 1번처럼 `serviceFolder`를 먼저 정합니다.
+2. 그 예배의 `.json` 파일에 `redesignFiles`를 더하고, 새로 디자인할 PPT를 전체 경로로 적습니다. 이 항목이 없거나 비어 있으면 서버가 거절합니다. 해마다 폴더가 바뀌므로 경로도 해마다 고칩니다.
+
+```json
+"redesignFiles": [ "D:\\예배자료\\예시\\성탄예배\\2026\\성탄예배-1부.pptx" ]
+```
+
+3. Claude가 견본 한 장의 앞뒤 그림을 보입니다. 마음에 들면 나머지 PPT의 초안을 부탁하세요. 이때까지 예배 폴더의 파일은 바뀌지 않습니다.
+4. PPT마다 앞뒤 그림과 "잃을 수 있는 것"(애니메이션, 전환, 소리와 영상, 가려진 로고, 링크 등)을 확인하고 승인하세요.
+5. 승인하면 PPT가 새 디자인으로 바뀝니다. 예전 파일은 옆에 `<이름>-기존디자인.pptx`로 남습니다. 앱에서 예배 순서를 다시 여세요.
+6. 방송 PC에 새 글꼴(예: `한컴 말랑말랑 Bold`)이 설치되어 있는지 확인하고, 예배 전에 그 PC에서 바뀐 PPT를 한 번 넘겨 보세요. 서버는 이 PC의 글꼴만 볼 수 있습니다.
+
+- 새 디자인의 파일은 Claude가 자신의 작업 폴더에서 만듭니다. 그래서 Claude Code처럼 파일을 만들 수 있는 곳에서만 됩니다. 서버는 그 파일을 검사하고, 그리고, 바꿔 넣습니다.
+- 글이 한 글자라도 다르면 거절합니다. 표, 묶음, 노트의 글도 봅니다. 장의 수나 차례가 달라도 거절합니다. 그림 속의 글자는 볼 수 없으니 앞뒤 그림에서 확인하세요.
+- 이름에 `설교`가 있는 파일은 `redesignFiles`에 적어도 거절합니다.
+- 이 PC에 없는 글꼴, 64MB가 넘는 PPT, 매크로나 엑셀이 든 차트, 파일 밖으로 이어진 그림이나 영상이 있는 PPT는 거절합니다.
+- 초안을 만든 뒤에 누가 PPT를 고쳤으면 바꾸지 않습니다. 초안을 다시 만들어야 합니다.
+- `-기존디자인` 파일이 이미 있으면 거절합니다. 옮기거나 이름을 바꾸세요. 서버는 덮어쓰지 않습니다.
+- 작업을 되돌리면 예전 디자인으로 돌아갑니다. `-기존디자인` 파일은 지워지지 않습니다. 필요 없으면 직접 지우세요.
+- 초안과 그림은 그 작업의 백업 폴더(`Admin\Mcp\backup`)에 있고, 백업과 함께 지워집니다.
+- 초안은 이 PC의 PowerPoint로 그리므로 송출 중에는 만들 수 없습니다.
+
 ## 4. Claude Code에 연결하기
 
 1. PowerShell에서 서버의 위치를 변수에 넣습니다.
@@ -286,14 +312,14 @@ Claude에게 이렇게 물어보세요. 둘 다 파일을 고치지 않습니다
 
 Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도구는 항상 허용해도 됩니다. 쓰는 도구는 항상 허용하지 말고, 부를 때마다 확인하는 것이 좋습니다.
 
-`library_add`, `service_file_add`, `picture_deck_create`는 운영자가 승인했다는 표시(`operatorApproved`)가 없으면 거절합니다. `text_write`, `pptx_edit`, `service_list_save`, `backup_restore`에는 그 표시가 없습니다. 이 도구들은 승인을 받았는지 스스로 확인하지 못합니다. Claude는 대응표에 따라 전후 비교표를 보이고 승인을 받은 뒤에 이 도구들을 부릅니다. 서버는 대응표의 `.json`이 허락한 목록과 파일, 이번 준비에서 새로 넣은 파일만 고칩니다.
+`library_add`, `service_file_add`, `picture_deck_create`, `design_apply`는 운영자가 승인했다는 표시(`operatorApproved`)가 없으면 거절합니다. `text_write`, `pptx_edit`, `service_list_save`, `backup_restore`에는 그 표시가 없습니다. 이 도구들은 승인을 받았는지 스스로 확인하지 못합니다. Claude는 대응표에 따라 전후 비교표를 보이고 승인을 받은 뒤에 이 도구들을 부릅니다. 서버는 대응표의 `.json`이 허락한 목록과 파일, 이번 준비에서 새로 넣은 파일만 고칩니다.
 
 | 구분 | 도구 |
 | --- | --- |
 | 읽는 도구 | `service_lists`, `service_list_get`, `recipe_get`, `library_find`, `bible_lookup`, `hwp_read`, `text_read`, `pptx_read`, `pptx_render`, `pptx_pictures`, `score_read`, `score_deck_get`, `backups` |
-| 쓰는 도구 | `service_list_save`, `text_write`, `pptx_edit`, `score_transcribe`, `score_compare`, `score_deck_create`, `library_add`, `service_file_add`, `picture_deck_create`, `download_fetch`, `backup_restore` |
+| 쓰는 도구 | `service_list_save`, `text_write`, `pptx_edit`, `score_transcribe`, `score_compare`, `score_deck_create`, `library_add`, `service_file_add`, `picture_deck_create`, `design_draft`, `design_apply`, `download_fetch`, `backup_restore` |
 
-`score_transcribe`는 악보 그림을 읽어 새 악보 파일을 `Admin\Mcp\scores\read`에 씁니다. `score_compare`는 비교한 결과를 `Admin\Mcp\scores`에 적기만 합니다. `download_fetch`는 인터넷에서 파일을 받습니다.
+`score_transcribe`는 악보 그림을 읽어 새 악보 파일을 `Admin\Mcp\scores\read`에 씁니다. `score_compare`는 비교한 결과를 `Admin\Mcp\scores`에 적기만 합니다. `download_fetch`는 인터넷에서 파일을 받습니다. `design_draft`는 초안과 그림을 작업의 백업 폴더에 쓰기만 하고 예배 폴더의 파일은 바꾸지 않습니다.
 
 `pptx_edit`는 발표 파일에 사진을 넣고(`insert_picture`), 바꾸고(`replace_picture`), 옮기고(`move_picture`), 지우고(`remove_picture`), 사진 슬라이드를 만듭니다(`picture_slide`). `picture_deck_create`는 사진만 있는 새 발표 파일을 만듭니다. 사진은 이 규칙을 따릅니다.
 
@@ -316,7 +342,7 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 
 설치 파일은 이전 서버를 `%LOCALAPPDATA%\AxicultusMcpServer.old-<날짜-시각>`에 남겨 둡니다. 새 서버에 문제가 있으면 Claude를 끝내고 `AxicultusMcpServer` 폴더를 지운 뒤, 이 폴더의 이름을 `AxicultusMcpServer`로 바꾸세요.
 
-설치 파일은 이미 있는 대응표를 바꾸지 않습니다. 이 PC의 대응표가 새것과 다르면 설치 결과에 그 파일의 이름이 나옵니다. 새 대응표는 `%LOCALAPPDATA%\AxicultusMcpServer\Recipes`에 있습니다. 새 규칙을 쓰려면 이름이 나온 파일을 새것에 맞추세요. `.md` 파일은 통째로 바꿔도 됩니다. `.json` 파일은 통째로 바꾸지 마세요. 이 PC의 경로가 적힌 `editableFiles`와 `serviceFolder`는 그대로 두고, 나머지 항목만 새것과 같게 고치세요.
+설치 파일은 이미 있는 대응표를 바꾸지 않습니다. 이 PC의 대응표가 새것과 다르면 설치 결과에 그 파일의 이름이 나옵니다. 새 대응표는 `%LOCALAPPDATA%\AxicultusMcpServer\Recipes`에 있습니다. 새 규칙을 쓰려면 이름이 나온 파일을 새것에 맞추세요. `.md` 파일은 통째로 바꿔도 됩니다. `.json` 파일은 통째로 바꾸지 마세요. 이 PC의 경로가 적힌 `editableFiles`, `serviceFolder`, `redesignFiles`는 그대로 두고, 나머지 항목만 새것과 같게 고치세요.
 
 ## 10. 문제가 생겼을 때
 

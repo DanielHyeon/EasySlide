@@ -27,7 +27,9 @@ public sealed class RecipeFilesTests
     private static readonly Dictionary<string, string> NotInSundayRecipe = new()
     {
         ["service_file_add"] = "The Sunday files stay in one folder; the yearly services copy theirs into a new one.",
-        ["picture_deck_create"] = "The Sunday list has no picture row, and its recipe no service folder."
+        ["picture_deck_create"] = "The Sunday list has no picture row, and its recipe no service folder.",
+        ["design_draft"] = "Only a special service gets a new design; without redesignFiles the tool is refused.",
+        ["design_apply"] = "As design_draft."
     };
 
     private static string RepoRecipes()
@@ -82,9 +84,10 @@ public sealed class RecipeFilesTests
             Assert.Empty(recipe.Missing);
             Assert.False(string.IsNullOrWhiteSpace(recipe.Markdown), list);
             var settings = Assert.IsType<JsonElement>(recipe.Settings);
-            Assert.Equal(new[] { "editableFiles", "tablesContaining" }, settings.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(list == "04.성탄예배" ? ["editableFiles", "redesignFiles", "tablesContaining"] : new[] { "editableFiles", "tablesContaining" }, settings.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
             // The paths differ per PC; they are filled in on each PC with the operator's approval.
             Assert.Equal(0, settings.GetProperty("editableFiles").GetArrayLength());
+            if (settings.TryGetProperty("redesignFiles", out var redesign)) Assert.Equal(0, redesign.GetArrayLength());
             string[] words = settings.GetProperty("tablesContaining").EnumerateArray().Select(w => w.GetString()!).ToArray();
             Assert.NotEmpty(HwpReader.Words(words, wholeDocument: false)!); // the server's own check of the words
             Assert.Equal(words.Length, HwpReader.Words(words, wholeDocument: false)!.Length);
@@ -150,6 +153,32 @@ public sealed class RecipeFilesTests
             Assert.All(quoted, text => Assert.Contains(text, code));
             Assert.Equal(first ??= quoted, quoted);
         }
+    }
+
+    // The new design of a special service: one sample first, every draft, the approval, then the change and its pictures; its
+    // decks named without the sermon; 송구영신 opens none and leaves 신년선포 to the operator.
+    [Fact]
+    public void TheYearlyRecipesTellHowADeckIsRedesigned()
+    {
+        string Part(string name) => File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md")).ReplaceLineEndings("\n").Split("\n## 8. PPT의 새 디자인\n")[1];
+        string christmas = Part("04.성탄예배"), newYear = Part("04.송구영신");
+        int at = 0;
+        foreach (string step in new[] { "**견본 한 장.**", "`design_draft(list, deck, draft, job)`", "**나머지 초안.**", "**승인.**", "**적용.**", "`design_apply(list, deck, job, operatorApproved: true)`", "**확인.**", "`pptx_render`" })
+            Assert.True((at = christmas.IndexOf(step, at, StringComparison.Ordinal)) >= 0, step);
+        string named = Assert.Single(christmas.Split('\n'), l => l.StartsWith("- 고를 수 있는 PPT(제안)", StringComparison.Ordinal));
+        Assert.Equal(["성탄예배-1부.pptx", "성탄축하잔치.pptx", "연합찬양대.pptx", "6.합심기도.pptx"], Regex.Matches(named, "`([^`]+)`").Select(m => m.Groups[1].Value));
+        Assert.Contains("운영자에게 묻는다", named);
+        Assert.Contains("`한컴 말랑말랑 Bold`", christmas);
+        Assert.Contains("방송 PC", christmas);
+        Assert.Contains("설교는 새로 디자인하지 않는다", christmas);
+        Assert.Contains("`신년선포.pptx`는 운영자가 따로 말할 때까지 뺀다", newYear);
+        Assert.Contains("`redesignFiles`가 없다", newYear);
+        Assert.Contains("`redesignFiles`", File.ReadAllText(Path.Combine(RepoRecipes(), General + ".md")));
+        // The refusals are quoted as the server writes them.
+        string code = string.Concat(new[] { "DesignTools.cs", "DesignDraft.cs", "JobStore.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
+        string[] quoted = [.. Regex.Matches(christmas, @"^\| `([^`]+)` \|", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
+        Assert.Equal(14, quoted.Length);
+        Assert.All(quoted, text => Assert.Contains(text, code));
     }
 
     // Where a recipe reads alsoIn, it also says which lists the answer could not compare.

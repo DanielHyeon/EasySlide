@@ -498,7 +498,7 @@ Check ((Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.md") -Raw)
 Check ((Get-Content -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\backgrounds\bg-01.jpg') -Raw) -eq 'background v2' -and (Test-Path -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\service-prep.json')) -and $r.Log -match '배경 그림과 service-prep\.json: 파일 2 개를 넣음' -and $r.Log -match 'service-prep\.json 의 hymnFolder 폴더가 이 PC에 없습니다: Q:\\없는 폴더') 'server data: backgrounds and service-prep.json put into Admin\Mcp, the missing hymn folder named'
 Write-Bytes (Join-Path $c 'Axicultuss\Admin\Mcp\service-prep.json') '{"scoreEngine":"musescore"}'
 # The same package again, the PC's own recipe changed meanwhile: nothing replaced.
-Write-Bytes (Join-Path $c "Axicultuss\$recipeRel.json") '{ "tablesContaining": [ "words v2" ], "editableFiles": ["D:\\own.txt"], "serviceFolder": "D:\\own" }'
+Write-Bytes (Join-Path $c "Axicultuss\$recipeRel.json") '{ "tablesContaining": [ "words v2" ], "editableFiles": ["D:\\own.txt"], "serviceFolder": "D:\\own", "redesignFiles": ["D:\\own.pptx"] }'
 Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and $r.Log -match '이미 같은 버전입니다' -and (Get-ServerFolders $c).Count -eq 1 -and (Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.json") -Raw) -match 'own\.txt' -and $r.Log -notmatch '설치 파일의 것과 다릅니다') "server: same version left as it is, the PC's recipe kept, its own file paths no difference (exit $($r.Code))"

@@ -38,10 +38,17 @@ State (2026-12-25): 3.1-3.5 done, not installed. The picture branch and the a120
 - Not tried in the two apps: a row with a deck this tool made. No recipe was rehearsed with a real manuscript that has a photo cell.
 
 ## WP4 new design for special services
-- [ ] 4.1 `design_draft` (draft folder, before/after pictures, report of what may be lost) and `design_apply` (old deck kept beside, backup, refused when the deck changed).
-- [ ] 4.2 Recipe key `redesignFiles`; a file name with `설교` is always refused; equal words before and after.
-- [ ] 4.3 Recipe text for special services: one sample slide first, then every deck, then approval.
+- [x] 4.1 `design_draft` (draft folder, before/after pictures, report of what may be lost) and `design_apply` (old deck kept beside, backup, refused when the deck changed).
+- [x] 4.2 Recipe key `redesignFiles`; a file name with `설교` is always refused; equal words before and after.
+- [x] 4.3 Recipe text for special services: one sample slide first, then every deck, then approval.
 - [ ] 4.4 Adversarial review of WP4, then one review of the whole change.
+
+State (2026-12-25, branch `feat/a122-mcp-redesign`): 4.1-4.3 written, not reviewed, not installed.
+- The agent makes the redesigned pptx outside the server; `design_draft` compares, draws and keeps it in the job's backup folder, `design_apply` puts the last draft of that deck in its place. The first plan (operations for places, fonts and colours in the server) is not built.
+- Changed or missing sound and video are reported, not refused as the first plan said.
+- `redesignFiles` is empty in `04.성탄예배.json` and absent in `04.송구영신.json`: full paths are the PC's own. Which decks get a new design is still the operator's to say; the recipe lists four candidates.
+- The code was written before its tests; the guards were checked by taking them out afterwards.
+- `Install.ps1` and `Test-Installer.ps1` were changed for the new key; the installer test was not run.
 
 ## Closing
 - [ ] 5.1 Whole Mcp suite, installer test, a rehearsal on the isolated copy.
