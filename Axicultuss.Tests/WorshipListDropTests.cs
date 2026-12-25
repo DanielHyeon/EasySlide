@@ -386,6 +386,79 @@ public sealed class WorshipListDropTests : IDisposable
         Assert.Equal("A123PB", Saved());
     });
 
+    // a122: Axicultus.Mcp.Tests\MediaRows.json is the list the service preparation server saves (MediaRowTests there holds
+    // it against the server): a text row, a clip without options, the clip with volume 60 and repeat, a sound that is
+    // muted; the list has a volume, a balance, widescreen and a media monitor of its own. MediaRowCases.json: options over
+    // lists of other settings, and what plays. Axicultus.Tests holds the same files against the WPF app.
+    [Fact]
+    public void AMediaRowOfTheServerIsTheRowOfADroppedFileAndIsReadWithItsOptions() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        string File(string name) { string path = Path.Combine(_folder.FullName, name); Directory.CreateDirectory(Path.GetDirectoryName(path)!); System.IO.File.WriteAllText(path, "x"); return path; }
+        File(@"송구영신\■찬송.txt");
+        var (clip, sound) = (File(@"영상\새해 영상.mp4"), File(@"영상\종소리.mp3"));
+        string escaped = System.Text.Json.JsonSerializer.Serialize(_folder.FullName, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Trim('"');
+        string server = Path.Combine(_folder.FullName, "server.json"), saved = Path.Combine(_folder.FullName, "order.json");
+        System.IO.File.WriteAllText(server, System.IO.File.ReadAllText(Path.Combine(CompactScaleTests.RepoRoot(), "Axicultus.Mcp.Tests", "MediaRows.json")).Replace("{folder}", escaped));
+        var document = ServiceListDocument.Read(System.IO.File.ReadAllText(server));
+
+        var extensions = Gf.MediaFileExtensions.ToArray();
+        string[] header = [.. Gf.HeaderData];
+        string listFormat = Gf.GetListFormat("");
+        try
+        {
+            Gf.MediaFileExtensions.Clear();
+            Gf.MediaFileExtensions.AddRange([new() { Extension = ".mp4" }, new() { Extension = ".mp3" }]);
+
+            // The row this app writes for a file dropped on the list.
+            var (form, list) = Order("");
+            Drop(form, list, Event(form, list, Files(clip), 5));
+            Assert.Equal(document.Items[1], Assert.Single(ServiceListDocument.Read(System.IO.File.ReadAllText(saved)).Items));
+
+            // The server's list, read by the app's own reader and saved again: the same rows.
+            (form, list) = Order("");
+            Drop(form, list, Event(form, list, Files(server), 5));
+            Assert.Equal(document.Items, ServiceListDocument.Read(System.IO.File.ReadAllText(saved)).Items);
+
+            // What it plays: the list's header first (as LoadIndexFile), then the row's own format.
+            Gf.LoadHeaderData(document.FormatData, Gf.HeaderData, '>');
+            Gf.ApplyHeaderData();
+            // (FrmLaunchShow takes the list's monitor where the row names none)
+            (string, string, int, int, bool, bool, bool, string) Read(string id, string format)
+            {
+                var item = new SongSettings();
+                Gf.LoadIndividualData(item, id, format, 1);
+                Gf.LoadIndividualFormatData(item, item.Format.FormatString);
+                return (item.Type, item.Format.MediaLocation, item.Format.MediaVolume, item.Format.MediaBalance, item.Format.MediaMute == 1, item.Format.MediaRepeat == 1,
+                    item.Format.MediaWidescreen == 1, item.Format.MediaOutputMonitorName is { Length: > 0 } own ? own : Gf.ListFormat.MediaOutputMonitorName);
+            }
+            (string, string, int, int, bool, bool, bool, string) Row(int row) => Read(list.Items[row].SubItems[1].Text, list.Items[row].SubItems[2].Text);
+            const string monitor = @"\\.\DISPLAY3";
+            // Without a field 53 of its own the app reads a row's balance as -1, not as the list's (as for any dropped file).
+            Assert.Equal(("M", clip, 70, -1, false, false, true, monitor), Row(1));
+            Assert.Equal(("M", clip, 60, 20, false, true, true, monitor), Row(2));
+            Assert.Equal(("M", sound, 70, 20, true, false, true, monitor), Row(3));
+
+            using var cases = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(Path.Combine(CompactScaleTests.RepoRoot(), "Axicultus.Mcp.Tests", "MediaRowCases.json")));
+            foreach (var c in cases.RootElement.EnumerateArray())
+            {
+                if (c.TryGetProperty("app", out var app) && app.GetString() != "Axicultuss") continue;
+                Gf.LoadHeaderData(c.GetProperty("header").GetString(), Gf.HeaderData, '>');
+                Gf.ApplyHeaderData();
+                int balance = c.GetProperty("format").GetString()!.Contains("53=") ? c.GetProperty("balance").GetInt32() : -1;
+                Assert.Equal(("M", clip, c.GetProperty("volume").GetInt32(), balance, c.GetProperty("mute").GetBoolean(),
+                    c.GetProperty("repeat").GetBoolean(), c.GetProperty("widescreen").GetBoolean(), c.GetProperty("monitor").GetString()), Read("M" + clip, c.GetProperty("format").GetString()));
+            }
+        }
+        finally
+        {
+            Gf.MediaFileExtensions.Clear();
+            Gf.MediaFileExtensions.AddRange(extensions);
+            Gf.LoadHeaderData(listFormat, Gf.HeaderData, '>');
+            Gf.ApplyHeaderData();
+            header.CopyTo(Gf.HeaderData, 0);
+        }
+    });
+
     private (FrmMain, ListView) Order(string rows)
     {
         var form = Bare<FrmMain>();

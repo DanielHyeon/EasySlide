@@ -59,6 +59,51 @@ public static class TestDecks
     public static string Sermon(TempFolder folder, string relative = @"주일예배\설교-주일오전.pptx") =>
         Build(folder.File(relative), [Verse + Title + Category, Picture + Verse, Box(2, "TextBox 2", "<a:bodyPr/>", "<a:p><a:r><a:rPr lang=\"ko-KR\" sz=\"4800\"/><a:t>맺음</a:t></a:r></a:p>")]);
 
+    /// <summary>The sermon deck with a video of that size on slide 3, its bytes stored after the slides as PowerPoint does. Over an
+    /// existing file.</summary>
+    public static string WithVideo(string path, long size)
+    {
+        string small = path + ".small";
+        Build(small, [Verse + Title + Category, Picture + Verse, Box(2, "TextBox 2", "<a:bodyPr/>", "<a:p><a:r><a:rPr lang=\"ko-KR\" sz=\"4800\"/><a:t>맺음</a:t></a:r></a:p>")]);
+        using (var document = PresentationDocument.Open(small, true))
+        {
+            var video = document.CreateMediaDataPart("video/mp4", ".mp4");
+            video.FeedData(new MemoryStream([1]));
+            var slide = (SlidePart)document.PresentationPart!.GetPartById("rId22");
+            slide.AddVideoReferenceRelationship(video);
+            slide.AddMediaReferenceRelationship(video);
+        }
+        using (var source = System.IO.Compression.ZipFile.OpenRead(small))
+        using (var target = new System.IO.Compression.ZipArchive(File.Create(path), System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var block = new byte[1024 * 1024];
+            new Random(7).NextBytes(block);
+            foreach (var entry in source.Entries.OrderBy(IsVideo))
+            {
+                using var to = target.CreateEntry(entry.FullName, IsVideo(entry) ? System.IO.Compression.CompressionLevel.NoCompression : System.IO.Compression.CompressionLevel.Optimal).Open();
+                using var from = entry.Open();
+                if (!IsVideo(entry)) from.CopyTo(to);
+                else
+                    for (long left = size, n = 0; left > 0; left -= block.Length, n++)
+                    {
+                        BitConverter.TryWriteBytes(block, n);
+                        to.Write(block, 0, (int)Math.Min(left, block.Length));
+                    }
+            }
+        }
+        File.Delete(small);
+        return path;
+    }
+
+    private static bool IsVideo(System.IO.Compression.ZipArchiveEntry entry) => entry.FullName.EndsWith(".mp4", StringComparison.Ordinal);
+
+    public static string VideoSha(string path)
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(path);
+        using var video = zip.Entries.Single(IsVideo).Open();
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(video));
+    }
+
     // A body placeholder on the layout that shrinks on overflow, and a slide placeholder that says nothing of its own.
     public const string LayoutBody = """
         <p:sp><p:nvSpPr><p:cNvPr id="2" name="Text Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>

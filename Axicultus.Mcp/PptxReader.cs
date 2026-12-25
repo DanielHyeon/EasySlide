@@ -1,3 +1,4 @@
+using System.Globalization;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using A = DocumentFormat.OpenXml.Drawing;
@@ -24,17 +25,28 @@ public sealed record PptxRun(int Index, string Text, PptxFormat Format);
 public sealed record PptxParagraph(string Text, PptxFormat? Format, IReadOnlyList<PptxRun>? Runs);
 
 /// <summary>Autofit: normAutofit (shrink text on overflow), spAutoFit (resize shape) or none, with the shrink PowerPoint
-/// stored (fontScale, lnSpcReduction, in thousandths of a percent: 92500 = 92.5%).</summary>
-public sealed record PptxShape(uint Id, string Name, string? Placeholder, string Autofit, int? FontScale, int? LineSpaceReduction, IReadOnlyList<PptxParagraph> Paragraphs);
+/// stored (fontScale, lnSpcReduction, in thousandths of a percent: 92500 = 92.5%). Box and Rotation: see <see cref="PptxPicture"/>.</summary>
+public sealed record PptxShape(uint Id, string Name, string? Placeholder, string Autofit, int? FontScale, int? LineSpaceReduction, IReadOnlyList<PptxParagraph> Paragraphs,
+    ShapeBox? Box = null, double? Rotation = null);
+
+/// <summary>A picture on a slide. Box is where it is on the slide in EMU (its own place, else its layout's or master's
+/// placeholder's; a group's scale applied; for a quarter turn the box as it is seen); null when the file writes no place or
+/// the picture is in a turned or mirrored group. Rotation: degrees clockwise, null when not turned. Media: the still picture
+/// of a sound or video, which is not a picture to replace.</summary>
+public sealed record PptxPicture(uint ShapeId, string Name, ShapeBox? Box, double? Rotation = null, string? AltText = null, bool? Media = null);
+
+/// <summary>In EMU, as the file writes it: 12192000 x 6858000 is the usual 16:9 slide, 360000 is 1 cm.</summary>
+public sealed record PptxSlideSize(long Width, long Height);
 
 /// <summary>Content on a slide whose text pptx_read does not give: Kind is table, chart, diagram (SmartArt) or the graphic's
-/// URI for anything else in a graphic frame.</summary>
+/// URI for anything else in a graphic frame; also a picture that is no picture object: picture fill (of the shape named) and
+/// background picture (ShapeId 0; Name says whose: slide, layout or master).</summary>
 public sealed record PptxUnread(string Kind, uint ShapeId, string Name);
 
 /// <summary>Unread lists what the slide holds beyond its text shapes, so nothing is hidden; null when there is nothing.</summary>
-public sealed record PptxSlide(int Number, IReadOnlyList<PptxShape> Shapes, IReadOnlyList<PptxUnread>? Unread);
+public sealed record PptxSlide(int Number, IReadOnlyList<PptxShape> Shapes, IReadOnlyList<PptxUnread>? Unread, IReadOnlyList<PptxPicture>? Pictures = null);
 
-public sealed record PptxDocument(string Path, IReadOnlyList<PptxSlide> Slides);
+public sealed record PptxDocument(string Path, IReadOnlyList<PptxSlide> Slides, PptxSlideSize? SlideSize = null);
 
 /// <summary>The text of a .pptx, slide by slide, without PowerPoint (Open XML SDK, read-only).</summary>
 public static class PptxReader
@@ -48,13 +60,15 @@ public static class PptxReader
         ["http://schemas.openxmlformats.org/drawingml/2006/diagram"] = "diagram",
     };
 
-    public static PptxDocument Read(string path) => Read(DataRoot.ReadShared(path), path);
+    public static PptxDocument Read(string path) => Read(path, path);
 
-    /// <summary>A deck's bytes (read back after an edit, before they replace the file at <paramref name="path"/>).</summary>
-    public static PptxDocument Read(byte[] bytes, string path)
+    /// <summary>The deck in <paramref name="file"/> (read back after an edit, before it replaces the one at <paramref name="path"/>).
+    /// Of any size: only the parts that are looked at are inflated.</summary>
+    internal static PptxDocument Read(string file, string path)
     {
-        CheckPartSizes(bytes);
-        using var document = PresentationDocument.Open(new MemoryStream(bytes, writable: false), false);
+        using var stream = DataRoot.OpenShared(file);
+        CheckPartSizes(stream);
+        using var document = PresentationDocument.Open(stream, false);
         var presentation = document.PresentationPart ?? throw new InvalidDataException("The file has no presentation part.");
         var slides = new List<PptxSlide>();
         foreach (var id in presentation.Presentation?.SlideIdList?.Elements<P.SlideId>() ?? [])
@@ -72,11 +86,82 @@ public static class PptxReader
                 var drawing = frame.NonVisualGraphicFrameProperties?.NonVisualDrawingProperties;
                 string uri = frame.Graphic?.GraphicData?.Uri?.Value ?? "";
                 return new PptxUnread(GraphicKinds.GetValueOrDefault(uri, uri), drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? "");
+            }).ToList() ?? [];
+            foreach (var shape in tree?.Descendants().Where(e => PictureFilled(e) && !Skipped(e)) ?? [])
+            {
+                var drawing = shape.FirstChild?.GetFirstChild<P.NonVisualDrawingProperties>();
+                unread.Add(new("picture fill", drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? ""));
+            }
+            var (background, owner) = Background(part);
+            if (background?.BackgroundProperties?.GetFirstChild<A.BlipFill>() is not null)
+                unread.Add(new("background picture", 0, owner is SlidePart ? "slide" : owner is SlideLayoutPart ? "layout" : "master"));
+            // The preview picture of an embedded object is inside its graphic frame; it is not a picture of the slide.
+            var pictures = tree?.Descendants<P.Picture>().Where(p => !Skipped(p) && !p.Ancestors<P.GraphicFrame>().Any()).Select(p =>
+            {
+                var drawing = p.NonVisualPictureProperties?.NonVisualDrawingProperties;
+                var (box, rotation) = Place(p, part);
+                return new PptxPicture(drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? "", box, rotation, drawing?.Description?.Value, PptxEditor.IsMedia(p) ? true : null);
             }).ToList();
-            slides.Add(new(number, shapes, unread is { Count: > 0 } ? unread : null));
+            slides.Add(new(number, shapes, unread.Count > 0 ? unread : null, pictures is { Count: > 0 } ? pictures : null));
         }
-        return new(path, slides);
+        var size = presentation.Presentation?.SlideSize;
+        return new(path, slides, size is { Cx.Value: var width, Cy.Value: var height } ? new(width, height) : null);
     }
+
+    /// <summary>A shape or group filled with a picture: it shows one but is not a picture object.</summary>
+    internal static bool PictureFilled(OpenXmlElement e) => e is P.Shape { ShapeProperties: { } s } && s.GetFirstChild<A.BlipFill>() is not null
+        || e is P.GroupShape { GroupShapeProperties: { } g } && g.GetFirstChild<A.BlipFill>() is not null;
+
+    /// <summary>The background a slide shows and the part it is written in: its own, else its layout's, else its master's.</summary>
+    internal static (P.Background? Background, OpenXmlPart? Owner) Background(SlidePart slide)
+    {
+        var (layout, master) = (slide.SlideLayoutPart, slide.SlideLayoutPart?.SlideMasterPart);
+        if (slide.Slide?.CommonSlideData?.Background is { } own) return (own, slide);
+        if (layout?.SlideLayout?.CommonSlideData?.Background is { } layouts) return (layouts, layout);
+        return (master?.SlideMaster?.CommonSlideData?.Background, master);
+    }
+
+    /// <summary>A place as the file may write it, in EMU: a whole number, or a number with a unit ("0.5in"); null when it is
+    /// neither. The SDK's own Value throws for a unit.</summary>
+    internal static long? Emu(OpenXmlSimpleType? value)
+    {
+        string text = value?.InnerText?.Trim() ?? "";
+        if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long whole)) return whole;
+        double unit = text.Length < 3 ? 0 : text[^2..] switch { "mm" => 36_000, "cm" => 360_000, "in" => 914_400, "pt" => 12_700, "pc" or "pi" => 152_400, _ => 0 };
+        return unit > 0 && double.TryParse(text[..^2], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double number)
+            && Math.Abs(number * unit) < 1e15 ? (long)Math.Round(number * unit) : null;
+    }
+
+    /// <summary>Where a shape or picture is on the slide, as <see cref="PptxPicture"/> says.</summary>
+    internal static (ShapeBox? Box, double? Rotation) Place(OpenXmlCompositeElement shape, SlidePart slide)
+    {
+        static A.Transform2D? Own(OpenXmlElement? e) => e?.GetFirstChild<P.ShapeProperties>()?.Transform2D;
+        var transform = Own(shape);
+        if (transform is null && shape.FirstChild?.GetFirstChild<P.ApplicationNonVisualDrawingProperties>()?.GetFirstChild<P.PlaceholderShape>() is { } placeholder)
+            transform = Own(FindPlaceholder(slide.SlideLayoutPart?.SlideLayout?.CommonSlideData, placeholder, matchIndex: true))
+                        ?? Own(FindPlaceholder(slide.SlideLayoutPart?.SlideMasterPart?.SlideMaster?.CommonSlideData, placeholder, matchIndex: false));
+        if ((Emu(transform?.Offset?.X), Emu(transform?.Offset?.Y), Emu(transform?.Extents?.Cx), Emu(transform?.Extents?.Cy)) is not (long x, long y, long width, long height)) return (null, null);
+        double? rotation = (transform!.Rotation?.Value ?? 0) is var turn && turn != 0 ? turn / 60000.0 : null;
+        var box = new ShapeBox(x, y, width, height);
+        if (Turned(turn)) box = Swap(box);
+        foreach (var group in shape.Ancestors<P.GroupShape>())
+        {
+            var frame = group.GroupShapeProperties?.TransformGroup;
+            if ((Emu(frame?.Offset?.X), Emu(frame?.Offset?.Y), Emu(frame?.Extents?.Cx), Emu(frame?.Extents?.Cy)) is not (long atX, long atY, long wide, long high)
+                || (Emu(frame?.ChildOffset?.X), Emu(frame?.ChildOffset?.Y), Emu(frame?.ChildExtents?.Cx), Emu(frame?.ChildExtents?.Cy)) is not (long fromX, long fromY, > 0 and long innerWide, > 0 and long innerHigh)
+                || (frame!.Rotation?.Value ?? 0) != 0 || frame.HorizontalFlip?.Value == true || frame.VerticalFlip?.Value == true) return (null, rotation);
+            double across = (double)wide / innerWide, down = (double)high / innerHigh;
+            box = new(atX + (long)Math.Round((box.X - fromX) * across), atY + (long)Math.Round((box.Y - fromY) * down),
+                (long)Math.Round(box.Width * across), (long)Math.Round(box.Height * down));
+        }
+        return (box, rotation);
+    }
+
+    // PowerPoint's own rule: from 45 to 135 and from 225 to 315 degrees the seen width is the stored height.
+    internal static bool Turned(int? rotation) => Math.Abs((rotation ?? 0) % 10_800_000) is >= 2_700_000 and < 8_100_000;
+
+    /// <summary>The box with width and height changed over, about its middle.</summary>
+    internal static ShapeBox Swap(ShapeBox box) => new(box.X + (box.Width - box.Height) / 2, box.Y + (box.Height - box.Width) / 2, box.Height, box.Width);
 
     // A shape written twice in an mc:AlternateContent (a Choice for newer PowerPoint, a Fallback for older readers) is read
     // once, as PowerPoint 365 shows it: the first Choice whose required namespaces are all Office's own extensions
@@ -97,16 +182,17 @@ public static class PptxReader
             (choice.Requires?.Value ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).All(prefix =>
                 choice.LookupNamespace(prefix)?.StartsWith("http://schemas.microsoft.com/office/", StringComparison.Ordinal) == true));
 
-    // The parts the SDK may parse (XML and relationships) are inflated and counted before it loads any. Pictures, sound,
+    // The parts the SDK may parse (XML and relationships) are inflated, counted and looked at for their depth before it loads any. Pictures, sound,
     // video and embedded objects are never inflated: their size does not matter to the reader. A part counts as XML when
     // its content type says so, or when it has none, so a slide renamed to another extension is still counted.
-    internal static void CheckPartSizes(byte[] bytes)
+    internal static void CheckPartSizes(Stream package)
     {
         // A .pptx with an open password is an encrypted OLE compound file, not a zip; PowerPoint would ask for the password.
-        if (bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]))
+        Span<byte> head = stackalloc byte[8];
+        if (package.ReadAtLeast(head, 8, throwOnEndOfStream: false) == 8 && head.SequenceEqual((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]))
             throw new InvalidDataException("This .pptx is protected with a password (encrypted); it is not opened.");
         System.IO.Compression.ZipArchive zip;
-        try { zip = new(new MemoryStream(bytes, writable: false), System.IO.Compression.ZipArchiveMode.Read); }
+        try { zip = new(package, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true); }
         catch (InvalidDataException ex) { throw new InvalidDataException("This is not a .pptx (not a zip package).", ex); }
         using (zip)
         {
@@ -129,7 +215,7 @@ public static class PptxReader
                 string? type = overrides.GetValueOrDefault(entry.FullName) ?? defaults.GetValueOrDefault(Path.GetExtension(entry.FullName).TrimStart('.'));
                 if (type is not null && !type.Contains("xml", StringComparison.OrdinalIgnoreCase)) continue;
                 using var stream = entry.Open();
-                DataRoot.Drain(stream, entry.FullName, Stream.Null);
+                DataRoot.RefuseDeep(DataRoot.ReadCapped(stream, entry.FullName), entry.FullName);
             }
         }
     }
@@ -157,9 +243,10 @@ public static class PptxReader
 
         var autofit = Autofit(shape, layoutShape, masterShape);
         var paragraphs = shape.TextBody.Elements<A.Paragraph>().Select(p => ReadParagraph(p, listStyles, styleDefaults, fontScheme)).ToList();
+        var (box, rotation) = Place(shape, slide);
         return new(drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? "", placeholder is null ? null : type,
             autofit?.LocalName is "normAutofit" or "spAutoFit" ? autofit.LocalName : "none",
-            Int(autofit, "fontScale"), Int(autofit, "lnSpcReduction"), paragraphs);
+            Int(autofit, "fontScale"), Int(autofit, "lnSpcReduction"), paragraphs, box, rotation);
     }
 
     /// <summary>The autofit element that applies to a shape (normAutofit, spAutoFit or noAutofit): its own, else its layout's
@@ -177,7 +264,7 @@ public static class PptxReader
             .Select(b => b?.ChildElements.FirstOrDefault(e => e.LocalName is "normAutofit" or "spAutoFit" or "noAutofit"))
             .FirstOrDefault(e => e is not null);
 
-    private static P.Shape? FindPlaceholder(P.CommonSlideData? data, P.PlaceholderShape wanted, bool matchIndex)
+    internal static P.Shape? FindPlaceholder(P.CommonSlideData? data, P.PlaceholderShape wanted, bool matchIndex)
     {
         string Kind(P.PlaceholderShape p) => p.Type?.InnerText switch { null or "obj" or "subTitle" => "body", "ctrTitle" => "title", var t => t };
         var shapes = data?.ShapeTree?.Descendants<P.Shape>().Where(s => !Skipped(s))

@@ -27,17 +27,19 @@ if (!Directory.Exists(folder))
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = [], ContentRootPath = AppContext.BaseDirectory });
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
-builder.Services.AddSingleton(new DataRoot(folder, machineSettings: !given, app));
+var root = new DataRoot(folder, machineSettings: !given, app);
+builder.Services.AddSingleton(root);
 builder.Services.AddSingleton<JobStore>();
 builder.Services.AddSingleton(services => new PowerPointHost(services.GetRequiredService<DataRoot>()));
 builder.Services.AddSingleton<IShrinkRefit, PowerPointRefit>();
 builder.Services.AddSingleton<LookMemory>(); // the previous random look, for the server's life (ScoreTools is made per call)
 // Claude reads this with the tools: a PC with both apps has a server for each, and their working folders can differ.
 string serves = given ? $"the working folder {folder} (given with --data-root)" : $"the working folder of {app}: {folder}";
-builder.Services.AddMcpServer(options => options.ServerInstructions =
+var mcp = builder.Services.AddMcpServer(options => options.ServerInstructions =
         $"This server reads and changes the service lists in {serves}. {DataRoot.WinForms} and {DataRoot.Wpf} are two apps, each with its own " +
         "working folder; when another server is connected for the other app, use the one of the app the operator names.")
     .WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json).WithTools<RenderTools>(ReadTools.Json).WithTools<ScoreTools>(ReadTools.Json).WithTools<WebTools>(ReadTools.Json);
+if (root.DesignToolsOn()) mcp.WithTools<DesignTools>(ReadTools.Json); // off until their review is done (a122, task 4.4)
 Console.Error.WriteLine($"Axicultus.Mcp: working folder {folder}{(given ? "" : $" ({app})")}");
 var host = builder.Build();
 var powerPoint = host.Services.GetRequiredService<PowerPointHost>();

@@ -487,26 +487,23 @@ public class PptxEditTests
         if (kind == "slideCount") slides = 4;
         if (kind == "textNotReadBack") expected = [(1, 5, ["다른 글"])];
 
-        var ex = Assert.Throws<McpException>(() => PptxEditor.Check(deck, original, edited, untouched, expected, slides));
+        string copy = folder.File("edited.pptx");
+        File.WriteAllBytes(copy, edited);
+        var ex = Assert.Throws<McpException>(() => PptxEditor.Check(deck, deck, copy, untouched, expected, slides));
         Assert.Contains("failed a check", ex.Message);
         Assert.Contains(reason, ex.Message);
-        Assert.Equal(3, PptxEditor.Check(deck, original, original, untouched, [(1, 5, ["예 배"])], 3).Slides.Count); // the good copy passes
+        Assert.Equal(3, PptxEditor.Check(deck, deck, deck, untouched, [(1, 5, ["예 배"])], 3).Slides.Count); // the good copy passes
     }
 
     private static readonly string RealSermon = Path.Combine(Real.SundayDecks, "설교-주일오전.pptx");
 
-    /// <summary>A test on a copy of the real sermon deck: skipped, not passed, when the deck (or the paragraph the test
-    /// needs) is not on this PC.</summary>
+    /// <summary>A test on a copy of the real sermon deck: skipped, not passed, when the deck is not on this PC. The runner makes the attribute while it looks
+    /// for tests, before any filter: so it never opens the deck.</summary>
     public sealed class RealSermonFactAttribute : FactAttribute
     {
-        public RealSermonFactAttribute(bool needsMixedTitle = false)
+        public RealSermonFactAttribute()
         {
             if (!File.Exists(RealSermon)) Skip = "The real sermon deck is not on this PC: " + RealSermon;
-            else if (needsMixedTitle)
-            {
-                try { if (MixedTitle(RealSermon) is null) Skip = "This week's real sermon deck has no paragraph of two runs that differ in size."; }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip = "The real sermon deck cannot be read now: " + ex.Message; }
-            }
         }
     }
 
@@ -532,6 +529,7 @@ public class PptxEditTests
     // week's wording: formats equal the template's, typefaces a subset, theme/master/layouts and every other slide byte
     // for byte, no new validator complaint.
     [RealSermonFact]
+    [Trait("Category", "RealChurchFiles")]
     public void TheRealSermonDeckTakesANewVerseSlide()
     {
         var (root, deck) = RealCopy(new FakeRefit(null, null));
@@ -568,14 +566,15 @@ public class PptxEditTests
     }
 
     // The title-line slide of the real deck (a paragraph whose runs differ in size): one string is refused, segments keep
-    // each run's size. Skipped when this week's deck has no such paragraph.
-    [RealSermonFact(needsMixedTitle: true)]
+    // each run's size. Says nothing in a week whose deck has no such paragraph.
+    [RealSermonFact]
+    [Trait("Category", "RealChurchFiles")]
     public void TheRealTitleLineIsRefusedAsOneStringAndTakenAsSegments()
     {
         var (root, deck) = RealCopy(new FakeRefit(null, null));
         using (root)
         {
-            var found = MixedTitle(deck) ?? throw new InvalidOperationException("The copy has no mixed title line, though the real deck had one.");
+            if (MixedTitle(deck) is not { } found) return;
             var runs = found.Shape.Paragraphs[0].Runs!;
             string sha = Bytes.Sha(deck);
             Assert.Contains("differ in format", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [SetText(found.Slide, found.Shape.Id, "□ 시험 제목")])).Message);

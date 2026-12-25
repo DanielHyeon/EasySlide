@@ -6,7 +6,11 @@ using Axicultus.Module;
 namespace Axicultus.Mcp;
 
 /// <summary>Thrown when PowerPoint cannot or must not be used now; the whole call is refused and no file of the user's changes.</summary>
-public class PowerPointRefusedException(string message) : Exception(message);
+public class PowerPointRefusedException(string message, bool timedOut = false) : Exception(message)
+{
+    /// <summary>PowerPoint was asked and did not answer in time: the file may be one it does not open.</summary>
+    public bool TimedOut => timedOut;
+}
 
 /// <summary>PowerPoint failed (an error, not a rule): before the private desktop's PowerPoint exists, the server falls back
 /// to the normal desktop.</summary>
@@ -184,7 +188,7 @@ public sealed partial class PowerPointHost
         }) { IsBackground = true, Name = "Axicultus.Mcp PowerPoint" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if (!call.Answered.Wait(limit)) throw new PowerPointRefusedException(TimedOut(call, before));
+        if (!call.Answered.Wait(limit)) throw new PowerPointRefusedException(TimedOut(call, before), timedOut: true);
         LastStarted = call.Started;
         if (failure is null) return result;
         if (failure.SourceException is PowerPointRefusedException or ModelContextProtocol.McpException or OutOfMemoryException) failure.Throw();
@@ -308,15 +312,22 @@ public sealed partial class PowerPointHost
                                                  "Close Axicultuss/Axicultus and try again; nothing was changed.");
         var windowsBefore = withWindow && session.Pid is int pid ? VisibleWindows(pid) : [];
         dynamic presentations = session.Hold(app.Presentations);
-        dynamic presentation = session.Hold(presentations.Open(copy + NoPassword, readOnly ? MsoTrue : MsoFalse, MsoFalse, withWindow ? MsoTrue : MsoFalse));
-        session.Opened(presentation);
-        if (withWindow)
+        try
         {
-            dynamic windows = session.Hold(presentation.Windows);
-            if ((int)windows.Count > 0) session.Hold(windows.Item(1)).WindowState = PpWindowMinimized;
-            if (session.Pid is int shown) session.WindowsOpened(VisibleWindows(shown).Except(windowsBefore));
+            dynamic presentation = session.Hold(presentations.Open(copy + NoPassword, readOnly ? MsoTrue : MsoFalse, MsoFalse, withWindow ? MsoTrue : MsoFalse));
+            session.Opened(presentation);
+            if (withWindow)
+            {
+                dynamic windows = session.Hold(presentation.Windows);
+                if ((int)windows.Count > 0) session.Hold(windows.Item(1)).WindowState = PpWindowMinimized;
+            }
+            return presentation;
         }
-        return presentation;
+        finally
+        {
+            // Also when the deck does not open: PowerPoint has shown its frame, and one not noted here keeps it from Quit.
+            if (withWindow && session.Pid is int shown) session.WindowsOpened(VisibleWindows(shown).Except(windowsBefore));
+        }
     }
 
     /// <summary>The shapes of a slide's shape collection with the shapes inside groups, depth first.</summary>

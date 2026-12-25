@@ -421,6 +421,7 @@ public class HwpReaderTests
         document.Blocks.Where(b => b.Table is not null).SelectMany(b => b.Table!.Cells).SelectMany(c => c.Paragraphs).ToList();
 
     [RealFilesFact(nameof(Real.JulyBulletin))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheJulyBulletinGivesTheVisibleValues()
     {
         var document = HwpReader.Read(Real.JulyBulletin, ["성 경 봉 독"], false);
@@ -434,6 +435,7 @@ public class HwpReaderTests
     }
 
     [RealFilesFact(nameof(Real.DecemberBulletin))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheDecemberBulletinGivesTheVisibleValues()
     {
         var cells = Cells(HwpReader.Read(Real.DecemberBulletin, ["성 경 봉 독", "성 경/", "성경 /"], false));
@@ -445,6 +447,7 @@ public class HwpReaderTests
     }
 
     [RealFilesFact(nameof(Real.DecemberBulletin))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheDecemberNewsTableHasItsThreeColumns()
     {
         var news = HwpReader.Read(Real.DecemberBulletin, ["▣예배"], false).Blocks.Select(b => b.Table!).Single(t => t is { Rows: 27, Columns: 3 });
@@ -453,6 +456,7 @@ public class HwpReaderTests
     }
 
     [RealFilesFact(nameof(Real.Sermon))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheSermonFileGivesTitleTableAndHymnLines()
     {
         var document = HwpReader.Read(Real.Sermon, null, wholeDocument: true);
@@ -471,6 +475,7 @@ public class HwpReaderTests
     }
 
     [RealFilesFact(nameof(Real.OldSermon))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheOlderSermonFileGivesItsTable()
     {
         var document = HwpReader.Read(Real.OldSermon, null, wholeDocument: true);

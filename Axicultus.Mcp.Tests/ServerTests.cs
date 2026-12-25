@@ -110,6 +110,52 @@ public class ArgumentTests
         Assert.Contains(message, Assert.Throws<ArgumentException>(() => DataRoot.Arguments(args)).Message);
 }
 
+/// <summary>The setting designTools of service-prep.json (a122): JSON true alone turns the design tools on.</summary>
+public class DesignToolsSettingTests
+{
+    [Theory]
+    [InlineData(true, """{ "designTools": true }""")]
+    [InlineData(true, """{ "bibleVersion": "개역개정", /* a note */ "DesignTools": true, }""")] // names, notes and commas as for the other settings
+    [InlineData(false, null)]
+    [InlineData(false, "")]
+    [InlineData(false, "{}")]
+    [InlineData(false, """{ "designTools": false }""")]
+    [InlineData(false, """{ "designTools": null }""")]
+    [InlineData(false, """{ "designTools": "true" }""")]
+    [InlineData(false, """{ "designTools": 1 }""")]
+    [InlineData(false, """{ "designTools": True }""")]
+    [InlineData(false, """{ "designTools": TRUE }""")]
+    [InlineData(false, """{ "designTools": [true] }""")]
+    [InlineData(false, """{ "design_tools": true }""")]
+    [InlineData(false, """{ "designTools": true""")]
+    [InlineData(false, "[]")]
+    [InlineData(false, "null")]
+    public void OnlyJsonTrueTurnsTheDesignToolsOn(bool on, string? settings)
+    {
+        using var folder = new TempFolder();
+        if (settings is not null) folder.File(@"Admin\Mcp\service-prep.json", settings);
+        Assert.Equal(on, new DataRoot(folder.Path).DesignToolsOn());
+    }
+
+    [Fact]
+    public void AFileThatCannotBeOpenedLeavesThemOff()
+    {
+        using var folder = new TempFolder();
+        string file = folder.File(@"Admin\Mcp\service-prep.json", """{ "designTools": true }""");
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) Assert.False(new DataRoot(folder.Path).DesignToolsOn());
+        Assert.True(new DataRoot(folder.Path).DesignToolsOn());
+    }
+
+    // A wrong value of this one setting stops no other tool.
+    [Fact]
+    public void AWrongValueLeavesTheOtherSettingsReadable()
+    {
+        using var folder = new TempFolder();
+        folder.File(@"Admin\Mcp\service-prep.json", """{ "designTools": "yes", "backupDays": 40 }""");
+        Assert.Equal(40, new DataRoot(folder.Path).ReadSettings()!.BackupDays);
+    }
+}
+
 /// <summary>The server for the WPF app (--app Axicultus, a112): the working folder and the PowerPoint folder come from its settings.</summary>
 public class WpfAppTests
 {
@@ -322,12 +368,17 @@ public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("", await output);
     }
 
+    // The design tools are off (a122) unless service-prep.json has designTools as true: not listed, and unknown when called
+    // by name. Every other tool is there either way, also with a settings file that is no JSON.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheServerListsItsToolsWithTheirHintsAndWritesOnlyProtocolMessages(bool equalsForm)
+    [InlineData(false, null, false)]
+    [InlineData(true, """{ "designTools": true }""", true)]
+    [InlineData(false, """{ "designTools": "true" }""", false)]
+    [InlineData(false, """{ "designTools": tr""", false)]
+    public void TheServerListsItsToolsWithTheirHintsAndWritesOnlyProtocolMessages(bool equalsForm, string? settings, bool designTools)
     {
         using var folder = new TempFolder();
+        if (settings is not null) folder.File(@"Admin\Mcp\service-prep.json", settings);
         folder.File(@"Admin\WorshipLists\Json\a.json", """{ "version": 2, "items": [ { "itemId": "T1", "title": "C:\\x.txt", "folder": "", "formatData": "" } ] }""");
         using var process = equalsForm ? Start("--data-root=" + folder.Path, "--app=Axicultus") : Start("--data-root", folder.Path);
         process.ErrorDataReceived += (_, _) => { };
@@ -353,7 +404,8 @@ public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
             var tools = Send("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")["result"]!["tools"]!.AsArray();
             string[] reading = ["backups", "bible_lookup", "hwp_read", "library_find", "pptx_pictures", "pptx_read", "pptx_render", "recipe_get", "score_deck_get", "score_read", "service_list_get", "service_lists", "text_read"];
             string[] changing = ["backup_restore", "pptx_edit", "service_list_save", "text_write"];
-            string[] adding = ["download_fetch", "library_add", "score_deck_create", "score_transcribe"]; // they make new files and never overwrite one
+            string[] adding = ["download_fetch", "library_add", "picture_deck_create", "score_deck_create", "score_transcribe", "service_file_add"]; // they make new files and never overwrite one
+            if (designTools) (changing, adding) = ([.. changing, "design_apply"], [.. adding, "design_draft"]);
             // It writes its own check record into the data root (the newest replaces an older one for the same bytes).
             string[] recording = ["score_compare"];
             var named = tools.ToDictionary(t => t!["name"]!.GetValue<string>(), t => t!["annotations"]!);
@@ -396,6 +448,11 @@ public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
             var refused = Send("""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"service_list_get","arguments":{"name":"없음"}}}""");
             Assert.True(refused["result"]!["isError"]!.GetValue<bool>());
             Assert.Contains("없음", refused["result"]!["content"]![0]!["text"]!.GetValue<string>());
+            // A design tool by name: off, the same answer as any name the server does not have; on, the tool's own.
+            string Called(string name) => Send($$"""{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"{{name}}","arguments":{"list":"a","deck":"C:\\x.pptx","job":"j","operatorApproved":false} } }""").ToJsonString();
+            string unknown = Called("no_such_tool");
+            Assert.Contains("no_such_tool", unknown);
+            Assert.All(["design_draft", "design_apply"], name => Assert.Equal(!designTools, Called(name) == unknown.Replace("no_such_tool", name)));
         }
         finally
         {

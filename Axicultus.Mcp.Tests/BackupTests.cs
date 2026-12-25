@@ -58,6 +58,117 @@ public class BackupTests
         }
     }
 
+    // A file somebody changed after the job is put back too: the answer names it and where those bytes are kept.
+    [Fact]
+    public void RestoreSaysWhichFilesWereChangedAfterTheJob()
+    {
+        var (root, list, texts, _, hymn) = Service();
+        using (root)
+        {
+            string job = root.Tools.TextWrite(texts[0], "하나").Job!;
+            root.Tools.TextWrite(texts[0], "둘", job);
+            root.Tools.TextWrite(texts[1], "하나", job);
+            root.Tools.ServiceListSave("01.주일예배", root.Reader.ServiceListGet("01.주일예배").Stamp, [new(Keep: 0), new(Kind: "powerpoint", Path: hymn)], job);
+            var untouched = root.Tools.BackupRestore(job);
+            Assert.Null(untouched.Note);
+            Assert.Null(root.Tools.BackupRestore(untouched.BackupOfCurrent!).Note); // the undo of a restore: nothing changed between
+
+            File.WriteAllText(texts[1], "손으로 고침");
+            File.AppendAllText(list, " ");
+            var restored = root.Tools.BackupRestore(job);
+            Assert.Contains(texts[1], restored.Note);
+            Assert.Contains(list, restored.Note);
+            Assert.DoesNotContain(texts[0], restored.Note);
+            Assert.Contains($"backupOfCurrent (job {restored.BackupOfCurrent})", restored.Note);
+            root.Tools.BackupRestore(restored.BackupOfCurrent!);
+            Assert.Equal("손으로 고침", File.ReadAllText(texts[1]));
+
+            // Also what is changed after a restore, when the restore is undone.
+            var again = root.Tools.BackupRestore(job);
+            File.WriteAllText(texts[0], "다시 손으로");
+            Assert.Contains(texts[0], root.Tools.BackupRestore(again.BackupOfCurrent!).Note);
+        }
+    }
+
+    // The operator's version between two writes of the job: kept in the job's folder, and the restore says where.
+    [Fact]
+    public void AVersionBetweenTwoWritesOfTheJobIsKeptAndNamed()
+    {
+        var (root, list, texts, _, hymn) = Service();
+        using (root)
+        {
+            string job = root.Tools.TextWrite(texts[0], "하나").Job!;
+            root.Tools.TextWrite(texts[1], "하나", job);
+            void Save(params ListRowInput[] rows) => root.Tools.ServiceListSave("01.주일예배", root.Reader.ServiceListGet("01.주일예배").Stamp, rows, job);
+            Save(new(Keep: 0), new(Kind: "powerpoint", Path: hymn));
+            File.WriteAllText(texts[0], "운영자의 글");
+            File.AppendAllText(list, " ");
+            string edited = Bytes.Sha(list);
+            root.Tools.TextWrite(texts[0], "둘", job);
+            root.Tools.TextWrite(texts[1], "둘", job);
+            Save(new ListRowInput(Keep: 0));
+
+            string note = root.Tools.BackupRestore(job).Note!;
+            Assert.Contains("between two of its writes", note);
+            Assert.DoesNotContain("last wrote them", note); // nothing was changed since
+            Assert.DoesNotContain(texts[1], note);
+            string folder = Directory.GetDirectories(root.Mcp + @"\backup", "*-" + job).Single();
+            var kept = System.Text.RegularExpressions.Regex.Matches(note, @"kept in ([^)]+)\)").Select(m => m.Groups[1].Value).ToList();
+            Assert.Equal(2, kept.Count);
+            Assert.All(kept, k => Assert.Equal(folder, Path.GetDirectoryName(k)));
+            Assert.Contains(kept, k => File.ReadAllText(k) == "운영자의 글");
+            Assert.Contains(kept, k => Bytes.Sha(k) == edited);
+
+            // Restored and written again: the original is no foreign version, nor is the job's own.
+            string next = root.Tools.TextWrite(texts[2], "하나").Job!;
+            root.Tools.BackupRestore(root.Tools.BackupRestore(next).BackupOfCurrent!);
+            root.Tools.TextWrite(texts[2], "둘", next);
+            root.Tools.BackupRestore(next);
+            root.Tools.TextWrite(texts[2], "셋", next);
+            Assert.Null(root.Tools.BackupRestore(next).Note);
+        }
+    }
+
+    // The job of a server that recorded nothing of this: it says so. A file that is as before the job already has no note.
+    [Fact]
+    public void ForAJobOfAnOlderServerTheRestoreSaysItIsNotKnown()
+    {
+        var (root, _, texts, _, _) = Service();
+        using (root)
+        {
+            byte[] before = File.ReadAllBytes(texts[1]);
+            string job = root.Tools.TextWrite(texts[0], "하나").Job!;
+            root.Tools.TextWrite(texts[1], "하나", job);
+            string path = Directory.GetFiles(root.Mcp + @"\backup", "manifest.json", SearchOption.AllDirectories).Single();
+            var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+            foreach (var file in manifest["files"]!.AsArray()) { file!.AsObject().Remove("written"); file.AsObject().Remove("real"); }
+            File.WriteAllText(path, manifest.ToJsonString());
+            root.Tools.TextWrite(texts[0], "둘", job); // the new server goes on with it, and records from here on
+            File.WriteAllText(texts[0], "운영자의 글");
+            root.Tools.TextWrite(texts[0], "셋", job);
+            File.WriteAllBytes(texts[1], before);
+
+            string note = root.Tools.BackupRestore(job).Note!;
+            Assert.Contains("not known", note);
+            Assert.Contains($"{texts[0]} (kept in ", note);
+            Assert.Contains(texts[0], note);
+            Assert.DoesNotContain(texts[1], note);
+        }
+    }
+
+    [Fact]
+    public void AFileAlreadyAsBeforeTheJobHasNoNote()
+    {
+        var (root, _, texts, _, _) = Service();
+        using (root)
+        {
+            byte[] before = File.ReadAllBytes(texts[0]);
+            string job = root.Tools.TextWrite(texts[0], "하나").Job!;
+            File.WriteAllBytes(texts[0], before);
+            Assert.Null(root.Tools.BackupRestore(job).Note);
+        }
+    }
+
     [Fact]
     public void RestoreChangesNothingWhenOneFileIsOpen()
     {
@@ -230,11 +341,11 @@ public class BackupTests
             root.Tools.TextWrite(texts[1], "새 글 둘", job);
             var edited = texts.Take(2).Select(File.ReadAllBytes).ToList();
             FileStream? held = null;
-            root.Jobs.BeforeRestoreReplace = path => { if (path == texts[1]) held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None); };
+            root.Jobs.BeforeReplace = path => { if (path == texts[1]) held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None); };
             string message;
             try { message = Assert.Throws<McpException>(() => root.Tools.BackupRestore(job)).Message; }
             finally { held?.Dispose(); }
-            root.Jobs.BeforeRestoreReplace = null;
+            root.Jobs.BeforeReplace = null;
 
             string undo = Assert.Single(root.Tools.Backups(), b => b.Id != job).Id;
             Assert.Contains($"Restored: {texts[0]}.", message);

@@ -13,13 +13,24 @@ namespace Axicultus.Mcp.Tests;
 /// </summary>
 public sealed class RecipeFilesTests
 {
-    private static readonly string[] Lists = ["01.주일예배", "03.수요예배", "07.금요예배"];
+    private static readonly string[] Lists = ["01.주일예배", "03.수요예배", "04.성탄예배", "04.송구영신", "07.금요예배"];
+
+    // The recipe of every list that has none of its own: a text only (a settings file is each list's own).
+    private const string General = "일반예배";
+    private static readonly string[] Texts = [.. Lists, General];
 
     // pptx_edit operation names, written like tool names in the recipes.
-    private static readonly string[] PptxOperations = ["set_text", "duplicate_slide", "delete_slide", "move_slide"];
+    private static readonly string[] PptxOperations = ["set_text", "duplicate_slide", "delete_slide", "move_slide",
+        "insert_picture", "replace_picture", "move_picture", "remove_picture", "picture_slide"];
 
-    // Writing tools the Sunday recipe need not name, each with its reason. Empty now: the Sunday recipe names all of them.
-    private static readonly Dictionary<string, string> NotInSundayRecipe = new();
+    // Writing tools the Sunday recipe need not name, each with its reason.
+    private static readonly Dictionary<string, string> NotInSundayRecipe = new()
+    {
+        ["service_file_add"] = "The Sunday files stay in one folder; the yearly services copy theirs into a new one.",
+        ["picture_deck_create"] = "The Sunday list has no picture row, and its recipe no service folder.",
+        ["design_draft"] = "Only a special service gets a new design; without redesignFiles the tool is refused.",
+        ["design_apply"] = "As design_draft."
+    };
 
     private static string RepoRecipes()
     {
@@ -43,10 +54,10 @@ public sealed class RecipeFilesTests
             .Where(m => m.Success && (m.Groups[1].Value.Contains('_') || m.Groups[2].Value == "(")).Select(m => m.Groups[1].Value).ToList();
 
     [Fact]
-    public void TheRepoHoldsTheThreeRecipesEachAsMarkdownAndJson()
+    public void TheRepoHoldsEachRecipeAsMarkdownAndJsonAndTheGeneralText()
     {
         string recipes = RepoRecipes();
-        Assert.Equal(Lists.SelectMany(l => new[] { l + ".json", l + ".md" }).Order(StringComparer.Ordinal),
+        Assert.Equal(Lists.SelectMany(l => new[] { l + ".json", l + ".md" }).Append(General + ".md").Order(StringComparer.Ordinal),
             Directory.EnumerateFiles(recipes).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
@@ -73,9 +84,10 @@ public sealed class RecipeFilesTests
             Assert.Empty(recipe.Missing);
             Assert.False(string.IsNullOrWhiteSpace(recipe.Markdown), list);
             var settings = Assert.IsType<JsonElement>(recipe.Settings);
-            Assert.Equal(new[] { "editableFiles", "tablesContaining" }, settings.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(list == "04.성탄예배" ? ["editableFiles", "redesignFiles", "tablesContaining"] : new[] { "editableFiles", "tablesContaining" }, settings.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
             // The paths differ per PC; they are filled in on each PC with the operator's approval.
             Assert.Equal(0, settings.GetProperty("editableFiles").GetArrayLength());
+            if (settings.TryGetProperty("redesignFiles", out var redesign)) Assert.Equal(0, redesign.GetArrayLength());
             string[] words = settings.GetProperty("tablesContaining").EnumerateArray().Select(w => w.GetString()!).ToArray();
             Assert.NotEmpty(HwpReader.Words(words, wholeDocument: false)!); // the server's own check of the words
             Assert.Equal(words.Length, HwpReader.Words(words, wholeDocument: false)!.Length);
@@ -87,11 +99,133 @@ public sealed class RecipeFilesTests
         Assert.DoesNotContain("Not read", refused.Message);
     }
 
+    // The yearly services tell of the tool and the key that lets it; the key itself is each PC's own, in no repo recipe (above).
+    [Fact]
+    public void TheYearlyRecipesTellHowTheYearFolderIsFilled() =>
+        Assert.All(["04.성탄예배", "04.송구영신"], name =>
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"));
+            Assert.Contains("service_file_add", NamedTools(markdown));
+            Assert.Contains("`serviceFolder`", markdown);
+        });
+
+    // The general text sends files through service_file_add: the settings file it proposes has the key for it, the tool comes
+    // before the list is saved, and its files are named among those a restore leaves.
+    [Fact]
+    public void TheGeneralRecipeProposesAndOrdersTheCopyOfFiles()
+    {
+        string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), General + ".md")).ReplaceLineEndings("\n");
+        using var proposed = JsonDocument.Parse(Regex.Match(markdown, "```json\n(.*?)```", RegexOptions.Singleline).Groups[1].Value);
+        Assert.Equal(["tablesContaining", "editableFiles", "serviceFolder"], proposed.RootElement.EnumerateObject().Select(p => p.Name));
+        string writing = markdown[markdown.IndexOf("## 7.", StringComparison.Ordinal)..];
+        Assert.InRange(writing.IndexOf("`service_file_add`", StringComparison.Ordinal), 0, writing.IndexOf("`service_list_save", StringComparison.Ordinal));
+        Assert.All(Texts.Where(t => File.ReadAllText(Path.Combine(RepoRecipes(), t + ".md")).Contains("service_file_add")), name =>
+            Assert.Contains("`service_file_add`", File.ReadAllLines(Path.Combine(RepoRecipes(), name + ".md")).Single(l => l.StartsWith("되돌리기:", StringComparison.Ordinal))));
+    }
+
+    // A photo cell of a sermon manuscript is a picture slide in every recipe with a sermon deck; the file is the one the
+    // operator names, never one searched for.
+    [Fact]
+    public void APhotoCellOfTheManuscriptBecomesAPictureSlideWithTheOperatorsFile() =>
+        Assert.All(["01.주일예배", "04.성탄예배", "04.송구영신", General], name =>
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"));
+            Assert.Contains("`사진)` 칸", markdown);
+            Assert.Contains("picture_slide", markdown);
+            Assert.Contains("replace_picture", NamedTools(markdown));
+            Assert.Contains("인터넷에서 찾", markdown);
+            Assert.Contains("설명은 원고에 있을 때만", markdown);
+            Assert.DoesNotContain("운영자가 PowerPoint에서 한다", markdown);
+            Assert.DoesNotContain("장으로 만들지 않는다. 사진", markdown);
+        });
+
+    // The slide picture_slide makes with a caption has a box of text: known again the next time, and its words changed with the picture.
+    [Fact]
+    public void APhotoSlideWithACaptionIsKnownAndItsCaptionChangedInTheSameWordsEverywhere()
+    {
+        string[] Lines(string name) => [.. File.ReadAllLines(Path.Combine(RepoRecipes(), name + ".md")).Where(l => l.StartsWith("- **사진 장 알아보기.**", StringComparison.Ordinal) || l.StartsWith("- **사진을 바꿀 때의 설명.**", StringComparison.Ordinal))];
+        string[] first = Lines(General);
+        Assert.Equal(2, first.Length);
+        Assert.Contains("`Caption 3`", first[0]);
+        Assert.Contains("`set_text`", first[1]);
+        Assert.All(["01.주일예배", "04.성탄예배", "04.송구영신"], name => Assert.Equal(first, Lines(name)));
+        Assert.All(Texts, name => Assert.DoesNotContain("글이 없고 사진만 있다", File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"))));
+        Assert.Contains("a caption on the slide is not changed", typeof(WriteTools).GetMethod(nameof(WriteTools.PptxEdit))!.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()!.Description, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The refusals the recipes explain are quoted as the server writes them.
+    [Fact]
+    public void TheRefusalsOfAPhotoAreQuotedAsTheServerWritesThem()
+    {
+        string code = string.Concat(new[] { "PictureFile.cs", "PptxEditor.cs", "PptxEditor.Pictures.cs", "DeckLimits.cs", "JobStore.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
+        string[]? first = null;
+        foreach (string name in new[] { "01.주일예배", General })
+        {
+            string table = Regex.Match(File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md")), @"\| 답의 글 \|.*?\n\r?\n", RegexOptions.Singleline).Value;
+            string[] quoted = [.. Regex.Matches(table, @"^\| `([^`]+)` \|", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
+            Assert.Equal(12, quoted.Length);
+            Assert.All(quoted, text => Assert.Contains(text, code));
+            Assert.Equal(first ??= quoted, quoted);
+        }
+    }
+
+    // The new design of a special service: one sample first, every draft, the approval, then the change and its pictures; its
+    // decks named without the sermon; 송구영신 opens none and leaves 신년선포 to the operator.
+    [Fact]
+    public void TheYearlyRecipesTellHowADeckIsRedesigned()
+    {
+        string Part(string name) => File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md")).ReplaceLineEndings("\n").Split("\n## 8. PPT의 새 디자인\n")[1];
+        string christmas = Part("04.성탄예배"), newYear = Part("04.송구영신");
+        int at = 0;
+        foreach (string step in new[] { "**견본 한 장.**", "`design_draft(list, deck, draft, job)`", "**나머지 초안.**", "**승인.**", "**적용.**", "`design_apply(list, deck, job, operatorApproved: true)`", "**확인.**", "`pptx_render`" })
+            Assert.True((at = christmas.IndexOf(step, at, StringComparison.Ordinal)) >= 0, step);
+        string named = Assert.Single(christmas.Split('\n'), l => l.StartsWith("- 고를 수 있는 PPT(제안)", StringComparison.Ordinal));
+        Assert.Equal(["성탄예배-1부.pptx", "성탄축하잔치.pptx", "연합찬양대.pptx", "6.합심기도.pptx"], Regex.Matches(named, "`([^`]+)`").Select(m => m.Groups[1].Value));
+        Assert.Contains("운영자에게 묻는다", named);
+        Assert.Contains("`한컴 말랑말랑 Bold`", christmas);
+        Assert.Contains("방송 PC", christmas);
+        Assert.Contains("설교는 새로 디자인하지 않는다", christmas);
+        Assert.Contains("한 장도 건너뛰지 않는다", christmas);
+        Assert.Contains("같은 `job`에서 먼저 고친 올해의 글도 PPT에서 사라지고", christmas); // the restore takes the words back too
+        Assert.Contains("`신년선포.pptx`는 운영자가 따로 말할 때까지 뺀다", newYear);
+        Assert.Contains("`redesignFiles`가 없다", newYear);
+        Assert.Contains("`redesignFiles`", File.ReadAllText(Path.Combine(RepoRecipes(), General + ".md")));
+        // The refusals are quoted as the server writes them.
+        string code = string.Concat(new[] { "DesignTools.cs", "DesignDraft.cs", "JobStore.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
+        string[] quoted = [.. Regex.Matches(christmas, @"^\| `([^`]+)` \|", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
+        Assert.Equal(24, quoted.Length);
+        Assert.Contains("is open in another program", quoted);
+        Assert.All(quoted, text => Assert.Contains(text, code));
+    }
+
+    // The design tools may be switched off (service-prep.json, designTools): wherever a recipe tells of the new design, it says
+    // in the same words what the agent does then.
+    [Fact]
+    public void EveryRecipeOfANewDesignSaysWhatToDoWhileTheToolsAreOff()
+    {
+        const string rule = "서버에 `design_draft`가 없으면 새 디자인 도구가 이 버전에서 꺼져 있는 것이다. 운영자에게 그렇게 알린다. 서버의 다른 도구로 돌아서 디자인을 바꾸지 않는다. " +
+                            "운영자가 도구 없이 직접 새로 디자인해 달라고 따로 부탁하지 않으면 PPT를 그대로 둔다.";
+        string[] telling = [.. Texts.Where(t => File.ReadAllText(Path.Combine(RepoRecipes(), t + ".md")).Contains("새 디자인"))];
+        Assert.Equal(["04.성탄예배", "04.송구영신", General], telling);
+        Assert.All(telling, name => Assert.Contains(rule, File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"))));
+    }
+
+    // Where a recipe reads alsoIn, it also says which lists the answer could not compare.
+    [Fact]
+    public void ARecipeThatReadsAlsoInTellsOfTheListsNotCompared() =>
+        Assert.All([General, "04.성탄예배", "04.송구영신"], name =>
+            Assert.Contains("`notCompared`", File.ReadAllLines(Path.Combine(RepoRecipes(), name + ".md")).Single(l => l.Contains("`alsoIn`", StringComparison.Ordinal))));
+
+    // A yearly service names no year: its folder and its order are the operator's of that year.
+    [Fact]
+    public void NoRecipeOfAYearlyServiceAndNotTheGeneralOneNamesAYear() =>
+        Assert.All(["04.성탄예배", "04.송구영신", General], name => Assert.DoesNotMatch(@"20\d\d", File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"))));
+
     [Fact]
     public void EveryToolARecipeNamesIsAToolOfTheServer()
     {
         var tools = ServerTools();
-        foreach (string list in Lists)
+        foreach (string list in Texts)
         {
             var named = NamedTools(File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md")));
             Assert.Contains("recipe_get", named); // the scan finds the names at all
@@ -115,7 +249,7 @@ public sealed class RecipeFilesTests
         var names = AnswerPropertyNames();
         Assert.Contains("Files", names); // the records are found at all
         Assert.Contains("Refitted", names);
-        foreach (string list in Lists)
+        foreach (string list in Texts)
         {
             string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
             var spans = Regex.Matches(markdown, "`([A-Za-z]+)`").Select(m => m.Groups[1].Value).ToList();
@@ -144,7 +278,7 @@ public sealed class RecipeFilesTests
     public void TheSetTextOptionsTheRecipesWriteAreFieldsOfTheOperation()
     {
         var fields = typeof(PptxOperation).GetProperties().Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..]).ToHashSet();
-        foreach (string list in Lists)
+        foreach (string list in Texts)
         {
             string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
             Assert.All(Regex.Matches(markdown, "\"([A-Za-z]+)\": (?:true|false)").Select(m => m.Groups[1].Value),

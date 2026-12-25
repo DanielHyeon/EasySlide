@@ -224,6 +224,7 @@ public class ReadToolsTests
     // The lists change every week, so only what holds for any of them is checked: every list reads, its stamp is the
     // hash of its bytes, and PowerPoint's lock files (~$….pptx) beside the decks are not rows.
     [RealFilesFact(nameof(Real.SundayList))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheRealListsRead()
     {
         var root = new DataRoot(Real.Root);

@@ -332,6 +332,7 @@ public class BibleLookupTests
     // The Bible rows of every real list (most written by WinForms) come back character for character, when the row is one
     // passage of one version, this PC has that version and it is the one the server uses. The lists change every week: no row is named.
     [RealFilesFact(nameof(Real.RootBibles))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheBibleRowsOfTheRealListsRoundTrip()
     {
         var root = new DataRoot(Real.Root);

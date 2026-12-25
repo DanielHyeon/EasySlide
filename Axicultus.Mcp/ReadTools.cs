@@ -1,26 +1,34 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
 using Axicultus.Module;
+using Axicultus.Wpf.Media;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
 namespace Axicultus.Mcp;
 
-public sealed record ServiceListSummary(string Name, int? Rows, DateTime Modified, string? Error);
+/// <summary>Recipe: "own" when the list has a recipe file of its own, else "general".</summary>
+public sealed record ServiceListSummary(string Name, int? Rows, DateTime Modified, string Recipe, string? Error);
 
 /// <summary>One row: Kind is powerpoint, text, bible, song, media, info, word or unknown; Path the file of a file row and
-/// Exists whether it is there; ItemId as the list stores it (for a Bible row, "B" + the passage selection).</summary>
-public sealed record ServiceListRow(int Index, string Kind, string Title, string ItemId, string Folder, string? Path, bool? Exists, int? SongId, string? Text);
+/// Exists whether it is there; AlsoIn the other lists that hold a text row's file; Volume, Repeat and Mute a media row's
+/// own options and OtherMedia the names of its other ones that are not as the list's (balance, monitor, widescreen), null where it has none; ItemId as the list stores it (for a Bible row, "B" + the passage selection).</summary>
+public sealed record ServiceListRow(int Index, string Kind, string Title, string ItemId, string Folder, string? Path, bool? Exists, int? SongId, string? Text,
+    IReadOnlyList<string>? AlsoIn, int? Volume, bool? Repeat, bool? Mute, IReadOnlyList<string>? OtherMedia);
 
-/// <summary>Stamp: give it back unchanged to the saving tool, which refuses when the file changed since.</summary>
-public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows);
+/// <summary>Stamp: give it back unchanged to the saving tool, which refuses when the file changed since. NotCompared: the
+/// lists that could not be read, so AlsoIn does not know them; null when all were.</summary>
+public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows, IReadOnlyList<string>? NotCompared);
 
-public sealed record TextFile(string Path, string Encoding, string Text);
+/// <summary>DamagedBytes and Note: only for text with bytes that are no letter in its encoding (each run of them reads as U+FFFD in Text).</summary>
+public sealed record TextFile(string Path, string Encoding, string Text, int? DamagedBytes = null, string? Note = null);
 
 /// <summary>Markdown is for the agent to follow; Settings is the server's part (files it may change, words of the tables
-/// to read), as written.</summary>
-public sealed record Recipe(string Name, string? Markdown, JsonElement? Settings, IReadOnlyList<string> Missing);
+/// to read), as written. General: the text is the general recipe, because the list has none of its own (else null).</summary>
+public sealed record Recipe(string Name, string? Markdown, JsonElement? Settings, IReadOnlyList<string> Missing, bool? General = null, string? Note = null);
 
 /// <summary>The reading tools (package 1). None of them writes anything.</summary>
 [McpServerToolType]
@@ -61,6 +69,10 @@ public sealed class ReadTools(DataRoot root)
     {
         try { return work(); }
         catch (McpException) { throw; }
+        catch (OutOfMemoryException ex)
+        {
+            throw new McpException($"{what} {failure}: it is too large for the memory of this PC now. Close other programs and call again; for a very large deck use PowerPoint.", ex);
+        }
         catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException) && file is not null
                                    && DataRoot.LocalPathProblem(file) is null && JobStore.InServerFolder(file))
         {
@@ -89,21 +101,26 @@ public sealed class ReadTools(DataRoot root)
 
     [McpServerTool(Name = "service_lists", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The service lists (worship orders) in the working folder this server serves (one app's; the server's instructions " +
-                 "name it): name, number of rows, last change.")]
+                 "name it): name, number of rows, last change, and recipe: own (the list has a recipe file of its own; to save it needs its .json) or general (it has none: " +
+                 "recipe_get gives the general one).")]
     public IReadOnlyList<ServiceListSummary> ServiceLists() => Answer(root.ListsFolder, () =>
     {
         if (!Directory.Exists(root.ListsFolder)) throw new McpException($"There is no list folder {root.ListsFolder}.");
         return Directory.EnumerateFiles(root.ListsFolder, "*.json").Order(StringComparer.Ordinal).Select(path =>
         {
             var modified = File.GetLastWriteTime(path);
-            try { return new ServiceListSummary(Path.GetFileNameWithoutExtension(path), ReadList(path).Document.Items.Count, modified, null); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return new ServiceListSummary(Path.GetFileNameWithoutExtension(path), null, modified, ex.Message); }
+            string name = Path.GetFileNameWithoutExtension(path), recipe = HasOwnRecipe(name) ? "own" : "general";
+            try { return new ServiceListSummary(name, ReadList(path).Document.Items.Count, modified, recipe, null); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return new ServiceListSummary(name, null, modified, recipe, ex.Message); }
         }).ToList();
     });
 
     [McpServerTool(Name = "service_list_get", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The rows of one service list, by name as service_lists gives it: index, kind (powerpoint, text, bible, song…), title, " +
-                 "file path and whether the file exists, or the Bible or song reference; and the list's stamp.")]
+                 "file path and whether the file exists, or the Bible or song reference; and the list's stamp. alsoIn names the other lists " +
+                 "that hold a text row's file: changing it changes those services too (only this app's lists are looked at; notCompared names " +
+                 "those that cannot be read). A media row's volume, repeat and mute are its own options, and otherMedia names what else it has " +
+                 "that is not as the list's: a new row in its place would lose them.")]
     public ServiceListView ServiceListGet([Description("The list name, e.g. 01.주일예배.")] string name) => Answer($"The list '{name}'", () =>
     {
         string path = Path.Combine(root.ListsFolder, DataRoot.CheckName(name) + ".json");
@@ -112,6 +129,8 @@ public sealed class ReadTools(DataRoot root)
         string stamp;
         try { (document, stamp) = ReadList(path); }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { throw new McpException($"The list '{name}' cannot be read: {ex.Message}"); }
+        var (others, unread) = TextFilesOfOtherLists(path);
+        var listMedia = ItemMediaOptions.Read(document.FormatData);
         var rows = document.Items.Select((item, i) =>
         {
             var reference = LegacyListReference.Parse(item.ItemId, item.Title);
@@ -124,10 +143,38 @@ public sealed class ReadTools(DataRoot root)
             string? file = string.IsNullOrWhiteSpace(reference.ContentPath) ? null : reference.ContentPath;
             // A row's file on a network path is not looked at (that would open a connection); Exists stays unknown.
             bool? exists = file is null || DataRoot.LocalPathProblem(file) is not null ? null : File.Exists(file);
-            return new ServiceListRow(i, kind, item.Title, item.ItemId, item.Folder, file, exists, reference.SongId, item.Text);
+            var alsoIn = kind == "text" && file is not null ? others.Where(o => o.Files.Contains(Normal(file))).Select(o => o.Name).ToList() : [];
+            var media = kind == "media" ? ItemMediaOptions.Read(item.FormatData) : new();
+            var other = new List<string>();
+            if (media.Balance is int balance && balance != (listMedia.Balance ?? 0)) other.Add("balance");
+            if (media.Monitor.Length > 0 && media.Monitor != listMedia.Monitor) other.Add("monitor");
+            if (media.Flags is int flags && ((flags ^ ListSaver.ListFlags(root, listMedia)) & 4) != 0) other.Add("widescreen");
+            return new ServiceListRow(i, kind, item.Title, item.ItemId, item.Folder, file, exists, reference.SongId, item.Text, alsoIn.Count > 0 ? alsoIn : null,
+                media.Volume, media.Flags is int r ? (r & 2) != 0 : null, media.Flags is int m ? (m & 1) != 0 : null, other.Count > 0 ? other : null);
         }).ToList();
-        return new ServiceListView(name, path, stamp, rows);
+        return new ServiceListView(name, path, stamp, rows, unread.Count > 0 ? unread : null);
     });
+
+    // One spelling of a file's path (a list may hold slashes or ".."); a path that is not local is compared as it is written.
+    private static string Normal(string file) => file.Contains('\0') || DataRoot.LocalPathProblem(file) is not null ? file : Path.GetFullPath(file);
+
+    // The files of the text rows of every other list, by list name, and the names of the lists that cannot be read.
+    private (List<(string Name, HashSet<string> Files)> Others, List<string> Unread) TextFilesOfOtherLists(string path)
+    {
+        var others = new List<(string, HashSet<string>)>();
+        var unread = new List<string>();
+        foreach (string other in Directory.EnumerateFiles(root.ListsFolder, "*.json").Order(StringComparer.Ordinal))
+        {
+            if (Path.GetFileName(other).Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                others.Add((Path.GetFileNameWithoutExtension(other), ReadList(other).Document.Items.Select(i => LegacyListReference.Parse(i.ItemId, i.Title))
+                    .Where(r => r.Kind == LegacyListItemKind.TextFile && !string.IsNullOrWhiteSpace(r.ContentPath)).Select(r => Normal(r.ContentPath!)).ToHashSet(StringComparer.OrdinalIgnoreCase)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { unread.Add(Path.GetFileNameWithoutExtension(other)); }
+        }
+        return (others, unread);
+    }
 
     private static (ServiceListDocument Document, string Stamp) ReadList(string path)
     {
@@ -137,23 +184,40 @@ public sealed class ReadTools(DataRoot root)
         catch (InvalidDataException ex) { throw new JsonException(ex.Message, ex); }
     }
 
+    // The recipe for a list that has none of its own. A list of this very name has its own only with a settings file.
+    private const string GeneralRecipe = "일반예배";
+
+    private bool HasOwnRecipe(string name) =>
+        name != GeneralRecipe && File.Exists(Path.Combine(root.RecipesFolder, name + ".md")) || File.Exists(Path.Combine(root.RecipesFolder, name + ".json"));
+
     [McpServerTool(Name = "recipe_get", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The recipe of a service list (Admin\\Mcp\\recipes\\<name>.md and .json): which bulletin cell goes to which row, text " +
-                 "file and slide, and which files may be changed. Follow its .md. A list without a recipe can only be read.")]
+                 "file and slide, and which files may be changed. Follow its .md. A list with neither file gets the general recipe (general: true): it can be read and prepared, but is " +
+                 "saved only after the operator approves a .json of its own. For a list with a .json and no .md, recipe_get(\"일반예배\") gives the general text. " +
+                 "Note says when the text file is damaged: show it to the operator before you follow the text.")]
     public Recipe RecipeGet([Description("The list name, e.g. 01.주일예배.")] string name) => Answer($"The recipe '{name}'", () =>
     {
         string basePath = Path.Combine(root.RecipesFolder, DataRoot.CheckName(name));
         string markdownPath = basePath + ".md", settingsPath = basePath + ".json";
         var missing = new[] { markdownPath, settingsPath }.Where(p => !File.Exists(p)).Select(p => $"There is no {p}.").ToList();
-        if (missing.Count == 2) throw new McpException($"There is no recipe for '{name}': neither {markdownPath} nor {settingsPath} exists.");
-        string? markdown = File.Exists(markdownPath) ? ReadText(markdownPath).Text : null;
+        if (!HasOwnRecipe(name))
+        {
+            string general = Path.Combine(root.RecipesFolder, GeneralRecipe + ".md");
+            if (name != GeneralRecipe && !File.Exists(Path.Combine(root.ListsFolder, name + ".json")))
+                throw new McpException($"There is no recipe for '{name}': neither {markdownPath} nor {settingsPath} exists, and there is no list of that name (service_lists gives the names).");
+            if (!File.Exists(general))
+                throw new McpException($"There is no recipe for '{name}': neither {markdownPath} nor {settingsPath} exists, nor the general recipe {general}.");
+            var text = ReadText(general);
+            return new Recipe(name, text.Text, null, missing, General: true, text.Note);
+        }
+        var own = File.Exists(markdownPath) ? ReadText(markdownPath) : null;
         JsonElement? settings = null;
         if (File.Exists(settingsPath))
         {
             try { settings = JsonSerializer.Deserialize<JsonElement>(DataRoot.ReadJson(settingsPath), McpSettings.Options); }
             catch (JsonException ex) { throw new McpException($"The recipe file {settingsPath} is not valid JSON: {ex.Message}"); }
         }
-        return new Recipe(name, markdown, settings, missing);
+        return new Recipe(name, own?.Text, settings, missing, Note: own?.Note);
     });
 
     [McpServerTool(Name = "library_find", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
@@ -173,7 +237,8 @@ public sealed class ReadTools(DataRoot root)
         => Answer($"The Bible reference '{reference}'", () => Mcp.BibleLookup.Find(root, reference));
 
     [McpServerTool(Name = "text_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("The text of a .txt file and its encoding (utf-8-bom, utf-8, utf-16le-bom, utf-16be-bom or cp949).")]
+    [Description("The text of a .txt file and its encoding (utf-8-bom, utf-8, utf-16le-bom, utf-16be-bom or cp949). " +
+                 "A UTF-8 or UTF-16 file with damaged bytes, or one that is neither sound UTF-8 nor sound cp949, is read all the same, each damaged place as U+FFFD, in the encoding with fewer damaged places; DamagedBytes and Note say so: tell the operator. text_write does not write such a file.")]
     public TextFile TextRead([Description("Full path of the .txt file, on a drive of this PC.")] string path) => Answer($"'{path}'", () =>
     {
         DataRoot.CheckFile(path, ".txt");
@@ -183,33 +248,76 @@ public sealed class ReadTools(DataRoot root)
     internal static TextFile ReadText(string path)
     {
         byte[] bytes = DataRoot.ReadShared(path);
-        var (name, encoding, skip) = DetectEncoding(bytes);
-        return new(path, name, encoding.GetString(bytes, skip, bytes.Length - skip));
+        var (name, encoding, skip, damaged, places) = DetectEncoding(bytes);
+        return new(path, name, encoding.GetString(bytes, skip, bytes.Length - skip), damaged == 0 ? null : damaged, damaged == 0 ? null :
+            $"'{path}' {DamagedWords(name, damaged, places)} The text is shown as {Family(name)}, with U+FFFD at each damaged place. Tell the operator: {RepairWords(name)}");
     }
 
+    /// <summary>How a damaged text file is named to the agent, and what the operator can do.</summary>
+    internal static string DamagedWords(string encoding, int damaged, int places) => $"is {Family(encoding)} text with {damaged} damaged byte{(damaged == 1 ? "" : "s")} in {places} place{(places == 1 ? "" : "s")}.";
+    internal static string RepairWords(string encoding) => $"open the file in an editor with the encoding set to {Family(encoding)} by hand, correct the damaged places and save it as {Family(encoding)}; " +
+                                                           "if unsure, restore the file from its backup.";
+    private static string Family(string encoding) => encoding.StartsWith("utf-16", StringComparison.Ordinal) ? "UTF-16" : encoding == "cp949" ? "cp949 (Korean ANSI)" : "UTF-8";
+
     /// <summary>The encoding of a text file's bytes and the length of its byte order mark. Without a mark: UTF-8 when the
-    /// bytes are valid UTF-8, else the Korean ANSI code page. Encoding text that the encoding cannot hold throws (never "?");
-    /// decoding replaces a broken byte as before.</summary>
-    internal static (string Name, Encoding Encoding, int Skip) DetectEncoding(byte[] bytes)
+    /// bytes are valid UTF-8, or damaged UTF-8 with more Hangul letters than damaged places, else the Korean ANSI code page. Bytes that are neither
+    /// are damaged in any case and go by the reading with fewer damaged places, UTF-8 for as many. Damaged is the number of damaged bytes, Places of U+FFFD. Encoding text that the encoding cannot hold throws (never "?"); decoding replaces a broken byte.</summary>
+    internal static (string Name, Encoding Encoding, int Skip, int Damaged, int Places) DetectEncoding(byte[] bytes)
     {
-        static Encoding Strict(int codePage) => Encoding.GetEncoding(codePage, EncoderFallback.ExceptionFallback, DecoderFallback.ReplacementFallback);
+        static Encoding Strict(int codePage) => Encoding.GetEncoding(codePage, EncoderFallback.ExceptionFallback, new DecoderReplacementFallback("\uFFFD"));
         switch (bytes)
         {
-            case [0xEF, 0xBB, 0xBF, ..]: return ("utf-8-bom", Strict(65001), 3);
-            case [0xFF, 0xFE, ..]: return ("utf-16le-bom", Strict(1200), 2);
-            case [0xFE, 0xFF, ..]: return ("utf-16be-bom", Strict(1201), 2);
+            case [0xEF, 0xBB, 0xBF, ..]:
+                var marked = Damage(bytes.AsSpan(3));
+                return ("utf-8-bom", Strict(65001), 3, marked.Bytes, marked.Places);
+            case [0xFF, 0xFE, ..]: return Utf16("utf-16le-bom", 1200, BinaryPrimitives.ReadUInt16LittleEndian);
+            case [0xFE, 0xFF, ..]: return Utf16("utf-16be-bom", 1201, BinaryPrimitives.ReadUInt16BigEndian);
         }
-        try
-        {
-            new UTF8Encoding(false, throwOnInvalidBytes: true).GetCharCount(bytes);
-            return ("utf-8", Strict(65001), 0);
-        }
+        var (damaged, places, hangul) = Damage(bytes);
+        if (damaged == 0 || hangul > places) return ("utf-8", Strict(65001), 0, damaged, places);
+        // Older text files are in the Korean ANSI code page, as the apps read them (MainViewModel.ReadTextFileAsIs).
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        try { Encoding.GetEncoding(949, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback).GetCharCount(bytes); }
         catch (DecoderFallbackException)
         {
-            // Older text files are in the Korean ANSI code page, as the apps read them (MainViewModel.ReadTextFileAsIs).
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            return ("cp949", Strict(949), 0);
+            string text = Strict(949).GetString(bytes);
+            int marks = text.Count(c => c == '\uFFFD'); // (cp949 has no such letter)
+            return marks < places ? ("cp949", Strict(949), 0, bytes.Length - Encoding.GetEncoding(949).GetByteCount(text.Replace("\uFFFD", "")), marks)
+                : ("utf-8", Strict(65001), 0, damaged, places);
         }
+        return ("cp949", Strict(949), 0, 0, 0);
+
+        (string, Encoding, int, int, int) Utf16(string name, int codePage, Func<ReadOnlySpan<byte>, ushort> unit)
+        {
+            int bad = Damage16(bytes, unit);
+            return (name, Strict(codePage), 2, bad, (bad + 1) / 2); // half a pair is two bytes, the odd one a place too
+        }
+    }
+
+    // The bytes of a UTF-16 text (after its mark) that are no letter: half of a pair alone, an odd last byte.
+    private static int Damage16(byte[] bytes, Func<ReadOnlySpan<byte>, ushort> unit)
+    {
+        int damaged = bytes.Length % 2;
+        for (int i = 2; i + 1 < bytes.Length; i += 2)
+        {
+            char c = (char)unit(bytes.AsSpan(i));
+            if (char.IsHighSurrogate(c) && i + 3 < bytes.Length && char.IsLowSurrogate((char)unit(bytes.AsSpan(i + 2)))) i += 2;
+            else if (char.IsSurrogate(c)) damaged += 2;
+        }
+        return damaged;
+    }
+
+    // The bytes that are no UTF-8, the places they are at (each decodes to one U+FFFD) and the Hangul letters of the rest.
+    private static (int Bytes, int Places, int Hangul) Damage(ReadOnlySpan<byte> bytes)
+    {
+        int damaged = 0, places = 0, hangul = 0;
+        while (!bytes.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf8(bytes, out var letter, out int length) != OperationStatus.Done) (damaged, places) = (damaged + length, places + 1);
+            else if (letter.Value is >= 0xAC00 and <= 0xD7A3 or >= 0x1100 and <= 0x11FF or >= 0x3130 and <= 0x318F) hangul++; // syllables; single letters, as a Mac may write them
+            bytes = bytes[length..];
+        }
+        return (damaged, places, hangul);
     }
 
     [McpServerTool(Name = "pptx_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
@@ -218,7 +326,13 @@ public sealed class ReadTools(DataRoot root)
                  "A line break is \"\\n\". A paragraph whose runs share one format has Format; a mixed one has Runs, each with its index, " +
                  "text and format. A format gives the typeface (latin, ea), size (sz, 1/100 pt), bold, italic and colour as written " +
                  "(srgbClr value, schemeClr name, prstClr name); Inherited lists what the run does not set itself. Unread names the " +
-                 "tables, charts and diagrams (SmartArt) on a slide whose text is not given. The old .ppt is not read.")]
+                 "tables, charts and diagrams (SmartArt) on a slide whose text is not given. SlideSize and every Box (x, y, width, height) " +
+                 "are in EMU, as the file writes them (360000 = 1 cm; a usual 16:9 slide is 12192000 x 6858000). Pictures lists a slide's " +
+                 "pictures: shapeId, name, box, rotation in degrees when turned (the box of a picture turned by a quarter is as it is seen), " +
+                 "alt text, and media true for the still picture of a sound or video; text shapes have their box too. A shape in a group has " +
+                 "its real place on the slide, or no box when the group is turned or mirrored. Unread also names a shape filled with a picture (picture fill) and a " +
+                 "background picture (Name: whose, the slide's, its layout's or its master's); pptx_edit does not change these two. A picture background that comes " +
+                 "from the theme's own list of backgrounds is not named: pptx_render shows it. The old .ppt is not read.")]
     public PptxDocument PptxRead([Description("Full path of the .pptx file, on a drive of this PC.")] string path) => Answer($"'{path}' as a .pptx", () =>
     {
         if (Path.GetExtension(path).Equals(".ppt", StringComparison.OrdinalIgnoreCase))

@@ -24,7 +24,7 @@ public sealed class PowerPointRefit(PowerPointHost host) : IShrinkRefit
         try { (done, way) = host.Do(new PowerPointJob("refit", saved, [.. shapes])); }
         catch (PowerPointRefusedException ex) { throw new ShrinkRefitException(ex.Message); }
         var overflowing = (done.Overflowing ?? []).Select(t => (t.Slide, t.ShapeId)).ToHashSet();
-        return [.. Noted(Read(File.ReadAllBytes(saved), shapes), overflowing).Select(fit => fit with { PowerPoint = way })];
+        return [.. Noted(Read(saved, shapes), overflowing).Select(fit => fit with { PowerPoint = way })];
     }
 
     /// <summary>PowerPoint's part, in the helper or in the server: opens the copy, tells each box its fit again, waits for the
@@ -86,9 +86,10 @@ public sealed class PowerPointRefit(PowerPointHost host) : IShrinkRefit
 
     /// <summary>The fit PowerPoint saved for each target: normAutofit's fontScale and lnSpcReduction (absent = 100% and 0),
     /// or the shape's position and size for spAutoFit.</summary>
-    internal static IReadOnlyList<ShrinkFit> Read(byte[] saved, IReadOnlyList<ShrinkTarget> shapes)
+    internal static IReadOnlyList<ShrinkFit> Read(string saved, IReadOnlyList<ShrinkTarget> shapes)
     {
-        using var document = PresentationDocument.Open(new MemoryStream(saved, writable: false), false);
+        using var stream = DataRoot.OpenShared(saved);
+        using var document = PresentationDocument.Open(stream, false);
         var presentation = document.PresentationPart!;
         var ids = presentation.Presentation!.SlideIdList!.Elements<P.SlideId>().ToList();
         var fits = new List<ShrinkFit>();
