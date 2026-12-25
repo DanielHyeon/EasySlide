@@ -348,8 +348,8 @@ public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
             Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             var tools = Send("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")["result"]!["tools"]!.AsArray();
             string[] reading = ["backups", "bible_lookup", "hwp_read", "library_find", "pptx_pictures", "pptx_read", "pptx_render", "recipe_get", "score_deck_get", "score_read", "service_list_get", "service_lists", "text_read"];
-            string[] changing = ["backup_restore", "pptx_edit", "service_list_save", "text_write"];
-            string[] adding = ["download_fetch", "library_add", "picture_deck_create", "score_deck_create", "score_transcribe", "service_file_add"]; // they make new files and never overwrite one
+            string[] changing = ["backup_restore", "design_apply", "pptx_edit", "service_list_save", "text_write"];
+            string[] adding = ["design_draft", "download_fetch", "library_add", "picture_deck_create", "score_deck_create", "score_transcribe", "service_file_add"]; // they make new files and never overwrite one
             // It writes its own check record into the data root (the newest replaces an older one for the same bytes).
             string[] recording = ["score_compare"];
             var named = tools.ToDictionary(t => t!["name"]!.GetValue<string>(), t => t!["annotations"]!);

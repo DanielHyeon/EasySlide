@@ -37,7 +37,7 @@ string serves = given ? $"the working folder {folder} (given with --data-root)" 
 builder.Services.AddMcpServer(options => options.ServerInstructions =
         $"This server reads and changes the service lists in {serves}. {DataRoot.WinForms} and {DataRoot.Wpf} are two apps, each with its own " +
         "working folder; when another server is connected for the other app, use the one of the app the operator names.")
-    .WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json).WithTools<RenderTools>(ReadTools.Json).WithTools<ScoreTools>(ReadTools.Json).WithTools<WebTools>(ReadTools.Json);
+    .WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json).WithTools<RenderTools>(ReadTools.Json).WithTools<ScoreTools>(ReadTools.Json).WithTools<WebTools>(ReadTools.Json).WithTools<DesignTools>(ReadTools.Json);
 Console.Error.WriteLine($"Axicultus.Mcp: working folder {folder}{(given ? "" : $" ({app})")}");
 var host = builder.Build();
 var powerPoint = host.Services.GetRequiredService<PowerPointHost>();

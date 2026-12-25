@@ -133,7 +133,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
     [McpServerTool(Name = "backup_restore", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Puts every file of one job back to its bytes before the job. All or nothing: when a backup copy does not match its hash, " +
                  "a file is gone or one is open in another program, nothing changes. The files as they are now go into a new job first " +
-                 "(BackupOfCurrent), so the restore can be undone the same way. A file library_add, service_file_add or picture_deck_create added is not deleted: " +
+                 "(BackupOfCurrent), so the restore can be undone the same way. A file library_add, service_file_add or picture_deck_create added, and the old deck design_apply kept beside the new one, is not deleted: " +
                  "StillThere lists it while it is there (remove it by hand if it should go). Note names files that somebody changed after the job (BackupOfCurrent keeps that state) or between two of its writes (a copy is kept in the job's folder), and says when this is not known: pass it on. " +
                  "Skipped, and named with the reason while the other files are restored: a file service_file_add or picture_deck_create added that this job may not change now (somebody " +
                  "changed or replaced it, it is gone, its 30 days are over, the PC's clock is before the day it was added; also when another job edited it) and a file whose path leads to another place through a link; tell the operator. Refused while a show is on air.")]

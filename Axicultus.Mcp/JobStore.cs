@@ -495,6 +495,9 @@ public sealed class JobStore
         return (folder, manifestPath, File.Exists(manifestPath) ? ReadManifest(manifestPath) : new BackupManifest(job, DateTime.Now, note, []));
     }
 
+    /// <summary>The job's folder, made when the job has none yet: a design draft is kept there before the job changes anything.</summary>
+    internal string FolderOf(string job) => OpenJob(job, null).Folder;
+
     private static BackupManifest ReadManifest(string path) =>
         JsonSerializer.Deserialize<BackupManifest>(DataRoot.ReadJson(path), ManifestJson) ?? throw new InvalidDataException($"{path} is empty.");
 

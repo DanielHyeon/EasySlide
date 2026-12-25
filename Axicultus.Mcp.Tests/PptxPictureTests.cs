@@ -1101,7 +1101,7 @@ public class PptxPicturePowerPointTests
             foreach (var (slide, picture) in drawn) File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(keep).FullName, $"deck-{slide}.png"), picture);
     }
 
-    private static PowerPointJobResult Ask(byte[] bytes, Dictionary<int, byte[]>? drawn = null)
+    internal static PowerPointJobResult Ask(byte[] bytes, Dictionary<int, byte[]>? drawn = null)
     {
         string mark = PowerPointHelperReviewTests.NewMark();
         var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(25), privateDesktop: () => true, onAirMark: mark);
