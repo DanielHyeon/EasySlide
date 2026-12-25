@@ -97,18 +97,21 @@ public static partial class PptxEditor
         var beside = session.At(Math.Max(after, 1), "after");
         var given = PictureFile.Load(op.Picture, session.ScoresFolder);
         var layout = PictureLayout(beside);
-        // What the neighbour shows behind its shapes, written on the new slide unless the layout gives the same.
+        // What the neighbour shows behind its shapes, written on the new slide unless the layout gives the same; when no
+        // background is written for it, PowerPoint paints the first background colour: written too, against the layout's own.
         var (background, owner) = PptxReader.Background(beside);
-        if (owner == layout || owner is SlideMasterPart && layout.SlideLayout?.CommonSlideData?.Background is null) background = null;
+        if (owner == layout || owner is SlideMasterPart or null && layout.SlideLayout?.CommonSlideData?.Background is null) background = null;
+        else background ??= new P.Background(new P.BackgroundProperties(new A.SolidFill(new A.SchemeColor { Val = A.SchemeColorValues.Background1 }), new A.EffectList()));
+        var shown = beside.SlideLayoutPart!.SlideLayout;
 
         var data = new P.CommonSlideData(new P.ShapeTree(
             new P.NonVisualGroupShapeProperties(new P.NonVisualDrawingProperties { Id = 1, Name = "" }, new P.NonVisualGroupShapeDrawingProperties(), new P.ApplicationNonVisualDrawingProperties()),
             new P.GroupShapeProperties(new A.TransformGroup(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = 0, Cy = 0 }, new A.ChildOffset { X = 0, Y = 0 }, new A.ChildExtents { Cx = 0, Cy = 0 }))));
         if (background is not null) data.PrependChild(background.CloneNode(true));
         var slide = session.Presentation.AddNewPart<SlidePart>();
-        slide.Slide = new P.Slide(data, beside.Slide!.ColorMapOverride?.CloneNode(true) ?? new P.ColorMapOverride(new A.MasterColorMapping()))
+        slide.Slide = new P.Slide(data, ColorMap(beside, layout))
         {
-            ShowMasterShapes = beside.Slide.ShowMasterShapes?.Value
+            ShowMasterShapes = shown?.ShowMasterShapes?.Value == false ? false : beside.Slide!.ShowMasterShapes?.Value
         };
         foreach (string id in background is null ? [] : RelationshipIdsIn(background).Distinct())
         {
@@ -124,16 +127,29 @@ public static partial class PptxEditor
         AddPicture(session, slide, given, Within(session, captionHeight), op.AltText, $"new slide with the layout \"{layout.SlideLayout?.CommonSlideData?.Name?.Value}\"{(captionHeight > 0 ? " and a caption" : "")}; ");
     }
 
-    // The layout of a picture slide, from the neighbour's master: one the deck calls blank, else one with nothing on it but
-    // date, footer and slide number. Another layout may have a closing line or a picture of its own, so none is guessed.
+    // The colour map the neighbour is shown with: its own, else its layout's, else the master's, which is written out when the
+    // new slide's layout has another.
+    private static P.ColorMapOverride ColorMap(SlidePart beside, SlideLayoutPart layout)
+    {
+        var map = beside.Slide!.ColorMapOverride?.OverrideColorMapping ?? beside.SlideLayoutPart!.SlideLayout?.ColorMapOverride?.OverrideColorMapping;
+        if (map is not null) return new((A.OverrideColorMapping)map.CloneNode(true));
+        if (layout.SlideLayout?.ColorMapOverride?.OverrideColorMapping is null || layout.SlideMasterPart?.SlideMaster?.ColorMap is not { } masters) return new(new A.MasterColorMapping());
+        var written = new A.OverrideColorMapping();
+        written.SetAttributes(masters.GetAttributes());
+        return new(written);
+    }
+
+    // The layout of a picture slide, from the neighbour's master: one with nothing on it but date, footer and slide number,
+    // first of all one the deck calls blank (PowerPoint calls a decorated copy of that so too). Another layout may have a
+    // closing line or a picture of its own, so none is guessed.
     private static SlideLayoutPart PictureLayout(SlidePart beside)
     {
         var layouts = beside.SlideLayoutPart?.SlideMasterPart?.SlideLayoutParts.OrderBy(l => l.Uri.OriginalString, StringComparer.Ordinal).ToList()
             ?? throw new McpException("The slide before has no layout, so a new slide cannot be made like it.");
         static bool Small(OpenXmlElement e) => e is P.NonVisualGroupShapeProperties or P.GroupShapeProperties or P.ExtensionListWithModification
             || e is P.Shape && e.Descendants<P.PlaceholderShape>().FirstOrDefault()?.Type?.InnerText is "dt" or "ftr" or "sldNum";
-        return layouts.FirstOrDefault(l => l.SlideLayout?.Type?.InnerText == "blank")
-            ?? layouts.FirstOrDefault(l => l.SlideLayout?.CommonSlideData?.ShapeTree?.All(Small) == true)
+        var empty = layouts.Where(l => l.SlideLayout?.CommonSlideData?.ShapeTree?.All(Small) == true).ToList();
+        return empty.FirstOrDefault(l => l.SlideLayout!.Type?.InnerText == "blank") ?? empty.FirstOrDefault()
             ?? throw new McpException("The deck has no empty layout for a picture slide; its layouts are " +
                 string.Join(", ", layouts.Select(l => $"\"{l.SlideLayout?.CommonSlideData?.Name?.Value}\"")) +
                 ". Use duplicate_slide on a slide with a picture and replace_picture on the copy, or add an empty layout in PowerPoint.");

@@ -83,6 +83,17 @@ public sealed class LargeDeckTests : IDisposable
         string job = root.Tools.PptxEdit(large, [new("move_slide", 1, To: 2)]).Job;
         Assert.InRange(Taken(() => root.Tools.Backups()), 1, 20 * Mb);
         Assert.InRange(Taken(() => root.Tools.BackupRestore(job)), 1, 20 * Mb);
+
+        // An edit holds what lies behind a changed part once while it writes the package, and no copy of the deck besides.
+        string photo = TestPictures.Write(root.Folder.File("사진.png"), 40, 20, jpeg: false);
+        var pictures = root.Tools.PptxEdit(large, [new("insert_picture", 1, Picture: photo)]);
+        uint shape = pictures.Slides[0].Pictures![^1].ShapeId;
+        foreach (var operation in new PptxOperation[]
+                 {
+                     new("insert_picture", 1, Picture: photo), new("picture_slide", After: 1, Picture: photo, Caption: "설명"),
+                     new("replace_picture", 1, shape, Picture: photo), new("move_picture", 1, shape, Box: new(0, 0, 360000, 360000)), new("remove_picture", 1, shape)
+                 })
+            Assert.InRange(Taken(() => root.Tools.PptxEdit(large, [operation], pictures.Job)), 40 * Mb, 60 * Mb);
     }
 
     [Fact]
@@ -98,11 +109,23 @@ public sealed class LargeDeckTests : IDisposable
         // The pictures count: together they pass the limit, the deck alone does not. A picture that is not there is refused as before.
         string photo = TestPictures.Write(root.Folder.File("noise.png"), 700, 700, jpeg: false, noise: true);
         root.Jobs.Limits = new() { Edited = 4 * Mb };
-        PptxOperation insert = new("insert_picture", 1, Picture: photo);
-        Assert.Contains("With the pictures the deck would be", Refused([insert]));
+        Assert.Contains("With the pictures the deck would be", Refused([new("insert_picture", 1, Picture: photo)]));
+        Assert.Contains("With the pictures the deck would be", Refused([new("picture_slide", After: 1, Picture: photo)]));
         root.Tools.PptxEdit(deck, Words);
         Assert.Contains("There is no file", Refused([new("insert_picture", 1, Picture: photo + "x")]));
         Assert.Contains("network", Refused([new("insert_picture", 1, Picture: @"\\server\share\x.png")]));
+    }
+
+    // One picture has its own limit, however large the deck may be.
+    [Fact]
+    public void APictureOver64MbIsRefusedByEveryToolThatTakesOne()
+    {
+        string photo = TestPictures.Write(root.Folder.File("사진.jpg"), 40, 20);
+        using (var file = new FileStream(photo, FileMode.Open)) file.SetLength(DataRoot.InflateLimit + 1);
+        const string reason = "is larger than 64 MB; it is not put into a deck";
+        Assert.Contains(reason, Refused([new("insert_picture", 1, Picture: photo)]));
+        Assert.Contains(reason, Refused([new("picture_slide", After: 1, Picture: photo)]));
+        Assert.Contains(reason, Assert.Throws<McpException>(() => PictureDeck.Make(root.Folder.File("새.pptx"), [new(photo)], null)).Message);
     }
 
     // The temp file beside the deck and, for the first edit in a job, the backup: added up, as both are on one drive here.

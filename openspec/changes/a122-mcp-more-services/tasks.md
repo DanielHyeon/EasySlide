@@ -32,7 +32,7 @@ State (2026-12-25): 2.1-2.5 done, not installed. The fixes of 2.3 and 2.5 were n
 - [x] 3.5 Recipes: a `사진)` cell of the manuscript becomes a `picture_slide`; the operator names the photo file; ask when there is none; what a refused photo means.
 - [ ] 3.6 Adversarial review of WP3.
 
-State (2026-12-25): 3.1-3.5 done, not installed. The picture branch and the a120 PowerPoint fix are merged into `feat/a122-mcp-more-services`. The first review of 3.1, 3.2 and 3.4 is done and its findings are fixed; the second review of those fixes runs. 3.3 and 3.5 are not reviewed.
+State (2026-12-25): 3.1-3.5 done, not installed. The picture branch and the a120 PowerPoint fix are merged into `feat/a122-mcp-more-services`. Two reviews of 3.1, 3.2 and 3.4 are done and their findings are fixed; the fixes of the second are not reviewed again. 3.3 and 3.5 are not reviewed.
 - A photo cell's words after `사진)` are the caption, as written. A picture deck has a black background and a margin around each picture.
 - `picture_deck_create` works while a show is on air, as `service_file_add` does for a file up to 64 MB. It does not use PowerPoint.
 - Not tried in the two apps: a row with a deck this tool made. No recipe was rehearsed with a real manuscript that has a photo cell.
