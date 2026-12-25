@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Axicultus.Module;
 using Xunit;
@@ -54,6 +55,21 @@ public sealed class TextFileReadTests : IDisposable
         Assert.Equal((name, expected), (name, gfFileHelpers.LoadTextFile(_file)));
     }
 
+    // Most of the church's older files are 949, and many hold one short line.
+    [Fact]
+    public void AShortFileInTheOldKoreanCodePageIsNeverTakenForUtf8()
+    {
+        // The 200 most common syllables of this repository's Korean texts.
+        const string Common = "이다로가지기시에을는목은서면라니정일사하한보를으드스어전자본리출경항제없곡배선의인주음고도문절글장트동색미아택상용만영나예모습더그역성송수비재순력대위화조있중저세표안거파오바찬않복설터과록줄검브해양작크내실레추요폴게렬우단공름치디코별입여소버회구른된식부되개후호야러현원마존태새혜적번명꼴할무메함와션반래운데체창패임집쪽계프같키처종딩결첫신합확슬환님유빈열테두백변째타값때막포불등직분외들생진준텍행교";
+        var korean = CodePagesEncodingProvider.Instance.GetEncoding(949)!;
+        // (all pairs but a syllable twice: "\uC9F8\uC9F8" has the bytes of two degree signs in UTF-8)
+        var texts = Common.SelectMany(a => Common.Where(b => b != a).SelectMany(b => new[] { $"{a}{b}", $"{a} {b}", $"{a}\r\n{b}", $"{a}{b}\r\n{a}{b}" }))
+            .Concat("■□※◎●○★☆◆▶①②③④⑤【『「《“‘·".SelectMany(mark => Common.SelectMany(a => new[] { $"{mark}{a}", $"{mark} {a}", $"{a}{mark}", $"1. {mark}{a}{a}" })));
+
+        Assert.Equal(200, Common.Distinct().Count());
+        Assert.Empty(texts.Where(text => TextFileText.Decode(korean.GetBytes(text)) != text));
+    }
+
     public static TheoryData<string, byte[], string> TextFileBytes()
     {
         var korean = CodePagesEncodingProvider.Instance.GetEncoding(949)!;
@@ -63,12 +79,16 @@ public sealed class TextFileReadTests : IDisposable
         {
             { "UTF-8", utf8.GetBytes(Text), Text },
             { "UTF-8 cut in its last character", utf8.GetBytes(Text)[..^1], Text[..^1] + "\uFFFD" },
-            { "UTF-8 cut so that 949 can read it without a fault", utf8.GetBytes("\uCC2C\uC591")[..^2], "\uCC2C\uFFFD" },
+            { "UTF-8 of two syllables cut in the second: as likely a short 949 file, so it is read as one", utf8.GetBytes("\uCC2C\uC591")[..^2], korean.GetString(utf8.GetBytes("\uCC2C\uC591")[..^2]) },
             { "UTF-8 with one bad byte", [.. utf8.GetBytes(Text), 0xA0, .. utf8.GetBytes(Text)], Text + "\uFFFD" + Text },
             { "UTF-8 with a real replacement character", utf8.GetBytes(Text + "\uFFFD"), Text + "\uFFFD" },
             { "949", korean.GetBytes(Text), Text },
             { "949 with a bad last byte", [.. korean.GetBytes(Text), 0xB1], Text + "?" },
             { "UTF-16 with its mark", [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(Text + "\uFFFD")], Text + "\uFFFD" },
+            { "UTF-16 big-endian with its mark", [.. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes(Text + "\uFFFD")], Text + "\uFFFD" },
+            { "949 whose bytes form a UTF-8 character", korean.GetBytes("\uAE30\uB3C4"), "\uAE30\uB3C4" },
+            { "949 whose bytes are all valid UTF-8", korean.GetBytes("\uD654\uD658"), "\uD654\uD658" },
+            { "UTF-8 with accents only", utf8.GetBytes("caf\u00E9 25\u00B0"), "caf\u00E9 25\u00B0" },
             { "empty", [], "" },
         };
     }
