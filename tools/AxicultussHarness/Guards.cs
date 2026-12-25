@@ -170,6 +170,7 @@ internal sealed class InputFilter : IMessageFilter
     public bool PreFilterMessage(ref Message m)
     {
         if (!Dropped.TryGetValue(m.Msg, out string? name)) return false;
+        if (m.Msg is 0x0201 or 0x0202 or 0x0203 && RealPointer.IsOurs(m.HWnd)) return false; // (the driver's own drag of one control, a121)
         string target = Control.FromHandle(m.HWnd) is { } control ? control.GetType().Name + " '" + control.Name + "'" : Native.ClassOf(m.HWnd);
         _logOnce(name, $"dropped {name} (wParam {m.WParam}) to {target}; further {name} messages are dropped without a line");
         return true;

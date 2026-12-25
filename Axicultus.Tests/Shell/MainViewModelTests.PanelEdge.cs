@@ -75,6 +75,7 @@ public partial class MainViewModelTests
         internal int EscapesToTheShow { get; private set; }
         internal double Width => _window.ItemSettingsBody.Width;
         internal int Saved => _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth);
+        internal double ReckonedInTheWindow => (double)typeof(MainWindow).GetProperty("ItemSettingsDefaultWidth", Any)!.GetValue(_window)!;
 
         internal void Press() => Press(Grip);
 
@@ -109,6 +110,18 @@ public partial class MainViewModelTests
         internal int SavedRows => _settings.Get(AxicultusSettingKeys.MainNextSlideRows);
         internal (GridLength, GridLength) ListAndPicture => (Split.RowDefinitions[0].Height, Split.RowDefinitions[2].Height);
 
+        // a120: the start with the live picture hidden: the settings are applied before the window has a handle, and the kept
+        // split is read when it gets one. What the rows are then, and what they are when the picture shows again.
+        internal (GridLength, GridLength)? StartWithThePictureHidden(int savedList)
+        {
+            _settings.Set(AxicultusSettingKeys.MainLiveListPercent, savedList);
+            Set("_settings", _settings);
+            Set("_livePictureRows", ListAndPicture);
+            (Split.RowDefinitions[0].Height, Split.RowDefinitions[2].Height) = (new(1, GridUnitType.Star), GridLength.Auto);
+            Handler<Action>("RestoreBrowserSplit")();
+            return ((GridLength, GridLength)?)typeof(MainWindow).GetField("_livePictureRows", Any)!.GetValue(_window);
+        }
+
         internal void HasSlidesRow()
         {
             Split.RowDefinitions.Add(new() { Height = new(100, GridUnitType.Star) });
@@ -134,6 +147,12 @@ public partial class MainViewModelTests
             Set("OutputBottomScreenRow", Split.RowDefinitions[2]);
             Set("ClassicOutputSlidePane", pane);
             Set("ClassicOutputSampleScreenHost", host);
+            Set("OutputSplitter", new GridSplitter());
+            Set("livePictureMark", new TextBlock());
+            Set("livePictureButton", new Button());
+            Set("livePictureStripIcon", new Axicultus.Wpf.Controls.FrmIcon());
+            Set("livePictureStripButton", new Button());
+            Set("_liveLine", Activator.CreateInstance(typeof(MainWindow).GetNestedType("LineInView", Any)!)!);
             SlidesGrip.MouseLeftButtonDown += Handler<MouseButtonEventHandler>("NextSlidesGrip_MouseLeftButtonDown");
             SlidesGrip.MouseLeftButtonUp += Handler<MouseButtonEventHandler>("NextSlidesGrip_MouseLeftButtonUp");
             SlidesGrip.LostMouseCapture += Handler<MouseEventHandler>("NextSlidesGrip_LostMouseCapture");
@@ -147,6 +166,13 @@ public partial class MainViewModelTests
             Settle();
             (Slides.HorizontalOffset + Slides.VerticalOffset).Should().BePositive();
             Split.IsVisible.Should().BeTrue();
+        }
+
+        // The live picture hidden or shown, as its button does it.
+        internal void ShowPicture(bool shown)
+        {
+            _viewModel.IsLivePictureShown = shown;
+            Handler<Action>("ApplyLivePicture")();
         }
 
         // What the drag asked for later (the refit of the picture) has been done.
@@ -192,6 +218,32 @@ public partial class MainViewModelTests
         (edge.Width, edge.Saved, edge.Saves).Should().Be((460, 460, 1));
     });
 
+    // a121: narrower than the default, down to the least and no further, however far to the left the mouse goes; kept for the next
+    // start. A drag back to the right widens it again.
+    [Fact]
+    public void ThePanelsEdge_DraggedNarrowerThanTheDefault_StopsAtTheLeast() => StaHelper.RunOnSta(() =>
+    {
+        const int least = 260; // (what the pages need in this app; the WinForms app's need 220)
+        using var edge = new PanelEdge(saved: 0);
+        edge.Width.Should().Be(340);
+        edge.Press();
+        edge.Move(-20);
+        edge.Width.Should().Be(320);
+        edge.Move(-2000);
+        edge.Width.Should().Be(least);
+        edge.Release();
+        (edge.Width, edge.Saved, edge.Saves).Should().Be((least, least, 1));
+        edge.ReckonedInTheWindow.Should().Be(345, "the window's widths keep room for the default (a086)");
+        using var again = new PanelEdge(edge.Saved);
+        again.Width.Should().Be(least);
+        again.Press();
+        again.Move(15);
+        again.Release();
+        (again.Width, again.Saved).Should().Be((least + 15, least + 15));
+        again.DoubleClick();
+        (again.Width, again.Saved).Should().Be((340, 0));
+    });
+
     [Fact]
     public void ThePanelsEdge_PressedOnly_KeepsTheSavedWidth() => StaHelper.RunOnSta(() =>
     {
@@ -203,7 +255,7 @@ public partial class MainViewModelTests
     });
 
     [Fact]
-    public void ThePanelsEdge_DoubleClicked_GivesTheLeastWidth_AndSavesZero() => StaHelper.RunOnSta(() =>
+    public void ThePanelsEdge_DoubleClicked_GivesTheDefaultWidth_AndSavesZero() => StaHelper.RunOnSta(() =>
     {
         using var edge = new PanelEdge(saved: 500);
         edge.Width.Should().Be(500);
@@ -338,6 +390,15 @@ public partial class MainViewModelTests
     });
 
     [Fact]
+    public void AStartWithThePictureHidden_LeavesTheListTheWholeHeight_AndKeepsTheSplitForThePicture() => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        window.HasSlidesRow();
+        window.StartWithThePictureHidden(savedList: 70).Should().Be((new GridLength(70, GridUnitType.Star), new GridLength(30, GridUnitType.Star)));
+        window.ListAndPicture.Should().Be((new GridLength(1, GridUnitType.Star), GridLength.Auto));
+    });
+
+    [Fact]
     public void TheSlidesGrip_EscBeforeThePictureWasFitted_StillKeepsTheSplit() => StaHelper.RunOnSta(() =>
     {
         using var window = new PanelEdge(saved: 0);
@@ -348,6 +409,27 @@ public partial class MainViewModelTests
         window.Escape();
         PanelEdge.Settle();
         (window.ViewModel.NextSlideRows, window.ListAndPicture).Should().Be((1, start));
+    });
+
+    // The picture hidden (or shown) while the drag runs: the rows of the split are others then, and the split to come back to is
+    // kept elsewhere. Those of the press must not be put over them.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheSlidesGrip_EscAfterThePictureWasHiddenOrShownInTheDrag_LeavesTheSplitOfNow(bool hidden) => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        window.HasSlidesRow();
+        if (!hidden) window.ShowPicture(false);
+        window.PressSlidesGrip();
+        window.DragSlidesTo(2);
+        window.ShowPicture(!hidden);
+        PanelEdge.Settle();
+        window.Escape();
+        PanelEdge.Settle();
+        (window.ViewModel.NextSlideRows, window.EscapesToTheShow).Should().Be((1, 0));
+        if (hidden) window.ListAndPicture.Should().Be((new GridLength(1, GridUnitType.Star), GridLength.Auto), "the list has all the height");
+        else window.ListAndPicture.Item2.IsStar.Should().BeTrue("the picture has its share again");
     });
 
     [Fact]

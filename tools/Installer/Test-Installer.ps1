@@ -594,6 +594,14 @@ Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ General = @{ Wo
 $onDrive = Join-Path $c 'Drive\Axicultus'
 $r = Invoke-Install $c $wpfPkg @('-Yes', '-AxicultussTarget', (Join-Path $c 'Drive\Axicultuss'), '-AxicultusTarget', $onDrive) -moreEnv $noStubs -NoTargets
 Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $onDrive "$recipeRel.md")) -and -not (Test-Path (Join-Path $docs 'Admin')) -and (Get-Content -LiteralPath (Join-Path $c 'Roaming\Axicultus\settings.json') -Raw) -match 'DOCUMENTS') "WPF setup: the saved default folder under Documents gives way to the install folder on the drive, the recipes go there (exit $($r.Code))"
+# ... but not when it holds a song database: the app stays in it, so the recipes go there (a120).
+$c = New-Case '22d2 쓰는 문서 폴더'; New-FakeDotnet $c
+$docs = Join-Path $c 'Documents\Axicultus'
+Write-Bytes (Join-Path $docs 'Admin\Database\AxicultusDb.db') 'the songs in use'
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ General = @{ WorkingFolder = $docs } } | ConvertTo-Json -Depth 5)
+$onDrive = Join-Path $c 'Drive\Axicultus'
+$r = Invoke-Install $c $wpfPkg @('-Yes', '-AxicultussTarget', (Join-Path $c 'Drive\Axicultuss'), '-AxicultusTarget', $onDrive) -moreEnv $noStubs -NoTargets
+Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $docs "$recipeRel.md")) -and -not (Test-Path (Join-Path $onDrive "$recipeRel.md"))) "WPF setup: the saved default folder with a song database stays in use, the recipes go there (exit $($r.Code))"
 $c = New-Case '22e 폴더 없는 설정'; New-FakeDotnet $c
 $docs = Join-Path $c 'Documents\Axicultus'; [void][IO.Directory]::CreateDirectory($docs)
 Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') '{"General":{"Language":"ko-KR"}}'

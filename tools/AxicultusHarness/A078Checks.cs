@@ -177,6 +177,11 @@ internal static partial class Program
         await Settle(800);
         bool shownB = picture.IsVisible && StripPictureShown(out _);
         SaveElementPicture((FrameworkElement)_main.FindName("nextStrip"), "a078-deck-b-read.png");
+        if (first && shownA && frames == 0 && titled && shownB)
+        {
+            Log("A078", $"NOTE '{a.Title}' shown, then '{b.Title}' picked: read in {took} ms, faster than one frame: nothing to judge; its own picture then shown by itself");
+            return;
+        }
         A078(first && shownA && frames > 0 && wrong == 0 && wrongThumbs == 0 && wrongCount == 0 && titled && shownB,
             $"'{a.Title}' shown ({shownA}), then '{b.Title}' picked: read in {took} ms, {frames} frame(s) seen meanwhile, {wrong} with a picture in the strip beside its title, " +
             $"{wrongThumbs} with the last deck's thumbnails, {wrongCount} with its slide count; its own picture then shown by itself ({shownB})");

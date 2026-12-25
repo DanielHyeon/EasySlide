@@ -40,4 +40,6 @@
   <data name="PathEmpty" xml:space="preserve"><value>Path cannot be empty.</value></data>
   <data name="PathInvalidChars" xml:space="preserve"><value>Path contains invalid characters.</value></data>
   <data name="ValueControlChars" xml:space="preserve"><value>Value cannot contain control characters.</value></data>
+  <data name="FileNotRead" xml:space="preserve"><value>The settings file could not be read, so the default settings are in use: {0}&#10;&#10;Close the program that holds the file and start Axicultus again. Settings you change now hold until you close Axicultus; they are saved together with the ones in the file as soon as it can be read.</value></data>
+  <data name="FileNotUsable" xml:space="preserve"><value>A part of the settings file, or all of it, could not be used. Those settings are at their defaults.&#10;&#10;The earlier file is kept here: {0}</value></data>
 </root>

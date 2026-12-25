@@ -122,6 +122,9 @@ public interface ICaptionQueueRecovery
     /// <summary>Puts a kept worship order back under its name (plan) and picks its row selected (none when there is no such row).</summary>
     void Restore(IReadOnlyList<JsonElement> items, string plan, int selected);
 
+    /// <summary>The working folder the worship order belongs to now: each folder has its own drafts (null: the host names none).</summary>
+    string? Folder => null;
+
     /// <summary>Raised before the host replaces the worship order (the tab saves its recovery first).</summary>
     event Action? Replacing;
 }

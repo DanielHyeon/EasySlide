@@ -234,6 +234,68 @@ public class NoticeScreenViewModelTests
     }
 
     [Fact]
+    public async Task DeleteCommand_WhenTheFileStays_SaysSoAndKeepsTheScreen()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"Axicultus_ISVM_{Guid.NewGuid():N}");
+        try
+        {
+            var store = new InfoScreenStore(dir, settings: null, deleteFile: _ => false);
+            await store.SaveAsync("남은 공지", new InfoScreenDto("본문"));
+            var vm = new NoticeScreenViewModel((_, _) => true, () => { }, store: store) { SelectedScreen = "남은 공지" };
+
+            vm.DeleteCommand.Execute(null);
+
+            vm.StatusText.Should().Contain("삭제 실패");
+            vm.SavedScreens.Should().Contain("남은 공지");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AnEdit_CountsAsUnsavedUntilItIsOnDisk_AndAnotherScreenIsOnlyReplacedAfterAQuestion()
+    {
+        var (vm, store, dir) = CreateWithStore();
+        try
+        {
+            await store.SaveAsync("크기 없음", new InfoScreenDto("본문"));
+            await store.SaveAsync("다른 공지", new InfoScreenDto("다른 본문"));
+            vm.HasChanges.Should().BeFalse();
+            vm.SelectedScreen = "크기 없음";
+            await vm.OpenCommand.ExecuteAsync(null);
+            vm.HasChanges.Should().BeFalse();
+
+            vm.Text = "고친 본문";
+            vm.HasChanges.Should().BeTrue();
+            vm.ConfirmDiscard = () => false;
+            vm.SelectedScreen = "다른 공지";
+            await vm.OpenCommand.ExecuteAsync(null);
+            vm.Text.Should().Be("고친 본문", "the operator kept the edit");
+
+            var asked = new List<string>();
+            vm.ConfirmReplace = name => { asked.Add(name); return false; };
+            vm.NewScreenName = "다른 공지";
+            await vm.SaveAsCommand.ExecuteAsync(null);
+            asked.Should().Equal("다른 공지");
+            vm.HasChanges.Should().BeTrue();
+            (await store.LoadAsync("다른 공지"))!.Text.Should().Be("다른 본문");
+
+            vm.NewScreenName = "크기 없음";
+            await vm.SaveAsCommand.ExecuteAsync(null);
+            asked.Should().HaveCount(1, "the opened screen is saved without a question");
+            vm.HasChanges.Should().BeFalse();
+            var saved = (await new InfoScreenStore(dir).LoadAsync("크기 없음"))!;
+            (saved.Text, saved.FontSize).Should().Be(("고친 본문", 0));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SendCommand_DisabledWhenTextEmpty()
     {
         var sut = new NoticeScreenViewModel((_, _) => true, () => { });

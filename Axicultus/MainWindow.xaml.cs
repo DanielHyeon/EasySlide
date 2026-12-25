@@ -1669,11 +1669,15 @@ public partial class MainWindow : Window
                     _viewModel.PreviewLibrarySong(saved);
                 else _viewModel.StatusText = _viewModel.Library.StatusMessage;
             }
-            else if (screen != null) await store.SaveAsync(info!.Name, screen with
-            { MediaPath = savedOptions.FileName, LegacyFormatData = savedOptions.ApplyTo(screen.LegacyFormatData) });
+            else if (screen != null)
+            {
+                await store.SaveAsync(info!.Name, screen with
+                { MediaPath = savedOptions.FileName, LegacyFormatData = savedOptions.ApplyTo(screen.LegacyFormatData) }, opened: screen);
+                _viewModel.StatusText = UiText.Format("NoticeScreenWindow", "Saved", info.Name);
+            }
             else _viewModel.SetDefaultMedia(savedOptions.FileName, savedOptions);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Data.Common.DbException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Data.Common.DbException)
         { _viewModel.StatusText = ex.Message; }
     }
 
@@ -1886,7 +1890,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (viewModel.SelectedItem is { Kind: LiveItemKinds.Bible or LiveItemKinds.Notice } item)
+        if (viewModel.SelectedItem is { Kind: LiveItemKinds.Bible } passage)
+        {
+            await OpenSelectedWorshipPassageEditorAsync(viewModel, passage).ConfigureAwait(true);
+            return;
+        }
+
+        if (viewModel.SelectedItem is { } item && MainViewModel.HasOwnText(item))
         {
             OpenSelectedWorshipTextItemEditor(viewModel, item);
             return;
@@ -1898,7 +1908,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        viewModel.StatusText = UiText.Get("MainWindow", "SelectWorshipItemToEdit");
+        viewModel.StatusText = viewModel.SelectedItem is { } other ? UiText.Format("MainViewModel", "ItemHasNoEditor", other.Title)
+            : UiText.Get("MainWindow", "SelectWorshipItemToEdit");
     }
 
     private async Task OpenSelectedWorshipSongEditorAsync(MainViewModel viewModel)
@@ -1908,6 +1919,7 @@ public partial class MainWindow : Window
             viewModel.StatusText = UiText.Get("MainWindow", "SelectDbSongToEdit");
             return;
         }
+        var row = viewModel.SelectedItem; // (automatic rotation or a phone can select another one while the editor is open)
 
         await EnsureLibraryLoadedOnceAsync().ConfigureAwait(true);
 
@@ -1981,7 +1993,7 @@ public partial class MainWindow : Window
             LicenceAdmin2: editorViewModel.LicenceAdmin2,
             Capo: editorViewModel.Capo,
             Notations: editorViewModel.Notations);
-        viewModel.UpdateSelectedSongQueueItem(updatedSong, editorViewModel.Sequence, editorViewModel.FormatData);
+        viewModel.UpdateSelectedSongQueueItem(updatedSong, editorViewModel.Sequence, editorViewModel.FormatData, row);
 
         await viewModel.Library.LoadAsync().ConfigureAwait(true);
         if (viewModel.Library.SelectFolderByNo(editorViewModel.FolderNo))
@@ -1995,18 +2007,44 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task OpenSelectedWorshipPassageEditorAsync(MainViewModel viewModel, LiveQueueItem passage)
+    {
+        if (viewModel.RefuseListEdit()) return;
+        await EnsureBibleLoadedOnceAsync().ConfigureAwait(true);
+        var editor = PassageEditorOf(viewModel, passage);
+        editor.Owner = this;
+        editor.ShowDialog();
+    }
+
+    // The editors show and save the row they were opened for: the rotation or a phone can select another one meanwhile.
+    internal static WorshipPassageEditorWindow PassageEditorOf(MainViewModel viewModel, LiveQueueItem passage)
+    {
+        var (region1, region2) = viewModel.SelectedBibleVersions(passage);
+        return new(passage.Title, viewModel.Bible.Versions, region1, region2,
+            save: (first, second) => viewModel.ChangeSelectedBibleVersions(first, second, passage) ? null : viewModel.StatusText);
+    }
+
+    internal static WorshipTextItemEditorWindow TextEditorOf(MainViewModel viewModel, LiveQueueItem item)
+    {
+        var openedText = viewModel.OpenEditText(item);
+        return new(item.Title, openedText, titleIsFixed: MainViewModel.IsTextFileRow(item),
+            save: (title, text) => viewModel.UpdateSelectedTextQueueItem(title, text, openedText, item) ? null : viewModel.StatusText);
+    }
+
+    /// <summary>An info screen whose library copy has a newer edit than its file opens only when the operator says so. ask: the
+    /// question and its default answer.</summary>
+    internal static bool MayEditText(IInfoScreenStore store, LiveQueueItem item, Func<string, MessageBoxResult, MessageBoxResult> ask)
+        => !store.HasNewerEditThan(item.ContentPath)
+            || ask(UiText.Format("MainWindow", "InfoScreenHasNewerEdit", item.Title), MessageBoxResult.Cancel) == MessageBoxResult.OK;
+
     private void OpenSelectedWorshipTextItemEditor(MainViewModel viewModel, LiveQueueItem item)
     {
         if (viewModel.RefuseListEdit()) return;
-        var editorWindow = new WorshipTextItemEditorWindow(item.Title, item.Lyrics ?? string.Empty)
-        {
-            Owner = this,
-        };
-
-        if (editorWindow.ShowDialog() == true)
-        {
-            viewModel.UpdateSelectedTextQueueItem(editorWindow.ItemTitle, editorWindow.ItemText);
-        }
+        if (!MayEditText(_services.GetRequiredService<IInfoScreenStore>(), item, (question, otherwise) => MessageBox.Show(this, question,
+                UiText.Get("WorshipTextItemEditorWindow", "Title"), MessageBoxButton.OKCancel, MessageBoxImage.Warning, otherwise))) return;
+        var editor = TextEditorOf(viewModel, item);
+        editor.Owner = this;
+        editor.ShowDialog();
     }
 
     private string ResolveSongEditorDatabasePath(MainViewModel viewModel)
@@ -2331,7 +2369,7 @@ public partial class MainWindow : Window
 
         _bibleDragStarted = true;
         _bibleDragArmed = false; // 한 제스처에서 한 번만 시작.
-        DragDrop.DoDragDrop(BiblePassageBox, new DataObject(typeof(BibleSelection), selection), DragDropEffects.Copy);
+        AppDragDrop.DoDragDrop(BiblePassageBox, new DataObject(typeof(BibleSelection), selection), DragDropEffects.Copy);
     }
 
     // 곡 목록에서 항목 위를 누르면 드래그 후보로 무장(빈 공간 클릭에선 이전 선택 곡이 끌려가지 않도록 항목 위인지 확인).
@@ -2380,7 +2418,7 @@ public partial class MainWindow : Window
         }
 
         _librarySongDragArmed = false; // 한 제스처에서 한 번만 시작.
-        DragDrop.DoDragDrop(LibrarySongList, new DataObject(typeof(Axicultus.Wpf.Data.SongSummary), song), DragDropEffects.Copy);
+        AppDragDrop.DoDragDrop(LibrarySongList, new DataObject(typeof(Axicultus.Wpf.Data.SongSummary), song), DragDropEffects.Copy);
     }
 
     internal static string EditItemMenuHeader(string? title)
@@ -2594,7 +2632,7 @@ public partial class MainWindow : Window
         var data = selections.Count == 1
             ? new DataObject(typeof(InfoScreenSelection), selections[0])
             : new DataObject(typeof(InfoScreenSelection[]), selections.ToArray());
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             InlineInfoScreenList,
             data,
             DragDropEffects.Copy);
@@ -2926,7 +2964,7 @@ public partial class MainWindow : Window
         }
 
         _powerPointDragArmed = false;
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             powerPointList,
             new DataObject(DataFormats.FileDrop, selection.Select(file => file.FilePath).ToArray()),
             DragDropEffects.Copy);
@@ -3178,7 +3216,7 @@ public partial class MainWindow : Window
         }
 
         _mediaDragArmed = false;
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             InlineMediaList,
             new DataObject(DataFormats.FileDrop, selection.Select(file => file.FilePath).ToArray()),
             DragDropEffects.Copy);
@@ -3412,7 +3450,7 @@ public partial class MainWindow : Window
 
         var image = _imageDragCandidate;
         _imageDragCandidate = null;
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             InlineImagesList,
             new DataObject(DataFormats.FileDrop, new[] { image.FilePath }),
             DragDropEffects.Copy);
@@ -4246,6 +4284,7 @@ public partial class MainWindow : Window
             fontFamilies: viewModel.LyricsFontFamilyOptions) { RefusalOf = viewModel.RefusalOf };
         var window = new Axicultus.Wpf.Shell.NoticeScreenWindow(noticeViewModel) { Owner = this };
         window.ShowDialog();
+        viewModel.RereadInfoScreenRows();
         if (_inlineInfoScreens is { } source && noticeViewModel.SelectedScreen is { Length: > 0 } screenName)
         {
             source.Load();
@@ -4275,6 +4314,7 @@ public partial class MainWindow : Window
 
         var window = new NoticeScreenWindow(noticeViewModel) { Owner = this };
         window.ShowDialog();
+        viewModel.RereadInfoScreenRows();
         if (noticeViewModel.SelectedScreen is { Length: > 0 } name)
             _recentEdits.Record(new(ResolveSongEditorDatabasePath(viewModel), "info", name, name), _viewModel.EditHistoryLimit);
 
@@ -4352,7 +4392,10 @@ public partial class MainWindow : Window
 
         var window = new Axicultus.Wpf.Library.PraiseBookIndexWindow(indexViewModel) { Owner = this };
         // 곡을 더블클릭해 닫혔으면(SelectedEntryForLive) 그 곡을 라이브러리에서 찾아 예배 순서에 추가(인터랙티브 목록).
-        if (window.ShowDialog() == true && window.SelectedEntryForLive is { } entry)
+        bool addEntry = window.ShowDialog() == true;
+        // The praise book tab shows the books this window saved; it would write its older copy over them.
+        if (_inlinePraiseBook is not null) await _inlinePraiseBook.ShowBooksSavedElsewhereAsync([.. indexViewModel.SavedBooks]);
+        if (addEntry && window.SelectedEntryForLive is { } entry)
         {
             await AddPraiseBookEntriesToWorshipListAsync([entry]);
         }
@@ -4578,7 +4621,7 @@ public partial class MainWindow : Window
         var data = selection.Count == 1
             ? new DataObject(typeof(PraiseBookIndexEntry), selection[0])
             : new DataObject(typeof(PraiseBookIndexEntry[]), selection.ToArray());
-        DragDrop.DoDragDrop(
+        AppDragDrop.DoDragDrop(
             PraiseBookItems,
             data,
             DragDropEffects.Copy);
@@ -5181,8 +5224,7 @@ public partial class MainWindow : Window
         // 모든 설정 초기화(복구)로 닫는 중이면 창 위치·패널 비율을 저장하지 않는다 — 방금 되돌린 기본값을 덮어쓰지 않게.
         if (!_suppressSettingsSaveOnClose)
         {
-            SaveWindowPlacement();
-            SaveBrowserSplit();
+            SaveWindowPlace();
         }
 
         _captionConsole?.EndSession();
@@ -5215,6 +5257,13 @@ public partial class MainWindow : Window
 
         try
         {
+            if (LiveListRows(_settings) is var (list, picture))
+            {
+                // The settings may have hidden the live picture already: the rows are then for when it shows again.
+                if (_livePictureRows is not null) _livePictureRows = (list, picture);
+                else (OutputTopControlRow.Height, OutputBottomScreenRow.Height) = (list, picture);
+            }
+
             var percent = _settings.Get(AxicultusSettingKeys.MainBrowserSplitPercent);
             // 저장된 적 없음(0)이거나 안전 범위 밖이면 XAML 기본 비율을 그대로 둔다(무회귀).
             if (percent is < BrowserSplitMinPercent or > BrowserSplitMaxPercent)
@@ -5232,7 +5281,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveBrowserSplit()
+    private void SaveWindowPlace()
     {
         if (_settings is null)
         {
@@ -5241,23 +5290,13 @@ public partial class MainWindow : Window
 
         try
         {
-            var percent = WindowPlacementCalculator.ComputeSplitPercent(
-                BrowserRow.ActualHeight,
-                WorshipQueueRow.ActualHeight,
-                BrowserSplitMinPercent,
-                BrowserSplitMaxPercent);
-
-            // 0 은 "측정 전/비정상" — 저장하지 않는다(다음 실행은 기존 저장값 또는 기본).
-            if (percent <= 0)
-            {
-                return;
-            }
-
-            _settings.Set(AxicultusSettingKeys.MainBrowserSplitPercent, percent);
+            var place = PlaceOf(this, BrowserRow.ActualHeight, WorshipQueueRow.ActualHeight);
+            SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth, ItemSettingsDefaultWidth,
+                _livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height), place);
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[MainWindow] Panel ratio save failed: {ex.Message}");
+            Debug.WriteLine($"[MainWindow] Window placement or panel ratio save failed: {ex.Message}"); // (the next start uses the last ones)
         }
     }
 
@@ -5306,38 +5345,26 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveWindowPlacement()
+    // The window's place and the browser's share of the left side, as the settings keep them.
+    internal static Dictionary<string, object> PlaceOf(Window window, double browserHeight, double queueHeight)
     {
-        if (_settings is null)
-        {
-            return;
-        }
+        var place = new Dictionary<string, object>();
+        var percent = WindowPlacementCalculator.ComputeSplitPercent(browserHeight, queueHeight, BrowserSplitMinPercent, BrowserSplitMaxPercent);
+        if (percent > 0) place[AxicultusSettingKeys.MainBrowserSplitPercent.Id] = percent; // (0: not laid out, not saved)
 
-        try
-        {
-            var maximized = WindowState == WindowState.Maximized;
-            // 일반 상태면 현재 좌표·실제 크기를, 최대화/최소화 상태면 RestoreBounds(원래 크기·위치)를 저장한다 —
-            // 그래야 다음에 최대화를 풀었을 때 올바른 크기로 돌아간다.
-            var bounds = WindowState == WindowState.Normal
-                ? new Rect(Left, Top, ActualWidth, ActualHeight)
-                : RestoreBounds;
+        // 일반 상태면 현재 좌표·실제 크기를, 최대화/최소화 상태면 RestoreBounds(원래 크기·위치)를 저장한다 —
+        // 그래야 다음에 최대화를 풀었을 때 올바른 크기로 돌아간다.
+        var bounds = window.WindowState == WindowState.Normal
+            ? new Rect(window.Left, window.Top, window.ActualWidth, window.ActualHeight)
+            : window.RestoreBounds;
 
-            if (bounds.Width <= 0 || bounds.Height <= 0)
-            {
-                return; // 비정상 크기는 저장하지 않음(다음 실행은 기본 배치).
-            }
-
-            _settings.Set(AxicultusSettingKeys.MainWindowLeft, (int)Math.Round(bounds.Left));
-            _settings.Set(AxicultusSettingKeys.MainWindowTop, (int)Math.Round(bounds.Top));
-            _settings.Set(AxicultusSettingKeys.MainWindowWidth, (int)Math.Round(bounds.Width));
-            _settings.Set(AxicultusSettingKeys.MainWindowHeight, (int)Math.Round(bounds.Height));
-            _settings.Set(AxicultusSettingKeys.MainWindowMaximized, maximized);
-        }
-        catch (Exception ex)
-        {
-            // 저장 실패는 무시 — 다음 실행은 기본 배치로 시작.
-            Debug.WriteLine($"[MainWindow] Window placement save failed: {ex.Message}");
-        }
+        if (bounds.Width <= 0 || bounds.Height <= 0) return place; // (no size: not saved)
+        place[AxicultusSettingKeys.MainWindowLeft.Id] = (int)Math.Round(bounds.Left);
+        place[AxicultusSettingKeys.MainWindowTop.Id] = (int)Math.Round(bounds.Top);
+        place[AxicultusSettingKeys.MainWindowWidth.Id] = (int)Math.Round(bounds.Width);
+        place[AxicultusSettingKeys.MainWindowHeight.Id] = (int)Math.Round(bounds.Height);
+        place[AxicultusSettingKeys.MainWindowMaximized.Id] = window.WindowState == WindowState.Maximized;
+        return place;
     }
 
     protected override void OnClosed(EventArgs e)

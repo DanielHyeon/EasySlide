@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using Axicultus.Wpf.Localization;
@@ -8,8 +9,14 @@ public sealed class WorshipTextItemEditorWindow : Window
 {
     private readonly TextBox _titleBox;
     private readonly TextBox _bodyBox;
+    private (string Title, string Text) _kept; // the words that a row has
 
-    public WorshipTextItemEditorWindow(string title, string text)
+    /// <summary>Asked when the window closes with typed words that no row has; true closes it.</summary>
+    internal Func<bool> ConfirmDiscard { get; set; }
+
+    /// <param name="save">Saves the title and the text; returns null, or why it could not (the window then stays open with the words).</param>
+    /// <param name="titleIsFixed">The title is shown only (a text file row is named by its file).</param>
+    public WorshipTextItemEditorWindow(string title, string text, Func<string, string, string?> save, bool titleIsFixed = false)
     {
         Title = UiText.Get(nameof(WorshipTextItemEditorWindow), "Title");
         Width = 560;
@@ -39,6 +46,7 @@ public sealed class WorshipTextItemEditorWindow : Window
         _titleBox = new TextBox
         {
             Text = title,
+            IsReadOnly = titleIsFixed,
             Margin = new Thickness(0, 0, 0, 12),
         };
         Grid.SetRow(_titleBox, 1);
@@ -80,8 +88,13 @@ public sealed class WorshipTextItemEditorWindow : Window
         };
         ok.Click += (_, _) =>
         {
+            if (save(ItemTitle, ItemText) is { } problem)
+            {
+                MessageBox.Show(this, problem, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            _kept = (ItemTitle, ItemText);
             DialogResult = true;
-            Close();
         };
         buttons.Children.Add(ok);
 
@@ -97,6 +110,15 @@ public sealed class WorshipTextItemEditorWindow : Window
         root.Children.Add(buttons);
 
         Content = root;
+        _kept = (ItemTitle, ItemText);
+        ConfirmDiscard = () => MessageBox.Show(this, UiText.Get(nameof(WorshipTextItemEditorWindow), "DiscardPrompt"), Title,
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel && _kept != (ItemTitle, ItemText)) e.Cancel = !ConfirmDiscard();
     }
 
     public string ItemTitle => _titleBox.Text;

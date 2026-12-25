@@ -11,4 +11,5 @@
   <data name="ProfileMigrationTitle" xml:space="preserve"><value>Axicultus — 설정 이전</value></data>
   <data name="GlobalHotkeysFailed" xml:space="preserve"><value>전역 단축키를 시작하지 못했습니다.&#10;&#10;앱 내부 단축키는 계속 사용할 수 있습니다.</value></data>
   <data name="GlobalHotkeysTitle" xml:space="preserve"><value>Axicultus — 전역 단축키</value></data>
+  <data name="SettingsTitle" xml:space="preserve"><value>Axicultus — 설정</value></data>
 </root>

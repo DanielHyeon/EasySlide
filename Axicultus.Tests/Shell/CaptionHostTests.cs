@@ -382,6 +382,97 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal(["recover worship list"], host.Errors);
     }, setUp: host => host.Recovery = new FailingRecovery());
 
+    // A look file that is broken and appears only after the start (put in place by another program): the console says it once.
+    [Fact]
+    public Task ABrokenLookFileFoundLaterIsTold() => FakeCaptionHost.WithConsole(async (console, session, _, directory) =>
+    {
+        File.WriteAllText(Path.Combine(directory.FullName, "caption-style.json"), "{ \"Size\": 14");
+        session.SetStyle(session.Style with { Size = 140 });
+        var told = CaptionText.Format("CaptionConsole", "StyleNotUsable", Directory.GetFiles(directory.FullName, "caption-style.invalid-*.json").Single());
+        Assert.Equal(told, console.Status.Text);
+        Assert.True(session.StyleRejectedTold);
+        Assert.Equal(140, session.Style.Size);
+        await Task.CompletedTask;
+    });
+
+    // The look was broken before the tab was made: the tab says it, unless the tab of an earlier list did.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABrokenLookFileIsToldByTheFirstTabOnly(bool told)
+    {
+        string kept = "";
+        await FakeCaptionHost.WithConsole((console, session, _, _) =>
+        {
+            Assert.Equal(!told, console.Status.Text == CaptionText.Format("CaptionConsole", "StyleNotUsable", kept));
+            Assert.True(session.StyleRejectedTold);
+            return Task.CompletedTask;
+        }, keyScreen: session =>
+        {
+            File.WriteAllText((string)typeof(CaptionSession).GetField("_stylePath", Private)!.GetValue(session)!, "{ \"Size\": 14");
+            session.SetStyle(session.Style with { Size = 140 });
+            kept = session.StyleRejected!;
+            session.StyleRejectedTold = told;
+            return null!;
+        });
+    }
+
+    // The look's file held at the start: said until it is read, though the status line follows the screen meanwhile.
+    [Fact]
+    public async Task AHeldLookFileIsToldUntilItIsRead()
+    {
+        FileStream? hold = null;
+        await FakeCaptionHost.WithConsole(async (console, session, host, _) =>
+        {
+            string told = CaptionText.Format("CaptionConsole", "StyleNotRead", session.StyleNotRead!.Message);
+            host.Show(Verses, ThreeVerses, 0);
+            await Pump(console, 200);
+            Assert.Equal(told, console.Status.Text);
+            hold!.Dispose();
+            session.SetStyle(session.Style with { Size = 130 });
+            Assert.Null(session.StyleNotRead);
+            Assert.NotEqual(told, console.Status.Text);
+        }, keyScreen: session =>
+        {
+            string look = (string)typeof(CaptionSession).GetField("_stylePath", Private)!.GetValue(session)!;
+            File.WriteAllText(look, "{ \"Lines\": 1 }");
+            hold = new FileStream(look, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            session.SetStyle(session.Style with { Size = 140 });
+            return null!;
+        });
+    }
+
+    // A recovery kept by the tab carries the folder of its plan, though the host has gone on to another one since.
+    private sealed class FolderRecovery : ICaptionQueueRecovery
+    {
+        public string? Folder { get; set; } = "one";
+        public (JsonElement[] Items, int Selected) Capture() => ([], -1);
+        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected) { }
+        public event Action? Replacing { add { } remove { } }
+    }
+
+    // (an order without a name stays on screen, and its tab, when the working folder changes: its drafts go along)
+    [Theory]
+    [InlineData(true, "one")]
+    [InlineData(false, "two")]
+    public async Task ARecoveryIsOfTheFolderItsPlanWasOpenedIn(bool planGone, string kept)
+    {
+        var recovery = new FolderRecovery();
+        await FakeCaptionHost.WithConsole(async (console, _, host, directory) =>
+        {
+            string plan = host.PlanName;
+            recovery.Folder = "two";
+            if (planGone) host.PlanName = "";
+            console.DirectMode.IsChecked = true;
+            console.Draft.SetCurrentValue(TextBox.TextProperty, "초안");
+            console.EndSession();
+            using var store = new CaptionRecoveryStore(Path.Combine(directory.FullName, "CaptionRecovery"));
+            for (int i = 0; i < 100 && store.Read(plan, kept) == null; i++) await Task.Delay(50);
+            Assert.Equal(kept, store.Read(plan, kept)!.Folder);
+            Assert.Null(store.Read(plan, kept == "one" ? "two" : "one"));
+        }, setUp: host => host.Recovery = recovery);
+    }
+
     // ---- the WPF app's adapter ----
 
     // The picked row is one object until the pick changes (the tab tells by reference whether it still waits for the same
