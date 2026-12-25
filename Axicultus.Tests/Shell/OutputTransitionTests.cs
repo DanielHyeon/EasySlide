@@ -531,9 +531,10 @@ public sealed class OutputTransitionTests : IDisposable
     // The app's own commands. The clip is unloaded before the next item is sent, and under it lies the item's title in large
     // letters, which the audience has never seen.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AfterAVideoItsItemsTitleIsNotTheOldPicture(bool paused) => OnScreen(2000, screen =>
+    [InlineData(false, "Fade")]
+    [InlineData(true, "Fade")]
+    [InlineData(false, "Cross")]
+    public void AfterAVideoItsItemsTitleIsNotTheOldPicture_AndTheChangeAfterThatKeepsTheOldFrame(bool paused, string item) => OnScreen(2000, screen =>
     {
         System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var bridge = new AttachableMediaPlaybackBackend();
@@ -564,7 +565,12 @@ public sealed class OutputTransitionTests : IDisposable
         Assert.Equal("next", session.Current.CurrentItemTitle);
         Assert.True(unloadedFirst);
         Assert.True(screen.OldFrameIsEmpty);
-    });
+
+        // The clip has gone: what is on the screen now is the next change's old frame again.
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("deck", Screen.Red));
+        Assert.False(screen.OldFrameIsEmpty);
+    }, item: item);
 
     // From a slide to a clip the slide is what was on the screen; a sound without a picture hides no slide.
     [Theory]
