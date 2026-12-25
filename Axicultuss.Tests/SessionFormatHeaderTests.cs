@@ -59,4 +59,36 @@ public class SessionFormatHeaderTests
         Assert.Equal("last", slots[11]);
         Assert.Equal("kept=whole", slots[12]);
     }
+
+    // a123: Axicultus writes no media default that nobody set. Such a list is read as one with the values AppendTo writes then.
+    [Fact]
+    public void AHeaderWithoutMediaFieldsIsReadAsTheDefaults()
+    {
+        var format = new ListDefaultFormat();
+        (int, string, int, int, int, int, int, int, string) Media(string header)
+        {
+            var slots = new string[Gf.HeaderDataMax];
+            Gf.LoadHeaderData(header, slots, '>');
+            format.Read(slots);
+            return (format.MediaOption, format.MediaLocation, format.MediaVolume, format.MediaBalance, format.MediaMute,
+                format.MediaRepeat, format.MediaWidescreen, format.MediaCaptureDeviceNumber, format.MediaOutputMonitorName);
+        }
+        var folder = Gf.Folders[0]; // (Read also sets the default folder's look, which other tests share)
+        var saved = (folder.FontAlign[0], folder.FontAlign[1], folder.LeftMargin, folder.RightMargin, folder.BottomMargin);
+        try
+        {
+            Assert.Equal((3, "a.mp4", 70, -20, 1, 1, 1, 2, "Side"), Media("50=3>51=a.mp4>52=70>53=-20>54=7>55=2>56=Side>"));
+
+            var defaults = Media("50=0>51=>52=50>53=0>54=0>55=1>56=>");
+
+            Assert.Equal((0, "", 50, 0, 0, 0, 0, 1, ""), defaults);
+            Assert.Equal(defaults, Media("21=1>"));
+            Assert.Equal(defaults, Media("51=>55=1>56=>")); // (what Axicultus writes for "no default media")
+            Assert.Equal(-1, Media("53=-1>").Item4);
+        }
+        finally
+        {
+            (folder.FontAlign[0], folder.FontAlign[1], folder.LeftMargin, folder.RightMargin, folder.BottomMargin) = saved;
+        }
+    }
 }

@@ -739,7 +739,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private string? _sessionTemplateFormat;
     // a123: the setting DefaultMediaFormat is this list's: its header has media fields, or the operator set it with the list open.
-    private bool _listCarriesMedia;
+    // Until a list is opened the setting is all there is: a new list takes it.
+    private bool _listCarriesMedia = true;
 
     internal void ApplySessionFormat(string format)
     {
@@ -758,7 +759,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return !WorshipListHasUnsavedChanges;
     }
 
-    internal string GetSessionFormat() => SessionFormatTemplate.Transfer(_settings, _sessionTemplateFormat, load: false);
+    internal string GetSessionFormat() => SessionFormatTemplate.Transfer(_settings, _sessionTemplateFormat, load: false, _listCarriesMedia);
 
     internal async Task OpenLegacySessionAsync(string name, string xml, bool importCopy = false)
     {
@@ -7329,6 +7330,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (Media.State == MediaPlaybackState.Stopped && IsShowRunning && _output.Current.IsOpen
                 && Media.HasFilePlayback && !Media.HasSoundFile && !IsLiveItemsOwnClip) Media.Unload();
             else LoadSelectedMediaAgain();
+            NameMediaDisplay(); // (a123: also for a clip the player's own buttons start)
             // Whichever button or key started it: a sound file shows nothing else of itself.
             if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile)
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));
