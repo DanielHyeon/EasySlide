@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -60,10 +61,25 @@ public sealed class DesktopTestCase : XunitTestCase
     {
         internal int Skipped;
         private static readonly string?[] Reasons = [typeof(DesktopTooSmallException).FullName, typeof(DesktopRefusesException).FullName];
+        private static readonly string?[] Wrappers = [typeof(TargetInvocationException).FullName, typeof(AggregateException).FullName];
+
+        // The failure itself is the desktop's refusal, or a wrapper around that one exception. A refusal beside another failure, or
+        // as the cause of one, stays a failure.
+        private static int Refusal(IFailureInformation failed)
+        {
+            int at = 0;
+            while (Array.IndexOf(Wrappers, failed.ExceptionTypes[at]) >= 0)
+            {
+                int[] inner = [.. Enumerable.Range(0, failed.ExceptionTypes.Length).Where(i => i != at && failed.ExceptionParentIndices[i] == at)];
+                if (inner.Length != 1) return -1;
+                at = inner[0];
+            }
+            return Array.IndexOf(Reasons, failed.ExceptionTypes[at]) >= 0 ? at : -1;
+        }
 
         public bool QueueMessage(IMessageSinkMessage message)
         {
-            if (message is ITestFailed failed && Array.FindIndex(failed.ExceptionTypes, type => Array.IndexOf(Reasons, type) >= 0) is >= 0 and var at)
+            if (message is ITestFailed failed && Refusal(failed) is >= 0 and var at)
             {
                 Skipped++;
                 message = new TestSkipped(failed.Test, failed.Messages[at]);

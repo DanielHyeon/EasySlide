@@ -770,6 +770,9 @@ public class ItemSettingsWidthTests
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ScreenToClient(nint window, ref Point at);
+
     // The drag waits for the mouse, then asks its source over and over. (The real pointer is not moved.)
     private static System.Threading.Timer MouseForTheDrag()
     {
@@ -779,7 +782,10 @@ public class ItemSettingsWidthTests
         return new System.Threading.Timer(_ =>
         {
             var info = new GuiThreadInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<GuiThreadInfo>() };
-            if (GetGUIThreadInfo(thread, ref info) && info.Capture != 0) PostMessage(info.Capture, 0x200 /* WM_MOUSEMOVE */, 1 /* the button down */, ++at % 10);
+            if (!GetGUIThreadInfo(thread, ref info) || info.Capture == 0) return;
+            var to = Cursor.Position; // (Windows takes the place from the message: the pointer's own, or the drag goes elsewhere)
+            ScreenToClient(info.Capture, ref to);
+            PostMessage(info.Capture, 0x200 /* WM_MOUSEMOVE */, 1 /* the button down */, (to.Y << 16) | ((to.X + ++at % 2) & 0xFFFF));
         }, null, 30, 30);
     }
 
@@ -807,36 +813,136 @@ public class ItemSettingsWidthTests
         return !asked;
     }
 
-    // Runs the list's own drag handler; the button counts as held until Esc comes or it has gone on long enough (never dropped:
-    // the pointer is where the user has it).
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint WindowFromPoint(Point at);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetClassName(nint window, System.Text.StringBuilder name, int size);
+
+    /// <summary>One real drag of the app's, watched: over a window of the test's own that cannot be seen and stays under the
+    /// pointer. What came there is noted and checked after the drag (Windows would lose an exception in a drop's handlers). The
+    /// drag always ends: the test cancels it when its time is out.</summary>
+    private sealed class WatchedDrag : IDisposable
+    {
+        private readonly UnseenForm _target = new() { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, TopMost = true, Opacity = .01, AllowDrop = true };
+        private readonly Timer _timer = new() { Interval = 30 };
+        private readonly Control _source;
+        private readonly Func<DragEventArgs, string> _what;
+        private readonly System.Collections.Generic.HashSet<string> _came = [];
+        private readonly System.Collections.Generic.List<string> _dropped = [];
+        private bool _asked, _heard, _gaveUp;
+        private int _left = 200; // (of 30 ms: a drag that never comes over the window, or is not ended by the test)
+        private string _over = "";
+        private readonly System.Text.StringBuilder _trail = new(); // for a failure's message
+        private DragAction _ended;
+
+        internal bool Over { get; private set; } // over the test's window, and that one is under the pointer
+        internal bool Entered => _came.Count > 0;
+        internal Action Tick = () => { }; // each 30 ms while the drag is over the window
+        internal Action Worked = () => { }; // the drop, or that the drag left
+        internal Func<QueryContinueDragEventArgs, DragAction> Ask = _ => DragAction.Continue;
+
+        internal WatchedDrag(Control source, Func<DragEventArgs, string> what, DragDropEffects takes = DragDropEffects.Link)
+        {
+            (_source, _what) = (source, what);
+            _target.DragEnter += (_, e) =>
+            {
+                Over = true;
+                _trail.Append($" {_left} entered;");
+                _came.Add($"{_what(e)}, offered {e.AllowedEffect}");
+                e.Effect = takes;
+            };
+            _target.DragLeave += (_, _) => 
+            {
+                Over = false;
+                _trail.Append($" {_left} left;");
+                Worked();
+            };
+            _target.DragDrop += (_, e) =>
+            {
+                _dropped.Add($"{_what(e)}, {e.Effect}{(_target.Bounds.Contains(e.X, e.Y) ? "" : " elsewhere")}");
+                Worked();
+            };
+            source.QueryContinueDrag += (_, e) =>
+            {
+                _asked = true;
+                e.Action = _heard && Over && WindowFromPoint(Cursor.Position) == _target.Handle ? Ask(e) : DragAction.Continue;
+                if (_left > 0 || e.Action != DragAction.Continue) return;
+                _gaveUp = true;
+                e.Action = DragAction.Cancel;
+            };
+            _timer.Tick += (_, _) =>
+            {
+                _left--;
+                Follow();
+                nint over = WindowFromPoint(Cursor.Position);
+                var name = new System.Text.StringBuilder(256);
+                string was = _over;
+                _over = over == _target.Handle ? "" : over != 0 && GetClassName(over, name, name.Capacity) > 0 ? $"a window of the class {name}" : "no window of this desktop";
+                if (_over != was) _trail.Append($" {_left} under the pointer: {(_over == "" ? "the test's window" : _over)};");
+                if (_asked && !_heard) // (after the app's own listener: how the drag goes on in the end)
+                {
+                    _heard = true;
+                    source.QueryContinueDrag += (_, e) => _ended = e.Action;
+                }
+                if (Over) Tick();
+            };
+            Follow();
+        }
+
+        private void Follow() => _target.Bounds = new Rectangle(Cursor.Position.X - 60, Cursor.Position.Y - 60, 120, 120);
+
+        internal void Run(Action drag)
+        {
+            _target.Show();
+            using var mouse = MouseForTheDrag();
+            _timer.Start();
+            DragOrSkip(() => _asked, drag);
+            _timer.Stop();
+            if (Entered && !(_gaveUp && _over != "")) return;
+            Assert.True(_gaveUp, "The drag ended before it came over a window, and the test did not end it: the app did.");
+            Assert.True(_over != "", "The drag never came over the test's window, though that one lies under the pointer.");
+            throw new DesktopRefusesException($"The drag could not go on over the test's window: {_over} is under the pointer.");
+        }
+
+        // What was offered to the window, what was dropped on it, and how the drag ended.
+        internal void Expect(string what, bool dropped, DragAction ended)
+        {
+            Assert.Equal([$"{what}, offered Link"], _came);
+            Assert.Equal(dropped ? [$"{what}, Link"] : [], _dropped);
+            Assert.True((_ended, _gaveUp) == (ended, false), $"The drag ended with {_ended}{(_gaveUp ? " when the test's time was out" : "")}, not with {ended}:{_trail}");
+        }
+
+        public void Dispose()
+        {
+            _timer.Dispose();
+            _target.Dispose();
+        }
+    }
+
+    // Runs the list's own drag handler; the button counts as held until Esc comes or it has gone on long enough. What the drag
+    // carries is what the worship list takes for this list's rows (or the Bible text's passage); it is never dropped.
     private static bool DragEndsByEsc(Columns columns, string source, string handler, Action inTheDrag)
     {
         Control list = source == "BibleText" ? new RichTextBox { Text = "a" } : new ListView();
         columns.Panes.Panel2.Controls.Add(list);
         (list as RichTextBox)?.SelectAll();
         columns.Set(source, list);
-        bool byEsc = false, asked = false;
-        int left = 10;
-        list.QueryContinueDrag += (_, e) =>
+        bool byEsc = false;
+        int ticks = 0;
+        using var drag = new WatchedDrag(list, e => (string)typeof(FrmMain).GetMethod("DragDropItemType", Part)!.Invoke(columns.Form, [e])!);
+        drag.Tick = () =>
         {
-            asked = true;
-            byEsc |= e.EscapePressed;
-            e.Action = e.EscapePressed || left <= 0 ? DragAction.Cancel : DragAction.Continue;
+            if (++ticks == 1) inTheDrag();
         };
-        using var mouse = MouseForTheDrag();
-        using var timer = new Timer { Interval = 30 };
-        timer.Tick += (_, _) =>
+        drag.Ask = e =>
         {
-            if (left-- == 9) inTheDrag();
+            byEsc |= e.EscapePressed;
+            return e.EscapePressed || ticks > 10 ? DragAction.Cancel : DragAction.Continue;
         };
         object args = source == "BibleText" ? new MouseEventArgs(MouseButtons.Left, 1, 0, 0, 0) : new ItemDragEventArgs(MouseButtons.Left);
-        DragOrSkip(() => asked, () =>
-        {
-            timer.Start();
-            typeof(FrmMain).GetMethod(handler, Part)!.Invoke(columns.Form, [list, args]);
-            timer.Stop();
-        });
-        Assert.InRange(left, -5, 8); // (it did run)
+        drag.Run(() => typeof(FrmMain).GetMethod(handler, Part)!.Invoke(columns.Form, [list, args]));
+        drag.Expect(source switch { "WorshipListItems" => "WorshipList", "BibleText" => "BiblePassage", _ => source }, dropped: false, DragAction.Cancel);
+        Assert.InRange(ticks, 1, 30); // (it did run)
         return byEsc;
     }
 
@@ -875,9 +981,6 @@ public class ItemSettingsWidthTests
         Assert.True(end.ByTheMainWindow);
     });
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern nint WindowFromPoint(Point at);
-
     // Windows calls the drop's handler inside DoDragDrop, and its work can take long (a PowerPoint file's slides) and handle
     // messages: Esc then is the show's. A real drop, or one the target does not take (it hears that the drag left), on a window
     // of the test's own that cannot be seen and stays under the pointer; the drag is let go over that window only.
@@ -888,39 +991,28 @@ public class ItemSettingsWidthTests
     public void EscWhileADropIsWorkedOnIsTheShows(bool taken, string front, string action) => WithShow((columns, _, router, end) =>
     {
         SetHook(router, front, video: action == "CloseVideo", liveVideo: false);
-        using var target = new UnseenForm { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, TopMost = true, Opacity = .01, AllowDrop = true };
-        void Follow() => target.Bounds = new Rectangle(Cursor.Position.X - 60, Cursor.Position.Y - 60, 120, 120);
-        Follow();
-        bool asked = false, entered = false, over = false, letGo = false;
-        int left = 200;
-        var work = new System.Collections.Generic.List<string>(); // (Windows would lose an exception here)
-        void Work()
+        using var list = new ListView();
+        columns.Panes.Panel2.Controls.Add(list);
+        bool letGo = false;
+        var work = new System.Collections.Generic.List<string>();
+        // (Windows adds IsShowing... formats of its own for the picture at the pointer.)
+        using var drag = new WatchedDrag(list, e => $"{string.Join(",", Array.FindAll(e.Data!.GetFormats(), format => !format.StartsWith("IsShowing")))}: {e.Data.GetData("axicultus test")}", taken ? DragDropEffects.Link : DragDropEffects.None);
+        drag.Ask = _ =>
+        {
+            letGo = true;
+            return DragAction.Drop;
+        };
+        drag.Worked = () =>
         {
             if (!letGo) return;
             HookEsc(router);
             Application.DoEvents();
             SendEsc(columns.Form);
             work.Add($"{string.Join(",", end.Posted)} main {end.ByTheMainWindow}");
-        }
-        target.DragEnter += (_, e) => (entered, over, e.Effect) = (true, true, taken ? DragDropEffects.Link : DragDropEffects.None);
-        target.DragLeave += (_, _) => { over = false; Work(); };
-        target.DragDrop += (_, _) => Work();
-        using var list = new ListView();
-        columns.Panes.Panel2.Controls.Add(list);
-        list.QueryContinueDrag += (_, e) =>
-        {
-            asked = true;
-            letGo = over && WindowFromPoint(Cursor.Position) == target.Handle;
-            e.Action = letGo ? DragAction.Drop : left <= 0 ? DragAction.Cancel : DragAction.Continue;
         };
-        using var mouse = MouseForTheDrag();
-        using var timer = new Timer { Interval = 30 };
-        timer.Tick += (_, _) => { left--; Follow(); };
-        target.Show();
-        timer.Start();
-        DragOrSkip(() => asked, () => typeof(FrmMain).GetMethod("DragAndDrop", Part)!.Invoke(columns.Form, [list, new DataObject("axicultus test", "")]));
-        if (!entered) throw new DesktopRefusesException("The drag never came over the test's window under the pointer: something else lies over it there.");
-        Assert.Equal([$"{action} main True"], work); // (one: the drop did happen)
+        drag.Run(() => typeof(FrmMain).GetMethod("DragAndDrop", Part)!.Invoke(columns.Form, [list, new DataObject("axicultus test", "a verse")]));
+        drag.Expect("axicultus test: a verse", dropped: taken, DragAction.Drop);
+        Assert.Equal([$"{action} main True"], work); // (once: the work of this drop)
     });
 
     // The key's message for Windows' loop comes when the drag has just ended by itself: it is marked, and is no Esc for the show
