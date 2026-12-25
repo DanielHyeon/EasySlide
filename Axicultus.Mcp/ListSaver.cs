@@ -66,6 +66,7 @@ public static class ListSaver
         var updated = document with { Items = items };
         string? format = CheckKept(original, document, updated.ToJson(), kept);
         jobs.Backup(job, path, original);
+        jobs.RecordWritten(job, path, updated.ToJson());
         string saved;
         try { saved = updated.SaveIfUnchanged(path, stamp); }
         catch (ServiceListChangedException)

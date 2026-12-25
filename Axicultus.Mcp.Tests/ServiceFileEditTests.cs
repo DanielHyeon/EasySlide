@@ -165,6 +165,29 @@ public sealed class ServiceFileEditTests : IDisposable
         Assert.Contains("editableFiles", Assert.Throws<McpException>(() => second.Tools.TextWrite(christmas.Path, "x", christmas.Job)).Message);
     }
 
+    // The refusal says how to go on: the job that added the file, or the operator's entry, or a copy of its own.
+    [Fact]
+    public void TheRefusalSaysWhichJobAddedTheFileAndWhatToDoNext()
+    {
+        var added = Add();
+        string other = Add(@"2027\다른.txt").Job;
+        foreach (string? job in new[] { null, other })
+        {
+            string message = Refused(added.Path, job);
+            Assert.Contains($"service_file_add put it there in job {added.Job}", message);
+            Assert.Contains("with that job id", message);
+            Assert.DoesNotContain(other, message);
+        }
+        string plain = Refused(source, added.Job);
+        Assert.DoesNotContain(added.Job, plain);
+        Assert.Contains("the operator approves the file in the list's recipe (editableFiles)", plain);
+        Assert.Contains("service_file_add", plain);
+
+        // A job that cannot be read does not hide the refusal.
+        File.WriteAllText(Directory.GetFiles(root.Mcp + @"\backup", "manifest.json", SearchOption.AllDirectories).Single(f => f.Contains(other)), "{");
+        Assert.Contains(added.Job, Refused(added.Path, null));
+    }
+
     // A deck library_add put into the song folder never becomes editable, whatever the job.
     [Fact]
     public void ALibraryFileStaysClosedInItsJob()

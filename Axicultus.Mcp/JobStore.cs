@@ -8,8 +8,9 @@ using ModelContextProtocol;
 namespace Axicultus.Mcp;
 
 /// <summary>One file in a job's backup: where it came from, the copy's file name in the job folder, and the original's
-/// SHA-256, length and last write time when it was copied (the first time the job changed it).</summary>
-public sealed record BackupEntry(string Path, string Backup, string Sha256, long Length, DateTime LastWriteUtc, DateTime BackedUp);
+/// SHA-256, length and last write time when it was copied (the first time the job changed it). Written: the SHA-256 of each
+/// state the job wrote since (null in a manifest of an older server).</summary>
+public sealed record BackupEntry(string Path, string Backup, string Sha256, long Length, DateTime LastWriteUtc, DateTime BackedUp, List<string>? Written = null);
 
 /// <summary>A new file library_add or service_file_add made: never deleted by a restore. List: the list whose service
 /// folder service_file_add put it into (null for library_add). Edits: the SHA-256 after each change this server made to it in
@@ -197,7 +198,11 @@ public sealed class JobStore
             catch (JsonException ex) { problems.Add($"{recipe} is not valid JSON ({ex.Message})"); }
         }
         if (AddedInJob(full, job, out string? why)) return HoldFile(full);
+        why ??= AddedElsewhere(full) is { } other
+            ? $" service_file_add put it there in job {other}: if this is the same preparation, call again with that job id." : null;
         throw new McpException($"'{path}' is not in the editableFiles of any recipe ({root.RecipesFolder}\\*.json), so it is not changed." + why +
+                               " To change it, the operator approves the file in the list's recipe (editableFiles), or service_file_add copies it into the service " +
+                               "folder and the copy is edited with the job id of that answer." +
                                (problems.Count > 0 ? " Not read: " + string.Join("; ", problems) + "." : ""));
     }
 
@@ -217,9 +222,25 @@ public sealed class JobStore
         }
         if (!IsUnder(full, folder) || LinkUnder(full, folder) is not null)
             why = $" Job {job} put it there, but it is not in the service folder of '{added.List}' ({folder}) now, or it is reached through a link.";
-        else if (Sha(DataRoot.ReadShared(full)) is var now && now != added.Sha256 && added.Edits?.Contains(now) != true)
+        else if (ShaOf(full) is var now && now != added.Sha256 && added.Edits?.Contains(now) != true)
             why = $" Job {job} put it there, but it was changed or replaced outside this server since.";
         return why is null;
+    }
+
+    // The newest job in which service_file_add made the file, for the refusal only.
+    private string? AddedElsewhere(string full)
+    {
+        if (!Directory.Exists(BackupFolder)) return null;
+        foreach (string manifest in Directory.EnumerateDirectories(BackupFolder).Where(d => JobFolder.IsMatch(Path.GetFileName(d))).OrderDescending(StringComparer.Ordinal)
+                     .Select(d => Path.Combine(d, "manifest.json")).Where(File.Exists))
+        {
+            try
+            {
+                if (ReadManifest(manifest) is var job && LastAdded(job, full) is not null) return job.Job;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { }
+        }
+        return null;
     }
 
     private static AddedFile? LastAdded(BackupManifest manifest, string path) =>
@@ -230,6 +251,7 @@ public sealed class JobStore
     public void Change(string job, string path, byte[] original, byte[] bytes)
     {
         Backup(job, path, original);
+        RecordWritten(job, path, bytes);
         var (_, manifestPath, manifest) = OpenJob(job, null);
         if (LastAdded(manifest, path) is { } added)
         {
@@ -360,6 +382,15 @@ public sealed class JobStore
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson), createNew: !File.Exists(manifestPath));
     }
 
+    /// <summary>Notes what the job is about to write over a file it backed up, so a restore can tell a later change by others.</summary>
+    public void RecordWritten(string job, string path, byte[] bytes)
+    {
+        var (_, manifestPath, manifest) = OpenJob(job, null);
+        int at = manifest.Files.FindIndex(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        manifest.Files[at] = manifest.Files[at] with { Written = [.. manifest.Files[at].Written ?? [], Sha(bytes)] };
+        Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson));
+    }
+
     /// <summary>Notes in the job that library_add or service_file_add created <paramref name="path"/> (already written): a restore of the job
     /// leaves it and says it is still there. <paramref name="list"/>: the list whose service folder it went into.</summary>
     public void RecordAdded(string job, string path, string sha256, string source, string? list = null)
@@ -390,6 +421,13 @@ public sealed class JobStore
 
     internal static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
+    /// <summary>The SHA-256 of a file of any size, never whole in memory.</summary>
+    internal static string ShaOf(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
     /// <summary>Writes <paramref name="bytes"/> to a temp file in the same folder and moves it over <paramref name="path"/>.
     /// When anything fails the temp file is deleted and the file is as it was. <paramref name="createNew"/>: only when nothing
     /// has that name. <paramref name="verify"/>: the temp file is read back and compared before the move.</summary>
@@ -406,6 +444,43 @@ public sealed class JobStore
                 if (!File.Exists(path)) throw new FileNotFoundException($"'{path}' is gone; it is not created again.", path);
                 File.Move(temp, path, overwrite: true);
             }
+        }
+        finally { File.Delete(temp); }
+    }
+
+    /// <summary>Copies <paramref name="source"/> to a name nothing has yet, block by block through a temp file in the same folder,
+    /// and gives the length and SHA-256 of what was written. Refused, with nothing left: a source that changed meanwhile, or
+    /// that is not the file <paramref name="checkedSha"/> was made from.</summary>
+    internal static (long Length, string Sha) CopyNew(string source, string target, string? checkedSha, Action? afterBlock)
+    {
+        string temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var before = new FileInfo(source);
+            long expected = before.Length, length = 0;
+            var time = before.LastWriteTimeUtc;
+            string sha;
+            using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            using (var from = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var to = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                var block = new byte[1024 * 1024];
+                for (int read; length <= expected && (read = from.Read(block)) > 0;)
+                {
+                    to.Write(block, 0, read);
+                    hash.AppendData(block, 0, read);
+                    length += read;
+                    afterBlock?.Invoke();
+                }
+                to.Flush(true);
+                sha = Convert.ToHexString(hash.GetHashAndReset());
+            }
+            var after = new FileInfo(source);
+            if (!after.Exists || length != expected || after.Length != expected || after.LastWriteTimeUtc != time || checkedSha is not null && sha != checkedSha)
+                throw new McpException($"'{source}' changed while it was copied (is another program still writing it?). Nothing was added. Try again when it is complete.");
+            if (ShaOf(temp) != sha) throw new IOException("the copy on the disk differs from the source.");
+            File.Move(temp, target);
+            return (length, sha);
         }
         finally { File.Delete(temp); }
     }
@@ -530,10 +605,10 @@ public sealed class JobStore
     /// <summary>
     /// Puts every file of a job back to its bytes before the job. First every backup copy is checked against its hash and
     /// every file for being writable: one problem and nothing changes. Then the files as they are now go into a new job
-    /// (so the restore can be undone the same way), and each file is replaced. Files the job added stay (StillThere);
+    /// (so the restore can be undone the same way; ChangedSince: those that are not as this job last wrote them), and each file is replaced. Files the job added stay (StillThere);
     /// with nothing else in the job nothing is changed and no backup is made (Backup is null).
     /// </summary>
-    public (IReadOnlyList<string> Restored, string? Backup, IReadOnlyList<string>? StillThere) Restore(string job)
+    public (IReadOnlyList<string> Restored, string? Backup, IReadOnlyList<string>? StillThere, IReadOnlyList<string> ChangedSince) Restore(string job)
     {
         if (!JobId.IsMatch(job) || FindJobFolder(job) is not { } folder || !File.Exists(Path.Combine(folder, "manifest.json")))
             throw new McpException($"There is no job '{job}' with a backup. backups() lists them.");
@@ -553,10 +628,16 @@ public sealed class JobStore
             plan.Add((entry.Path, bytes));
         }
         var stillThere = manifest.Added?.Select(a => a.Path).ToList();
-        if (plan.Count == 0) return ([], null, stillThere);
+        if (plan.Count == 0) return ([], null, stillThere, []);
         PurgeOld(folder); // the first change of a run purges; never the job being restored
         string undo = JobOf(null);
-        foreach (var (path, _) in plan) Backup(undo, path, DataRoot.ReadShared(path), $"before restoring job {job}");
+        var changedSince = new List<string>();
+        foreach (var ((path, _), entry) in plan.Zip(manifest.Files))
+        {
+            byte[] now = DataRoot.ReadShared(path);
+            Backup(undo, path, now, $"before restoring job {job}");
+            if (entry.Written is { } written && Sha(now) is var sha && sha != entry.Sha256 && !written.Contains(sha)) changedSince.Add(path);
+        }
         var restored = new List<string>();
         for (int i = 0; i < plan.Count; i++)
         {
@@ -564,6 +645,7 @@ public sealed class JobStore
             try
             {
                 BeforeRestoreReplace?.Invoke(path);
+                RecordWritten(undo, path, bytes);
                 Replace(path, bytes);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -578,7 +660,7 @@ public sealed class JobStore
             }
             restored.Add(path);
         }
-        return (restored, undo, stillThere);
+        return (restored, undo, stillThere, changedSince);
     }
 
     /// <summary>Set by tests: runs before each file of a restore is replaced, to make one fail part-way.</summary>

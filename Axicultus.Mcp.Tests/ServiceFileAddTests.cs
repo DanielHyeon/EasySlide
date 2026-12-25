@@ -176,14 +176,80 @@ public sealed class ServiceFileAddTests : IDisposable
         Assert.Contains("no file", Refused(() => Add("x.pptx", folder)));
     }
 
+    // A video of any size (the operator, 2026-12-25): the 64 MB of the reading tools are no limit for a copy.
     [Fact]
-    public void ASourceOverTheSizeLimitIsRefused()
+    public void AFileOverTheReadingToolsLimitIsCopied()
     {
-        string big = church.File("큰 영상.mp4");
-        using (var stream = File.Create(big)) stream.SetLength(DataRoot.InflateLimit + 1);
-        Assert.Contains("64 MB", Refused(() => Add("큰 영상.mp4", big)));
-        using (var stream = File.Create(big)) stream.SetLength(DataRoot.InflateLimit);
-        Assert.Equal(DataRoot.InflateLimit, Add("큰 영상.mp4", big).Size);
+        string big = Large("큰 영상.mp4");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var added = Add(@"2027\큰 영상.mp4", big);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, DataRoot.InflateLimit / 4); // block by block, never whole
+        Assert.Equal((DataRoot.InflateLimit + 1, Bytes.Sha(big)), (added.Size, added.Sha256));
+        Assert.Equal(added.Sha256, Bytes.Sha(added.Path));
+        Assert.Null(added.Note);
+        Assert.Equal([added.Path], Directory.GetFileSystemEntries(Path.GetDirectoryName(added.Path)!)); // no temp file
+
+        // A deck of that size: the answer names the tools that refuse it.
+        Assert.Contains("pptx_render and pptx_pictures refuse it", Add("큰 PPT.pptx", Large("큰 PPT.pptx")).Note);
+        string deck = Path.Combine(service, "큰 PPT.pptx");
+        Assert.Contains("64 MB", Assert.Throws<McpException>(() => Tools.PptxPictures(deck)).Message);
+    }
+
+    private string Large(string name)
+    {
+        string path = church.File(name);
+        using var stream = File.Create(path);
+        stream.SetLength(DataRoot.InflateLimit + 1);
+        stream.Position = DataRoot.InflateLimit; // the last byte is not as the others: the hash sees a copy that is cut off
+        stream.WriteByte(7);
+        return path;
+    }
+
+    [Fact]
+    public void TooLittleFreeSpaceIsRefusedWithBothFigures()
+    {
+        const long mb = 1024 * 1024;
+        string video = church.File("영상.mp4");
+        using (var stream = File.Create(video)) stream.SetLength(3 * mb);
+        string? asked = null;
+        WebTools Free(long bytes) => new(root.Root, root.Jobs) { FreeSpace = path => { asked = path; return bytes; } };
+        string message = Refused(() => Add(@"2027\영상.mp4", video, tools: Free(503 * mb - 1)));
+        Assert.Contains("503 MB", message);
+        Assert.Contains("502 MB", message);
+        Assert.StartsWith(service, asked); // the drive it goes to
+        Assert.True(File.Exists(Add(@"2027\영상.mp4", video, tools: Free(503 * mb)).Path));
+    }
+
+    [Theory]
+    [InlineData("grows")]
+    [InlineData("shrinks")]
+    [InlineData("rewritten")]
+    [InlineData("disk full")]
+    public void ASourceThatChangesOrAFailureDuringTheCopyLeavesNothing(string what)
+    {
+        string video = church.File("영상.mp4");
+        File.WriteAllBytes(video, new byte[3 * 1024 * 1024]);
+        var time = File.GetLastWriteTimeUtc(video);
+        bool ran = false;
+        var tools = new WebTools(root.Root, root.Jobs) { DuringCopy = () =>
+        {
+            if (ran) return;
+            ran = true;
+            Assert.Single(Directory.GetFiles(Path.Combine(service, "2027"), "*.tmp"));
+            if (what == "disk full") throw new IOException("disk full (test)");
+            using var stream = new FileStream(video, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            if (what == "grows") { stream.Seek(0, SeekOrigin.End); stream.WriteByte(1); }
+            else if (what == "shrinks") stream.SetLength(2 * 1024 * 1024 + 5);
+            else stream.WriteByte(1);
+            stream.Dispose();
+            File.SetLastWriteTimeUtc(video, what == "rewritten" ? time.AddMinutes(1) : time); // each is seen without the other
+        } };
+        string folders = string.Join("|", Directory.GetFileSystemEntries(service, "*", SearchOption.AllDirectories));
+        string message = Assert.Throws<McpException>(() => Add(@"2027\영상.mp4", video, tools: tools)).Message;
+        Assert.True(ran);
+        Assert.Contains(what == "disk full" ? "disk full" : "changed while it was copied", message);
+        Assert.Equal(folders, string.Join("|", Directory.GetFileSystemEntries(service, "*", SearchOption.AllDirectories)));
+        Assert.Empty(root.Tools.Backups());
     }
 
     [Theory]

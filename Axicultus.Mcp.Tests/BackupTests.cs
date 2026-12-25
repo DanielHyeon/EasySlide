@@ -58,6 +58,38 @@ public class BackupTests
         }
     }
 
+    // A file somebody changed after the job is put back too: the answer names it and where those bytes are kept.
+    [Fact]
+    public void RestoreSaysWhichFilesWereChangedAfterTheJob()
+    {
+        var (root, list, texts, _, hymn) = Service();
+        using (root)
+        {
+            string job = root.Tools.TextWrite(texts[0], "하나").Job!;
+            root.Tools.TextWrite(texts[0], "둘", job);
+            root.Tools.TextWrite(texts[1], "하나", job);
+            root.Tools.ServiceListSave("01.주일예배", root.Reader.ServiceListGet("01.주일예배").Stamp, [new(Keep: 0), new(Kind: "powerpoint", Path: hymn)], job);
+            var untouched = root.Tools.BackupRestore(job);
+            Assert.Null(untouched.Note);
+            Assert.Null(root.Tools.BackupRestore(untouched.BackupOfCurrent!).Note); // the undo of a restore: nothing changed between
+
+            File.WriteAllText(texts[1], "손으로 고침");
+            File.AppendAllText(list, " ");
+            var restored = root.Tools.BackupRestore(job);
+            Assert.Contains(texts[1], restored.Note);
+            Assert.Contains(list, restored.Note);
+            Assert.DoesNotContain(texts[0], restored.Note);
+            Assert.Contains($"backupOfCurrent (job {restored.BackupOfCurrent})", restored.Note);
+            root.Tools.BackupRestore(restored.BackupOfCurrent!);
+            Assert.Equal("손으로 고침", File.ReadAllText(texts[1]));
+
+            // Also what is changed after a restore, when the restore is undone.
+            var again = root.Tools.BackupRestore(job);
+            File.WriteAllText(texts[0], "다시 손으로");
+            Assert.Contains(texts[0], root.Tools.BackupRestore(again.BackupOfCurrent!).Note);
+        }
+    }
+
     [Fact]
     public void RestoreChangesNothingWhenOneFileIsOpen()
     {
