@@ -293,10 +293,30 @@ internal static partial class Program
         Check(_main.TryFocusUnifiedSearch(Key.K, ModifierKeys.Control) && box.IsKeyboardFocusWithin, "Ctrl+K from the worship order goes to the search box: " + State());
         var target = _vm.Queue[2];
         string query = target.Title.Length > 4 ? target.Title[..4] : target.Title;
-        box.Text = query;
-        await Settle(1500);
         var results = Named<ListBox>("UnifiedSearchResults");
-        var hits = results.Items.OfType<UnifiedSearchHit>().ToList();
+        // The first search reads the whole song library: waited for, not for a fixed time. Three first searches, for the figures.
+        var hits = new List<UnifiedSearchHit>();
+        var searches = new List<string>();
+        for (int run = 0; run < 3; run++)
+        {
+            if (run > 0)
+            {
+                box.Text = "";
+                await Settle(600);
+                _vm.ForgetUnifiedSearchSongs();
+            }
+            var search = System.Diagnostics.Stopwatch.StartNew();
+            box.Text = query;
+            do
+            {
+                await Task.Delay(10);
+                hits = results.Items.OfType<UnifiedSearchHit>().ToList();
+            }
+            while (hits.Count == 0 && search.ElapsedMilliseconds < 10_000);
+            searches.Add(hits.Count > 0 ? $"{search.ElapsedMilliseconds} ms" : "none in 10 s");
+        }
+        Log("LIVEVIEW", $"NOTE the search for \"{query}\" with the song library read anew, from the text to the hits: {string.Join(", ", searches)}");
+        await Settle(500);
         Check(Named<Popup>("UnifiedSearchPopup").IsOpen && hits.Any(h => h.Kind == UnifiedSearchHitKind.WorshipRow && h.Row == 2),
             $"\"{query}\" lists {hits.Count} hits, row 3 among them: {string.Join(" | ", hits.Take(6).Select(h => h.Text))}");
         SaveWindowPicture(_main, "liveview-search.png");

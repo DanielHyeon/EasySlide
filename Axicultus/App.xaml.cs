@@ -189,16 +189,8 @@ public partial class App : Application
 
     private async void OnStartup(object sender, StartupEventArgs e)
     {
-        // The kept language first: the messages below and the PowerPoint worker process show in it (OpenShell applies
-        // it again from the loaded settings).
-        Axicultus.Localization.UiLanguage.Apply(SettingsService.ReadLanguage(SettingsServiceOptions.CreateDefault().SettingsFilePath));
-        if (e.Args.Length == 1 && e.Args[0] == PowerPointWorker.Switch)
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            RunPowerPointWorker();
-            return;
-        }
-        // (a113) The Setup's call: the first start's settings, no window, no message box.
+        // (a113) The Setup's call: the first start's settings, no window, no message box. Before the user's own
+        // profile is read (the language below): --profile-root names another one.
         if (FirstRunSettings.Requested(e.Args))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -206,6 +198,16 @@ public partial class App : Application
             try { code = await FirstRunSettings.RunAsync(e.Args, UserFolders.Get(Environment.SpecialFolder.ApplicationData)); }
             catch (Exception ex) { OperationalErrorLog.Default.Write("First-run settings", ex); }
             Shutdown(code);
+            return;
+        }
+
+        // The kept language first: the messages below and the PowerPoint worker process show in it (OpenShell applies
+        // it again from the loaded settings).
+        Axicultus.Localization.UiLanguage.Apply(SettingsService.ReadLanguage(SettingsServiceOptions.CreateDefault().SettingsFilePath));
+        if (e.Args.Length == 1 && e.Args[0] == PowerPointWorker.Switch)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            RunPowerPointWorker();
             return;
         }
         DispatcherUnhandledException += OperationalErrorLog.Default.OnUiException;
@@ -333,6 +335,10 @@ public partial class App : Application
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
+
+            // A start with the defaults in place of the operator's settings is not to be found out during the service.
+            if (Services.GetRequiredService<ISettingsService>().LoadProblem is { } problem)
+                MessageBox.Show(window, problem, UiText.Get("App", "SettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

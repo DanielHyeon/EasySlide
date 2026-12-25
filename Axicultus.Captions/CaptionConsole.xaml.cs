@@ -41,6 +41,7 @@ public partial class CaptionConsole : UserControl
     private bool _closed, _dirty;
     private long _revision, _deckRequest;
     private readonly string _plan;
+    private string? _folder; // the folder of that plan: the host may have gone on to another one when the tab ends
 
     public CaptionConsole(ICaptionHost host, CaptionSession captions, CaptionBroadcastServer server, CaptionRecoveryStore store, ObsOperator obs)
         : this(host, captions, server, store, obs, null) { }
@@ -60,6 +61,7 @@ public partial class CaptionConsole : UserControl
         _server = server;
         _store = store;
         _plan = host.PlanName;
+        _folder = _recovery?.Folder;
         captions.BeginPlan(_plan);
         captions.SetVisible(false); // a new console starts hidden; the Show button puts the caption on air
         Settings = new CaptionSettingsWindow();
@@ -130,6 +132,13 @@ public partial class CaptionConsole : UserControl
         PreviewKeyDown += OnKey;
         _host.Changed += HostChanged;
         _captions.PropertyChanged += CaptionChanged;
+        _captions.StyleSaveFailed += TellStyleNotSaved;
+        if (_captions.StyleNotRead is { } unread)
+        {
+            _host.WriteError("read caption look", unread);
+            Status.Text = _lookProblem = CaptionText.Format("CaptionConsole", "StyleNotRead", unread.Message);
+        }
+        TellStyleRejected();
         MakeChips();
         WireKeyScreen();
         WireAtem();
@@ -222,6 +231,25 @@ public partial class CaptionConsole : UserControl
     /// <summary>The on-air switch's work (F6 anywhere in the main window).</summary>
     internal void ToggleOnAir() => _editor.ToggleVisibleCommand.Execute(null);
 
+    private void TellStyleNotSaved(Exception error)
+    {
+        _host.WriteError("save caption look", error);
+        Status.Text = CaptionText.Format("CaptionConsole", "StyleSaveFailed", error.Message);
+    }
+
+    // The look's file could be read only after the start, or not be used at all: the default look is in use.
+    private void TellStyleRejected()
+    {
+        if (_captions.StyleRejected is not { } kept || _captions.StyleRejectedTold) return;
+        _captions.StyleRejectedTold = true;
+        Status.Text = _lookProblem = CaptionText.Format("CaptionConsole", "StyleNotUsable", kept);
+    }
+
+    private string? _lookProblem; // what the status line said about the look's file
+
+    // The status line that follows the screen by itself (from the start on) leaves the look's problem to be read; whatever the operator does next replaces it.
+    private void FollowStatus(string text) { if (_lookProblem is null || Status.Text != _lookProblem) Status.Text = text; }
+
     private void BeforeQueueReplacement()
     {
         if (!_editor.IsRestoring && _dirty) _ = SaveAsync();
@@ -299,6 +327,7 @@ public partial class CaptionConsole : UserControl
         // The choice changed elsewhere: its radio shows it (checking it writes back the same choice, which changes nothing).
         if (e.PropertyName == nameof(CaptionSession.Display) && DisplayRadio() is { IsChecked: not true } radio) radio.IsChecked = true;
         if (e.PropertyName == nameof(CaptionSession.Visible)) StartWhenUsed();
+        if (e.PropertyName == nameof(CaptionSession.StyleRejected)) TellStyleRejected();
         // The caption moved on, or was shown or hidden: the preview is the real one again. (Visible is told on every change.)
         if (e.PropertyName is nameof(CaptionSession.ReadyText) or nameof(CaptionSession.ReadyImage)
             || e.PropertyName == nameof(CaptionSession.Visible) && _captions.Visible != _testedOnAir) EndTest();
@@ -306,6 +335,7 @@ public partial class CaptionConsole : UserControl
             or nameof(CaptionSession.ReadyText) or nameof(CaptionSession.ReadyImage) or nameof(CaptionSession.Style)) UpdateHeld();
         if (e.PropertyName == nameof(CaptionSession.Style))
         {
+            if (_captions.StyleNotRead == null && _captions.StyleRejected == null && Status.Text == _lookProblem) Status.Text = ""; // (read at last)
             UpdateSteps(); // the next preview in the new look
             ShowChosenColor();
             ShowKeyScreen();
@@ -318,7 +348,7 @@ public partial class CaptionConsole : UserControl
         {
             if (e.PropertyName == nameof(CaptionSession.CurrentSlide)) _scoreRow = 0;
             // The source shows on its switch and the slide on the card: the status line is kept for messages.
-            Status.Text = "";
+            FollowStatus("");
             // The viewed slide follows the one on air, unless the operator is editing its caption (not saved yet).
             if (_captions.Following && !CueEdited && Slides.SelectedItem is int shown && shown != _captions.CurrentSlide) Slides.SelectedItem = _captions.CurrentSlide;
             UpdateScore();
@@ -335,7 +365,7 @@ public partial class CaptionConsole : UserControl
             // (a save of this tab waits for a read under way, so what it reads is never this run's own; a050 design 27)
             if (!_savedOwn)
             {
-                var reading = Task.Run(() => _store.Read(_plan));
+                var reading = Task.Run(() => _store.Read(_plan, _folder));
                 _recoveryRead = reading;
                 _recoverable = await reading;
             }
@@ -388,8 +418,9 @@ public partial class CaptionConsole : UserControl
             return;
         }
         var (items, selected) = order;
+        if (_host.PlanName == _plan) _folder = _recovery?.Folder; // (an order without a name stays on screen when the folder changes)
         var snapshot = new CaptionRecovery(1, ++_revision, _plan, _editor.DraftText, _captions.Deck?.Path,
-            SelectedSlide, _chosenKey, [with(_captions.Overrides)], [.. _captions.History], items, selected);
+            SelectedSlide, _chosenKey, [with(_captions.Overrides)], [.. _captions.History], items, selected, _folder);
         try
         {
             await _store.SaveAsync(snapshot);
@@ -580,7 +611,7 @@ public partial class CaptionConsole : UserControl
         string text = _host.OutputText ?? "";
         _captions.ShowScreenText(text);
         UpdateScore();
-        Status.Text = !string.IsNullOrWhiteSpace(text) ? "" : CaptionText.Get("CaptionConsole", "NoScreenText");
+        FollowStatus(!string.IsNullOrWhiteSpace(text) ? "" : CaptionText.Get("CaptionConsole", "NoScreenText"));
     }
 
     private static bool IsDeck(CaptionItem? item) => item is { Kind: CaptionItemKind.PowerPoint, PptPath.Length: > 0 };
@@ -596,7 +627,7 @@ public partial class CaptionConsole : UserControl
         if (_captions.Deck == null) return;
         _captions.Follow(slide ?? SelectedSlide, _chosenKey);
         _outputSlide = OutputPanel()?.Slide ?? 0;
-        Status.Text = ""; // the deck is named on the card above
+        FollowStatus(""); // the deck is named on the card above
         UpdateScore();
         Changed();
     }
@@ -1726,6 +1757,7 @@ public partial class CaptionConsole : UserControl
         _camera.ReleaseLocalCamera -= OnCameraRelease;
         _host.Changed -= HostChanged;
         _captions.PropertyChanged -= CaptionChanged;
+        _captions.StyleSaveFailed -= TellStyleNotSaved;
         if (_key != null) _key.Changed -= KeyScreenChanged; // (the host ends the key screen itself, with the captions)
         if (_pool != null) _pool.Changed -= KeyScreenChanged; // (and the media pool)
         if (_atem != null)

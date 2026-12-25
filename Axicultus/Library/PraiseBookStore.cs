@@ -74,7 +74,9 @@ public sealed class PraiseBookStore(string directory, ISettingsService? settings
         "PraiseBooks");
 
     /// <summary>The folder the books are in (created when missing). Throws IOException when the working folder cannot be reached.</summary>
-    public string ListDirectory()
+    public string ListDirectory() => ListDirectory(_settings?.Current.General.WorkingFolder);
+
+    private string ListDirectory(string? workingFolder)
     {
         if (_settings is null)
         {
@@ -82,7 +84,6 @@ public sealed class PraiseBookStore(string directory, ISettingsService? settings
             return _directory;
         }
 
-        var workingFolder = _settings.Current.General.WorkingFolder;
         if (string.IsNullOrWhiteSpace(workingFolder)) throw new IOException(UiText.Get("PraiseBookStore", "NoWorkingFolder"));
         // Once per working folder, as Axicultuss sets Gf.Paths.PraiseBookDir at start.
         lock (_sharedLock)
@@ -100,10 +101,12 @@ public sealed class PraiseBookStore(string directory, ISettingsService? settings
     {
         ArgumentNullException.ThrowIfNull(entries);
         var rows = entries.ToArray();
+        // The folder this book belongs to: the operator may choose another one before the write begins.
+        var workingFolder = _settings?.Current.General.WorkingFolder;
         // The file work (a working folder on a NAS too) stays off the UI thread.
         return Task.Run(() =>
         {
-            var path = ResolvePath(name);
+            var path = StoreFileNaming.ResolveJsonPath(ListDirectory(workingFolder), name, UiText.Get("PraiseBookStore", "Kind"));
             try
             {
                 var existing = File.Exists(path) ? ServiceListDocument.ReadJson(File.ReadAllText(path)) : null;

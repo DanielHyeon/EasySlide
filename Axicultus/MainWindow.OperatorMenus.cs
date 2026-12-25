@@ -171,9 +171,8 @@ public partial class MainWindow
     private void EditItemDisplay_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.RefusePreviewEdit()) return;
-        var settings = _services.GetRequiredService<ISettingsService>();
-        var dialog = new ItemDisplayOptionsWindow(_viewModel.SelectedItemFormatData,
-            Rendering.LiveOutputRenderSettings.From(settings), settings.Get(AxicultusSettingKeys.LyricsMonitorShowNotations), _viewModel.PreviewFormatLayout) { Owner = this };
+        var (look, notations) = _viewModel.ItemLookDefaults();
+        var dialog = new ItemDisplayOptionsWindow(_viewModel.SelectedItemFormatData, look, notations, _viewModel.PreviewFormatLayout) { Owner = this };
         if (dialog.ShowDialog() == true) _viewModel.ApplySelectedItemFormatDataTemplate(dialog.FormatData);
     }
 

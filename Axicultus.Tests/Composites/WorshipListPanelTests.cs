@@ -534,7 +534,7 @@ public class WorshipListPanelTests
             "Edit item should reuse the WPF song editor instead of a placeholder");
         windowCode.Should().Contain("editorViewModel.LoadAsync(databasePath, folder, song)",
             "the editor should be loaded with the actual AdminDB song detail");
-        windowCode.Should().Contain("viewModel.UpdateSelectedSongQueueItem(updatedSong, editorViewModel.Sequence, editorViewModel.FormatData)",
+        windowCode.Should().Contain("viewModel.UpdateSelectedSongQueueItem(updatedSong, editorViewModel.Sequence, editorViewModel.FormatData, row)",
             "saving should refresh the selected queue row rather than leaving stale lyrics/title in Worship List");
         windowCode.Should().Contain("WorshipTextItemEditorWindow",
             "Bible/Notice rows should open an inline text editor instead of being rejected");

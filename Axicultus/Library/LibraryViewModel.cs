@@ -466,9 +466,13 @@ public sealed partial class LibraryViewModel : ObservableObject
             }
 
             var folderSettings = new Dictionary<string, object>();
+            var folderSettingsBefore = new Dictionary<string, object>();
             foreach (var key in new[] { AxicultusSettingKeys.JumpToA, AxicultusSettingKeys.JumpToB, AxicultusSettingKeys.JumpToC, AxicultusSettingKeys.SelectedSongFolderNo })
                 if (remap.TryGetValue(_settings.Get(key), out var newNumber))
+                {
+                    folderSettingsBefore[key.Id] = _settings.Get(key);
                     folderSettings[key.Id] = newNumber;
+                }
             bool savedSettings;
             try
             {
@@ -482,6 +486,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             {
                 var reverse = order.Select(f => new FolderOrderRequest(f.NewFolderNo, f.FolderNo)).ToArray();
                 var rollback = await _adminDatabase.ReorderFoldersAsync(DatabasePath, ResolveBackupRoot(), reverse);
+                if (rollback.Succeeded) _settings.SetValues(folderSettingsBefore); // (the new numbers are in use though not saved)
                 await ReloadFoldersAndSelectAsync(rollback.Succeeded ? selectedNumber : remap.GetValueOrDefault(selectedNumber, selectedNumber), selectedSongId);
                 StatusMessage = rollback.Succeeded ? UiText.Get("LibraryViewModel", "ShortcutSaveFailedRestored")
                     : FormatWriteFailure(UiText.Get("LibraryViewModel", "ShortcutSaveAndRestoreFailed"), rollback);
@@ -693,7 +698,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         NotifyBrowserChanged();
         if (value is not null && _settings.Get(AxicultusSettingKeys.SelectedSongFolderNo) != value.FolderNo)
         {
-            _settings.Set(AxicultusSettingKeys.SelectedSongFolderNo, value.FolderNo);
+            // (the folder the library shows when it is loaded is no choice of the operator's)
+            _settings.Set(AxicultusSettingKeys.SelectedSongFolderNo, value.FolderNo, _suppressSelectionLoad ? SettingsChangeSource.App : SettingsChangeSource.User);
         }
 
         if (_shownSearch is null) ApplySelectedFolderSortMode();

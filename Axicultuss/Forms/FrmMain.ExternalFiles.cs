@@ -266,7 +266,7 @@ public partial class FrmMain
         DragListView = DragDropSource.InfoScreenList.ToString();
         try
         {
-            InfoScreenList.DoDragDrop(InfoScreenList.SelectedItems, DragDropEffects.Link);
+            DragAndDrop(InfoScreenList, InfoScreenList.SelectedItems);
         }
         finally
         {
@@ -279,7 +279,7 @@ public partial class FrmMain
         DragListView = DragDropSource.PowerpointList.ToString();
         try
         {
-            PowerpointList.DoDragDrop(PowerpointList.SelectedItems, DragDropEffects.Link);
+            DragAndDrop(PowerpointList, PowerpointList.SelectedItems);
         }
         finally
         {
@@ -292,7 +292,7 @@ public partial class FrmMain
         DragListView = DragDropSource.MediaList.ToString();
         try
         {
-            MediaList.DoDragDrop(MediaList.SelectedItems, DragDropEffects.Link);
+            DragAndDrop(MediaList, MediaList.SelectedItems);
         }
         finally
         {

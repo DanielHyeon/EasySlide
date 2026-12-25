@@ -103,15 +103,20 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "a086wide" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead" or "licence")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "a086wide" or "a121" or "a121kept" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead" or "licence")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, a086wide, editopen, editeddeck, onair, onairkill, slidesahead, licence)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, a086wide, a121, a121kept, editopen, editeddeck, onair, onairkill, slidesahead, licence)");
             return 5;
         }
         if (phases.Contains("a086wide") && phases.Length > 1)
         {
             Log("ABORT", "the phase a086wide runs alone: the item settings panel is wide in the whole run");
+            return 5;
+        }
+        if (phases.Contains("a121kept") && phases.Length > 1)
+        {
+            Log("ABORT", "the phase a121kept runs alone: the item settings panel starts narrow in the whole run");
             return 5;
         }
         _phases = phases;
@@ -151,7 +156,7 @@ internal static partial class Program
         // close must not delete (CaptionTabPhase.AfterClose).
         RegUtil.Settings.TryWriteValue("settings", "ItemSettingsPanelShown", 1, Microsoft.Win32.RegistryValueKind.DWord);
         // a118: at its default width; the phase a086wide (alone: the whole run has it) starts with one dragged wide.
-        RegUtil.Settings.TryWriteValue("settings", "ItemSettingsPanelWidth", phases.Contains("a086wide") ? 700 : 0, Microsoft.Win32.RegistryValueKind.DWord);
+        RegUtil.Settings.TryWriteValue("settings", "ItemSettingsPanelWidth", phases.Contains("a086wide") ? 700 : phases.Contains("a121kept") ? ItemSettingsWidth.Least : 0, Microsoft.Win32.RegistryValueKind.DWord);
         RegUtil.Settings.TryWriteValue("settings", "PreviewPaneShown", 0, Microsoft.Win32.RegistryValueKind.DWord);
         UiLanguage.Apply(RegUtil.GetRegValue("settings", FrmMain.Reg_UiLanguage, UiLanguage.Korean));
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
@@ -252,6 +257,7 @@ internal static partial class Program
                 if (_phases.Contains("paging")) await PagingPhase(form);
                 if (_phases.Contains("livecam")) await LiveCamPhase(form);
                 if (_phases.Contains("a086") || _phases.Contains("a086wide")) await A086Phase(form);
+                if (_phases.Contains("a121") || _phases.Contains("a121kept")) await A121Phase(form, _phases.Contains("a121kept"));
                 if (_phases.Contains("chordswitch")) await ChordSwitchPhase(form);
                 if (_phases.Contains("gallery")) await GalleryPhase(form);
                 if (_phases.Contains("shareda")) await SharedListPhase(form, false);
@@ -279,6 +285,7 @@ internal static partial class Program
         if (_phases.Contains("a077upgrade")) A077AfterUpgrade();
         if (_phases.Contains("a079kept")) A079AfterClose();
         if (_phases.Contains("captiontab")) AfterClose(form);
+        if (_phases.Contains("a121")) A121AfterClose();
         if (_phases.Contains("captionshow")) AfterShowClose(form);
         if (_phases.Contains("onair")) AfterOnAirClose();
         return _unhandled > 0 || _failed > 0 ? 1 : 0;

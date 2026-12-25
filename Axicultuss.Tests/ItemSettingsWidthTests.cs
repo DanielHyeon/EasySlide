@@ -14,22 +14,38 @@ public class ItemSettingsWidthTests
     private const BindingFlags Part = BindingFlags.Instance | BindingFlags.NonPublic;
     private const int Rail = 32, Grip = 4;
 
-    // The same table in the WPF app's tests.
+    private const int Least = ItemSettingsWidth.Least;
+
+    // The same table in the WPF app's tests (the default 340, the room 900).
     [Theory]
-    [InlineData(0, 340, 900, 340)] // never dragged
-    [InlineData(200, 340, 900, 340)]
+    [InlineData(0, 340, 900, 340)] // never dragged: the default
     [InlineData(500, 340, 900, 500)]
+    [InlineData(340, 340, 900, 340)]
+    [InlineData(Least + 1, 340, 900, Least + 1)] // wanted below the default
+    [InlineData(Least, 340, 900, Least)]
+    [InlineData(Least - 1, 340, 900, Least)] // wanted below the least
     [InlineData(1200, 340, 900, 900)]
-    [InlineData(500, 340, 300, 340)] // no room even for the least
     [InlineData(900, 340, 900, 900)]
-    public void TheWidthStaysBetweenTheLeastAndTheRoom(int wanted, int least, int room, int shown) =>
-        Assert.Equal(shown, ItemSettingsWidth.Shown(wanted, least, room));
+    [InlineData(500, 340, 300, 340)] // no room even for the default
+    [InlineData(0, 340, 300, 340)]
+    [InlineData(Least + 20, 340, 100, Least + 20)]
+    public void TheWidthStaysBetweenTheLeastAndTheRoom(int wanted, int normal, int room, int shown) =>
+        Assert.Equal(shown, ItemSettingsWidth.Shown(wanted, normal, Least, room));
+
+    // 220 at a scale of 100 %, more pixels at a higher one. (The scale is this PC's: at 100 % the two cannot be told apart.)
+    [DesktopFact]
+    public void TheLeastWidthIs220InDip() => WithColumns(columns =>
+    {
+        Assert.Equal(220, ItemSettingsWidth.Least);
+        Assert.Equal((int)Math.Round(220 * columns.Dpi / 96.0), columns.Least);
+    });
 
     // The main form cannot be made in a test: one without its constructor, with the parts the width rule reads, laid out as
     // BuildLiveView and SetItemSettingsShown(true) leave them.
     private sealed class Columns : IDisposable
     {
-        internal readonly Form Host = new UnseenForm { ClientSize = new Size(1600, 600), StartPosition = FormStartPosition.Manual, Location = new Point(-20000, -20000), ShowInTaskbar = false };
+        internal const int Wide = 1600;
+        internal readonly Form Host = new UnseenForm { ClientSize = new Size(Wide, 600), StartPosition = FormStartPosition.Manual, Location = new Point(-20000, -20000), ShowInTaskbar = false };
         internal readonly SplitContainer Main = new() { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 }, Panes = new() { Dock = DockStyle.Fill, Panel1Collapsed = true };
         internal readonly Panel Header = new() { Dock = DockStyle.Top, Height = 33 }, Settings = new() { Dock = DockStyle.Left }, SettingsRail = new() { Dock = DockStyle.Left, Width = Rail, Visible = false };
         internal readonly Splitter Edge = (Splitter)Activator.CreateInstance(typeof(FrmMain).GetField("_settingsGrip", Part)!.FieldType)!;
@@ -38,9 +54,11 @@ public class ItemSettingsWidthTests
         internal void Set(string field, object value) => typeof(FrmMain).GetField(field, Part)!.SetValue(_form, value);
         private readonly FrmMain _form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain));
 
-        internal Columns()
+        internal Columns(int wide = Wide)
         {
             GC.SuppressFinalize(_form);
+            Host.ClientSize = new Size(wide, 600);
+            if (SystemInformation.MaxWindowTrackSize.Width < wide) throw new DesktopTooSmallException(wide); // (cut when the window is made)
             (Edge.Dock, Edge.Width) = (DockStyle.Left, Grip);
             Header.Controls.Add(new Button { Dock = DockStyle.Right, Width = 200 });
             Panes.Panel2.Controls.Add(Header);
@@ -68,7 +86,8 @@ public class ItemSettingsWidthTests
         }
 
         internal bool Shown { set => typeof(FrmMain).GetProperty("ItemSettingsShown", Part)!.SetValue(_form, value); }
-        internal int Least => Get("SettingsWidth");
+        internal int Normal => Get("SettingsWidth"); // (the default)
+        internal int Least => Get("SettingsLeast");
         internal int ToSave => Get("SettingsWidthToSave");
         internal int Dpi => _form.DeviceDpi;
         internal int LiveLeast => Get("LiveColumnLeast");
@@ -88,6 +107,15 @@ public class ItemSettingsWidthTests
             Mouse("OnMouseUp", 1 + by);
         }
 
+        // Windows' order: press, release, second press, double click, its release.
+        internal void DoubleClick()
+        {
+            Drag(0);
+            Mouse("OnMouseDown", 1, clicks: 2);
+            typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(Edge, [EventArgs.Empty]);
+            Mouse("OnMouseUp", 1);
+        }
+
         internal void AssertOrder()
         {
             Assert.Equal(0, Settings.Left);
@@ -99,31 +127,42 @@ public class ItemSettingsWidthTests
         public void Dispose() => Host.Dispose();
     }
 
-    [Fact]
+    [DesktopFact]
     public void DraggingTheEdgeSizesThePanelOnRelease() => WithColumns(columns =>
     {
         columns.AssertOrder();
-        int least = columns.Least, room = columns.Room;
-        Assert.True(room > least + 200);
-        Assert.Equal(least, columns.Settings.Width);
+        int normal = columns.Normal, room = columns.Room;
+        Assert.True(room > normal + 200);
+        Assert.Equal(normal, columns.Settings.Width);
 
         columns.Mouse("OnMouseDown", 1);
         columns.Mouse("OnMouseMove", 101);
-        Assert.Equal(least, columns.Settings.Width); // (a line only)
+        Assert.Equal(normal, columns.Settings.Width); // (a line only)
         columns.Mouse("OnMouseUp", 101);
-        Assert.Equal((least + 100, least + 100), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((normal + 100, normal + 100), (columns.Settings.Width, columns.Wanted));
         columns.AssertOrder();
 
         columns.Drag(5000); // as far as the live column's least width, with the hidden rail beside it
         Assert.Equal((room, room), (columns.Settings.Width, columns.Wanted));
         Assert.Equal(columns.LiveLeast, columns.Panes.Width);
 
+        columns.Drag(normal - room); // (narrower again)
+        Assert.Equal((normal, normal), (columns.Settings.Width, columns.Wanted));
+
+        // a121: and narrower than the default, down to the least; the window's side stays worked out from the default.
+        Assert.True(columns.Least < normal - 20);
+        columns.Drag(-20);
+        Assert.Equal((normal - 20, normal - 20), (columns.Settings.Width, columns.Wanted));
         columns.Drag(-5000);
-        Assert.Equal(least, columns.Settings.Width);
+        Assert.Equal((columns.Least, columns.Least), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal(normal + Grip, columns.Side);
+        columns.AssertOrder();
+        columns.Drag(30);
+        Assert.Equal(columns.Least + 30, columns.Settings.Width);
         columns.AssertOrder();
     });
 
-    [Fact]
+    [DesktopFact]
     public void APressWithoutADragKeepsTheWidthWanted() => WithColumns(columns =>
     {
         columns.Wanted = 5000; // (shown clamped)
@@ -140,7 +179,7 @@ public class ItemSettingsWidthTests
 
     // The Splitter handles the waiting messages between the panel's new width and SplitterMoved: one that sizes the live side
     // (here its height, as a notice that shows) fits the panel to the width wanted before.
-    [Fact]
+    [DesktopFact]
     public void ADragIsKeptWhenTheLiveSideIsSizedAtItsRelease() => WithColumns(columns =>
     {
         columns.Host.Show();
@@ -148,11 +187,11 @@ public class ItemSettingsWidthTests
         columns.Mouse("OnMouseMove", 201);
         columns.Host.BeginInvoke(() => columns.Host.Height -= 24);
         columns.Mouse("OnMouseUp", 201);
-        Assert.Equal((columns.Least + 200, columns.Least + 200), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal + 200, columns.Normal + 200), (columns.Settings.Width, columns.Wanted));
     });
 
     // (What SaveLiveViewState writes; the save itself would go to the user's own settings here: the harness checks it.)
-    [Fact]
+    [DesktopFact]
     public void TheWidthSavedIsTheOneWantedInDip() => WithColumns(columns =>
     {
         columns.Wanted = 5000; // (shown clamped)
@@ -160,19 +199,46 @@ public class ItemSettingsWidthTests
         Assert.Equal((int)Math.Round(5000 * 96.0 / columns.Dpi), columns.ToSave);
     });
 
-    [Fact]
+    [DesktopFact]
     public void ADoubleClickOnTheEdgeGivesTheDefaultWidth() => WithColumns(columns =>
     {
-        columns.Wanted = columns.Least + 150;
-        Assert.Equal(columns.Least + 150, columns.Settings.Width);
-        typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(columns.Edge, [EventArgs.Empty]);
-        Assert.Equal((columns.Least, 0), (columns.Settings.Width, columns.Wanted));
+        columns.Wanted = columns.Normal + 150;
+        Assert.Equal(columns.Normal + 150, columns.Settings.Width);
+        columns.DoubleClick();
+        Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
     });
 
-    [Fact]
+    // Drags (narrower than the default too), windows of other widths and double clicks in any order: the width is always the
+    // rule's, worked out once a step, and the window never asks for more.
+    [DesktopFact]
+    public void AnyOrderOfDragsAndWindowWidthsEndsAtTheRulesWidth() => WithColumns(columns =>
+    {
+        var random = new Random(121);
+        columns.Host.Show();
+        int sized = 0, moved = 0;
+        columns.Settings.SizeChanged += (_, _) => sized++;
+        columns.Edge.SplitterMoved += (_, _) => moved++;
+        for (int step = 0; step < 300; step++)
+        {
+            (sized, moved) = (0, 0);
+            switch (random.Next(4))
+            {
+                case 0: columns.Host.Width = random.Next(320 + columns.LiveLeast + columns.Normal, 2000); break;
+                case 1: columns.DoubleClick(); break;
+                default: columns.Drag(random.Next(-600, 600)); break;
+            }
+            Application.DoEvents();
+            Assert.Equal(ItemSettingsWidth.Shown(columns.Wanted, columns.Normal, columns.Least, columns.Room), columns.Settings.Width);
+            Assert.InRange(sized, 0, 2);
+            Assert.InRange(moved, 0, 1);
+            columns.AssertOrder();
+        }
+    });
+
+    [DesktopFact]
     public void ANarrowerWindowTakesTheExtraWidthAndAWiderOneGivesItBack() => WithColumns(columns =>
     {
-        int wide = columns.Wanted = columns.Least + 300;
+        int wide = columns.Wanted = columns.Normal + 300;
         columns.Host.Width -= columns.Room - wide + 120;
         Assert.Equal(wide - 120, columns.Settings.Width);
         Assert.Equal(columns.LiveLeast, columns.Panes.Width);
@@ -183,7 +249,7 @@ public class ItemSettingsWidthTests
     });
 
     // The window's MinimumSize only ever goes up until the next start: a wide panel must not raise it.
-    [Fact]
+    [DesktopFact]
     public void AWidePanelDoesNotRaiseTheWindowsLeastWidth() => WithColumns(columns =>
     {
         int Minimum()
@@ -194,9 +260,9 @@ public class ItemSettingsWidthTests
         }
 
         int before = Minimum();
-        columns.Wanted = columns.Least + 300;
-        Assert.Equal(columns.Least + 300, columns.Settings.Width);
-        Assert.Equal(columns.Least + Grip, columns.Side);
+        columns.Wanted = columns.Normal + 300;
+        Assert.Equal(columns.Normal + 300, columns.Settings.Width);
+        Assert.Equal(columns.Normal + Grip, columns.Side);
         Assert.Equal(before, Minimum());
         columns.Shown = false;
         Assert.Equal(Rail, columns.Side);
@@ -204,7 +270,7 @@ public class ItemSettingsWidthTests
 
     // A part folded away at the start gets its window when it first shows, which can change the docking order. (A window far off
     // the screens, not activated.)
-    [Fact]
+    [DesktopFact]
     public void ThePartsStayInOrderWhenThePanelFirstShows() => WithColumns(columns =>
     {
         void Fold(bool folded)
@@ -221,11 +287,11 @@ public class ItemSettingsWidthTests
         Fold(true);
         columns.Host.Show();
         Assert.Equal((0, Rail), (columns.SettingsRail.Left, columns.Panes.Left));
-        columns.Wanted = columns.Least + 200; // (saved wide: not applied while folded)
+        columns.Wanted = columns.Normal + 200; // (saved wide: not applied while folded)
         for (int turn = 0; turn < 2; turn++)
         {
             Fold(false);
-            Assert.Equal(columns.Least + 200, columns.Settings.Width);
+            Assert.Equal(columns.Normal + 200, columns.Settings.Width);
             columns.AssertOrder();
             Fold(true);
             Assert.Equal((0, Rail), (columns.SettingsRail.Left, columns.Panes.Left));
@@ -304,16 +370,16 @@ public class ItemSettingsWidthTests
     private static void AssertNothingApplied(Columns columns)
     {
         Assert.False(columns.Edge.Capture);
-        Assert.Equal((columns.Least, 0), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
         columns.Mouse("OnMouseMove", 301);
         columns.Mouse("OnMouseUp", 301);
-        Assert.Equal((columns.Least, 0), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
         columns.AssertOrder();
         columns.Drag(120);
-        Assert.Equal((columns.Least + 120, columns.Least + 120), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal + 120, columns.Normal + 120), (columns.Settings.Width, columns.Wanted));
     }
 
-    [Fact]
+    [DesktopFact]
     public void EscInADragCancelsItAndTheShowStays() => WithShow((columns, _, _, end) =>
     {
         StartDrag(columns);
@@ -325,7 +391,7 @@ public class ItemSettingsWidthTests
         Assert.True(end.ByTheMainWindow);
     });
 
-    [Fact]
+    [DesktopFact]
     public void EscWithNoDragEndsTheShow() => WithShow((columns, _, _, end) =>
     {
         columns.Drag(0);
@@ -333,7 +399,7 @@ public class ItemSettingsWidthTests
         Assert.True(end.ByTheMainWindow);
     });
 
-    [Fact]
+    [DesktopFact]
     public void EscInTheShowWindowCancelsADragToo() => WithShow((columns, show, _, end) =>
     {
         StartDrag(columns);
@@ -347,7 +413,7 @@ public class ItemSettingsWidthTests
     });
 
     // The hook has Esc before any window: a video over the output, a live video, the live deck's slide show in front.
-    [Theory]
+    [DesktopTheory]
     [InlineData("App", true, false, "CloseVideo", true)]
     [InlineData("Other", true, false, "CloseVideo", false)]
     [InlineData("App", false, true, "CloseVideo", true)]
@@ -375,7 +441,7 @@ public class ItemSettingsWidthTests
         Assert.Equal([action], end.Posted.ConvertAll(done => done.ToString()));
     });
 
-    [Fact]
+    [DesktopFact]
     public void ADragThatLosesTheMouseIsNotApplied() => WithColumns(columns =>
     {
         StartDrag(columns);
@@ -385,7 +451,7 @@ public class ItemSettingsWidthTests
     });
 
     // Windows' own messages for the press and the release: the mouse taken and given back in them does not end the drag.
-    [Fact]
+    [DesktopFact]
     public void ARealPressAndReleaseApplyTheDrag() => WithColumns(columns =>
     {
         columns.Host.Show();
@@ -395,17 +461,17 @@ public class ItemSettingsWidthTests
         columns.Mouse("OnMouseMove", 201);
         SendMessage(columns.Edge.Handle, 0x202 /* WM_LBUTTONUP */, 0, at + 200);
         Assert.False(columns.Edge.Capture);
-        Assert.Equal((columns.Least + 200, columns.Least + 200), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal + 200, columns.Normal + 200), (columns.Settings.Width, columns.Wanted));
     });
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 
     // A narrower window while the edge is held: the width wanted before stays, not the one shown at the press.
-    [Fact]
+    [DesktopFact]
     public void ACancelledDragKeepsTheWidthWantedInAWindowSizedMeanwhile() => WithColumns(columns =>
     {
-        int wide = columns.Wanted = columns.Least + 300;
+        int wide = columns.Wanted = columns.Normal + 300;
         StartDrag(columns);
         columns.Host.Width -= columns.Room - wide + 120;
         columns.Edge.Capture = false;
@@ -413,16 +479,28 @@ public class ItemSettingsWidthTests
         Assert.Equal((wide - 120, wide), (columns.Settings.Width, columns.Wanted));
     });
 
-    // Windows' order: press, release, second press, double click, its release.
-    [Fact]
-    public void TheReleaseOfADoubleClickKeepsTheDefaultWidth() => WithColumns(columns =>
+    // The Splitter handles waiting messages while it applies a release: a quick second press comes there, inside the first
+    // release (its own release too, or after it), and the first one's width must not come back. (By 0, or a hand's small slip.)
+    [DesktopTheory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public void ASecondPressInsideTheFirstReleaseGivesTheDefaultWidth(int slip, bool releasedThereToo) => WithColumns(columns =>
     {
-        columns.Wanted = columns.Least + 150;
-        columns.Drag(0);
-        columns.Mouse("OnMouseDown", 1, clicks: 2);
-        typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(columns.Edge, [EventArgs.Empty]);
-        columns.Mouse("OnMouseUp", 1);
-        Assert.Equal((columns.Least, 0), (columns.Settings.Width, columns.Wanted));
+        columns.Host.Show();
+        columns.Wanted = columns.Least;
+        nint at = 100 << 16 | 1, window = columns.Edge.Handle;
+        SendMessage(window, 0x201 /* WM_LBUTTONDOWN */, 1, at);
+        if (slip != 0) columns.Mouse("OnMouseMove", 1 + slip);
+        PostMessage(window, 0x203 /* WM_LBUTTONDBLCLK */, 1, at);
+        if (releasedThereToo) PostMessage(window, 0x202, 0, at);
+        SendMessage(window, 0x202 /* WM_LBUTTONUP */, 0, at + slip);
+        Application.DoEvents();
+        if (!releasedThereToo) SendMessage(window, 0x202, 0, at);
+        Application.DoEvents();
+        Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
+        Assert.False(columns.Edge.Capture);
     });
 
     // Off the screens and never the active window.
@@ -476,7 +554,7 @@ public class ItemSettingsWidthTests
         (router.Front, router.VideoOnScreen, router.LiveVideoPlaying) = (() => Enum.Parse<KeyboardFront>(front), () => video, () => liveVideo);
 
     // The hook takes the key from Windows, so the SplitContainer's own message filter never has it (by: 0: pressed, not moved yet).
-    [Theory]
+    [DesktopTheory]
     [InlineData("App", true, false, "CloseVideo", true, 80)]
     [InlineData("App", true, false, "CloseVideo", true, 0)]
     [InlineData("Other", true, false, "CloseVideo", false, 80)]
@@ -496,7 +574,7 @@ public class ItemSettingsWidthTests
 
     // With no hook the SplitContainer's own filter has the press, whichever window of the app has the keyboard; the repeats
     // come after it (the show window acts on them).
-    [Theory]
+    [DesktopTheory]
     [InlineData(true)]
     [InlineData(false)]
     public void TheRepeatsOfTheEscASplitContainerTookDoNothing(bool inTheShowWindow) => WithShow((columns, show, _, end) =>
@@ -514,7 +592,7 @@ public class ItemSettingsWidthTests
     });
 
     // The mouse held on something else is no drag of a handle: Esc is the show's.
-    [Fact]
+    [DesktopFact]
     public void EscWithTheMouseHeldElsewhereIsTheShows() => WithShow((columns, _, router, end) =>
     {
         SetHook(router, "App", video: true, liveVideo: false);
@@ -539,7 +617,7 @@ public class ItemSettingsWidthTests
         return grip;
     }
 
-    [Theory]
+    [DesktopTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void EscInADragOfTheSlidesRowsGripPutsTheRowsBack(bool byTheHook) => WithShow((columns, _, router, end) =>
@@ -565,7 +643,7 @@ public class ItemSettingsWidthTests
 
     // A change of the rows fits the live list to the picture, or leaves the fit for later while the picture or its column is
     // hidden: both as at the press, also when the rows are at their old number again (moves: past the snap, and back).
-    [Theory]
+    [DesktopTheory]
     [InlineData("", false, -60)]
     [InlineData("", false, -60, 4)]
     [InlineData("picture", false, -60)]
@@ -615,7 +693,7 @@ public class ItemSettingsWidthTests
 
     // The caption tab: WPF in an ElementHost, which has a key before the main window's ProcessCmdKey. Its Esc (hide the caption)
     // is on the console's preview of the key, the main window's own look at the keys around it, as OpenCaptions makes them.
-    [Theory]
+    [DesktopTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void EscInADragOfTheCaptionTabsSplitterStopsBeforeTheTab(bool byTheHook) => WithShow((columns, _, router, end) =>
@@ -677,9 +755,419 @@ public class ItemSettingsWidthTests
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "PostMessageW")]
     private static extern bool PostMessage(nint window, int message, nint wParam, nint lParam);
 
+    // ---- a121: Esc in a drag and drop (Windows' own: DoDragDrop returns when it ends) ----
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        internal int Size, Flags;
+        internal nint Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        internal Rectangle CaretBounds;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ScreenToClient(nint window, ref Point at);
+
+    // The drag waits for the mouse, then asks its source over and over. (The real pointer is not moved.)
+    private static System.Threading.Timer MouseForTheDrag()
+    {
+        Application.OleRequired();
+        uint thread = GetCurrentThreadId();
+        int at = 0;
+        return new System.Threading.Timer(_ =>
+        {
+            var info = new GuiThreadInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<GuiThreadInfo>() };
+            if (!GetGUIThreadInfo(thread, ref info) || info.Capture == 0) return;
+            var to = Cursor.Position; // (Windows takes the place from the message: the pointer's own, or the drag goes elsewhere)
+            ScreenToClient(info.Capture, ref to);
+            PostMessage(info.Capture, 0x200 /* WM_MOUSEMOVE */, 1 /* the button down */, (to.Y << 16) | ((to.X + ++at % 2) & 0xFFFF));
+        }, null, 30, 30);
+    }
+
+    // Windows runs one drag at a time on a desktop. While another program's drag runs or hangs (one left by another test host
+    // waits until the mouse moves), DoDragDrop fails at once and asks its source nothing. A drag that was not asked anything is
+    // the desktop's doing only when a plain one, without the app, is refused too: the test is then skipped. Else it is tried
+    // again (the other may just have ended), and one the app does not start at all fails.
+    private static void DragOrSkip(Func<bool> asked, Action drag)
+    {
+        for (int i = 0; i < 3 && !asked(); i++)
+        {
+            drag();
+            if (!asked() && APlainDragIsRefused()) throw new DesktopRefusesException("Windows refused the drag, and a plain one without the app too: another program's drag runs (or hangs) on this desktop.");
+        }
+        Assert.True(asked(), "The app started no drag, though Windows runs one.");
+    }
+
+    private static bool APlainDragIsRefused()
+    {
+        bool asked = false;
+        using var plain = new Control();
+        plain.QueryContinueDrag += (_, e) => (asked, e.Action) = (true, DragAction.Cancel);
+        using var mouse = MouseForTheDrag();
+        plain.DoDragDrop(new DataObject("axicultus test", ""), DragDropEffects.Link);
+        return !asked;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint WindowFromPoint(Point at);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetClassName(nint window, System.Text.StringBuilder name, int size);
+
+    /// <summary>One real drag of the app's, watched: over a window of the test's own that cannot be seen and stays under the
+    /// pointer. What came there is noted and checked after the drag (Windows would lose an exception in a drop's handlers). The
+    /// drag always ends: the test cancels it when its time is out.</summary>
+    private sealed class WatchedDrag : IDisposable
+    {
+        private readonly UnseenForm _target = new() { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, TopMost = true, Opacity = .01, AllowDrop = true };
+        private readonly Timer _timer = new() { Interval = 30 };
+        private readonly Control _source;
+        private readonly Func<DragEventArgs, string> _what;
+        private readonly System.Collections.Generic.HashSet<string> _came = [];
+        private readonly System.Collections.Generic.List<string> _dropped = [];
+        private bool _asked, _heard, _gaveUp;
+        private int _left = 200; // (of 30 ms: a drag that never comes over the window, or is not ended by the test)
+        private string _over = "";
+        private readonly System.Text.StringBuilder _trail = new(); // for a failure's message
+        private DragAction _ended;
+
+        internal bool Over { get; private set; } // over the test's window, and that one is under the pointer
+        internal bool Entered => _came.Count > 0;
+        internal Action Tick = () => { }; // each 30 ms while the drag is over the window
+        internal Action Worked = () => { }; // the drop, or that the drag left
+        internal Func<QueryContinueDragEventArgs, DragAction> Ask = _ => DragAction.Continue;
+
+        internal WatchedDrag(Control source, Func<DragEventArgs, string> what, DragDropEffects takes = DragDropEffects.Link)
+        {
+            (_source, _what) = (source, what);
+            _target.DragEnter += (_, e) =>
+            {
+                Over = true;
+                _trail.Append($" {_left} entered;");
+                _came.Add($"{_what(e)}, offered {e.AllowedEffect}");
+                e.Effect = takes;
+            };
+            _target.DragLeave += (_, _) => 
+            {
+                Over = false;
+                _trail.Append($" {_left} left;");
+                Worked();
+            };
+            _target.DragDrop += (_, e) =>
+            {
+                _dropped.Add($"{_what(e)}, {e.Effect}{(_target.Bounds.Contains(e.X, e.Y) ? "" : " elsewhere")}");
+                Worked();
+            };
+            source.QueryContinueDrag += (_, e) =>
+            {
+                _asked = true;
+                e.Action = _heard && Over && WindowFromPoint(Cursor.Position) == _target.Handle ? Ask(e) : DragAction.Continue;
+                if (_left > 0 || e.Action != DragAction.Continue) return;
+                _gaveUp = true;
+                e.Action = DragAction.Cancel;
+            };
+            _timer.Tick += (_, _) =>
+            {
+                _left--;
+                Follow();
+                nint over = WindowFromPoint(Cursor.Position);
+                var name = new System.Text.StringBuilder(256);
+                string was = _over;
+                _over = over == _target.Handle ? "" : over != 0 && GetClassName(over, name, name.Capacity) > 0 ? $"a window of the class {name}" : "no window of this desktop";
+                if (_over != was) _trail.Append($" {_left} under the pointer: {(_over == "" ? "the test's window" : _over)};");
+                if (_asked && !_heard) // (after the app's own listener: how the drag goes on in the end)
+                {
+                    _heard = true;
+                    source.QueryContinueDrag += (_, e) => _ended = e.Action;
+                }
+                if (Over) Tick();
+            };
+            Follow();
+        }
+
+        private void Follow() => _target.Bounds = new Rectangle(Cursor.Position.X - 60, Cursor.Position.Y - 60, 120, 120);
+
+        internal void Run(Action drag)
+        {
+            _target.Show();
+            using var mouse = MouseForTheDrag();
+            _timer.Start();
+            DragOrSkip(() => _asked, drag);
+            _timer.Stop();
+            if (Entered && !(_gaveUp && _over != "")) return;
+            Assert.True(_gaveUp, "The drag ended before it came over a window, and the test did not end it: the app did.");
+            Assert.True(_over != "", "The drag never came over the test's window, though that one lies under the pointer.");
+            throw new DesktopRefusesException($"The drag could not go on over the test's window: {_over} is under the pointer.");
+        }
+
+        // What was offered to the window, what was dropped on it, and how the drag ended.
+        internal void Expect(string what, bool dropped, DragAction ended)
+        {
+            Assert.Equal([$"{what}, offered Link"], _came);
+            Assert.Equal(dropped ? [$"{what}, Link"] : [], _dropped);
+            Assert.True((_ended, _gaveUp) == (ended, false), $"The drag ended with {_ended}{(_gaveUp ? " when the test's time was out" : "")}, not with {ended}:{_trail}");
+        }
+
+        public void Dispose()
+        {
+            _timer.Dispose();
+            _target.Dispose();
+        }
+    }
+
+    // Runs the list's own drag handler; the button counts as held until Esc comes or it has gone on long enough. What the drag
+    // carries is what the worship list takes for this list's rows (or the Bible text's passage); it is never dropped.
+    private static bool DragEndsByEsc(Columns columns, string source, string handler, Action inTheDrag)
+    {
+        Control list = source == "BibleText" ? new RichTextBox { Text = "a" } : new ListView();
+        columns.Panes.Panel2.Controls.Add(list);
+        (list as RichTextBox)?.SelectAll();
+        columns.Set(source, list);
+        bool byEsc = false;
+        int ticks = 0;
+        using var drag = new WatchedDrag(list, e => (string)typeof(FrmMain).GetMethod("DragDropItemType", Part)!.Invoke(columns.Form, [e])!);
+        drag.Tick = () =>
+        {
+            if (++ticks == 1) inTheDrag();
+        };
+        drag.Ask = e =>
+        {
+            byEsc |= e.EscapePressed;
+            return e.EscapePressed || ticks > 10 ? DragAction.Cancel : DragAction.Continue;
+        };
+        object args = source == "BibleText" ? new MouseEventArgs(MouseButtons.Left, 1, 0, 0, 0) : new ItemDragEventArgs(MouseButtons.Left);
+        drag.Run(() => typeof(FrmMain).GetMethod(handler, Part)!.Invoke(columns.Form, [list, args]));
+        drag.Expect(source switch { "WorshipListItems" => "WorshipList", "BibleText" => "BiblePassage", _ => source }, dropped: false, DragAction.Cancel);
+        Assert.InRange(ticks, 1, 30); // (it did run)
+        return byEsc;
+    }
+
+    // What Windows' loop needs: the key's own message. With the key taken by the hook there is none.
+    [DesktopTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADragAndDropEndsByTheMessageOfEscOnly(bool sent) => WithShow((columns, _, _, _) =>
+        Assert.Equal(sent, DragEndsByEsc(columns, "SongsList", "SongsList_ItemDrag", () =>
+        {
+            if (sent) PostMessage(columns.Main.Handle, 0x100, (nint)(int)Keys.Escape, 0x10001);
+        })));
+
+    [DesktopTheory]
+    [InlineData("WorshipListItems", "WorshipList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("WorshipListItems", "WorshipList_ItemDrag", "Other", "CloseVideo")]
+    [InlineData("WorshipListItems", "WorshipList_ItemDrag", "LiveDeck", "EndShow")]
+    [InlineData("SongsList", "SongsList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("InfoScreenList", "InfoScreenList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("PowerpointList", "PowerpointList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("MediaList", "MediaList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("BibleText", "BibleText_MouseDown", "App", "CloseVideo")]
+    public void EscInADragAndDropCancelsItOnly(string source, string handler, string front, string action) => WithShow((columns, show, router, end) =>
+    {
+        SetHook(router, front, video: action == "CloseVideo", liveVideo: false);
+        bool taken = front != "Other";
+        Assert.True(DragEndsByEsc(columns, source, handler, () => Assert.Equal(taken, HookEsc(router))));
+        Application.DoEvents();
+        Assert.Empty(end.Posted);
+        SendEsc(columns.Form, held: true); // (the press's repeats, had the hook been off)
+        SendEsc(show, held: true);
+        Assert.Equal((0, false), (end.ByItsWindow, end.ByTheMainWindow));
+        Assert.Equal(taken, HookEsc(router));
+        Assert.Equal([action], end.Posted.ConvertAll(done => done.ToString()));
+        Assert.True(SendEsc(columns.Form));
+        Assert.True(end.ByTheMainWindow);
+    });
+
+    // Windows calls the drop's handler inside DoDragDrop, and its work can take long (a PowerPoint file's slides) and handle
+    // messages: Esc then is the show's. A real drop, or one the target does not take (it hears that the drag left), on a window
+    // of the test's own that cannot be seen and stays under the pointer; the drag is let go over that window only.
+    [DesktopTheory]
+    [InlineData(true, "App", "CloseVideo")]
+    [InlineData(true, "LiveDeck", "EndShow")]
+    [InlineData(false, "App", "CloseVideo")]
+    public void EscWhileADropIsWorkedOnIsTheShows(bool taken, string front, string action) => WithShow((columns, _, router, end) =>
+    {
+        SetHook(router, front, video: action == "CloseVideo", liveVideo: false);
+        using var list = new ListView();
+        columns.Panes.Panel2.Controls.Add(list);
+        bool letGo = false;
+        var work = new System.Collections.Generic.List<string>();
+        // (Windows adds IsShowing... formats of its own for the picture at the pointer.)
+        using var drag = new WatchedDrag(list, e => $"{string.Join(",", Array.FindAll(e.Data!.GetFormats(), format => !format.StartsWith("IsShowing")))}: {e.Data.GetData("axicultus test")}", taken ? DragDropEffects.Link : DragDropEffects.None);
+        drag.Ask = _ =>
+        {
+            letGo = true;
+            return DragAction.Drop;
+        };
+        drag.Worked = () =>
+        {
+            if (!letGo) return;
+            HookEsc(router);
+            Application.DoEvents();
+            SendEsc(columns.Form);
+            work.Add($"{string.Join(",", end.Posted)} main {end.ByTheMainWindow}");
+        };
+        drag.Run(() => typeof(FrmMain).GetMethod("DragAndDrop", Part)!.Invoke(columns.Form, [list, new DataObject("axicultus test", "a verse")]));
+        drag.Expect("axicultus test: a verse", dropped: taken, DragAction.Drop);
+        Assert.Equal([$"{action} main True"], work); // (once: the work of this drop)
+    });
+
+    // The key's message for Windows' loop comes when the drag has just ended by itself: it is marked, and is no Esc for the show
+    // (also with a new press between).
+    [DesktopTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCancelsOwnEscAfterTheDragDoesNothing(bool pressBetween) => WithShow((columns, _, _, end) =>
+    {
+        using var list = new ListView();
+        columns.Panes.Panel2.Controls.Add(list);
+        list.CreateControl();
+        bool asked = false;
+        ((UnseenForm)columns.Host).KeyTaken = (msg, key) =>
+        {
+            asked = true;
+            return (bool)typeof(FrmMain).GetMethod("ProcessCmdKey", Part)!.Invoke(columns.Form, [msg, key])!;
+        };
+        columns.Set("_dragSource", list);
+        Assert.True(SendEsc(columns.Form)); // (posts it)
+        columns.Set("_dragSource", null);
+        columns.Set("_escCancelledDrag", !pressBetween);
+        Application.DoEvents();
+        Assert.Equal((true, false, 0), (asked, end.ByTheMainWindow, end.ByItsWindow));
+    });
+
+    // A drag that fails with an exception leaves nothing behind either. (No drag runs here: Windows is given no data.)
+    [DesktopFact]
+    public void ADragLeavesNoListenerAndNoSource() => WithShow((columns, _, _, _) =>
+    {
+        object? Source() => typeof(FrmMain).GetField("_dragSource", Part)!.GetValue(columns.Form);
+        using var list = new ListView();
+        Assert.Throws<TargetInvocationException>(() => typeof(FrmMain).GetMethod("DragAndDrop", Part)!.Invoke(columns.Form, [list, null]));
+        Assert.Null(Source());
+        columns.Set("_dragSource", list);
+        typeof(Control).GetMethod("OnQueryContinueDrag", Part)!.Invoke(list, [new QueryContinueDragEventArgs(0, false, DragAction.Drop)]);
+        Assert.Same(list, Source());
+        columns.Set("_dragSource", null);
+    });
+
+    // The window closed while its list is dragged from: the cancel, posted before, finds the list gone.
+    [DesktopFact]
+    public void ACancelAfterTheListIsGoneDoesNothing() => WithShow((columns, _, router, _) =>
+    {
+        SetHook(router, "App", video: true, liveVideo: false);
+        var list = new ListView();
+        list.CreateControl();
+        columns.Set("_dragSource", list);
+        Assert.True(HookEsc(router));
+        list.Dispose();
+        Application.DoEvents();
+        SendEsc(columns.Form);
+        columns.Set("_dragSource", null);
+    });
+
+    // A program that died in its drag never says that it left. A button held on something of this window is no such drag.
+    [DesktopFact]
+    public void EscAfterAnotherProgramDiedInItsDragIsTheShows() => WithShow((columns, _, router, end) =>
+    {
+        SetHook(router, "App", video: true, liveVideo: false);
+        var platform = HookManager.Platform;
+        try
+        {
+            var keys = new HeldButton { Down = true };
+            HookManager.Platform = keys;
+            columns.Set("_otherDragOver", true);
+            columns.Header.Capture = true;
+            Assert.True(HookEsc(router));
+            Assert.Single(end.Posted);
+            columns.Header.Capture = false;
+            Assert.True(HookEsc(router)); // (forgotten)
+            Assert.Equal(2, end.Posted.Count);
+
+            columns.Set("_otherDragOver", true);
+            keys.Down = false;
+            HookEsc(router);
+            keys.Down = true;
+            HookEsc(router);
+            Assert.Equal(4, end.Posted.Count);
+        }
+        finally { HookManager.Platform = platform; }
+    });
+
+    [Fact]
+    public void TheMainWindowWatchesForOtherProgramsDrags()
+    {
+        var root = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (!System.IO.File.Exists(System.IO.Path.Combine(root.FullName, "Axicultus.sln"))) root = root.Parent!;
+        string code = System.IO.File.ReadAllText(System.IO.Path.Combine(root.FullName, "Axicultuss", "Forms", "FrmMain.cs"));
+        Assert.Matches(@"(?m)^\s*WatchOtherProgramsDrags\(this, WorshipListItems, PraiseBookItems, PreviewScreen\);", code);
+    }
+
+    // Another program's drag (it has the key and ends it). Only while a button is down.
+    [DesktopTheory]
+    [InlineData("Other", false, "CloseVideo")]
+    [InlineData("App", true, "CloseVideo")]
+    public void EscInAnotherProgramsDragOverTheWindowLeavesTheShow(string front, bool taken, string action) => WithShow((columns, _, router, end) =>
+    {
+        using Control window = new Panel(), list = new ListView();
+        typeof(FrmMain).GetMethod("WatchOtherProgramsDrags", Part)!.Invoke(columns.Form, [new[] { window, list }]);
+        Assert.True(window.AllowDrop);
+        void Raise(string name, Control on, object args) => typeof(Control).GetMethod(name, Part)!.Invoke(on, [args]);
+        var data = new DragEventArgs(new DataObject(), 1, 0, 0, DragDropEffects.Link, DragDropEffects.None);
+        SetHook(router, front, video: true, liveVideo: false);
+        var platform = HookManager.Platform;
+        try
+        {
+            var keys = new HeldButton();
+            HookManager.Platform = keys;
+            int acted = 0;
+            foreach (var target in new[] { window, list })
+            {
+                foreach (string ends in new[] { "OnDragLeave", "OnDragDrop" })
+                {
+                    keys.Down = true;
+                    Raise("OnDragEnter", target, data);
+                    Assert.Equal(DragDropEffects.None, data.Effect);
+                    Assert.Equal(taken, HookEsc(router));
+                    Assert.True(SendEsc(columns.Form));
+                    Assert.Equal((acted, false), (end.Posted.Count, end.ByTheMainWindow));
+                    keys.Down = false; // (it died there)
+                    HookEsc(router);
+                    Assert.Equal(++acted, end.Posted.Count);
+                    keys.Down = true;
+                    Raise(ends, target, ends == "OnDragDrop" ? data : EventArgs.Empty);
+                    HookEsc(router);
+                    Assert.Equal(++acted, end.Posted.Count);
+                }
+            }
+            Assert.All(end.Posted, done => Assert.Equal(action, done.ToString()));
+        }
+        finally { HookManager.Platform = platform; }
+    });
+
+    private sealed class HeldButton : HookManager.HookApi
+    {
+        internal bool Down;
+        internal override short AsyncState(Keys key) => (short)(Down && key == Keys.LButton ? -32768 : 0);
+    }
+
     private static void WithColumns(Action<Columns> check) => MonitorPresentationTests.RunOnSta(() =>
     {
         using var columns = new Columns();
-        check(columns);
+        try { check(columns); }
+        // (the monitors went away while the test ran)
+        catch (Exception) when (SystemInformation.MaxWindowTrackSize.Width < Columns.Wide) { throw new DesktopTooSmallException(Columns.Wide); }
+    });
+
+    // Without its monitors (asleep, taken off the bus, a remote session that ended) Windows has a desktop about 1024 wide, and
+    // WinForms makes no window wider than that: the widths of this class say nothing then.
+    [Fact]
+    public void AWindowWiderThanTheDesktopIsNoFailureOfThePanel() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        int desktop = SystemInformation.MaxWindowTrackSize.Width;
+        var told = Assert.Throws<DesktopTooSmallException>(() => new Columns(desktop + 100));
+        Assert.Equal($"the desktop is {desktop} wide; the test needs {desktop + 100}", told.Message);
     });
 }

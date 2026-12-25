@@ -21,6 +21,7 @@ internal static class TestUserFolders
     internal static void Own()
     {
         UserFolders.Get = folder => Path.Combine(Root, folder.ToString());
+        Axicultus.Wpf.Shell.WorshipListStore.AxicultussSystemId = () => null;
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             try { Directory.Delete(Root, recursive: true); }

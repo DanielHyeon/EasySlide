@@ -256,5 +256,6 @@ public sealed partial class FolderEditorViewModel : ObservableObject
         => ex is IOException
             or UnauthorizedAccessException
             or InvalidOperationException
+            or System.Data.Common.DbException // a locked or unreadable database
             or NotSupportedException;
 }

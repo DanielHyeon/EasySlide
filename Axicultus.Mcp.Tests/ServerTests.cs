@@ -133,6 +133,10 @@ public class WpfAppTests
         Assert.Equal(Path.Combine(drive, "Axicultus"), DataRoot.WpfWorkingFolder(none, documents, drive));
         Assert.Equal(Path.Combine(drive, "Axicultus"), DataRoot.WpfWorkingFolder(asDefault, documents, drive));
         Assert.Equal(@"D:\예배 폴더", DataRoot.WpfWorkingFolder(saved, documents, drive));
+        // ... unless the saved default holds a song database: it is the one in use and stays (a120, SettingsService).
+        folder.File(@"Documents\Axicultus\Admin\Database\AxicultusDb.db", "songs");
+        Assert.Equal(usual.ToUpperInvariant(), DataRoot.WpfWorkingFolder(asDefault, documents, drive));
+        Assert.Equal(Path.Combine(drive, "Axicultus"), DataRoot.WpfWorkingFolder(none, documents, drive));
         // As the app compares (SettingsService.PathsEqual: full paths, case ignored, nothing trimmed off the end): the
         // default written with a backslash at its end is another folder to it, and stays.
         Assert.Equal(usual + @"\", DataRoot.WpfWorkingFolder(withSlash, documents, drive));

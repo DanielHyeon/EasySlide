@@ -217,7 +217,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         _settings?.SettingsChanged += OnSettingsChanged;
 
         // 전환(페이드) 설정을 초기 적용 — 설정 미주입(테스트)이면 기본 250ms 유지.
-        ApplyTransitionSettings();
+        ApplyTransitionSettings(itemChange: true, _session);
 
         _scene = CreateScene();
         ApplyScene(_scene);
@@ -225,20 +225,24 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     // 출력 장면 전환 페이드 길이를 설정에서 읽어 ContentFadeDuration 에 반영한다(FrmMain 전환 효과).
     // 페이드 off 면 0(즉시 컷), on 이면 설정한 ms. 설정 미주입이면 기본값을 유지한다.
-    private void ApplyTransitionSettings()
+    // Item and slide changes have a transition each; one named "None" cuts, as in FrmLaunchShow (a124).
+    // An item's own transition goes before the list's; a name this app does not know does not (a127).
+    private void ApplyTransitionSettings(bool itemChange, LiveSessionSnapshot session)
     {
         if (_settings is null)
         {
             return;
         }
 
+        var listKind = MainViewModel.StoredTransitionMotion(
+            _settings.Get(itemChange ? AxicultusSettingKeys.LyricsMonitorItemTransitionName : AxicultusSettingKeys.LyricsMonitorSlideTransitionName),
+            _settings.Get(itemChange ? AxicultusSettingKeys.LyricsMonitorTransitionKind : AxicultusSettingKeys.LyricsMonitorSlideTransitionKind));
+        ContentTransitionKind = MainViewModel.StoredTransitionMotion(itemChange ? session.ItemTransitionName : session.SlideTransitionName, listKind);
         var useFade = _settings.Get(AxicultusSettingKeys.LyricsMonitorUseFadeTransition);
         var durationMs = _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs);
-        ContentFadeDuration = useFade && durationMs > 0
+        ContentFadeDuration = useFade && durationMs > 0 && ContentTransitionKind != LyricsTransitionKind.None
             ? TimeSpan.FromMilliseconds(durationMs)
             : TimeSpan.Zero;
-        // 전환 모션 종류(Fade/Slide). 페이드 off(ContentFadeDuration=0)면 뷰가 즉시 컷하므로 종류는 무시된다.
-        ContentTransitionKind = _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionKind);
     }
 
     public LiveState State
@@ -927,7 +931,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     // 장면이 "바뀌기 직전" 알림 — 새 콘텐츠가 적용되기 전에 발화한다. 2-레이어 전환에서 뷰가 옛 프레임을
     // 스냅샷해 뒤 레이어로 깔 수 있게 한다(오목 도형 전환 등). 단일 레이어 전환은 이 이벤트를 무시한다.
-    public event EventHandler? SceneChanging;
+    public event EventHandler<SceneChangingEventArgs>? SceneChanging;
 
     // Scene 변경 알림을 받아 페이드를 트리거할 코드-비하인드/뷰가 구독한다.
     // ViewModel 자체는 WPF 애니메이션을 모르고, 단순히 "장면이 갱신됐다"는 사실만 전달.
@@ -980,8 +984,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         int pixelHeight,
         ImageFillMode fillMode = ImageFillMode.Fit)
     {
+        RaiseSceneChanging(_session, isStep: true);
         AssignContentAsset(source, pixelWidth, pixelHeight, fillMode);
-        RefreshDisplayText();
+        ShowNewScene();
     }
 
     // RefreshDisplayText를 호출하지 않는 내부용 — ApplySession처럼 본인이 직접 Refresh를 부르는
@@ -1003,6 +1008,13 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         // 새 콘텐츠를 적용하기 전에 전환 효과 종류부터 정한다 — 항목이 바뀌면(곡→곡) 항목 전환,
         // 같은 항목 안에서 절·슬라이드만 바뀌면 슬라이드 전환(FrmMain 항목 vs 슬라이드 전환 분리).
         UpdateContentTransitionKindForChange(snapshot);
+        // The live item's transition chosen in the panel is for its next change: nothing on the screen moves now (a127).
+        if (snapshot != _session && snapshot == _session with { ItemTransitionName = snapshot.ItemTransitionName, SlideTransitionName = snapshot.SlideTransitionName })
+        {
+            _session = snapshot;
+            return;
+        }
+        RaiseSceneChanging(snapshot, isStep: ContentOf(snapshot) != ContentOf(_session)); // before the picture below changes: the view keeps the old frame
         _session = snapshot;
         OnPropertyChanged(nameof(MessageAlert));
         OnPropertyChanged(nameof(ParentalAlert));
@@ -1015,7 +1027,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
             snapshot.CurrentItemPreviewPixelWidth,
             snapshot.CurrentItemPreviewPixelHeight,
             snapshot.CurrentItemPreviewFillMode);
-        RefreshDisplayText();
+        ShowNewScene();
     }
 
     internal Size BackgroundPixelSize { get; private set; } = new(1, 1);
@@ -1058,15 +1070,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         {
             ContentTransitionKind = LyricsTransitionKind.Fade;
             ContentFadeDuration = _settings.Get(AxicultusSettingKeys.GapItemUseFade) ? GapFadeDuration : TimeSpan.Zero;
-            _gapTransitionApplied = true;
             _previousLiveItemId = snapshot.CurrentItemId;
             return;
-        }
-
-        if (_gapTransitionApplied)
-        {
-            _gapTransitionApplied = false;
-            ApplyTransitionSettings();
         }
 
         var newId = snapshot.CurrentItemId;
@@ -1074,9 +1079,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         var itemChanged = !string.IsNullOrEmpty(newId)
             && !string.Equals(newId, _previousLiveItemId, StringComparison.Ordinal);
 
-        ContentTransitionKind = itemChanged
-            ? _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionKind)
-            : _settings.Get(AxicultusSettingKeys.LyricsMonitorSlideTransitionKind);
+        ApplyTransitionSettings(itemChanged, snapshot);
 
         _previousLiveItemId = newId;
     }
@@ -1084,7 +1087,12 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     private void RefreshDisplayText()
     {
         // 새 콘텐츠를 적용하기 전에 알림 → 뷰가 옛 프레임을 스냅샷할 기회(2-레이어 전환). 단일 레이어는 무시.
-        SceneChanging?.Invoke(this, EventArgs.Empty);
+        RaiseSceneChanging(_session, isStep: false);
+        ShowNewScene();
+    }
+
+    private void ShowNewScene()
+    {
         Scene = CreateScene();
         ApplyScene(Scene);
         // 모든 프로퍼티가 갱신된 뒤에 알림 → 뷰(코드-비하인드)가 fade-in 등 진입 애니메이션을 트리거할 수 있게 한다.
@@ -1093,17 +1101,24 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     // The renderer's own gap fade (OutputRenderer.CreateTransitionFrame) uses the same length.
     private static readonly TimeSpan GapFadeDuration = TimeSpan.FromMilliseconds(500);
-    private bool _gapTransitionApplied;
+
+    private void RaiseSceneChanging(LiveSessionSnapshot next, bool isStep)
+        => SceneChanging?.Invoke(this, new SceneChangingEventArgs(next.State == LiveState.Active || IsGapOnDisplay(next), isStep));
+
+    // What a step changes. A slide has its number: its picture can come after it, or a second time.
+    private static (string, string, int, int, string, string, ImageSource?) ContentOf(LiveSessionSnapshot session)
+        => (session.CurrentItemId, session.CurrentItemPositionLabel, session.CurrentLyricsPageIndex, session.PptSlideNumber,
+            session.CurrentItemBodyText, session.CurrentItemBodyText2, session.PptSlideNumber > 0 ? null : session.CurrentItemPreviewSource);
 
     // The gap screen between two worship items (FrmLaunchShow item "G1") is live, or shown under Clear, which
     // changes nothing on a screen without text. Black and Hide cover it like any other item.
-    private bool IsGapOnDisplay => _session.CurrentItemKind == LiveItemKinds.Gap
-        && (_session.State == LiveState.Active || _session is { State: LiveState.Hidden, IsCleared: true, IsBlackout: false });
+    private static bool IsGapOnDisplay(LiveSessionSnapshot session) => session.CurrentItemKind == LiveItemKinds.Gap
+        && (session.State == LiveState.Active || session is { State: LiveState.Hidden, IsCleared: true, IsBlackout: false });
 
     // It reuses the Cleared scene: the default background without text or panel. The Black option and the
     // logo are laid over that scene in ApplyScene.
     private LiveSessionSnapshot SceneSession()
-        => IsGapOnDisplay ? _session with { State = LiveState.Hidden, IsBlackout = false, IsCleared = true } : _session;
+        => IsGapOnDisplay(_session) ? _session with { State = LiveState.Hidden, IsBlackout = false, IsCleared = true } : _session;
 
     private OutputSceneSnapshot CreateScene()
         => _renderer.CreateScene(new OutputRenderRequest(
@@ -1265,7 +1280,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         var panelOverlay = scene.ShowsPanelOverlay ? Visibility.Visible : Visibility.Collapsed;
         PanelOverlayVisibility = panelOverlay;
         ApplyGapLogo(scene, panelOverlay, bodyShown);
-        BlackoutOverlayVisibility = IsBlackoutOrHidden(scene.Kind) || (IsGapOnDisplay && scene.GapItemOption == GapItemMode.Black)
+        BlackoutOverlayVisibility = IsBlackoutOrHidden(scene.Kind) || (IsGapOnDisplay(_session) && scene.GapItemOption == GapItemMode.Black)
             ? Visibility.Visible
             : Visibility.Collapsed;
         ApplyContentPlacement(scene);
@@ -1443,10 +1458,12 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         GapLogoSource = logo;
         // 패널 오버레이가 숨겨진 상태(예: PPT 라이브)면 로고도 굳이 노출하지 않는다.
         // The gap screen during a show has no panel; its logo shows regardless.
-        var gapLogoVisible = logo is not null && (panelOverlay == Visibility.Visible || IsGapOnDisplay);
+        var gapLogoVisible = logo is not null && (panelOverlay == Visibility.Visible || IsGapOnDisplay(_session));
         GapLogoVisibility = gapLogoVisible ? Visibility.Visible : Visibility.Collapsed;
         // 가사 본문이 송출 중이면(곡 라이브) 타이틀은 숨겨 본문만 보이게 한다.
-        DisplayTitleVisibility = (gapLogoVisible || bodyShown) ? Visibility.Collapsed : panelOverlay;
+        // A text or info screen without words shows its background alone (a120): its title is the file's name.
+        bool noWords = scene.Kind == OutputSceneKind.Live && LiveItemKindMatcher.IsNotice(_session.CurrentItemKind);
+        DisplayTitleVisibility = (gapLogoVisible || bodyShown || noWords) ? Visibility.Collapsed : panelOverlay;
     }
 
     // 곡별 배경 이미지를 로드해 출력에 반영한다. 경로가 비었으면(비-Live·오버라이드 없음) 색 배경만 보인다.
@@ -1550,7 +1567,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     private ImageSource? TryLoadGapLogo(OutputSceneSnapshot scene)
     {
         // 로고가 의미 있는 시점은 Ready(GAP) 상태 + User 모드 + 경로 존재.
-        if ((scene.Kind != OutputSceneKind.Ready && !IsGapOnDisplay)
+        if ((scene.Kind != OutputSceneKind.Ready && !IsGapOnDisplay(_session))
             || scene.GapItemOption != GapItemMode.User
             || string.IsNullOrWhiteSpace(scene.GapItemLogoFile))
         {
@@ -1822,7 +1839,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         // 전환(페이드) 설정 변경은 다음 장면 전환부터 즉시 반영 — 텍스트 재계산은 불필요하고 페이드 길이만 갱신.
         if (ContainsTransitionSetting(args.ChangedKeys))
         {
-            ApplyTransitionSettings();
+            ApplyTransitionSettings(itemChange: true, _session);
         }
     }
 
@@ -1836,7 +1853,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
             var key = changedKeys[i];
             if (string.Equals(key, AxicultusSettingKeys.LyricsMonitorUseFadeTransition.Id, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(key, AxicultusSettingKeys.LyricsMonitorTransitionDurationMs.Id, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, AxicultusSettingKeys.LyricsMonitorTransitionKind.Id, StringComparison.OrdinalIgnoreCase))
+                string.Equals(key, AxicultusSettingKeys.LyricsMonitorTransitionKind.Id, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(key, AxicultusSettingKeys.LyricsMonitorItemTransitionName.Id, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
