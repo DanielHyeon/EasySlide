@@ -357,7 +357,7 @@ public sealed class LiveSessionService : ILiveSessionService
         {
             return item.ProjectedTextPage ?? TextOrTitle(
                 LyricsDisplayFormatter.GetVersePage(LyricsDisplayFormatter.EmptyBlankLines(item.Lyrics), item.LyricsPageIndex, item.Sequence),
-                item.Title);
+                item.TitleAsWords);
         }
 
         // 공지(InfoScreen)는 자유 텍스트라 가사 작성 마커([광고]·»·빈줄 등)를 해석하면 안 된다 —
@@ -365,7 +365,7 @@ public sealed class LiveSessionService : ILiveSessionService
         if (LiveItemKindMatcher.IsNotice(item.Kind))
         {
             // A notice row's screen (MainViewModel.ProjectLyricsPage pages it as FrmMain does); a notice sent at once is whole.
-            return item.ProjectedTextPage ?? TextOrTitle(item.Lyrics, item.Title);
+            return item.ProjectedTextPage ?? TextOrTitle(item.Lyrics, item.TitleAsWords);
         }
 
         // 성경 본문은 가사 코드 마커(») 규약을 쓰지 않는다 — 코드 전처리(ExpandNotations)를 건너뛰고,
@@ -376,7 +376,7 @@ public sealed class LiveSessionService : ILiveSessionService
             // for both versions when there are two. Without one (no page layout) the page is a verse.
             return TextOrTitle(item.ProjectedTextPage is { } page
                 ? Data.SongPageLayout.SplitRegions(page).Region1
-                : ComputeBibleBody(item.Lyrics, item.LyricsPageIndex, region2: false), item.Title);
+                : ComputeBibleBody(item.Lyrics, item.LyricsPageIndex, region2: false), item.TitleAsWords);
         }
 
         // "코드 표시" on 이면 가사 위에 코드 줄을 끼운 전처리 가사를, off 면 원시 가사 그대로(무회귀)를 쓴다.

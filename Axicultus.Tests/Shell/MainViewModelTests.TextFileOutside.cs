@@ -666,9 +666,9 @@ public partial class MainViewModelTests
         sut.SelectedItem = sut.Queue[1];
         if (how == "send")
         {
-            OnAir(sut).Should().Be("notice.txt");
+            OnAir(sut).Should().BeEmpty();
             await sut.NextOutputSlideCommand.ExecuteAsync(null); // (still empty: the screen stays)
-            OnAir(sut).Should().Be("notice.txt");
+            OnAir(sut).Should().BeEmpty();
         }
         File.WriteAllText(file, "1\n\n2\n\n3");
 

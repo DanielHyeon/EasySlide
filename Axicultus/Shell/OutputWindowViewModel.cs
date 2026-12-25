@@ -1446,7 +1446,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         var gapLogoVisible = logo is not null && (panelOverlay == Visibility.Visible || IsGapOnDisplay);
         GapLogoVisibility = gapLogoVisible ? Visibility.Visible : Visibility.Collapsed;
         // 가사 본문이 송출 중이면(곡 라이브) 타이틀은 숨겨 본문만 보이게 한다.
-        DisplayTitleVisibility = (gapLogoVisible || bodyShown) ? Visibility.Collapsed : panelOverlay;
+        // A text or info screen without words shows its background alone (a120): its title is the file's name.
+        bool noWords = scene.Kind == OutputSceneKind.Live && LiveItemKindMatcher.IsNotice(_session.CurrentItemKind);
+        DisplayTitleVisibility = (gapLogoVisible || bodyShown || noWords) ? Visibility.Collapsed : panelOverlay;
     }
 
     // 곡별 배경 이미지를 로드해 출력에 반영한다. 경로가 비었으면(비-Live·오버라이드 없음) 색 배경만 보인다.

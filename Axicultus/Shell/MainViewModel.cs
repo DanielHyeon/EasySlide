@@ -2043,7 +2043,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal bool LoadRecoveredQueue(IEnumerable<LiveQueueItem> items, string listName)
     {
         if (RefuseListEdit()) return false;
-        LoadQueue(items.Select(WithFileLook));
+        LoadQueue(items.Select(AsItsFileIs));
         WorshipListHasUnsavedChanges = true;
         if (!string.Equals(listName, CurrentWorshipListName, StringComparison.Ordinal))
             SetCurrentWorshipList("", null);
@@ -3814,26 +3814,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // A text or info-screen row reads its file each time the list opens, as FrmMain does (LoadTextFile,
     // LoadInfoFile); the saved copy stays when the file is gone or unreadable.
     private static IReadOnlyList<LiveQueueItem> RefreshTextFromFiles(IReadOnlyList<LiveQueueItem> items)
-        => [.. items.Select(item => LiveItemKindMatcher.IsNotice(item.Kind) && ReadNoticeFileText(item.ContentPath) is { } text && text != item.Lyrics
-            ? item with { Lyrics = text }
-            : item).Select(WithFileLook)];
+        => [.. items.Select(AsItsFileIs)];
 
+    // The row with the words and the look its file has now, both from one read. An older build kept the file's path as the
+    // words of a row whose file has none or is gone: that is no text for the audience.
     // An info screen row without a look of its own shows the one of its .esi file. A list of a build before a120's review
     // holds a copy of the file's look: while the copy is still the file's, the row follows the file; else it stays.
-    private static LiveQueueItem WithFileLook(LiveQueueItem row)
+    private static LiveQueueItem AsItsFileIs(LiveQueueItem row)
     {
-        if (!LiveItemKindMatcher.IsNotice(row.Kind) || ReadNoticeFile(row.ContentPath) is not { HasLook: true } file) return row;
-        return row with { FormatData = FollowedLook(row, file.Look), FileFormatData = file.Look };
+        if (!LiveItemKindMatcher.IsNotice(row.Kind) || string.IsNullOrWhiteSpace(row.ContentPath)) return row;
+        var file = ReadNoticeFile(row.ContentPath);
+        var named = row.Lyrics?.Trim() is { } words && (words.Equals(row.ContentPath.Trim(), StringComparison.OrdinalIgnoreCase)
+            || words.Equals(Path.GetFileName(row.ContentPath.Trim()), StringComparison.OrdinalIgnoreCase));
+        var text = file.Text ?? (named ? "" : row.Lyrics);
+        if (text != row.Lyrics) row = row with { Lyrics = text };
+        return file.HasLook ? row with { FormatData = FollowedLook(row, file.Look), FileFormatData = file.Look } : row;
     }
 
     // The row's look when its file has this one.
     private static string? FollowedLook(LiveQueueItem row, string? fileLook)
         => string.IsNullOrWhiteSpace(row.FormatData) || row.FormatData == row.FileFormatData ? fileLook : row.FormatData;
 
-    // The text of a .txt file or of a legacy .esi info screen; null for any other file or when it cannot be read.
-    private static string? ReadNoticeFileText(string? path) => ReadNoticeFile(path).Text;
-
-    // The same with the look of an info screen, both from one read. A file with neither (just emptied to be written) says
+    // The text of a .txt file or of a legacy .esi info screen (null for any other file or when it cannot be read) with the
+    // look of an info screen, both from one read. A file with neither (just emptied to be written) says
     // nothing of the look.
     private static (string? Text, bool HasLook, string? Look) ReadNoticeFile(string? path)
     {
@@ -4257,11 +4260,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             default: // T(텍스트)·I(InfoScreen)·W(Word)·미상 → 텍스트(공지) 항목.
                 var contentPath = esw.Reference.ContentPath ?? esw.Id;
                 // An info screen's text and format come from its .esi file, as FrmMain loads it (gfFileHelpers.LoadInfoFile);
-                // the row's own format wins when it has one. A Word row still shows its title: its text needs Office.
-                return WithFileLook(new LiveQueueItem($"esw:{esw.TypeCode}:{contentPath}", DisplayTitleForPath(title, contentPath), LiveItemKinds.Notice)
+                // the row's own format wins when it has one. A Word row has no words until it is picked: they need Office.
+                return AsItsFileIs(new LiveQueueItem($"esw:{esw.TypeCode}:{contentPath}", DisplayTitleForPath(title, contentPath), LiveItemKinds.Notice)
                 {
                     ContentPath = contentPath,
-                    Lyrics = ReadNoticeFileText(contentPath) ?? title,
+                    Lyrics = "",
                     FormatData = esw.FormatData,
                 });
         }
@@ -7453,7 +7456,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (IsExternalTextFileItem(item) || LiveItemKindMatcher.IsNotice(item.Kind) || LiveItemKindMatcher.IsBible(item.Kind))
         {
-            return TextOrTitle(item.Lyrics, item.Title);
+            return TextOrTitle(item.Lyrics, item.TitleAsWords);
         }
 
         return item.Lyrics ?? string.Empty;
@@ -7468,7 +7471,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsPagedText(item))
         {
             var pages = GetTextFilePages(item);
-            return index => TextOrTitle(PageAt(pages, index), item.Title);
+            return index => TextOrTitle(PageAt(pages, index), item.TitleAsWords);
         }
 
         bool bible = LiveItemKindMatcher.IsBible(item.Kind);
@@ -10413,7 +10416,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return item with
             {
                 SongLayout = IsExternalTextFileItem(item) ? ResolveTextFileLayout(item) : item.SongLayout,
-                LyricsPageIndex = index, ProjectedTextPage = PageAt(pages, index) ?? item.Title,
+                LyricsPageIndex = index, ProjectedTextPage = PageAt(pages, index) ?? item.TitleAsWords,
             };
         }
         if (GetSongPages(item) is { Bodies.Count: > 0 } songPages)

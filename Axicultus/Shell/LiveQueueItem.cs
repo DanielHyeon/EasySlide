@@ -1,3 +1,4 @@
+using System;
 using System.Windows.Media;
 using Axicultus.Wpf.Rendering;
 
@@ -42,6 +43,11 @@ public sealed record LiveQueueItem(string Id, string Title, string Kind = LiveIt
     /// one thing of a row that changes in place: the row stays the same object for all who hold it (the selection, the output's
     /// source, the LIVE mark, a drag). Only <c>MainViewModel.RereadTextRows</c> calls it; it draws again what shows them.</summary>
     internal void TakeFile(string? text, string? look, string? fileLook) => (_lyrics, _formatData, _fileFormatData) = (text, look, fileLook);
+
+    /// <summary>What stands in for the words of a row that has none: the title of a typed row or a passage. A row of a file (or
+    /// an info screen of the library) is titled after the file, which is nothing for the audience: it has no words.</summary>
+    internal string TitleAsWords => string.IsNullOrWhiteSpace(ContentPath) && !Id.StartsWith("infoscreen:", StringComparison.Ordinal)
+        && Shell.LiveItemKindMatcher.ResolveExternalTextContentPath(this) is null && !System.IO.Path.IsPathFullyQualified(Title) ? Title : "";
 
     /// <summary>
     /// The chords of a song as the database keeps them, apart from the lyrics (MSC): "(line;chord;position;...)"
