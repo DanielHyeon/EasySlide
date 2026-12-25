@@ -88,6 +88,7 @@ public partial class OutputWindow : Window, IOutputSurface
     /// (실제 미디어 백엔드 트랙 2단계). DI 팩토리가 창 생성 시 호출. 창이 닫히면 OnClosed 에서 분리.
     /// </summary>
     private FilePlaybackEvents? _fileEvents;
+    private WpfMediaElementPlaybackBackend? _backend;
     private MediaPlaybackService? _playback;
 
     public void AttachMedia(AttachableMediaPlaybackBackend bridge, MediaPlaybackService? playback = null, CameraOwnership? ownership = null)
@@ -95,7 +96,7 @@ public partial class OutputWindow : Window, IOutputSurface
         _mediaBridge = bridge ?? throw new ArgumentNullException(nameof(bridge));
         _playback = playback;
         _playback?.PlaybackChanged += MediaChanged;
-        var backend = new WpfMediaElementPlaybackBackend(OutputMediaElement, OutputCameraImage, ownership);
+        var backend = _backend = new WpfMediaElementPlaybackBackend(OutputMediaElement, OutputCameraImage, ownership);
         if (playback != null) _fileEvents = new FilePlaybackEvents(OutputMediaElement, backend, playback, standalone: false);
         try { bridge.Attach(backend); }
         catch (Exception ex) when (playback is not null)
@@ -114,7 +115,7 @@ public partial class OutputWindow : Window, IOutputSurface
 
     private bool _clipShown;
 
-    // a128: a selected media row is loaded into this window's player, and a loaded player covers the scene with black. The clip
+    // a128: a selected media row is the player's, and a player with an open file covers the scene with black. The clip
     // is visible only (a) while it plays or is paused, or (b) while the row it was sent or played for is the live item.
     private void UpdateClipShown()
     {
@@ -123,6 +124,7 @@ public partial class OutputWindow : Window, IOutputSurface
         _clipShown = media.MediaType != "Audio" && (media.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused
             || (media.SentFor is { } row && row == _viewModel?.LiveItemId));
         Scene.MediaHost.Visibility = OutputCameraImage.Visibility = _clipShown ? Visibility.Visible : Visibility.Hidden;
+        _backend?.SetSeen(_clipShown);
     }
 
     private void UpdateCameraPanel()

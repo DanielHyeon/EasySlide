@@ -159,9 +159,15 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             effectiveRequest.IsWidescreen,
             effectiveRequest.OutputDisplayId,
             ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath,
-                // (the same file loaded again, by a refresh or its other row, takes nothing off the screen)
+                // (the same file loaded again, by a refresh or its other row, stays its live row's)
                 SentFor = string.Equals(effectiveRequest.Source, Current.Source, StringComparison.OrdinalIgnoreCase) ? Current.SentFor : null };
 
+        // a128: a stopped clip of the live row keeps its still picture: the file is not opened again.
+        if (snapshot.SentFor != null && Current.State == MediaPlaybackState.Stopped && snapshot.PlayerDisplay == null)
+        {
+            ApplySettings(snapshot with { Duration = Current.Duration });
+            return;
+        }
         TryUpdate(snapshot, () => _backend.Load(snapshot));
     }
 

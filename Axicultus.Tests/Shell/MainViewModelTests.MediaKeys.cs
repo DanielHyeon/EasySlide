@@ -229,7 +229,7 @@ public partial class MainViewModelTests
         rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
         await Task.Delay(100);
         rig.Vm.IsShowRunning.Should().BeTrue();
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Empty, "no still picture of it stays over the lyrics");
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready, "it was taken down, and the selected row is ready again (a128: not on the screen)");
         rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
         rig.Vm.Session.Current.CurrentLyricsPageIndex.Should().Be(1);
 
@@ -404,12 +404,12 @@ public partial class MainViewModelTests
         var clip = AddClip(rig, folder);
         await GoLiveAsync(rig, rig.Song);
         Play(rig, clip, "player");
-        int loads = rig.Window.Loads; // (selecting the row loads it there already)
 
         await (screen == "black" ? rig.Vm.ToggleOutputBlackCommand : rig.Vm.ToggleOutputClearCommand).ExecuteAsync(null);
 
         AnySound(rig).Should().BeFalse();
-        rig.Window.Loads.Should().Be(loads, "a clip loaded into the open window shows its first picture there");
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready, "the selected row is ready again (a128: OutputWindow does not show it)");
+        rig.Playback.Current.SentFor.Should().BeNull();
         rig.Vm.IsShowRunning.Should().BeTrue();
     }
 

@@ -20,6 +20,17 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 - d9bb34e1 of a124 (no test starts a real drag) is cherry-picked here: a run of the suite hung in a real drag on 2026-12-26.
 - Open: 2.3 and 2.4. Known limit, as on main: a live media row whose clip was stopped loses its last picture when another row is selected, because there is one player. A question for the user.
 
+## After the re-review of 221693dc (2026-12-26)
+- Finding A (new against main): a video that was loaded and hidden sometimes failed at its first play (2 to 4 of 120). It is a fault of WPF's player: a program of 60 lines without our code shows it. A hidden element is not drawn, so its player has never been drawn when play comes.
+- Fix (`WpfMediaElementPlaybackBackend.SetSeen`, called by `OutputWindow.UpdateClipShown`): a video nobody sees is open only until its length is read, then closed; played or sent, it is opened again. A sound file stays open.
+- Finding B: a stopped clip of the live row is not opened again when its file is loaded again (twin row, refresh), so its still picture stays.
+- Finding C: a clip tried over a live item and stopped is ready again at once (`LoadSelectedMediaAgain`), and its row can be sent and played.
+
+### Behaviour changes
+- With the output open and no show, a clip that ends or is stopped gives way to the empty scene (main kept its last picture); a pause keeps the picture.
+- A live clip that is unplayed or stopped, and another clip is selected: the live row's title or background shows (main: black).
+- A clip stopped over a live song: the media page shows the selected clip as ready (main: no media until the row is selected again).
+
 ## Join with a124
 - Conflicts: `Axicultus/OutputWindow.xaml.cs` (`MediaChanged`, `OnSceneChanging`) and `tools/AxicultusHarness/Program.cs` (the phase list: keep both).
 - `MediaChanged`: `UpdateClipShown(); UpdateCameraPanel(); LookAtNextFrame();`. `OnSceneChanging`: take a124's (`KeepOldScreen`); the condition of a128 there goes, and with it the field `_clipShown` can become a local.

@@ -7310,11 +7310,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Media that plays is not replaced by a list selection (ApplySelectedItemContentAsync). Once it is stopped
     // outside a show, the transport belongs to the selected row again; in a show it stays with the live item.
     // a116: output media leaves nothing loaded when it ends, so the selected row is loaded then, in a show too, and the
-    // preview's play button works at once. Not a video while the audience window is open: its first picture would show there.
+    // preview's play button works at once. (a128: the audience does not see it, so a video too while their window is open.)
     private void LoadSelectedMediaAgain()
     {
         if (SelectedItem is not { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path } row) return;
-        if ((Media.State == MediaPlaybackState.Empty && (!_output.Current.IsOpen || InferMediaType(path) == "Audio"))
+        if (Media.State == MediaPlaybackState.Empty
             || (Media.State == MediaPlaybackState.Stopped && !IsShowRunning && !string.Equals(Media.Source, path, StringComparison.OrdinalIgnoreCase)))
             Media.Load(GetItemMediaRequest(row, path));
     }
