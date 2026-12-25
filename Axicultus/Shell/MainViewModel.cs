@@ -2443,33 +2443,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        // The row takes what the next start will read from the file.
-        if (textFile is not null) trimmedText = ReadNoticeFileText(textFile) ?? item.Title;
-
-        // The title of a text file row is its file's name.
-        var updatedTitle = textFile is not null ? item.Title : string.IsNullOrWhiteSpace(title)
-            ? BuildTextItemTitle(trimmedText)
-            : title.Trim();
-        var updated = item with
+        if (textFile is not null)
         {
-            Title = updatedTitle,
-            Lyrics = trimmedText,
-            LyricsPageIndex = 0,
-        };
-
-        Queue[index] = updated;
-        for (var i = 0; textFile is not null && i < Queue.Count; i++) // other rows of the same file
-            if (IsTextFileRow(Queue[i]) && string.Equals(Queue[i].ContentPath, textFile, StringComparison.OrdinalIgnoreCase) && Queue[i].Lyrics != trimmedText)
-                Queue[i] = Queue[i] with { Lyrics = trimmedText, LyricsPageIndex = 0 };
-        SelectedItem = updated;
-        if (OutputItem is not null && string.Equals(OutputItem.Id, item.Id, StringComparison.Ordinal))
+            // The rows of the file take what the next start will read from it. (The title of such a row is the file's name.)
+            RereadTextRow(item, toOutput: true);
+            ShowWorshipSelectionPreview();
+            LyricsPageIndex = 0;
+        }
+        else
         {
-            OutputItem = updated;
+            var updated = item with
+            {
+                Title = string.IsNullOrWhiteSpace(title) ? BuildTextItemTitle(trimmedText) : title.Trim(),
+                Lyrics = trimmedText,
+                LyricsPageIndex = 0,
+            };
+            Queue[index] = updated;
+            SelectedItem = updated;
+            if (OutputItem is not null && string.Equals(OutputItem.Id, item.Id, StringComparison.Ordinal)) OutputItem = updated;
+            item = updated;
         }
 
         RepublishLiveSongForBodyChange();
         NotifyCommandStates();
-        StatusText = UiText.Format("MainViewModel", "ListItemUpdated", updated.Title);
+        StatusText = UiText.Format("MainViewModel", "ListItemUpdated", item.Title);
         return true;
     }
 
@@ -2483,68 +2480,51 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// a125: a text file row (and every other row of its file) takes the text the file has now; another program may have
-    /// written it while the list is open. Returns the row as it is now. The audience's screen is not touched here:
-    /// <paramref name="toOutput"/> says that the row on the output is about to be drawn again.
+    /// written it while the list is open. True when that is another text than before. The audience's screen is not touched
+    /// here: <paramref name="toOutput"/> says that the row on the output is about to be drawn again.
     /// </summary>
-    internal LiveQueueItem RereadTextRow(LiveQueueItem item, bool toOutput = false)
-    {
-        if (!IsTextFileRow(item)) return item;
-        int index = IndexOfReference(item);
-        RereadTextRows(row => string.Equals(row.ContentPath, item.ContentPath, StringComparison.OrdinalIgnoreCase), toOutput);
-        return index < 0 ? item : Queue[index];
-    }
+    /// <param name="step">A step in the row on the output: an empty file is not taken. A program that writes a file empties it
+    /// first, and a row without a text has no next page.</param>
+    internal bool RereadTextRow(LiveQueueItem item, bool toOutput = false, bool step = false)
+        => IsTextFileRow(item)
+            && RereadTextRows(row => string.Equals(row.ContentPath, item.ContentPath, StringComparison.OrdinalIgnoreCase), toOutput, step);
 
-    private bool RereadTextRows(Func<LiveQueueItem, bool> which, bool toOutput)
+    // The rows keep their objects (LiveQueueItem.TakeFileText), and the list keeps only the file's path: nothing is marked to
+    // be saved. Each file is read once.
+    private bool RereadTextRows(Func<LiveQueueItem, bool> which, bool toOutput, bool step = false)
     {
-        string? NewText(LiveQueueItem row) =>
-            IsTextFileRow(row) && which(row) && ReadNoticeFileText(row.ContentPath) is { } text && text != row.Lyrics ? text : null;
-        var changed = false;
-        // The list keeps only the file's path: nothing is marked to be saved.
-        bool unsaved = WorshipListHasUnsavedChanges, replacing = _replacingQueue, preserving = _preserveSourcePreviewSelection;
-        _replacingQueue = true;
-        try
+        var files = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        string? NewText(LiveQueueItem row)
         {
-            for (var i = 0; i < Queue.Count; i++)
-            {
-                var row = Queue[i];
-                if (NewText(row) is not { } text) continue;
-                bool selected = ReferenceEquals(SelectedItem, row), source = ReferenceEquals(_outputFormatSource, row);
-                int page = LyricsPageIndex;
-                var updated = row with { Lyrics = text, LyricsPageIndex = 0 };
-                // (the list control drops its selection when the row is replaced: a preview of something else stays)
-                _preserveSourcePreviewSelection = preserving || _sourcePreviewItem is not null;
-                Queue[i] = updated;
-                if (source) _outputFormatSource = updated;
-                if (selected)
-                {
-                    SelectedItem = updated;
-                    if (!_preserveSourcePreviewSelection) LyricsPageIndex = Math.Clamp(page, 0, Math.Max(0, LyricsPageCount - 1));
-                }
-                changed = true;
-            }
-
-            // With the output off its panel only shows what would go out.
-            if ((toOutput || _session.Current.State == LiveState.Off) && OutputItem is { } output && NewText(output) is { } sent)
-            {
-                var updated = output with { Lyrics = sent };
-                OutputItem = updated with { LyricsPageIndex = Math.Clamp(output.LyricsPageIndex, 0, Math.Max(0, BuildLyricsPageModel(updated).Count - 1)) };
-                changed = true;
-            }
+            if (!IsTextFileRow(row) || !which(row)) return null;
+            if (!files.TryGetValue(row.ContentPath!, out var text)) files[row.ContentPath!] = text = ReadNoticeFileText(row.ContentPath);
+            return text is null || text == row.Lyrics || step && string.IsNullOrWhiteSpace(text) ? null : text;
         }
-        finally
+
+        var changed = false;
+        string? shownOnOutput = OutputItem?.Lyrics; // (the item on the output can be the row itself)
+        foreach (var row in Queue)
         {
-            (_replacingQueue, _preserveSourcePreviewSelection) = (replacing, preserving);
-            WorshipListHasUnsavedChanges = unsaved;
+            if (NewText(row) is not { } text) continue;
+            row.TakeFileText(text);
+            changed = true;
+            if (!ReferenceEquals(row, PreviewItem)) continue;
+            int page = LyricsPageIndex;
+            RefreshLyricsPages(row);
+            LyricsPageIndex = Math.Clamp(page, 0, Math.Max(0, LyricsPageCount - 1));
+            NotifyPreviewItemProperties();
+        }
+
+        // With the output off its panel only shows what would go out.
+        if ((toOutput || _session.Current.State == LiveState.Off) && OutputItem is { } output
+            && (NewText(output) ?? output.Lyrics) is { } sent && sent != shownOnOutput)
+        {
+            var updated = output with { Lyrics = sent };
+            OutputItem = updated with { LyricsPageIndex = Math.Clamp(output.LyricsPageIndex, 0, Math.Max(0, BuildLyricsPageModel(updated).Count - 1)) };
+            changed = true;
         }
 
         return changed;
-    }
-
-    // The text on the output, before a step in it: its pages are counted from the text the step will show.
-    private LiveQueueItem? OutputLyricsItemAsItIsNow()
-    {
-        if (GetOutputLyricsNavigationItem() is { } shown) RereadTextRow(shown, toOutput: true);
-        return GetOutputLyricsNavigationItem();
     }
 
     /// <summary>The versions of the selected passage row, as its reference names them (null: not listed on this PC).</summary>
@@ -4357,6 +4337,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    // How often this thread read a text file: a test counts the reads of one step.
+    [ThreadStatic] internal static int TextFileReads;
+
     private static string? ReadTextFileAsIs(string path)
     {
         if (string.IsNullOrWhiteSpace(path)
@@ -4368,33 +4351,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         try
         {
-            var bytes = File.ReadAllBytes(path);
-            var decodedText = DecodeUtf8OrBomText(bytes);
-            if (!decodedText.Contains('\uFFFD', StringComparison.Ordinal))
-            {
-                return decodedText;
-            }
-
-            var legacyText = LegacyKoreanEncoding.Value.GetString(bytes);
-            return legacyText.Contains('\uFFFD', StringComparison.Ordinal) ? decodedText : legacyText;
+            TextFileReads++;
+            return Axicultus.Module.TextFileText.Decode(File.ReadAllBytes(path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }
-    }
-
-    private static readonly Lazy<Encoding> LegacyKoreanEncoding = new(() =>
-    {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        return Encoding.GetEncoding(949);
-    });
-
-    private static string DecodeUtf8OrBomText(byte[] bytes)
-    {
-        using var stream = new MemoryStream(bytes);
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
     }
 
     public string CurrentWorshipListName { get; private set; } = string.Empty;
@@ -5058,11 +5021,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_preserveSourcePreviewSelection) return;
         _sourcePreviewItem = null;
-        if (value is not null && !ReferenceEquals(RereadTextRow(value), value))
-        {
-            LyricsPageIndex = 0; // (the row with its file's new text was selected in its place)
-            return;
-        }
+        if (value is not null) RereadTextRow(value);
 
         if (_session.Current.State != LiveState.Active)
         {
@@ -5713,7 +5672,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        MoveOutputLyricsPage(target);
+        MoveOutputLyricsPage((_, _) => target);
     }
 
     private bool CanGoToOutputLyricsPage(int target)
@@ -5812,7 +5771,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_session.Current.State != LiveState.Active) return;
         if (GetLiveQueueItem() is not { } item) return;
-        item = RereadTextRow(item, toOutput: true);
+        bool newText = RereadTextRow(item, toOutput: true, step: true);
 
         // 1) live Output 항목 안에 다음 슬라이드가 남아 있으면 그것부터(끝 슬라이드면 통과해 2)로).
         if (IsPowerPointItem(item) && IsOutputPowerPointSlideNavReady())
@@ -5835,17 +5794,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         // 2) 현재 항목의 끝 — 자동 회전 모드에 따라 마무리.
-        HandleAutoRotationItemEnd(item);
+        HandleAutoRotationItemEnd(item, newText);
     }
 
     // 현재 항목의 마지막 절/슬라이드(또는 회전할 내부 페이지 없음)에 다다랐을 때 모드별 동작.
-    private void HandleAutoRotationItemEnd(LiveQueueItem item)
+    private void HandleAutoRotationItemEnd(LiveQueueItem item, bool newText)
     {
         switch (ActiveAutoRotateMode)
         {
             case AutoRotateMode.OneRepeat:
                 // 같은 항목 첫 절/슬라이드로 순환(기존 기본 동작 — 무회귀).
-                RewindCurrentItemToStart(item);
+                RewindCurrentItemToStart(item, newText);
                 break;
             case AutoRotateMode.One:
                 // 한 항목만 — 끝까지 가면 자동 회전을 멈춘다(반복·항목 이동 없음).
@@ -5874,7 +5833,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // 같은 항목의 첫 절/슬라이드로 되돌려 다시 송출(OneRepeat 순환). 단일 페이지 항목은 되돌릴 게 없어 그대로.
-    private void RewindCurrentItemToStart(LiveQueueItem item)
+    // newText: a text file that has one page now, which the audience has not seen yet.
+    private void RewindCurrentItemToStart(LiveQueueItem item, bool newText = false)
     {
         if (IsPowerPointItem(item) && IsOutputPowerPointSlideNavReady() && OutputPowerPoint.SlideCount > 1)
         {
@@ -5883,7 +5843,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else if (IsLyricsPaginated(item))
         {
             var (Count, Labels) = BuildLyricsPageModel(item);
-            if (Count > 1)
+            if (Count > 1 || newText)
             {
                 PublishOutputLyricsPage(item, 0, Count);
             }
@@ -7141,11 +7101,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (OutputLyricsItemAsItIsNow() is { } item)
-        {
-            var (Count, Labels) = BuildLyricsPageModel(item);
-            MoveOutputLyricsPage(Math.Min(GetOutputLyricsPageIndex(item) + 1, Count - 1));
-        }
+        MoveOutputLyricsPage((page, _) => page + 1);
     }
 
     private async Task PreviousOutputPageAsync()
@@ -7157,24 +7113,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (GetOutputLyricsNavigationItem() is { } item)
-        {
-            MoveOutputLyricsPage(Math.Max(GetOutputLyricsPageIndex(item) - 1, 0));
-        }
+        MoveOutputLyricsPage((page, _) => page - 1);
     }
 
-    private void MoveOutputLyricsPage(int target)
+    // to: the page shown now and the labels of the pages -> the page to show; null: stay. A text file is read once, before its
+    // pages are counted: it may have fewer than the page shown.
+    private void MoveOutputLyricsPage(Func<int, IReadOnlyList<string>, int?> to)
     {
-        if (OutputLyricsItemAsItIsNow() is not { } item)
+        if (GetOutputLyricsNavigationItem() is { } shown) RereadTextRow(shown, toOutput: true, step: true);
+        if (GetOutputLyricsNavigationItem() is not { } item)
         {
             return;
         }
 
         var (Count, Labels) = BuildLyricsPageModel(item);
-        if (target < 0 || target >= Count)
+        if (to(GetOutputLyricsPageIndex(item), Labels) is not { } page)
         {
             return;
         }
+
+        int target = Math.Clamp(page, 0, Math.Max(0, Count - 1));
 
         if (_session.Current.State == LiveState.Active)
         {
@@ -7293,38 +7251,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     private void JumpToOutputLyricsSection(string? label)
-    {
-        if (GetOutputLyricsNavigationItem() is not { } item)
-        {
-            return;
-        }
+        => MoveOutputLyricsPage((_, labels) => IndexOfPageLabel(labels, label) is >= 0 and var page ? page : null);
 
-        var (Count, Labels) = BuildLyricsPageModel(item);
-        var target = IndexOfPageLabel(Labels, label);
-        if (target < 0)
-        {
-            return;
-        }
-
-        if (_session.Current.State == LiveState.Active)
-        {
-            PublishOutputLyricsPage(item, target, Count);
-            return;
-        }
-
-        if (_session.Current.State == LiveState.Hidden)
-        {
-            RefreshHiddenOutputLyricsPage(item, target, Count);
-            return;
-        }
-
-        PrepareOutputLyricsPage(item, target, Count);
-    }
-
+    // A page of the item on the output. Its text file was read by the step that asks for the page.
     private void PublishOutputLyricsPage(LiveQueueItem item, int target, int pageCount)
     {
         var monitorName = _output.Current.Display?.Name ?? OutputDisplay.PrimaryFallback.Name;
-        _session.GoLive(ResolveLiveProjection(item with { LyricsPageIndex = target }), monitorName);
+        _session.GoLive(ResolveLiveProjection(item with { LyricsPageIndex = target }, fileWasRead: true), monitorName);
         StatusText = pageCount > 1
             ? UiText.Format("MainViewModel", "OutputLyricsPosition", target + 1, pageCount)
             : StatusText;
@@ -7367,7 +7300,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // The page copy must not take the place of the row the output was taken from: that row says which of two
         // rows of the same song is on output.
         var (row, fromSourcePreview) = (_outputFormatSource, _outputFromSourcePreview);
-        RefreshHiddenOutputPayloadAtCurrentPosition(updated, MainCommandIds.LivePreviewToOutput);
+        RefreshHiddenOutputPayloadAtCurrentPosition(updated, MainCommandIds.LivePreviewToOutput, fileWasRead: true);
         if (row is not null && row.Id == updated.Id) (_outputFormatSource, _outputFromSourcePreview) = (row, fromSourcePreview);
         StatusText = pageCount > 1
             ? UiText.Format("MainViewModel", "OutputLyricsHiddenReady", target + 1, pageCount)
@@ -7834,7 +7767,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        item = RereadTextRow(item);
         // Asked of the row now: the text of a Word document is read below, which puts another row in its place. A media row
         // goes to a player of its own, and the caption tab's row waits in the panel while the output is off.
         bool fromOrder = IsFromOrder(item);
@@ -7924,7 +7856,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private bool RefreshHiddenOutputPayloadAtCurrentPosition(LiveQueueItem item, string commandId)
+    private bool RefreshHiddenOutputPayloadAtCurrentPosition(LiveQueueItem item, string commandId, bool fileWasRead = false)
     {
         if (_session.Current.State != LiveState.Hidden)
         {
@@ -7932,11 +7864,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var monitorName = _output.Current.Display?.Name ?? OutputDisplay.PrimaryFallback.Name;
-        var prepared = PrepareOutputFromSource(item);
+        var prepared = PrepareOutputFromSource(item, fileWasRead);
         OutputItem = prepared;
         SetLiveItemId(prepared.Id);
         LiveTransposeSemitones = 0;
-        _session.UpdateHiddenContent(ResolveLiveProjection(prepared, OutputPowerPoint), monitorName);
+        _session.UpdateHiddenContent(ResolveLiveProjection(prepared, OutputPowerPoint, fileWasRead), monitorName);
         _telemetry.Record(commandId, succeeded: true, $"{prepared.Title} (hidden)");
         return true;
     }
@@ -7951,7 +7883,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        item = RereadTextRow(item);
+        RereadTextRow(item);
         return PrepareOutputFromItem(item, starts, IsFromOrder(item));
     }
 
@@ -8173,7 +8105,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         if (RefuseSend(item)) return; // (the preview stays as well)
-        item = RereadTextRow(item);
 
         // 자동 advance 를 끈 채 송출한 뒤(중복 이동 방지), 설정과 무관하게 명시적으로 다음 항목으로 이동.
         var published = item;
@@ -8684,7 +8615,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var target = RereadTextRow(Queue[targetIndex]);
+        var target = Queue[targetIndex];
+        RereadTextRow(target);
         await PrepareOutputItemForNavigationAsync(target).ConfigureAwait(true);
         if (show != _showGeneration) return;
         var page = 0;
@@ -8739,7 +8671,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var target = RereadTextRow(Queue[targetIndex]);
+        var target = Queue[targetIndex];
+        RereadTextRow(target);
         await PrepareOutputItemForNavigationAsync(target).ConfigureAwait(true);
         if (show != _showGeneration) return;
         if (_session.Current.State == LiveState.Active)
@@ -8905,7 +8838,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool? restoreFromOrder = restoreItem is null ? null : IsFromOrder(restoreItem);
         for (var i = index + 1; i < Queue.Count; i++)
         {
-            if (await IsNonRotatingOutputItemAsync(RereadTextRow(Queue[i])).ConfigureAwait(true))
+            RereadTextRow(Queue[i]);
+            if (await IsNonRotatingOutputItemAsync(Queue[i]).ConfigureAwait(true))
             {
                 return Queue[i];
             }
@@ -9338,7 +9272,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         if (RefuseWhileShowCloses() || RefuseDisabledOutput() || RefuseSend(item)) return;
-        item = RereadTextRow(item);
+        RereadTextRow(item);
         var display = EnsureLiveOutputDisplay();
         _outputFromOrder = IsFromOrder(item);
         var prepared = PrepareOutputFromSource(item);
@@ -10382,9 +10316,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private LiveQueueItem ResolveLiveProjection(
         LiveQueueItem item,
-        Rendering.PowerPointPreviewViewModel? powerPoint = null)
+        Rendering.PowerPointPreviewViewModel? powerPoint = null,
+        bool fileWasRead = false)
     {
-        item = ApplyOutputScript(PrepareLiveItemForOutput(item));
+        item = ApplyOutputScript(PrepareLiveItemForOutput(item, fileWasRead));
         item = ProjectLyricsPage(item, item.LyricsPageIndex);
         var ppt = powerPoint ?? PowerPoint;
         var positionLabel = ComputePositionLabel(item, ppt);
@@ -10454,17 +10389,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ?? item.SongLayout
         ?? Library.Folders.FirstOrDefault(folder => folder.FolderNo == 0)?.SlideLayout;
 
-    private LiveQueueItem PrepareOutputFromSource(LiveQueueItem item)
+    private LiveQueueItem PrepareOutputFromSource(LiveQueueItem item, bool fileWasRead = false)
     {
         if (!ReferenceEquals(item, OutputItem) || _outputFormatSource is null)
         {
             _outputFormatSource = item;
             _outputFromSourcePreview = ReferenceEquals(item, _sourcePreviewItem);
         }
-        return PrepareLiveItemForOutput(item);
+        return PrepareLiveItemForOutput(item, fileWasRead);
     }
 
-    private LiveQueueItem PrepareLiveItemForOutput(LiveQueueItem item)
+    // fileWasRead: the item has its text file's text already.
+    private LiveQueueItem PrepareLiveItemForOutput(LiveQueueItem item, bool fileWasRead = false)
     {
         if (item.SourceFolderNo.HasValue) item = item with { SongLayout = CurrentSongLayout(item) };
         var kind = InferLegacyKind(item);
@@ -10476,7 +10412,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             prepared = prepared with { SongLayout = ResolveTextFileLayout(prepared), SourceFolderNo = prepared.SourceFolderNo ?? _previewTextFolderNo };
             var contentPath = ResolveExternalTextContentPath(prepared);
-            var fileText = TryReadTextFile(contentPath ?? string.Empty);
+            var fileText = fileWasRead ? prepared.Lyrics : TryReadTextFile(contentPath ?? string.Empty);
             if (fileText is not null)
             {
                 return prepared with
@@ -10751,6 +10687,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             return; // 공지(센티넬)·고아 Id → 본문 재계산 대상 아님.
         }
+
+        // No text to draw again: the list row does not know the slide on air, and a deck sent from it starts again.
+        if (LiveItemKindMatcher.IsPowerPoint(InferLegacyKind(live)) || IsMediaItem(live)) return;
 
         var monitorName = _output.Current.Display?.Name ?? OutputDisplay.PrimaryFallback.Name;
         // 라이브 절 인덱스는 "선택 항목"을 따라가는 VM 의 LyricsPageIndex 가 아니라, 세션 스냅샷의

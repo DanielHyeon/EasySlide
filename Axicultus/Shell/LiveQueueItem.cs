@@ -35,7 +35,13 @@ public sealed record LiveQueueItem(string Id, string Title, string Kind = LiveIt
     public string NextTitle { get; init; } = "";
 
     /// <summary>곡 항목의 가사(추가 시점에 적재 — 선택 시 미리보기에 표시). 라이브 큐 콘텐츠 plumbing.</summary>
-    public string? Lyrics { get; init; }
+    public string? Lyrics { get => _lyrics; init => _lyrics = value; }
+    private string? _lyrics;
+
+    /// <summary>a125: the row of a text file takes the text its file has now. The one thing of a row that changes in place:
+    /// the row stays the same object for all who hold it (the selection, the output's source, the LIVE mark, a drag).
+    /// Only <c>MainViewModel.RereadTextRows</c> calls it; it draws again what shows the text.</summary>
+    internal void TakeFileText(string text) => _lyrics = text;
 
     /// <summary>
     /// The chords of a song as the database keeps them, apart from the lyrics (MSC): "(line;chord;position;...)"

@@ -428,7 +428,6 @@ public partial class WorshipListPanel : UserControl
         if (_dragCandidate is not null && DataContext is MainViewModel viewModel && ReferenceEquals(_dragCandidate, viewModel.SelectedItem))
         {
             viewModel.ShowWorshipSelectionPreview();
-            _dragCandidate = viewModel.SelectedItem; // (another object when its text file was written since)
         }
     }
 
@@ -455,7 +454,6 @@ public partial class WorshipListPanel : UserControl
         if (item is not null && DataContext is MainViewModel current && ReferenceEquals(item, current.SelectedItem))
         {
             current.ShowWorshipSelectionPreview();
-            item = current.SelectedItem; // (another object when its text file was written since)
         }
 
         if (item is null || QueueList.SelectedItems.Contains(item))
