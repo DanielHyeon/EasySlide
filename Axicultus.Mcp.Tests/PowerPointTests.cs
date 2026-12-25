@@ -202,6 +202,7 @@ public class PowerPointTests
 
     // Task 2.5 (the PowerPoint part): decks changed by every operation open in PowerPoint with the expected slides and text.
     [PowerPointFact]
+    [Trait("Category", "RealChurchFiles")]
     public void EditedDecksOpenInPowerPointWithTheExpectedSlides()
     {
         var (root, host, deck) = Sermon();
@@ -337,6 +338,7 @@ public class PowerPointTests
     }
 
     [PowerPointFact(NeedsSundayDeck = "설교-주일오전(원본).ppt")]
+    [Trait("Category", "RealChurchFiles")]
     public void RenderDrawsAnOldPptToo()
     {
         var (folder, deck) = RenderSource(Path.Combine(Real.SundayDecks, "설교-주일오전(원본).ppt"));

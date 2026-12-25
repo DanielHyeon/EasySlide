@@ -110,6 +110,7 @@ public class TextWriteTests
 
     // Copies of the real heading files: each is UTF-8 with a BOM and CRLF, and a rewrite keeps both.
     [RealFilesFact(nameof(Real.SundayDecks))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheRealHeadingFilesKeepTheirForm()
     {
         using var root = new WriteRoot();

@@ -534,6 +534,7 @@ public class PptxEditTests
     // week's wording: formats equal the template's, typefaces a subset, theme/master/layouts and every other slide byte
     // for byte, no new validator complaint.
     [RealSermonFact]
+    [Trait("Category", "RealChurchFiles")]
     public void TheRealSermonDeckTakesANewVerseSlide()
     {
         var (root, deck) = RealCopy(new FakeRefit(null, null));
@@ -572,6 +573,7 @@ public class PptxEditTests
     // The title-line slide of the real deck (a paragraph whose runs differ in size): one string is refused, segments keep
     // each run's size. Skipped when this week's deck has no such paragraph.
     [RealSermonFact(needsMixedTitle: true)]
+    [Trait("Category", "RealChurchFiles")]
     public void TheRealTitleLineIsRefusedAsOneStringAndTakenAsSegments()
     {
         var (root, deck) = RealCopy(new FakeRefit(null, null));

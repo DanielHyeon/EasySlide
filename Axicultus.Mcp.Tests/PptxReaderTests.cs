@@ -216,6 +216,7 @@ public class PptxReaderTests
     // The live decks change every week, so only what holds for any of them is checked: each reads, every run with text
     // has a typeface and a size, and no shape id repeats on a slide.
     [RealFilesFact(nameof(Real.SundayDecks))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheRealDecksRead()
     {
         var decks = Directory.GetFiles(Real.SundayDecks, "*.pptx").Where(Axicultus.Module.PowerPointSourceFiles.IsSourceFile).ToList();
