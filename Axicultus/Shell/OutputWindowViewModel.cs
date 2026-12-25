@@ -929,7 +929,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     // 장면이 "바뀌기 직전" 알림 — 새 콘텐츠가 적용되기 전에 발화한다. 2-레이어 전환에서 뷰가 옛 프레임을
     // 스냅샷해 뒤 레이어로 깔 수 있게 한다(오목 도형 전환 등). 단일 레이어 전환은 이 이벤트를 무시한다.
-    public event EventHandler? SceneChanging;
+    public event EventHandler<SceneChangingEventArgs>? SceneChanging;
 
     // Scene 변경 알림을 받아 페이드를 트리거할 코드-비하인드/뷰가 구독한다.
     // ViewModel 자체는 WPF 애니메이션을 모르고, 단순히 "장면이 갱신됐다"는 사실만 전달.
@@ -982,7 +982,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         int pixelHeight,
         ImageFillMode fillMode = ImageFillMode.Fit)
     {
-        SceneChanging?.Invoke(this, EventArgs.Empty);
+        RaiseSceneChanging(_session, isStep: true);
         AssignContentAsset(source, pixelWidth, pixelHeight, fillMode);
         ShowNewScene();
     }
@@ -1006,7 +1006,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         // 새 콘텐츠를 적용하기 전에 전환 효과 종류부터 정한다 — 항목이 바뀌면(곡→곡) 항목 전환,
         // 같은 항목 안에서 절·슬라이드만 바뀌면 슬라이드 전환(FrmMain 항목 vs 슬라이드 전환 분리).
         UpdateContentTransitionKindForChange(snapshot);
-        SceneChanging?.Invoke(this, EventArgs.Empty); // before the picture below changes: the view keeps the old frame
+        RaiseSceneChanging(snapshot, isStep: ContentOf(snapshot) != ContentOf(_session)); // before the picture below changes: the view keeps the old frame
         _session = snapshot;
         OnPropertyChanged(nameof(MessageAlert));
         OnPropertyChanged(nameof(ParentalAlert));
@@ -1079,7 +1079,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     private void RefreshDisplayText()
     {
         // 새 콘텐츠를 적용하기 전에 알림 → 뷰가 옛 프레임을 스냅샷할 기회(2-레이어 전환). 단일 레이어는 무시.
-        SceneChanging?.Invoke(this, EventArgs.Empty);
+        RaiseSceneChanging(_session, isStep: false);
         ShowNewScene();
     }
 
@@ -1094,18 +1094,23 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     // The renderer's own gap fade (OutputRenderer.CreateTransitionFrame) uses the same length.
     private static readonly TimeSpan GapFadeDuration = TimeSpan.FromMilliseconds(500);
 
-    // Neither hidden, black, cleared nor off: only then may a Fade keep the old picture over the new one (a124).
-    internal bool IsShowOnScreen => BlackoutOverlayVisibility != Visibility.Visible && (Scene.Kind == OutputSceneKind.Live || IsGapOnDisplay);
+    private void RaiseSceneChanging(LiveSessionSnapshot next, bool isStep)
+        => SceneChanging?.Invoke(this, new SceneChangingEventArgs(next.State == LiveState.Active || IsGapOnDisplay(next), isStep));
+
+    // What a step changes. A slide has its number: its picture can come after it, or a second time.
+    private static (string, string, int, int, string, string, ImageSource?) ContentOf(LiveSessionSnapshot session)
+        => (session.CurrentItemId, session.CurrentItemPositionLabel, session.CurrentLyricsPageIndex, session.PptSlideNumber,
+            session.CurrentItemBodyText, session.CurrentItemBodyText2, session.PptSlideNumber > 0 ? null : session.CurrentItemPreviewSource);
 
     // The gap screen between two worship items (FrmLaunchShow item "G1") is live, or shown under Clear, which
     // changes nothing on a screen without text. Black and Hide cover it like any other item.
-    private bool IsGapOnDisplay => _session.CurrentItemKind == LiveItemKinds.Gap
-        && (_session.State == LiveState.Active || _session is { State: LiveState.Hidden, IsCleared: true, IsBlackout: false });
+    private static bool IsGapOnDisplay(LiveSessionSnapshot session) => session.CurrentItemKind == LiveItemKinds.Gap
+        && (session.State == LiveState.Active || session is { State: LiveState.Hidden, IsCleared: true, IsBlackout: false });
 
     // It reuses the Cleared scene: the default background without text or panel. The Black option and the
     // logo are laid over that scene in ApplyScene.
     private LiveSessionSnapshot SceneSession()
-        => IsGapOnDisplay ? _session with { State = LiveState.Hidden, IsBlackout = false, IsCleared = true } : _session;
+        => IsGapOnDisplay(_session) ? _session with { State = LiveState.Hidden, IsBlackout = false, IsCleared = true } : _session;
 
     private OutputSceneSnapshot CreateScene()
         => _renderer.CreateScene(new OutputRenderRequest(
@@ -1267,7 +1272,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         var panelOverlay = scene.ShowsPanelOverlay ? Visibility.Visible : Visibility.Collapsed;
         PanelOverlayVisibility = panelOverlay;
         ApplyGapLogo(scene, panelOverlay, bodyShown);
-        BlackoutOverlayVisibility = IsBlackoutOrHidden(scene.Kind) || (IsGapOnDisplay && scene.GapItemOption == GapItemMode.Black)
+        BlackoutOverlayVisibility = IsBlackoutOrHidden(scene.Kind) || (IsGapOnDisplay(_session) && scene.GapItemOption == GapItemMode.Black)
             ? Visibility.Visible
             : Visibility.Collapsed;
         ApplyContentPlacement(scene);
@@ -1445,7 +1450,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         GapLogoSource = logo;
         // 패널 오버레이가 숨겨진 상태(예: PPT 라이브)면 로고도 굳이 노출하지 않는다.
         // The gap screen during a show has no panel; its logo shows regardless.
-        var gapLogoVisible = logo is not null && (panelOverlay == Visibility.Visible || IsGapOnDisplay);
+        var gapLogoVisible = logo is not null && (panelOverlay == Visibility.Visible || IsGapOnDisplay(_session));
         GapLogoVisibility = gapLogoVisible ? Visibility.Visible : Visibility.Collapsed;
         // 가사 본문이 송출 중이면(곡 라이브) 타이틀은 숨겨 본문만 보이게 한다.
         DisplayTitleVisibility = (gapLogoVisible || bodyShown) ? Visibility.Collapsed : panelOverlay;
@@ -1552,7 +1557,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     private ImageSource? TryLoadGapLogo(OutputSceneSnapshot scene)
     {
         // 로고가 의미 있는 시점은 Ready(GAP) 상태 + User 모드 + 경로 존재.
-        if ((scene.Kind != OutputSceneKind.Ready && !IsGapOnDisplay)
+        if ((scene.Kind != OutputSceneKind.Ready && !IsGapOnDisplay(_session))
             || scene.GapItemOption != GapItemMode.User
             || string.IsNullOrWhiteSpace(scene.GapItemLogoFile))
         {

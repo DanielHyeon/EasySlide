@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -8,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Axicultus.Wpf.Controls;
+using Axicultus.Wpf.Media;
 using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
@@ -157,17 +159,19 @@ public sealed class OutputTransitionTests : IDisposable
         private readonly OutputWindow _window = new();
         private readonly Grid _root;
         private readonly HwndSource _source;
+        private readonly int _width, _height;
         public OutputWindowViewModel Output { get; }
 
-        public Screen(OutputWindowViewModel output)
+        public Screen(OutputWindowViewModel output, int width, int height)
         {
             Output = output;
-            output.ApplyOutput(new(true, null, new(0, 0, 320, 180, false)));
+            (_width, _height) = (width, height);
+            output.ApplyOutput(new(true, null, new(0, 0, width, height, false)));
             _window.Bind(output);
             _root = (Grid)_window.Content;
             _window.Content = null; // in a hidden native window, never on the screen
             _root.DataContext = output;
-            _source = new HwndSource(new HwndSourceParameters("a124", 320, 180) { WindowStyle = unchecked((int)0x80000000) }) { SizeToContent = SizeToContent.Manual, RootVisual = _root };
+            _source = new HwndSource(new HwndSourceParameters("a124", width, height) { WindowStyle = unchecked((int)0x80000000) }) { SizeToContent = SizeToContent.Manual, RootVisual = _root };
             Pixel();
             Wait(20);
         }
@@ -189,10 +193,12 @@ public sealed class OutputTransitionTests : IDisposable
 
         public T Part<T>(string name) where T : class => (_root.FindName(name) as T)!;
         public double Opacity => Part<Grid>("ContentArea").Opacity;
+        public Decorator FadeLayer => Part<Decorator>("FadeLayer");
+        public void AttachMedia(AttachableMediaPlaybackBackend bridge, MediaPlaybackService playback) => _window.AttachMedia(bridge, playback);
         public bool OldFrameIsEmpty => Part<Image>("PreviousLayer").Source is null && Part<Decorator>("FadeLayer")?.Child is null;
 
         // A RenderTargetBitmap can draw an Image as it was before the last frame: one frame is let through first.
-        private void NextFrame()
+        public static void NextFrame()
         {
             var frame = new DispatcherFrame();
             EventHandler rendered = (_, _) => frame.Continue = false;
@@ -203,12 +209,18 @@ public sealed class OutputTransitionTests : IDisposable
 
         public Color Pixel(int x = 160, int y = 90)
         {
+            var p = Pixels();
+            int i = (y * _width + x) * 4;
+            return Color.FromRgb(p[i + 2], p[i + 1], p[i]);
+        }
+
+        public byte[] Pixels()
+        {
             NextFrame();
             NextFrame();
-            var picture = VisualRenderHarness.RenderToBitmap(_root, 320, 180);
-            var p = new byte[4];
-            picture.CopyPixels(new Int32Rect(x, y, 1, 1), p, 4, 0);
-            return Color.FromRgb(p[2], p[1], p[0]);
+            var p = new byte[_width * _height * 4];
+            VisualRenderHarness.RenderToBitmap(_root, _width, _height).CopyPixels(p, _width * 4, 0);
+            return p;
         }
 
         public static void Wait(int ms)
@@ -233,16 +245,16 @@ public sealed class OutputTransitionTests : IDisposable
         }
     }
 
-    private void OnScreen(int fadeMs, Action<Screen> test, string? item = null, string? slide = null) => StaHelper.RunOnSta(() =>
+    private void OnScreen(int fadeMs, Action<Screen> test, string? item = null, string? slide = null, bool panel = false, int width = 320, int height = 180) => StaHelper.RunOnSta(() =>
     {
         _settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundColorArgb, unchecked((int)0xFF00FF00));
         _settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundIsGradient, false);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, false); // the slides fill the screen
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, panel); // without it the slides fill the screen
         _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, fadeMs);
         if (item != null) _settings.Set(AxicultusSettingKeys.LyricsMonitorItemTransitionName, item);
         if (slide != null) _settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionName, slide);
         using var output = CreateOutput();
-        using var screen = new Screen(output);
+        using var screen = new Screen(output, width, height);
         test(screen);
     });
 
@@ -271,52 +283,154 @@ public sealed class OutputTransitionTests : IDisposable
         Assert.Equal(1, screen.Opacity);
     });
 
+    // The old picture goes away wholly before it is taken off: no jump at the end.
     [Fact]
-    public void AnotherStepDuringAFadeGoesOnFromWhatIsOnTheScreenAndEndsAtTheLastSlide() => OnScreen(1000, screen =>
+    public void TheOldPictureOfAFadeGetsFullyTransparent() => OnScreen(1500, screen =>
     {
         screen.Output.ApplySession(Slide("a", Screen.Red));
         screen.WaitForTheEnd();
         screen.Output.ApplySession(Slide("a", Screen.Blue));
-        Color before = default;
-        for (int i = 0; i < 60 && before.B < 60; i++) { Screen.Wait(20); before = screen.Pixel(); }
-        before = screen.Pixel();
-        Assert.InRange(before.B, 60, 250);
+        double lowest = 1;
+        for (var time = System.Diagnostics.Stopwatch.StartNew(); time.ElapsedMilliseconds < 10000 && screen.FadeLayer.Child is not null;) { lowest = Math.Min(lowest, screen.FadeLayer.Opacity); Screen.NextFrame(); }
+        Assert.InRange(lowest, 0, 0.15);
+    });
 
+    // A held key: the old frame is not made again and again, and the screen follows the operator.
+    [Fact]
+    public void AStepDuringAFadeCutsAtOnce_AndTheStepAfterItFadesAgain() => OnScreen(2000, screen =>
+    {
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("a", Screen.Blue));
+        Assert.NotNull(screen.FadeLayer.Child);
+        screen.Pixel();
         screen.Output.ApplySession(Slide("a", Screen.White));
-        var after = screen.Pixel();
-        Assert.InRange(after.R - before.R, -25, 25); // no jump: the fade starts at the mixed picture
-        Assert.InRange(after.B - before.B, -25, 25);
-        screen.WaitForTheEnd();
-        Assert.Equal(Colors.White, screen.Pixel());
+        screen.Output.ApplySession(Slide("a", Screen.White)); // (published twice, as the app can)
         Assert.True(screen.OldFrameIsEmpty);
-    });
+        Assert.Equal(1, screen.Opacity);
+        Assert.Equal(Colors.White, screen.Pixel());
 
-    // Copying the screen blocks the app for over 100 ms at 2560x1440: a slide alone is not copied, text over it is.
-    [Fact]
-    public void TheOldFrameOfASlideIsItsOwnPicture_NotACopyOfTheScreen() => OnScreen(2000, screen =>
-    {
-        // (the text of an item before it is hidden, and is no reason to copy)
-        screen.Output.ApplySession(new LiveSessionSnapshot(LiveState.Active, "song", "Display 2", false, LiveItemKinds.Song, CurrentItemId: "song", CurrentItemBodyText: "text"));
-        screen.WaitForTheEnd();
         screen.Output.ApplySession(Slide("a", Screen.Red));
-        screen.WaitForTheEnd();
-        screen.Output.ApplySession(Slide("a", Screen.Blue));
-        Assert.IsType<Grid>(screen.Part<Decorator>("FadeLayer").Child);
-        Assert.True(screen.Pixel() is { R: > 200, G: 0 });
-        screen.Output.ApplySession(Slide("a", Screen.White)); // during the fade: what is mixed on the screen
-        Assert.IsType<Image>(screen.Part<Decorator>("FadeLayer").Child);
-    });
-
-    [Fact]
-    public void AFadeFromATextKeepsTheText() => OnScreen(2000, screen =>
-    {
-        screen.Output.ApplySession(new LiveSessionSnapshot(LiveState.Active, "song", "Display 2", false, LiveItemKinds.Song, CurrentItemId: "song", CurrentItemBodyText: "text"));
-        screen.WaitForTheEnd();
-        screen.Output.ApplySession(Slide("a", Screen.Red));
-        Assert.IsType<Image>(screen.Part<Decorator>("FadeLayer").Child);
+        Assert.NotNull(screen.FadeLayer.Child);
+        var c = screen.Pixel();
+        Assert.True(c is { G: > 150, B: > 150 }, $"{c}"); // from the slide on the screen
         screen.WaitForTheEnd();
         Assert.Equal(Colors.Red, screen.Pixel());
     });
+
+    // The fade that a cut has ended does not take away the old picture of the fade after it.
+    [Fact]
+    public void AnEndedFadeLeavesTheNextFadeAlone() => OnScreen(500, screen =>
+    {
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("a", Screen.Blue));
+        Screen.NextFrame();
+        screen.Output.ApplySession(Slide("a", Screen.White));
+        Screen.NextFrame();
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, 2000);
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        var old = screen.FadeLayer.Child;
+        Assert.NotNull(old);
+        Screen.Wait(800);
+        Assert.Same(old, screen.FadeLayer.Child);
+    });
+
+    // The same slide sent again (its picture comes after it, the next item's title changes) is no step.
+    [Fact]
+    public void TheSameSlideSentAgainDuringAFadeLeavesTheFadeRunning() => OnScreen(2000, screen =>
+    {
+        screen.Output.ApplySession(Slide("a", Screen.Red) with { PptSlideNumber = 1 });
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("a", null) with { PptSlideNumber = 2 });
+        var old = screen.FadeLayer.Child;
+        Assert.NotNull(old);
+        screen.Pixel();
+        screen.Output.ApplySession(Slide("a", Screen.Blue) with { PptSlideNumber = 2, CurrentItemNextTitle = "next" });
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorTextColorArgb, unchecked((int)0xFFFFFF00));
+        Assert.Same(old, screen.FadeLayer.Child);
+        screen.WaitForTheEnd();
+        Assert.Equal(Colors.Blue, screen.Pixel());
+    });
+
+    private static LiveSessionSnapshot Song(string text) => new(LiveState.Active, "Song title", "Display 2", false, LiveItemKinds.Song, CurrentItemId: "song", CurrentItemBodyText: text);
+
+    private static IEnumerable<DependencyObject> Tree(DependencyObject part)
+        => Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(part)).SelectMany(i => Tree(VisualTreeHelper.GetChild(part, i))).Prepend(part);
+
+    // What lay on the screen, each part at its place: a slide smaller than the screen with the panel's text over it, a song with
+    // a shadow or an outline, a background picture. And never a copy of the screen's pixels, which holds the app for 60 to 230 ms.
+    [Theory]
+    [InlineData("slide")]
+    [InlineData("slide higher than its room")]
+    [InlineData("song")]
+    [InlineData("shadow")]
+    [InlineData("outline")]
+    [InlineData("background picture")]
+    public void TheOldFrameLooksAsTheScreenDid_WithoutACopyOfThePixels(string what)
+    {
+        var background = Path.Combine(_folder.FullName, "background.png");
+        var bitmap = BitmapSource.Create(2, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 200, 0, 90, 255, 30, 120, 0, 255 }, 8);
+        using (var file = File.Create(background)) { var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bitmap) } }; png.Save(file); }
+        if (what == "background picture") _settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundImagePath, background);
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorShadow, what == "shadow");
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorOutline, what == "outline");
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleHeading, true);
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, true);
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowVerseHeading, true);
+        OnScreen(0, screen =>
+        {
+            screen.Output.ApplySession(Song("text of an item before, hidden now") with { CurrentSectionLabel = "Verse 9" });
+            screen.Pixels();
+            screen.Output.ApplySession(what.StartsWith("slide", StringComparison.Ordinal)
+                ? Slide("a", Screen.Red) with { CurrentItemPreviewPixelWidth = 400, CurrentItemPreviewPixelHeight = 300, CurrentItemPreviewFillMode = what == "slide" ? ImageFillMode.Fit : ImageFillMode.Fill }
+                : Song("one\ntwo") with { CurrentSectionLabel = "Verse 1" });
+            var before = screen.Pixels();
+            _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, 2000);
+            screen.Output.ApplySession(Slide("b", Screen.White));
+            Assert.NotNull(screen.FadeLayer.Child);
+            screen.FadeLayer.BeginAnimation(UIElement.OpacityProperty, null); // held at its first moment
+            var after = screen.Pixels();
+            int differ = Enumerable.Range(0, before.Length).Count(i => Math.Abs(before[i] - after[i]) > 3);
+            Assert.True(differ == 0, $"{differ} values differ");
+            Assert.True(before.Chunk(4).Select(p => (p[0], p[1], p[2])).Distinct().Count() > 20, "text is on the screen");
+            Assert.DoesNotContain(Tree(screen.FadeLayer), part => part is Image { Source: RenderTargetBitmap });
+        }, panel: true, width: 1280, height: 720);
+    }
+
+    // The scene cannot be made: the old picture does not stay over what is there.
+    [Fact]
+    public void AnErrorWhileTheNewSceneIsMadeLeavesNoOldPicture() => OnScreen(300, screen =>
+    {
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        screen.WaitForTheEnd();
+        System.ComponentModel.PropertyChangedEventHandler fail = (_, e) => { if (e.PropertyName == "Scene") throw new InvalidOperationException("test"); };
+        screen.Output.PropertyChanged += fail;
+        Assert.Throws<InvalidOperationException>(() => screen.Output.ApplySession(Slide("a", Screen.Blue)));
+        screen.Output.PropertyChanged -= fail;
+        screen.WaitForTheEnd();
+        Assert.True(screen.OldFrameIsEmpty);
+        Assert.Equal(Colors.Blue, screen.Pixel());
+    });
+
+    [Fact]
+    public void APictureSetAloneFadesFromTheOneOnTheScreen() => OnScreen(2000, screen =>
+    {
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        screen.WaitForTheEnd();
+        screen.Output.SetContentAsset(Screen.Blue, 320, 180);
+        Assert.NotNull(screen.FadeLayer.Child);
+        Assert.True(screen.Pixel() is { R: > 200, G: 0 });
+    });
+
+    [Fact]
+    public void ANameChosenForItemChangesCountsAtOnce()
+    {
+        using var output = CreateOutput();
+        Assert.Equal(250, output.ContentFadeDuration.TotalMilliseconds);
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorItemTransitionName, "None");
+        Assert.Equal(TimeSpan.Zero, output.ContentFadeDuration);
+    }
 
     // The app can publish a slide twice before the next frame (the picture, then its list state).
     [Fact]
@@ -325,9 +439,10 @@ public sealed class OutputTransitionTests : IDisposable
         screen.Output.ApplySession(Slide("a", Screen.Red));
         screen.WaitForTheEnd();
         screen.Output.ApplySession(Slide("a", Screen.Blue));
-        var old = screen.Part<Decorator>("FadeLayer").Child;
+        var old = screen.FadeLayer.Child;
+        screen.Output.ApplySession(Slide("a", Screen.White));
         screen.Output.ApplySession(Slide("a", Screen.Blue));
-        Assert.Same(old, screen.Part<Decorator>("FadeLayer").Child);
+        Assert.Same(old, screen.FadeLayer.Child);
         var c = screen.Pixel();
         Assert.True(c is { R: > 200, G: 0 }, $"{c}");
         screen.WaitForTheEnd();
@@ -347,7 +462,7 @@ public sealed class OutputTransitionTests : IDisposable
     }, item: "None", slide: "None");
 
     [Fact]
-    public void ACutDuringAFadeEndsTheFade() => OnScreen(3000, screen =>
+    public void ACutDuringAFadeEndsTheFade() => OnScreen(2000, screen =>
     {
         screen.Output.ApplySession(Slide("a", Screen.Red));
         Screen.Wait(50);
@@ -357,14 +472,16 @@ public sealed class OutputTransitionTests : IDisposable
     }, item: "Fade", slide: "None");
 
     [Theory]
-    [InlineData("black")]
-    [InlineData("hidden")]
-    [InlineData("cleared")]
-    [InlineData("off")]
-    public void HidingTheScreenOrEndingTheShowLeavesNoOldPicture(string how) => OnScreen(2000, screen =>
+    [InlineData("black", true)]
+    [InlineData("hidden", true)]
+    [InlineData("cleared", true)]
+    [InlineData("off", true)]
+    [InlineData("black", false)]
+    [InlineData("off", false)]
+    public void HidingTheScreenOrEndingTheShowLeavesNoOldPicture(string how, bool duringAFade) => OnScreen(2000, screen =>
     {
         screen.Output.ApplySession(Slide("a", Screen.Red));
-        Screen.Wait(100);
+        if (duringAFade) Screen.Wait(100); else screen.WaitForTheEnd();
         screen.Output.ApplySession(how switch
         {
             "black" => Slide("a", null, LiveState.Hidden, black: true),
@@ -391,17 +508,119 @@ public sealed class OutputTransitionTests : IDisposable
     });
 
     // A video or a camera picture is not frozen into an old frame: the content fades in alone, as before.
-    [Fact]
-    public void AFadeWithALiveCameraKeepsNoOldFrame() => OnScreen(2000, screen =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AfterALiveCameraNoOldFrameIsKept(bool takenOffFirst) => OnScreen(2000, screen =>
     {
         screen.Output.ApplySession(Slide("a", Screen.Red));
         screen.WaitForTheEnd();
+        // The camera comes with its item: the slide was on the screen, and is the old picture.
         screen.Part<Image>("OutputCameraImage").Source = Screen.White;
+        screen.Output.ApplySession(Slide("camera", null));
+        Assert.NotNull(screen.FadeLayer.Child);
+        screen.Pixel();
+        // The camera was on the screen, also when it is taken off just before the next item is sent.
+        if (takenOffFirst) screen.Part<Image>("OutputCameraImage").Source = null;
         screen.Output.ApplySession(Slide("a", Screen.Blue));
         Assert.True(screen.OldFrameIsEmpty);
         Screen.Wait(50);
         Assert.True(screen.Opacity < 1);
     });
+
+    // The app's own commands. The clip is unloaded before the next item is sent, and under it lies the item's title in large
+    // letters, which the audience has never seen.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AfterAVideoItsItemsTitleIsNotTheOldPicture(bool paused) => OnScreen(2000, screen =>
+    {
+        System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        var bridge = new AttachableMediaPlaybackBackend();
+        using var playback = new MediaPlaybackService(bridge);
+        screen.AttachMedia(bridge, playback);
+        var clip = Path.Combine(_folder.FullName, "clip.avi");
+        File.WriteAllBytes(clip, WhiteClip(320, 176, 150));
+        var session = new LiveSessionService();
+        session.SessionChanged += (_, e) => screen.Output.ApplySession(e.Snapshot);
+        using var shell = MainViewModelTests.CreateSut(liveSession: session, playback: playback, seedSampleQueue: false);
+        shell.LoadQueue([new LiveQueueItem("v", "HOLIDAY", LiveItemKinds.Media) { ContentPath = clip }, new LiveQueueItem("n", "next", LiveItemKinds.Notice) { Lyrics = "x" }]);
+        shell.SelectedItem = shell.Queue[0];
+        Screen.Wait(300);
+        shell.OpenOutputCommand.Execute(null);
+        Screen.Wait(200);
+        shell.GoLiveCommand.Execute(null);
+        Screen.Wait(300);
+        if (playback.Current.State == MediaPlaybackState.Empty) playback.Load(new(clip, MediaSourceKind.File, TimeSpan.FromSeconds(5), "Video"));
+        playback.Play();
+        var player = (MediaElement)screen.Part<Border>("MediaHost").Child;
+        for (int i = 0; i < 100 && !player.HasVideo; i++) Screen.Wait(50);
+        Assert.True(player.HasVideo, "the clip runs");
+        if (paused) playback.Pause();
+        screen.WaitForTheEnd();
+        bool unloadedFirst = false;
+        screen.Output.SceneChanging += (_, _) => unloadedFirst |= player.Source is null;
+        shell.NextOutputItemCommand.Execute(null);
+        Assert.Equal("next", session.Current.CurrentItemTitle);
+        Assert.True(unloadedFirst);
+        Assert.True(screen.OldFrameIsEmpty);
+    });
+
+    // From a slide to a clip the slide is what was on the screen; a sound without a picture hides no slide.
+    [Theory]
+    [InlineData("clip.avi")]
+    [InlineData("sound.wav")]
+    public void ALoadedClipThatIsNotOnTheScreenYetAndASoundKeepTheOldSlide(string name) => OnScreen(2000, screen =>
+    {
+        var bridge = new AttachableMediaPlaybackBackend();
+        using var playback = new MediaPlaybackService(bridge);
+        screen.AttachMedia(bridge, playback);
+        var file = Path.Combine(_folder.FullName, name);
+        File.WriteAllBytes(file, name == "clip.avi" ? WhiteClip(320, 176, 30) : Silence());
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        screen.WaitForTheEnd();
+        playback.Load(new(file, MediaSourceKind.File, TimeSpan.FromSeconds(1), "Media"));
+        playback.Play();
+        if (name == "sound.wav") Screen.Wait(500);
+        screen.Output.ApplySession(Slide("b", null));
+        Assert.NotNull(screen.FadeLayer.Child);
+        Assert.True(screen.Pixel() is { R: > 200, G: < 60 });
+    });
+
+    // An uncompressed AVI: every Windows plays it.
+    private static byte[] WhiteClip(int w, int h, int n)
+    {
+        int size = w * h * 3;
+        using var file = new MemoryStream();
+        using var b = new BinaryWriter(file);
+        void Text(string text) => b.Write(System.Text.Encoding.ASCII.GetBytes(text));
+        void Numbers(params int[] numbers) { foreach (int number in numbers) b.Write(number); }
+        int movi = 4 + n * (8 + size), hdrl = 4 + 8 + 56 + 8 + 4 + 8 + 56 + 8 + 40;
+        Text("RIFF"); Numbers(4 + 8 + hdrl + 8 + movi + 8 + 16 * n); Text("AVI LIST"); Numbers(hdrl);
+        Text("hdrlavih"); Numbers(56, 33333, size * 30, 0, 0x10, n, 0, 1, size, w, h, 0, 0, 0, 0);
+        Text("LIST"); Numbers(4 + 8 + 56 + 8 + 40); Text("strlstrh"); Numbers(56); Text("vidsDIB "); Numbers(0, 0, 0, 1, 30, 0, n, size, -1, size, 0, w | h << 16);
+        Text("strf"); Numbers(40, 40, w, h, 1 | 24 << 16, 0, size, 0, 0, 0, 0);
+        Text("LIST"); Numbers(movi); Text("movi");
+        var white = new byte[size];
+        Array.Fill(white, (byte)255);
+        for (int i = 0; i < n; i++) { Text("00db"); Numbers(size); b.Write(white); }
+        Text("idx1"); Numbers(16 * n);
+        for (int i = 0; i < n; i++) { Text("00db"); Numbers(0x10, 4 + i * (8 + size), size); }
+        b.Flush();
+        return file.ToArray();
+    }
+
+    private static byte[] Silence()
+    {
+        const int Bytes = 16000;
+        using var file = new MemoryStream();
+        using var b = new BinaryWriter(file);
+        void Text(string text) => b.Write(System.Text.Encoding.ASCII.GetBytes(text));
+        Text("RIFF"); b.Write(36 + Bytes); Text("WAVEfmt "); b.Write(16); b.Write((short)1); b.Write((short)1); b.Write(8000); b.Write(16000); b.Write((short)2); b.Write((short)16);
+        Text("data"); b.Write(Bytes); b.Write(new byte[Bytes]);
+        b.Flush();
+        return file.ToArray();
+    }
 
     [Theory]
     [InlineData("Cross")]
