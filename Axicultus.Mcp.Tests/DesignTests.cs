@@ -732,6 +732,7 @@ public class DesignPowerPointTests
     public void ADraftIsDrawnAndTheAppliedDeckOpensWithoutAQuestion()
     {
         using var root = new WriteRoot();
+        root.Jobs.Now = () => new(2026, 12, 20, 9, 0, 0); // (the deck is in the folder of 2026)
         using var own = new TempFolder();
         string service = Directory.CreateDirectory(Path.Combine(root.Path, "예배", "성탄예배")).FullName, deck = root.Folder.File(@"예배\성탄예배\2026\1부.pptx");
         byte[] original = DesignDecks.Church(deck);
