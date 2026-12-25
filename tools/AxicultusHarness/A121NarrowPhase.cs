@@ -20,42 +20,58 @@ namespace Harness;
 // with the REAL pointer (a118 sends the thumb's events).
 internal static partial class Program
 {
-    [StructLayout(LayoutKind.Sequential)] private struct PointerAt { public int X, Y; }
-    [DllImport("user32.dll")] private static extern bool GetCursorPos(out PointerAt at);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out System.Drawing.Point at);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] private static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);
-    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(PointerAt at);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
 
-    // A press on the edge, moves of so many DIP, a release. Only when this window is the one under the pointer; the pointer goes
-    // back to where it was. The panel's width after the press and each move; null when it was not dragged.
-    private static async Task<double[]?> PointerDrag(FrameworkElement grip, params double[] steps)
+    // A press on the edge, moves of so many DIP, a release. Only when this window is the one under the pointer, and at the drag's
+    // end too; the pointer goes back to where it was, unless it was moved from outside (that ends the drag). Widths: the panel's
+    // after each move and at the end; none when the edge did not take the press.
+    private static async Task<(DragEnd End, string Why)> PointerDrag(FrameworkElement grip, List<double> widths, params double[] steps)
     {
+        widths.Clear();
+        if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return (DragEnd.Moved, "a mouse button is held");
         var from = grip.PointToScreen(new Point(grip.ActualWidth / 2, grip.ActualHeight / 3));
         double scale = VisualTreeHelper.GetDpi(grip).DpiScaleX, x = from.X;
-        var press = new PointerAt { X = (int)from.X, Y = (int)from.Y };
-        if (WindowFromPoint(press) != new WindowInteropHelper(_main).Handle || !GetCursorPos(out var home)) return null;
-        var widths = new List<double>();
-        SetCursorPos(press.X, press.Y);
-        await Settle(100);
-        mouse_event(2, 0, 0, 0, UIntPtr.Zero); // (left down)
+        nint app = new WindowInteropHelper(_main).Handle;
+        var at = new System.Drawing.Point((int)from.X, (int)from.Y);
+        if (await RealDrag.StillOver(app, at, at with { X = (int)(x + steps.Sum() * scale) }) is { } over) return (DragEnd.Covered, over);
+        GetCursorPos(out var home);
+        string? moved = null;
         try
         {
+            SetCursorPos(at.X, at.Y);
             await Settle(100);
-            if (!grip.IsMouseCaptured) return null;
-            foreach (double step in steps)
+            if ((moved = RealDrag.MovedFrom(at)) != null) return (DragEnd.Moved, moved);
+            if (RealDrag.Over(app, at) is { } late) return (DragEnd.Covered, late);
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero); // (left down)
+            try
             {
-                SetCursorPos((int)Math.Round(x += step * scale), press.Y);
-                await Settle(60);
-                widths.Add(At("ItemSettingsBody").Width);
+                await Settle(100);
+                if ((moved = RealDrag.MovedFrom(at)) != null) return (DragEnd.Moved, moved);
+                if (!grip.IsMouseCaptured) return (DragEnd.Ran, "NOT DRAGGED");
+                foreach (double step in steps)
+                {
+                    at.X = (int)Math.Round(x += step * scale);
+                    SetCursorPos(at.X, at.Y);
+                    await Settle(60);
+                    if ((moved = RealDrag.MovedFrom(at)) != null) return (DragEnd.Moved, moved);
+                    widths.Add(At("ItemSettingsBody").Width);
+                }
             }
+            finally
+            {
+                mouse_event(4, 0, 0, 0, UIntPtr.Zero); // (left up)
+                await Settle(500);
+            }
+            widths.Add(At("ItemSettingsBody").Width);
+            return (DragEnd.Ran, "");
         }
         finally
         {
-            mouse_event(4, 0, 0, 0, UIntPtr.Zero); // (left up)
-            await Settle(500);
-            SetCursorPos(home.X, home.Y);
+            if (moved == null) SetCursorPos(home.X, home.Y); // (else the user has it)
         }
-        return [.. widths, At("ItemSettingsBody").Width];
     }
 
     // The panel's controls that are not whole: past the right edge of what shows them, or cut by their own row.
@@ -122,13 +138,35 @@ internal static partial class Program
         _vm.PreviewPanelMode = PreviewPanelMode.Text;
 
         // The real pointer: wider, back past the default to the least, and wider again.
-        _vm.ItemSettingsPanelWidth = 0;
-        await Settle(800);
-        foreach (var (by, expected) in new[] { (160d, 500d), (-300d, least), (40d, least + 40), (-200d, least) })
+        // A step that another window or the user's own mouse keeps from running is a NOTE, no PASS and no FAIL (RealDrag).
+        async Task Set(double width)
         {
-            var widths = await PointerDrag(grip, [.. Enumerable.Repeat(by / 10, 10)]);
-            Check(widths != null && Math.Abs(widths[^1] - expected) < 2 && Math.Abs(Saved() - expected) < 2,
-                $"the real pointer {by} DIP: expected {expected}, {Now()}; {(widths == null ? "NOT DRAGGED" : string.Join(" ", widths))}");
+            _vm.ItemSettingsPanelWidth = (int)width;
+            await Settle(800);
+        }
+        bool topmost = _main.Topmost;
+        _main.Topmost = true; // (nothing over the edge)
+        try
+        {
+            foreach (var (start, by, expected) in new[] { (0d, 160d, 500d), (500d, -300d, least), (least, 40d, least + 40), (least + 40, -200d, least) })
+            {
+                var widths = new List<double>();
+                string why = "", what = $"the real pointer {by} DIP";
+                if (!await RealDrag.Step(what, () => Set(start), async () =>
+                {
+                    var went = await PointerDrag(grip, widths, [.. Enumerable.Repeat(by / 10, 10)]);
+                    why = went.Why;
+                    return went;
+                }, () => Set(expected), line => Log("A121", line))) continue;
+                Check(widths.Count > 0 && Math.Abs(widths[^1] - expected) < 2 && Math.Abs(Saved() - expected) < 2,
+                    $"{what}: expected {expected}, {Now()}; {string.Join(" ", widths)}{why}");
+            }
+        }
+        finally
+        {
+            _main.Topmost = !topmost; // (the harness may have put it on top past WPF)
+            _main.Topmost = topmost;
+            RealDrag.Summary(line => Log("A121", line));
         }
 
         // Unfolded in a small window: it grows for the default width, as before; the panel keeps its own.

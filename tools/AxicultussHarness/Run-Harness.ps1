@@ -171,6 +171,9 @@ finally {
             $n = @(Select-String -LiteralPath $log -Pattern "\[$kind\]").Count
             if ($n) { Write-Host "log [$kind]: $n line(s)" }
         }
+        $notRun = @(Select-String -LiteralPath $log -CaseSensitive -Pattern '\] NOTE step not run')
+        $notRun | ForEach-Object { Write-Host $_.Line }
+        if ($notRun) { Write-Host "$($notRun.Count) step(s) not run" }
     }
     if ($state -eq 'changed') { Write-Host 'REAL DATA CHANGED: do not run again before the cause is found'; exit 30 }
     if ($state -eq 'unreadable') { Write-Host 'a real folder could not be read: this run is not checked'; exit 31 }

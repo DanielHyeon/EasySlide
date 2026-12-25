@@ -1,6 +1,7 @@
 // a121: the item settings panel's edge dragged with the REAL pointer (SendInput): wider, narrower again, below the default width
 // down to the least; the pages at the least width; the width kept over a close ("a121") and a start ("a121kept", a run of its own).
-// The pointer is put on the edge only when the edge is the window under it, and goes back to where it was.
+// The pointer is put on the edge only when the edge is the window under it, and goes back to where it was. A step that another
+// window or the user's own mouse keeps from running is a NOTE, no PASS and no FAIL (RealDrag).
 using System;
 using System.Drawing;
 using System.Linq;
@@ -35,41 +36,51 @@ internal static class RealPointer
         if (SendInput(1, [new Input { Flags = flags, Extra = Mark }], Marshal.SizeOf<Input>()) != 1) throw new System.ComponentModel.Win32Exception();
     }
 
-    /// <summary>Presses on the control, moves sideways in steps, lets go. Null, or why nothing was pressed.</summary>
-    internal static async Task<string?> Drag(Control on, int by, int clicks = 1, int gap = 60)
+    /// <summary>Presses on the control, moves sideways in steps, lets go. Nothing is pressed unless the control is under the
+    /// pointer and the app's window at the drag's end too; a pointer moved from outside ends the drag.</summary>
+    internal static async Task<(DragEnd End, string Why)> Drag(Control on, int by, int clicks = 1, int gap = 60)
     {
-        var before = Cursor.Position;
-        if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return "a mouse button is held";
-        var from = on.PointToScreen(new Point(on.Width / 2, on.Height / 3));
+        var home = Cursor.Position;
+        if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return (DragEnd.Moved, "a mouse button is held");
+        var edge = on.PointToScreen(new Point(on.Width / 2, on.Height / 3));
+        nint app = on.FindForm()!.Handle;
+        if (await RealDrag.StillOver(app, edge, edge with { X = edge.X + by }) is { } over) return (DragEnd.Covered, over);
+        string? moved = null;
         try
         {
-            SetCursorPos(from.X, from.Y);
+            SetCursorPos(edge.X, edge.Y);
             await Task.Delay(100);
-            if (WindowFromPoint(Cursor.Position) != on.Handle) return $"another window is over the edge at {from}";
+            if ((moved = RealDrag.MovedFrom(edge)) != null) return (DragEnd.Moved, moved);
+            if (RealDrag.Over(app, edge) is { } late) return (DragEnd.Covered, late);
+            if (WindowFromPoint(edge) != on.Handle) return (DragEnd.Ran, $"another part of the app is at {edge}"); // (a FAIL: nothing was dragged)
             _allowed = on.Handle;
-            for (int click = 0; click < clicks; click++)
+            for (int click = 0; click < clicks && moved == null; click++)
             {
+                var at = edge;
                 Button(2); // MOUSEEVENTF_LEFTDOWN
                 try
                 {
                     await Task.Delay(60); // (as a hand's)
+                    moved = RealDrag.MovedFrom(at);
                     int steps = by == 0 ? 0 : 12;
-                    for (int step = 1; step <= steps; step++)
+                    for (int step = 1; step <= steps && moved == null; step++)
                     {
-                        SetCursorPos(from.X + by * step / steps, from.Y);
+                        at.X = edge.X + by * step / steps;
+                        SetCursorPos(at.X, at.Y);
                         await Task.Delay(20);
+                        moved = RealDrag.MovedFrom(at);
                     }
                 }
                 finally { Button(4); } // MOUSEEVENTF_LEFTUP
                 if (click + 1 < clicks && gap > 0) await Task.Delay(gap);
             }
             await Task.Delay(400);
-            return null;
+            return moved == null ? (DragEnd.Ran, "") : (DragEnd.Moved, moved);
         }
         finally
         {
             _allowed = 0;
-            SetCursorPos(before.X, before.Y);
+            if (moved == null) SetCursorPos(home.X, home.Y); // (else the user has it)
         }
     }
 }
@@ -100,27 +111,40 @@ internal static partial class Program
             form.Bounds = new Rectangle(area.Left, area.Top, Math.Min(area.Width, form.LogicalToDeviceUnits(1500)), Math.Min(area.Height, form.LogicalToDeviceUnits(900)));
             await Pause(600);
 
-            async Task To(int by, int expected, string what)
+            void Note(string line) => Log("A121", line);
+            async Task Set(int width) // the panel as if dragged to this width
             {
-                int was = panel.Width;
-                string? refused = await RealPointer.Drag(grip, by);
+                typeof(FrmMain).GetField("_settingsWanted", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, width == normal ? 0 : width);
+                typeof(FrmMain).GetMethod("FitSettingsPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
+                await Pause(200);
+            }
+
+            async Task To(int start, int by, int expected, string what)
+            {
+                string why = "";
+                if (!await RealDrag.Step(what, () => Set(start), async () =>
+                {
+                    var went = await RealPointer.Drag(grip, by);
+                    why = went.Why;
+                    return went;
+                }, () => Set(expected), Note)) return;
                 await Pause(300);
-                A121(refused == null && Math.Abs(panel.Width - expected) <= 1, refused ?? $"{what}: the real pointer moved {by} px, the panel {was} -> {panel.Width} px ({expected})");
+                A121(why == "" && Math.Abs(panel.Width - expected) <= 1, $"{what}: the real pointer moved {by} px, the panel {start} -> {panel.Width} px ({expected}) {why}");
             }
 
             if (!kept)
             {
                 int minimum = form.MinimumSize.Width;
-                await To(200, normal + 200, "wider");
-                await To(-120, normal + 80, "narrower again");
-                await To(-120, normal - 40, "narrower than the default");
-                await To(-400, least, "past the least");
+                await To(normal, 200, normal + 200, "wider");
+                await To(normal + 200, -120, normal + 80, "narrower again");
+                await To(normal + 80, -120, normal - 40, "narrower than the default");
+                await To(normal - 40, -400, least, "past the least");
                 A121(form.MinimumSize.Width == minimum, $"the window's least width {form.MinimumSize.Width} as before ({minimum})");
                 form.WindowState = FormWindowState.Maximized;
                 await Pause(800);
                 A121(panel.Width == least, $"maximized: {panel.Width} px ({least})");
-                await To(150, least + 150, "maximized, wider");
-                await To(-400, least, "maximized, past the least");
+                await To(least, 150, least + 150, "maximized, wider");
+                await To(least + 150, -400, least, "maximized, past the least");
                 form.WindowState = FormWindowState.Normal;
                 await Pause(800);
                 await A121Pages(form, panel);
@@ -144,21 +168,27 @@ internal static partial class Program
                 grip.SplitterMoved += (_, _) => seen.Add($"moved, {panel.Width} px");
                 foreach (int gap in new[] { 60, 0, 60, 0 }) // (0: the second press comes while the first release is handled)
                 {
-                    seen.Clear();
-                    string? refused = await RealPointer.Drag(grip, 0, clicks: 2, gap: gap);
-                    await Pause(300);
-                    A121(refused == null && panel.Width == normal, refused ?? $"a real double click, {gap} ms between: {panel.Width} px, the default {normal} [{string.Join("; ", seen)}]");
-                    await RealPointer.Drag(grip, -400);
-                    await Pause(300);
-                    if (panel.Width != least) A121(false, $"not narrow again: {panel.Width} px");
+                    string why = "", what = $"a real double click, {gap} ms between";
+                    if (await RealDrag.Step(what, () => Set(least), async () =>
+                    {
+                        seen.Clear();
+                        var went = await RealPointer.Drag(grip, 0, clicks: 2, gap: gap);
+                        why = went.Why;
+                        return went;
+                    }, () => Set(normal), Note))
+                    {
+                        await Pause(300);
+                        A121(why == "" && panel.Width == normal, $"{what}: {panel.Width} px, the default {normal} [{string.Join("; ", seen)}] {why}");
+                    }
+                    await To(normal, -400, least, "narrow again");
                 }
-                await RealPointer.Drag(grip, 0, clicks: 2);
-                await Pause(300);
+                await Set(normal);
                 Picture(form, "a121-default");
             }
         }
         finally
         {
+            RealDrag.Summary(line => Log("A121", line));
             form.TopMost = top;
             form.WindowState = FormWindowState.Normal;
             form.Bounds = bounds;

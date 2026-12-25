@@ -72,6 +72,8 @@ $pptAfter = @(Get-Process POWERPNT -ErrorAction SilentlyContinue).Count
 "POWERPNT before=$pptBefore after=$pptAfter"
 $fails = if (Test-Path $log) { @(Select-String -LiteralPath $log -CaseSensitive -Pattern $FailLine) } else { @('no log') }
 $exit = Get-RunExit -DataChanged $dataChanged -DriverExit $p.ExitCode -OwnPowerPoint ($pptOwn.Count -gt 0) -Fails $fails.Count
-"result: exit $exit ($($fails.Count) FAIL line(s), real data changed: $dataChanged, driver exit $($p.ExitCode))"
+$notRun = if (Test-Path $log) { @(Select-String -LiteralPath $log -CaseSensitive -Pattern '> NOTE step not run') } else { @() }
+$notRun | ForEach-Object { $_.Line }
+"result: exit $exit ($($fails.Count) FAIL line(s), $($notRun.Count) step(s) not run, real data changed: $dataChanged, driver exit $($p.ExitCode))"
 if ($exit -ne 0) { exit $exit }
 $global:LASTEXITCODE = 0
