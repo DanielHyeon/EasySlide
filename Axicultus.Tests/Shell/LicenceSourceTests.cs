@@ -53,6 +53,7 @@ public sealed class LicenceSourceTests
         ["LoadWorshipListAsync"] = "opens a list",
         ["SetCurrentWorshipList"] = "the notes of a list that was opened or saved",
         ["ApplySessionFormat"] = "the look of a list that was opened; ApplySessionTemplateAsync asks",
+        ["LeaveListOfFormerFolder"] = "takes the name off a list of another working folder, so that no list is written",
         ["SaveWorshipListAsTemplateAsync"] = "writes a new template file and changes no list; ApplySessionTemplateAsync asks",
     };
 

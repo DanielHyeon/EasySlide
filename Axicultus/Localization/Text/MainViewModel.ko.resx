@@ -486,5 +486,7 @@
   <data name="ItemHasNoEditor" xml:space="preserve"><value>'{0}' 항목은 이 앱에서 편집할 수 없습니다.</value></data>
   <data name="PassageNotInVersion" xml:space="preserve"><value>{0}에 이 구절이 없어 항목을 바꾸지 않았습니다.</value></data>
   <data name="InfoScreenHasChords" xml:space="preserve"><value>코드가 있거나 다시 쓸 수 없는 정보 화면 파일입니다. Axicultuss에서 편집하세요.</value></data>
-  <data name="SettingNotSaved" xml:space="preserve"><value>설정을 저장하지 못했습니다: {0}</value></data>
+  <data name="SettingNotSaved" xml:space="preserve"><value>설정을 파일에 저장하지 못했습니다. 바꾼 설정은 지금 적용되어 있고, 다음 설정 변경 때 다시 저장합니다: {0}</value></data>
+  <data name="ListOfAnotherFolder" xml:space="preserve"><value>작업 폴더가 바뀌었습니다. 화면의 항목('{0}')은 새 폴더의 목록이 아니며 자동으로 저장되지 않습니다. 목록을 열거나 이름을 정해 저장하세요.</value></data>
+  <data name="EditedRowGone" xml:space="preserve"><value>편집하던 항목이 예배 순서에서 바뀌었거나 없어져 저장하지 않았습니다. 입력한 내용을 복사하고 편집 창을 다시 여세요.</value></data>
 </root>

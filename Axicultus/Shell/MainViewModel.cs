@@ -741,6 +741,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     internal void ApplySessionFormat(string format)
     {
+        RestoreShowKeySettings(); // (what a key changed for the show is no value to come back over this format)
         SessionFormatTemplate.Transfer(_settings, format, load: true);
         _sessionTemplateFormat = format;
     }
@@ -756,24 +757,40 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return !WorshipListHasUnsavedChanges;
     }
 
-    internal string GetSessionFormat() => SessionFormatTemplate.Transfer(_settings, _sessionTemplateFormat, load: false);
+    internal string GetSessionFormat() => SessionFormatTemplate.Transfer(SettingsWithoutShowKeys(), _sessionTemplateFormat, load: false);
 
     private string _knownListFormat = "";
 
     // FrmMain keeps the default formats in the list and saves the list at each change of one (ApplyDefaultData). A list
-    // that kept its old formats would put them back over the change at the next start. The reset of all settings and a
-    // change of the working folder leave the list file as it is.
+    // that kept its old formats would put them back over the change at the next start. The reset of all settings leaves
+    // the list file as it is.
     private void SaveListWithChangedFormat(SettingsChangedEventArgs args)
     {
         var format = GetSessionFormat();
         if (format == _knownListFormat) return;
         _knownListFormat = format;
-        if (_replacingQueue || args.Source != SettingsChangeSource.User || ContainsKey(args.ChangedKeys, AxicultusSettingKeys.WorkingFolder.Id)
+        if (_replacingQueue || args.Source != SettingsChangeSource.User
             || string.IsNullOrWhiteSpace(CurrentWorshipListName) || !ListEditsAllowed) return;
         _sessionTemplateFormat ??= ""; // the list has a format of its own from now on (WriteWorshipListAsync)
         _queueRevision++;
         WorshipListHasUnsavedChanges = true;
         HasPendingWorshipListSave = true;
+    }
+
+    // The open list is a file of the working folder it was read from. In another folder its name can be another list's: the
+    // rows stay on screen without a name, so nothing is saved over that one until the operator opens a list or names this one.
+    private void LeaveListOfFormerFolder(SettingsChangedEventArgs args)
+    {
+        static string Full(string folder) => string.IsNullOrWhiteSpace(folder) ? "" : Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        if (!ContainsKey(args.ChangedKeys, AxicultusSettingKeys.WorkingFolder.Id) || string.IsNullOrWhiteSpace(CurrentWorshipListName)
+            || string.Equals(Full(args.Previous.General.WorkingFolder), Full(args.Current.General.WorkingFolder), StringComparison.OrdinalIgnoreCase)) return;
+        string name = CurrentWorshipListName;
+        // Notes typed a moment ago are in no file yet; they go to the unnamed session unless it has notes of its own.
+        if (HasPendingWorshipListSave && _listNotes.Length > 0 && SessionNotes.GetNotes(UnnamedSessionKey).Length == 0)
+            SessionNotes.SetNotes(UnnamedSessionKey, _listNotes);
+        HasPendingWorshipListSave = false; // (WorshipListHasUnsavedChanges stays: closing asks)
+        SetCurrentWorshipList("", null);
+        TellAfterTheCommand(UiText.Format("MainViewModel", "ListOfAnotherFolder", name));
     }
 
     internal async Task OpenLegacySessionAsync(string name, string xml, bool importCopy = false)
@@ -10574,9 +10591,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // Told again when the command that made the change is done: many write their own words ("... on") after it.
-    private void OnSettingNotSaved(string reason)
+    private void TellAfterTheCommand(string text)
     {
-        void Tell() => StatusText = UiText.Format("MainViewModel", "SettingNotSaved", reason);
+        void Tell() => StatusText = text;
         Tell();
         System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(Tell);
     }
@@ -10609,6 +10626,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.JumpToA.Id)
             || ContainsKey(args.ChangedKeys, AxicultusSettingKeys.JumpToB.Id)
             || ContainsKey(args.ChangedKeys, AxicultusSettingKeys.JumpToC.Id))
+    private void OnSettingNotSaved(string reason) => TellAfterTheCommand(UiText.Format("MainViewModel", "SettingNotSaved", reason));
+
             Library.RefreshJumpFolders();
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.IsMonitorWide.Id))
             OnPropertyChanged(nameof(SampleScreenHeight));
@@ -10619,6 +10638,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RefreshLibraryFormatting();
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.PreviewAreaShowNotations.Id))
         {
+        // The operator's own change of a default during the show: the end of the show leaves it as it is.
+        if (args.Source != SettingsChangeSource.User) _showKeySavedSettings = null;
+        else if (!_showKeyPressed && _showKeySavedSettings is { } saved)
+            foreach (string key in args.ChangedKeys) saved.Remove(key);
+        LeaveListOfFormerFolder(args);
             OnPropertyChanged(nameof(PreviewAreaShowNotations));
             RebuildPreviewLyricsPages();
         }
@@ -10982,8 +11006,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private RelayCommand ShowKey<T>(System.Windows.Input.ICommand toggle, SettingKey<T> key) where T : notnull => new(() =>
     {
         if (!IsShowRunning) return;
-        (_showKeySavedSettings ??= new Dictionary<string, object>(StringComparer.Ordinal)).TryAdd(key.Id, _settings.Get(key));
-        if (toggle.CanExecute(null)) toggle.Execute(null);
+        (_showKeySavedSettings ??= new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)).TryAdd(key.Id, _settings.Get(key));
+        _showKeyPressed = true;
+        try { if (toggle.CanExecute(null)) toggle.Execute(null); }
+        finally { _showKeyPressed = false; }
     });
 
     private void RestoreShowKeySettings()
@@ -11022,6 +11048,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task SaveAppearanceTemplateAsync()
     {
         var name = NewAppearanceTemplateName?.Trim();
+    private bool _showKeyPressed;
+
+    /// <summary>The settings with the operator's own values where a key changed one for the running show: what a list, a
+    /// template or an item's defaults may take.</summary>
+    internal ISettingsService SettingsWithoutShowKeys()
+    {
+        if (_showKeySavedSettings is not { Count: > 0 } saved || _settings is not SettingsService own) return _settings;
+        var draft = own.BeginEdit(); // (never committed)
+        draft.SetValues(saved);
+        return draft;
+    }
+
         if (string.IsNullOrEmpty(name))
         {
             StatusText = UiText.Get("MainViewModel", "EnterTemplateName");
@@ -11032,7 +11070,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var overwrote = AppearanceTemplateNames.Contains(name);
         try
         {
-            await _appearanceTemplates.SaveAsync(name, LyricsAppearanceTemplate.Capture(_settings)).ConfigureAwait(true);
+            await _appearanceTemplates.SaveAsync(name, LyricsAppearanceTemplate.Capture(SettingsWithoutShowKeys())).ConfigureAwait(true);
             RefreshAppearanceTemplateNames();
             SelectedAppearanceTemplate = name;
             NewAppearanceTemplateName = "";
@@ -11067,7 +11105,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            template.ApplyTo(_settings);
+            RestoreShowKeySettings(); // (as in ResetOutputAppearance)
+            var draft = (_settings as SettingsService)?.BeginEdit();
+            template.ApplyTo(draft ?? _settings);
+            draft?.CommitEdit();
             RefreshActiveAppearance(); // 인스펙터 표시(색·정렬·크기·효과 등) 동기화
             StatusText = UiText.Format("MainViewModel", "AppearanceTemplateApplied", name);
         }
@@ -11084,41 +11125,45 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ResetOutputAppearance()
     {
         // ① 템플릿 커버 키.
-        LyricsAppearanceTemplate.Defaults.ApplyTo(_settings);
+        LyricsAppearanceTemplate.Defaults.ApplyTo(target);
 
         // ② 템플릿 밖 출력 모양 키 — "기본값으로 복원"이 전체를 뜻하도록 함께 리셋(인스펙터 같은 패널의 전환·배경·영역표시 등).
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionKind, AxicultusSettingKeys.LyricsMonitorTransitionKind.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, AxicultusSettingKeys.LyricsMonitorTransitionDurationMs.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundMode, AxicultusSettingKeys.LyricsMonitorBackgroundMode.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundImagePath, AxicultusSettingKeys.LyricsMonitorBackgroundImagePath.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorRegionDisplay, AxicultusSettingKeys.LyricsMonitorRegionDisplay.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorEmphasisChorusOnly, AxicultusSettingKeys.LyricsMonitorEmphasisChorusOnly.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorCapoZero, false);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorInterlace, AxicultusSettingKeys.LyricsMonitorInterlace.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, AxicultusSettingKeys.LyricsMonitorShowDisplayPanel.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorPanelTransparent, AxicultusSettingKeys.LyricsMonitorPanelTransparent.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorPanelTextColorFollowRegion1, AxicultusSettingKeys.LyricsMonitorPanelTextColorFollowRegion1.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorPanelTextColorArgb, AxicultusSettingKeys.LyricsMonitorPanelTextColorArgb.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorPanelBold, AxicultusSettingKeys.LyricsMonitorPanelBold.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorPanelItalic, AxicultusSettingKeys.LyricsMonitorPanelItalic.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorPanelUnderline, AxicultusSettingKeys.LyricsMonitorPanelUnderline.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorPanelShadow, AxicultusSettingKeys.LyricsMonitorPanelShadow.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorPanelOutline, AxicultusSettingKeys.LyricsMonitorPanelOutline.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowItemNumber, AxicultusSettingKeys.LyricsMonitorShowItemNumber.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowCopyright, AxicultusSettingKeys.LyricsMonitorShowCopyright.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowNextItem, AxicultusSettingKeys.LyricsMonitorShowNextItem.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorTransitionKind, AxicultusSettingKeys.LyricsMonitorTransitionKind.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, AxicultusSettingKeys.LyricsMonitorTransitionDurationMs.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorBackgroundMode, AxicultusSettingKeys.LyricsMonitorBackgroundMode.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorBackgroundImagePath, AxicultusSettingKeys.LyricsMonitorBackgroundImagePath.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorRegionDisplay, AxicultusSettingKeys.LyricsMonitorRegionDisplay.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorEmphasisChorusOnly, AxicultusSettingKeys.LyricsMonitorEmphasisChorusOnly.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorCapoZero, false);
+        target.Set(AxicultusSettingKeys.LyricsMonitorInterlace, AxicultusSettingKeys.LyricsMonitorInterlace.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, AxicultusSettingKeys.LyricsMonitorShowDisplayPanel.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorPanelTransparent, AxicultusSettingKeys.LyricsMonitorPanelTransparent.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorPanelTextColorFollowRegion1, AxicultusSettingKeys.LyricsMonitorPanelTextColorFollowRegion1.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorPanelTextColorArgb, AxicultusSettingKeys.LyricsMonitorPanelTextColorArgb.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorPanelBold, AxicultusSettingKeys.LyricsMonitorPanelBold.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorPanelItalic, AxicultusSettingKeys.LyricsMonitorPanelItalic.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorPanelUnderline, AxicultusSettingKeys.LyricsMonitorPanelUnderline.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorPanelShadow, AxicultusSettingKeys.LyricsMonitorPanelShadow.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorPanelOutline, AxicultusSettingKeys.LyricsMonitorPanelOutline.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorShowItemNumber, AxicultusSettingKeys.LyricsMonitorShowItemNumber.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorShowCopyright, AxicultusSettingKeys.LyricsMonitorShowCopyright.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorShowNextItem, AxicultusSettingKeys.LyricsMonitorShowNextItem.DefaultValue);
         // 전역 출력 글꼴명도 함께 기본(테마 상속)으로 — "전체" 복원이 글꼴까지 포함하도록.
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorFontFamily, AxicultusSettingKeys.LyricsMonitorFontFamily.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorFontFamily2, AxicultusSettingKeys.LyricsMonitorFontFamily2.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorTextColor2Argb, AxicultusSettingKeys.LyricsMonitorTextColor2Argb.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorRegion2Alignment, AxicultusSettingKeys.LyricsMonitorRegion2Alignment.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorRegion2Bold, AxicultusSettingKeys.LyricsMonitorRegion2Bold.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorRegion2Italic, AxicultusSettingKeys.LyricsMonitorRegion2Italic.DefaultValue);
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorRegion2Underline, AxicultusSettingKeys.LyricsMonitorRegion2Underline.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorFontFamily, AxicultusSettingKeys.LyricsMonitorFontFamily.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorFontFamily2, AxicultusSettingKeys.LyricsMonitorFontFamily2.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorTextColor2Argb, AxicultusSettingKeys.LyricsMonitorTextColor2Argb.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorRegion2Alignment, AxicultusSettingKeys.LyricsMonitorRegion2Alignment.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorRegion2Bold, AxicultusSettingKeys.LyricsMonitorRegion2Bold.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorRegion2Italic, AxicultusSettingKeys.LyricsMonitorRegion2Italic.DefaultValue);
+        target.Set(AxicultusSettingKeys.LyricsMonitorRegion2Underline, AxicultusSettingKeys.LyricsMonitorRegion2Underline.DefaultValue);
+        draft?.CommitEdit();
 
         RefreshActiveAppearance(); // 인스펙터 표시(색·정렬·크기·효과·전환·배경·영역표시·글꼴 등) 동기화
         StatusText = UiText.Get("MainViewModel", "AppearanceDefaultsRestored");
     }
+        RestoreShowKeySettings(); // (a key's value for the running show ends here: no later end of the show undoes the reset)
+        var draft = (_settings as SettingsService)?.BeginEdit(); // one change of all keys: the file and the output follow once
+        ISettingsService target = draft ?? _settings;
 
     private void DeleteAppearanceTemplate()
     {
@@ -11961,7 +12006,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             [AxicultusSettingKeys.DefaultMediaFormat.Id] = options?.ApplyTo("") ?? ""
         });
         if (!result.Succeeded) { StatusText = UiText.Get("MainViewModel", "DefaultMediaSaveFailed"); return; }
-        NotifyDefaultMediaProperties();
         StatusText = options is { Mode: 1 or 3 } ? UiText.Get("MainViewModel", "DefaultMediaSaved") : string.IsNullOrWhiteSpace(normalized)
             ? UiText.Get("MainViewModel", "DefaultMediaCleared")
             : UiText.Format("MainViewModel", "DefaultMedia", Path.GetFileName(normalized));
@@ -11996,6 +12040,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = UiText.Format("MainViewModel", "LyricsSize", next);
     }
 
+        if (result.Succeeded || result.HoldsForThisRun) NotifyDefaultMediaProperties();
     /// <summary>가사 폰트 크기 직접 수치 입력(TextBox 양방향 바인딩). 범위 밖 값은 클램프되고 입력 박스가 자동 보정된다.</summary>
     public int LyricsFontSizeInput
     {
