@@ -5291,7 +5291,7 @@ public partial class MainWindow : Window
         try
         {
             var place = PlaceOf(this, BrowserRow.ActualHeight, WorshipQueueRow.ActualHeight);
-            SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth, ItemSettingsLeastWidth,
+            SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth, ItemSettingsDefaultWidth,
                 _livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height), place);
         }
         catch (Exception ex)

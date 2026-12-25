@@ -16,6 +16,10 @@ namespace Axicultus.Tests;
 public sealed class DesktopTooSmallException(int needed)
     : Exception($"the desktop is {SystemInformation.MaxWindowTrackSize.Width} wide; the test needs {needed}");
 
+/// <summary>The desktop does not let the test do what it checks (another program's drag runs, or its window lies over the test's).
+/// Skipped in the same way, with the reason given.</summary>
+public sealed class DesktopRefusesException(string reason) : Exception(reason);
+
 [XunitTestCaseDiscoverer("Axicultus.Tests.DesktopFactDiscoverer", "Axicultuss.Tests")]
 public sealed class DesktopFactAttribute : FactAttribute;
 
@@ -55,10 +59,11 @@ public sealed class DesktopTestCase : XunitTestCase
     internal sealed class SkipBus(IMessageBus bus) : IMessageBus
     {
         internal int Skipped;
+        private static readonly string?[] Reasons = [typeof(DesktopTooSmallException).FullName, typeof(DesktopRefusesException).FullName];
 
         public bool QueueMessage(IMessageSinkMessage message)
         {
-            if (message is ITestFailed failed && Array.IndexOf(failed.ExceptionTypes, typeof(DesktopTooSmallException).FullName) is >= 0 and var at)
+            if (message is ITestFailed failed && Array.FindIndex(failed.ExceptionTypes, type => Array.IndexOf(Reasons, type) >= 0) is >= 0 and var at)
             {
                 Skipped++;
                 message = new TestSkipped(failed.Test, failed.Messages[at]);
