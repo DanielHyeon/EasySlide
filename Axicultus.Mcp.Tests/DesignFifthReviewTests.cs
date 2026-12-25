@@ -428,6 +428,8 @@ public partial class DesignTests
         byte[] With(string font) => HiddenDrafts.InChart(HiddenDrafts.Chart(original), x => x.Replace("<a:p><a:r>", $"<a:p><a:pPr>{BulletDrafts.In(font, "•")}</a:pPr><a:r>"));
         Assert.Contains(Rule, Refusal(With("Arial"), With("Wingdings")));
         Assert.Contains("the content of a chart changed", Refusal(With("Arial"), With("Courier New")));
+        byte[] OfTheText(string font) => HiddenDrafts.InChart(HiddenDrafts.Chart(original), x => x.Replace("<a:p><a:r>", $"<a:p><a:pPr>{font}<a:buChar char=\"•\"/></a:pPr><a:r>"));
+        Assert.Contains("the content of a chart changed", Refusal(OfTheText(""), OfTheText("<a:buFontTx/>")));
     }
 }
 
