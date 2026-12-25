@@ -210,21 +210,21 @@ internal static partial class Program
         await Pause(300);
     }
 
-    // A PowerPoint deck and a video in the panel, high and low windows: nothing is cut at the least width that is whole at 260 DIP.
+    // A Bible passage, a PowerPoint deck and a video in the panel, high and low windows: nothing is cut at the least width that is whole at 260 DIP.
     private static async Task A121Items(FrmMain form, Panel panel)
     {
         var order = Field<ListView>(form, "WorshipListItems")!;
-        int deck = order.Items.Cast<ListViewItem>().ToList().FindIndex(item => item.SubItems.Count > 1 && item.SubItems[1].Text is ['P', .. var path]
-            && path.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(path));
-        if (deck < 0) A121(false, "no PowerPoint deck in the copy's worship list");
-        else
+        foreach (var (kind, type) in new[] { ("bible", "B"), ("deck", "P") })
         {
+            int row = order.Items.Cast<ListViewItem>().ToList().FindIndex(item => item.SubItems.Count > 1 && item.SubItems[1].Text is var id && id.StartsWith(type)
+                && (type == "B" || id.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(id[1..])));
+            if (row < 0) { A121(false, $"no {kind} in the copy's worship list"); continue; }
             order.SelectedItems.Clear();
-            order.Items[deck].Selected = order.Items[deck].Focused = true;
-            Mouse(order, "OnMouseUp", 1, order.Items[deck].Bounds.X + 4, order.Items[deck].Bounds.Y + 2);
-            await Until(() => Gf.PreviewItem.Type == "P", 60_000);
+            order.Items[row].Selected = order.Items[row].Focused = true;
+            Mouse(order, "OnMouseUp", 1, order.Items[row].Bounds.X + 4, order.Items[row].Bounds.Y + 2);
+            await Until(() => Gf.PreviewItem.Type == type, 60_000);
             await Settle(5000); // (its slides drawn)
-            await A121Cut(form, panel, "deck", "P");
+            await A121Cut(form, panel, kind, type);
         }
         object?[] load = [Gf.PreviewItem, "M" + System.IO.Path.Combine(System.IO.Path.GetTempPath(), "a121 video.mp4"), "", 1, "a121 video", false];
         typeof(FrmMain).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic).First(m => m.Name == "LoadItem" && m.GetParameters().Length == load.Length).Invoke(form, load);
