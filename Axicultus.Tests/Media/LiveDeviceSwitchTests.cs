@@ -21,6 +21,7 @@ public sealed class LiveDeviceSwitchTests
         using var service = new MediaPlaybackService(bridge);
         service.LoadLiveCamera(TimeSpan.Zero);
         service.Play();
+        service.MarkSent("camera row");
         var previous = service.Current;
         var chosen = new InputDevice("camera-path", "강대상", 7);
         var switching = service.SwitchLiveCameraAsync(chosen, "projector", CancellationToken.None);
@@ -32,6 +33,7 @@ public sealed class LiveDeviceSwitchTests
             Assert.Equal(chosen.Id, service.Current.CameraDevicePath);
             Assert.Equal(MediaPlaybackState.Playing, service.Current.State);
             Assert.Equal("<<Capture>>7", service.Current.Source);
+            Assert.Null(service.Current.SentFor); // (a128: this camera was not sent for that row)
         }
         else
         {

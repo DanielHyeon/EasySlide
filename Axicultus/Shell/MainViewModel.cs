@@ -7287,7 +7287,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (Media.State == MediaPlaybackState.Stopped && IsShowRunning && _output.Current.IsOpen
                 && Media.HasFilePlayback && !Media.HasSoundFile && !IsLiveItemsOwnClip) Media.Unload();
             else LoadSelectedMediaAgain();
-            if (Media.State == MediaPlaybackState.Playing && IsShowRunning && OutputItem is { } live && live.Id == _liveItemId) MarkSentMedia(live);
+            if (Media.State == MediaPlaybackState.Playing && OutputItem is { } live) MarkSentMedia(live);
             // Whichever button or key started it: a sound file shows nothing else of itself.
             if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile)
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));

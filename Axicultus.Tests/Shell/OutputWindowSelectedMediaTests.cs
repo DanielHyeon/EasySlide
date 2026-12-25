@@ -435,6 +435,16 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     });
 
     [Fact]
+    public void ASoundFileThatOpensTheDirectShowWay_HasNoPictureOverItsTitle() => Run(s =>
+    {
+        s.GoLive(s.Mp3);
+        s.Window.Scene.OutputCameraImage.Source = Pixel();
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
     public void AHiddenClipKeepsItsRoom() => Run(s =>
     {
         s.Vm.SelectedItem = s.Clip;

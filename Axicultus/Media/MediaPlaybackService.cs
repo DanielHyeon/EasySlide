@@ -165,10 +165,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
         TryUpdate(snapshot, () => _backend.Load(snapshot));
     }
 
-    public void MarkSent(string liveItemId)
-    {
-        if (Current.State != MediaPlaybackState.Empty) Update(Current with { SentFor = liveItemId });
-    }
+    public void MarkSent(string liveItemId) => Update(Current with { SentFor = liveItemId });
 
     internal void ReportFilePosition(string source, TimeSpan position, TimeSpan duration)
     {

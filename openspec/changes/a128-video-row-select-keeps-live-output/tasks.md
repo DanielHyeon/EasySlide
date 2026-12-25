@@ -6,7 +6,7 @@
 - [x] 1.4 A clip that plays or is paused keeps going when another row is selected, as before. The key table of a116 is unchanged (`MediaKeys.cs` untouched).
 - [x] 2.1 Whole Axicultus.Tests suite; Debug and Release 0 errors.
 - [x] 2.2 WPF harness on an isolated copy (lock held): a phase `a128` that reads the audience's screen for the scenarios of the spec; `liveview` compared with main's lines.
-- [ ] 2.3 One independent review of the net change.
+- [ ] 2.3 One independent review of the net change. (Done once on e0b83eb0; the fixes after it are not reviewed.)
 - [ ] 2.4 Try by hand on the real second screen: a song live, select a video row, look at the audience's screen; then play.
 
 ## State (2026-12-26)
@@ -14,7 +14,18 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 
 - The fault shows in the full app on unchanged code: a selected video row turns the audience's screen black (90 % with the display panel, 100 % without), also over a PowerPoint show (73 %), after Black or Clear is taken off, with the output window open and no show, and after F11 when the next row is a video. An mp3 row and a camera row change nothing.
 - Cause: `ApplySelectedItemContentAsync` loads the selected clip into the output window's player (since 7e4b8b2f, for the preview's play button), and a loaded player that has not played draws black.
-- Fix: the clip is still loaded at the selection; `OutputWindow.UpdateClipShown` shows it from play on, or when its own row goes live. Axicultuss loads only its preview at a selection.
+- Fix: the clip is still loaded at the selection. ONE rule (`OutputWindow.UpdateClipShown`): the clip is visible only (a) while it plays or is paused, or (b) while the row it was sent or played for is the live item. The loaded clip carries that row (`MediaPlaybackSnapshot.SentFor`, set by `MainViewModel.MarkSentMedia`). Axicultuss loads only its preview at a selection.
+- Review of e0b83eb0: FIX FIRST. Findings 1, 2, 4 and 6 are closed by the rule, 7 by tests; 5 (a row sent under Black or Clear) stays as on main.
 - The start after a selection did not get slower beyond the spread of the runs (six medians of 10 each, to the picture: main 40-45 ms, with the fix 39-54 ms).
 - d9bb34e1 of a124 (no test starts a real drag) is cherry-picked here: a run of the suite hung in a real drag on 2026-12-26.
 - Open: 2.3 and 2.4. Known limit, as on main: a live media row whose clip was stopped loses its last picture when another row is selected, because there is one player. A question for the user.
+
+## Join with a124
+- Conflicts: `Axicultus/OutputWindow.xaml.cs` (`MediaChanged`, `OnSceneChanging`) and `tools/AxicultusHarness/Program.cs` (the phase list: keep both).
+- `MediaChanged`: `UpdateClipShown(); UpdateCameraPanel(); LookAtNextFrame();`. `OnSceneChanging`: take a124's (`KeepOldScreen`); the condition of a128 there goes, and with it the field `_clipShown` can become a local.
+- Keep `UpdateClipShown` and its calls in `AttachMedia` and as the first line of `OnSceneChanged`.
+- In `FrameDrawn` the line must become `_mediaWasDrawn = Scene.MediaHost.Visibility == Visibility.Visible && (OutputMediaElement is { HasVideo: true, Source: not null } || OutputCameraImage.Source is not null);`. Not `_clipShown && (...)`: it fails a124's `AfterALiveCameraNoOldFrameIsKept`.
+- `ACrossTransition_KeepsTheOldPicture_UnlessAClipIsOnTheScreen` runs a real clip and lets frames through, as a124 needs it.
+
+## Join with a123 (and a126, which holds it)
+- `IMediaPlaybackService`/`MediaPlaybackViewModel`: a new member each beside `Load`; keep both. `MainViewModel`: `MarkSentMedia(...)` stays right after `GoLive`/`UpdateHiddenContent`, a123's `NameMediaDisplay()` right before.
