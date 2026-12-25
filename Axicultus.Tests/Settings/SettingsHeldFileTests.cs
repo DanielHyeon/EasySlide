@@ -152,6 +152,7 @@ public sealed class SettingsHeldFileTests : IDisposable
         Open().Get(size).Should().Be(size.DefaultValue);
         Open().Get(AxicultusSettingKeys.CurrentWorshipListName).Should().Be("Christmas");
         Open().Get(AxicultusSettingKeys.JumpToA).Should().Be(how == "reset in the options window" ? AxicultusSettingKeys.JumpToA.DefaultValue : 3);
+        Open().Current.Shortcuts.ContainsKey("live.previous").Should().Be(how != "reset in the options window");
     }
 
     // A shortcut of the operator's that the file has and the defaults do not.
