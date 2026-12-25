@@ -9227,14 +9227,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => PreviewItem is { } item && IsPerItemFormattable(item);
 
     /// <summary>
-    /// 항목별 서식(색·정렬·크기·글꼴·배경·강조)을 적용할 수 있는 항목인지 — <b>곡·성경 구절·텍스트 파일</b>이고 본문(가사/구절)이 있을 때.
-    /// 선택 항목 게이트(<see cref="CanEditSelectedItemColor"/>)와 전 항목 일괄 적용이 같은 기준을 쓰도록 한 곳에 모은다(중복 방지).
-    /// </summary>
-    private static bool IsPerItemFormattable(LiveQueueItem item)
-        => (LiveItemKindMatcher.IsSong(item.Kind) || LiveItemKindMatcher.IsBible(item.Kind) || IsExternalTextFileItem(item))
-            && !string.IsNullOrWhiteSpace(item.Lyrics);
-
-    /// <summary>
     /// "이 항목 서식 모두 지우기"를 누를 수 있는지 — 서식 편집 대상(곡·성경)이면서 실제로 지울 항목별 서식(FormatData)이 있을 때만.
     /// 서식이 없으면 지울 게 없어 비활성(불필요한 재송출 방지).
     /// </summary>

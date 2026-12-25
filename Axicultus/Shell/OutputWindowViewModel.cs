@@ -217,7 +217,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         _settings?.SettingsChanged += OnSettingsChanged;
 
         // 전환(페이드) 설정을 초기 적용 — 설정 미주입(테스트)이면 기본 250ms 유지.
-        ApplyTransitionSettings();
+        ApplyTransitionSettings(itemChange: true, _session);
 
         _scene = CreateScene();
         ApplyScene(_scene);
@@ -226,16 +226,18 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     // 출력 장면 전환 페이드 길이를 설정에서 읽어 ContentFadeDuration 에 반영한다(FrmMain 전환 효과).
     // 페이드 off 면 0(즉시 컷), on 이면 설정한 ms. 설정 미주입이면 기본값을 유지한다.
     // Item and slide changes have a transition each; one named "None" cuts, as in FrmLaunchShow (a124).
-    private void ApplyTransitionSettings(bool itemChange = true)
+    // An item's own transition goes before the list's; a name this app does not know does not (a127).
+    private void ApplyTransitionSettings(bool itemChange, LiveSessionSnapshot session)
     {
         if (_settings is null)
         {
             return;
         }
 
-        ContentTransitionKind = MainViewModel.StoredTransitionMotion(
+        var listKind = MainViewModel.StoredTransitionMotion(
             _settings.Get(itemChange ? AxicultusSettingKeys.LyricsMonitorItemTransitionName : AxicultusSettingKeys.LyricsMonitorSlideTransitionName),
             _settings.Get(itemChange ? AxicultusSettingKeys.LyricsMonitorTransitionKind : AxicultusSettingKeys.LyricsMonitorSlideTransitionKind));
+        ContentTransitionKind = MainViewModel.StoredTransitionMotion(itemChange ? session.ItemTransitionName : session.SlideTransitionName, listKind);
         var useFade = _settings.Get(AxicultusSettingKeys.LyricsMonitorUseFadeTransition);
         var durationMs = _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs);
         ContentFadeDuration = useFade && durationMs > 0 && ContentTransitionKind != LyricsTransitionKind.None
@@ -1006,6 +1008,12 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         // 새 콘텐츠를 적용하기 전에 전환 효과 종류부터 정한다 — 항목이 바뀌면(곡→곡) 항목 전환,
         // 같은 항목 안에서 절·슬라이드만 바뀌면 슬라이드 전환(FrmMain 항목 vs 슬라이드 전환 분리).
         UpdateContentTransitionKindForChange(snapshot);
+        // The live item's transition chosen in the panel is for its next change: nothing on the screen moves now (a127).
+        if (snapshot != _session && snapshot == _session with { ItemTransitionName = snapshot.ItemTransitionName, SlideTransitionName = snapshot.SlideTransitionName })
+        {
+            _session = snapshot;
+            return;
+        }
         RaiseSceneChanging(snapshot, isStep: ContentOf(snapshot) != ContentOf(_session)); // before the picture below changes: the view keeps the old frame
         _session = snapshot;
         OnPropertyChanged(nameof(MessageAlert));
@@ -1071,7 +1079,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         var itemChanged = !string.IsNullOrEmpty(newId)
             && !string.Equals(newId, _previousLiveItemId, StringComparison.Ordinal);
 
-        ApplyTransitionSettings(itemChanged);
+        ApplyTransitionSettings(itemChanged, snapshot);
 
         _previousLiveItemId = newId;
     }
@@ -1829,7 +1837,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         // 전환(페이드) 설정 변경은 다음 장면 전환부터 즉시 반영 — 텍스트 재계산은 불필요하고 페이드 길이만 갱신.
         if (ContainsTransitionSetting(args.ChangedKeys))
         {
-            ApplyTransitionSettings();
+            ApplyTransitionSettings(itemChange: true, _session);
         }
     }
 
