@@ -106,6 +106,22 @@ public partial class MainViewModelTests
         sut.WorshipListProblems.Should().ContainSingle();
     }
 
+    // An old list has the path in the row's id and a title of its own: the title is no text of the file either.
+    [Theory]
+    [InlineData("I")]
+    [InlineData("T")]
+    [InlineData("W")]
+    public async Task RowOfAFileThatIsGone_WithATitleOfItsOwn_ShowsNoWords(string code)
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry(code + @"C:\none\notice" + (code == "I" ? ".esi" : code == "T" ? ".txt" : ".docx"), "환영", "", ""));
+        using var app = ListApp(folder);
+        await app.LoadWorshipListAsync("주일");
+        app.Queue[0].Title.Should().Be("환영");
+        app.Queue[0].Lyrics.Should().BeNullOrEmpty();
+        Drawn(LiveSessionService.CreateSnapshot(LiveSessionSnapshot.Off, app.ProjectLyricsPage(app.Queue[0], 0), "", LiveState.Active, false, false)).Should().BeEmpty();
+    }
+
     // A draft or a list of an older build holds the path as the row's words.
     [Theory]
     [InlineData("gone esi", "path", "")]
