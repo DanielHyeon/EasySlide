@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.Json;
+using DocumentFormat.OpenXml.Packaging;
 using ModelContextProtocol;
 using Xunit;
+using A = DocumentFormat.OpenXml.Drawing;
 
 namespace Axicultus.Mcp.Tests;
 
@@ -105,6 +107,95 @@ public sealed class WholeReviewTests : IDisposable
         Assert.Equal(("utf-8", 1), (root.Reader.TextRead(path).Encoding, root.Reader.TextRead(path).DamagedBytes));
     }
 
+    // Text too short for that count: what is no cp949 either is damaged. Hangul letters are counted against places, not bytes, and single letters count too
+    // (the last two are valid cp949, so only the count tells).
+    [Theory]
+    [InlineData("광고", 1, 2)]
+    [InlineData("‘Silent Night’", 1, 2)]
+    [InlineData("恩惠", 1, 2)]
+    [InlineData("각각각", 1, 2)]
+    [InlineData("ㄱㄴㄱ", 1, 2)]
+    public void AShortDamagedFileIsToldAndNeverWritten(string words, int cut, int damaged)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(words)[..^cut];
+        AssertDamaged(bytes, "utf-8", damaged, words[..^1] + "\uFFFD");
+    }
+
+    // A cp949 file cut in the middle of a letter is damaged too; it read "?" there without a word.
+    [Fact]
+    public void ACutCp949FileIsNotWritten()
+    {
+        byte[] bytes = [.. Encoding.GetEncoding(949).GetBytes("하늘색 연필 세 자루"), 0xC7];
+        AssertDamaged(bytes, "utf-8", null, null);
+    }
+
+    [Theory]
+    [InlineData("utf-16le-bom", "an odd byte", 1)]
+    [InlineData("utf-16be-bom", "an odd byte", 1)]
+    [InlineData("utf-16le-bom", "a first half", 2)]
+    [InlineData("utf-16be-bom", "a first half", 2)]
+    [InlineData("utf-16le-bom", "a second half", 2)]
+    [InlineData("utf-16be-bom", "a second half", 2)]
+    [InlineData("utf-16le-bom", "a first half at the end", 2)]
+    [InlineData("utf-16le-bom", "two first halves", 2)]
+    [InlineData("utf-16le-bom", "half a letter pair", 3)]
+    public void DamagedUtf16IsToldAndNeverWritten(string encoding, string how, int damaged)
+    {
+        const string start = "하늘색 연필", end = "😀 끝";
+        Encoding of = encoding == "utf-16le-bom" ? Encoding.Unicode : Encoding.BigEndianUnicode;
+        byte[] Unit(ushort u) => encoding == "utf-16le-bom" ? [(byte)u, (byte)(u >> 8)] : [(byte)(u >> 8), (byte)u];
+        byte[] head = [.. of.GetPreamble(), .. of.GetBytes(start)], tail = of.GetBytes(end);
+        var (bytes, text) = how switch
+        {
+            "an odd byte" => ((byte[])[.. head, .. tail, 0x41], start + end + "\uFFFD"),
+            "a first half" => ([.. head, .. Unit(0xD83D), .. tail], start + "\uFFFD" + end),
+            "a second half" => ([.. head, .. Unit(0xDE00), .. tail], start + "\uFFFD" + end),
+            "a first half at the end" => ([.. head, .. Unit(0xD83D)], start + "\uFFFD"),
+            "two first halves" => ([.. head, .. Unit(0xD83D), .. Unit(0xD83D), .. Unit(0xDE00)], start + "\uFFFD😀"),
+            _ => ([.. head, .. Unit(0xD83D), 0x00], start + "\uFFFD") // (the decoder gives one or two marks for the last three bytes)
+        };
+        AssertDamaged(bytes, encoding, damaged, how == "half a letter pair" ? null : text);
+    }
+
+    private void AssertDamaged(byte[] bytes, string encoding, int? damaged, string? text)
+    {
+        string path = root.Folder.File("안내.txt");
+        File.WriteAllBytes(path, bytes);
+        root.Recipe(path);
+        var read = root.Reader.TextRead(path);
+        Assert.Equal(encoding, read.Encoding);
+        if (damaged is not null) Assert.Equal(damaged, read.DamagedBytes);
+        if (text is not null) Assert.Equal(text, read.Text);
+        Assert.Contains('\uFFFD', read.Text);
+        string kind = encoding.StartsWith("utf-16") ? "UTF-16" : "UTF-8", said = $"is {kind} text with {read.DamagedBytes} damaged byte";
+        Assert.Contains(said, read.Note);
+        Assert.Contains($"encoding set to {kind} by hand", read.Note);
+        string refused = Assert.Throws<McpException>(() => root.Tools.TextWrite(path, read.Text)).Message;
+        Assert.Contains(said, refused);
+        Assert.Contains($"encoding set to {kind} by hand", refused);
+        Assert.Contains("backup", refused);
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Assert.False(Directory.Exists(root.Mcp + @"\backup"));
+    }
+
+    // Letters of two halves, a letter that is the damage mark itself, line ends: not damaged, and the same bytes again.
+    [Theory]
+    [InlineData("utf-16le-bom")]
+    [InlineData("utf-16be-bom")]
+    public void SoundUtf16ComesBackByteForByte(string encoding)
+    {
+        Encoding of = encoding == "utf-16le-bom" ? Encoding.Unicode : Encoding.BigEndianUnicode;
+        string path = root.Folder.File("안내.txt"), words = "😀하늘색 연필 \uFFFD 𝄞\r\n둘째 줄😀";
+        byte[] bytes = [.. of.GetPreamble(), .. of.GetBytes(words)];
+        File.WriteAllBytes(path, bytes);
+        root.Recipe(path);
+        var read = root.Reader.TextRead(path);
+        Assert.Equal((encoding, words, (int?)null, (string?)null), (read.Encoding, read.Text, read.DamagedBytes, read.Note));
+        Assert.False(root.Tools.TextWrite(path, read.Text).Changed);
+        Assert.True(root.Tools.TextWrite(path, read.Text + "끝").Changed);
+        Assert.Equal([.. bytes, .. of.GetBytes("끝")], File.ReadAllBytes(path));
+    }
+
     // No Korean text in cp949 is taken for damaged UTF-8.
     [Fact]
     public void RandomKoreanTextInCp949StaysCp949()
@@ -159,6 +250,52 @@ public sealed class WholeReviewTests : IDisposable
         var captions = PptxReader.Read(deck).Slides.SelectMany(s => s.Shapes).Where(s => s.Name.StartsWith("Caption ")).ToList();
         Assert.Equal(["앞 사진", "셋째 사진"], captions.Select(s => s.Paragraphs[0].Text));
         Assert.All(captions, s => Assert.Equal(("다음_SemiBold", "다음_SemiBold"), (s.Paragraphs[0].Format!.Latin, s.Paragraphs[0].Format!.EastAsian)));
+    }
+
+    // The first slide has another typeface than the slide right before the photo.
+    [Fact]
+    public void ACaptionTakesTheTypefaceOfTheNearestSlide()
+    {
+        string deck = TestDecks.Sermon(root.Folder), photo = TestPictures.Write(root.Folder.File(@"사진\a.jpg"), 400, 200);
+        using (var d = PresentationDocument.Open(deck, true))
+            foreach (var face in d.Slide(1).Slide!.Descendants<A.TextFontType>()) face.Typeface = "맑은 고딕";
+        root.Recipe(deck);
+        root.Tools.PptxEdit(deck, [new("picture_slide", After: 2, Picture: photo, Caption: "사진")]);
+        var caption = PptxReader.Read(deck).Slides[2].Shapes.Single(s => s.Name.StartsWith("Caption "));
+        Assert.Equal("다음_SemiBold", caption.Paragraphs[0].Format!.Latin);
+    }
+
+    // The words set_text puts into the caption of a photo slide keep the two lines picture_slide keeps.
+    [Fact]
+    public void ACaptionKeepsItsTwoLinesWithSetText()
+    {
+        string deck = TestDecks.Sermon(root.Folder), photo = TestPictures.Write(root.Folder.File(@"사진\a.jpg"), 400, 200);
+        root.Recipe(deck);
+        root.Tools.PptxEdit(deck, [new("picture_slide", After: 0, Picture: photo, Caption: "사진")]);
+        uint id = PptxReader.Read(deck).Slides[0].Shapes.Single().Id;
+        PptxOperation Say(int slide, uint shape, params string[] lines) => new("set_text", slide, shape, [.. lines.Select(l => JsonSerializer.SerializeToElement(l))]);
+        string sha = Bytes.Sha(deck), longer = string.Concat(Enumerable.Repeat("긴 설명 ", 30));
+        foreach (string[] lines in new[] { [longer], ["하나", "둘", "셋"], ["하나\n둘\n셋"], new[] { longer[..80], "둘" } })
+            Assert.Contains("more than two lines", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [Say(1, id, lines)])).Message);
+        Assert.Contains("more than two lines", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("picture_slide", After: 0, Picture: photo, Caption: longer)])).Message);
+        Assert.Equal(sha, Bytes.Sha(deck));
+        root.Tools.PptxEdit(deck, [Say(1, id, "새 사진")]);
+        root.Tools.PptxEdit(deck, [Say(1, id, "하나", "둘")]);
+        Assert.Equal(["하나", "둘"], PptxReader.Read(deck).Slides[0].Shapes.Single().Paragraphs.Select(p => p.Text));
+        // Another box, and the same box once the picture is gone, are no captions.
+        uint picture = PptxReader.Read(deck).Slides[0].Pictures![0].ShapeId;
+        root.Tools.PptxEdit(deck, [new("remove_picture", 1, picture), Say(1, id, "하나", "둘", "셋")]);
+    }
+
+    [Fact]
+    public void AListWithoutRowsIsRefusedInWords()
+    {
+        string file = root.Folder.File("글.txt", "글"), list = root.List(new Axicultus.Module.ServiceListEntry("T1", file, "", ""));
+        root.Folder.File(@"Admin\Mcp\recipes\01.주일예배.json", "{}");
+        string sha = Bytes.Sha(list), stamp = root.Reader.ServiceListGet("01.주일예배").Stamp;
+        foreach (ListRowInput[]? rows in new ListRowInput[]?[] { null, [] })
+            Assert.Contains("No rows given", Assert.Throws<McpException>(() => root.Tools.ServiceListSave("01.주일예배", stamp, rows!)).Message);
+        Assert.Equal(sha, Bytes.Sha(list));
     }
 
     [Fact]
