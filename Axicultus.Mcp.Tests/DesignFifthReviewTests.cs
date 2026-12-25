@@ -161,6 +161,9 @@ public partial class DesignTests
             Assert.Contains(OtherNumbers, Refusal(draft, list));
         }
         Assert.Empty(Told(list, Listed(L("<a:buClr><a:srgbClr val=\"FF0000\"/></a:buClr>" + no.Replace("+mj-lt", "Arial").Replace("Period\"", "Period\" startAt=\"1\""), "하나"), L(none, ""), L(dot, "둘"), L(no, "셋"))));
+        // a heading without a number before the list
+        byte[] Headed(string between) => Listed(L(none, "제목"), L(no, "하나"), L(between, ""), L(no, "둘"));
+        Assert.Contains("[line 3: 1. (arabicPeriod), level 1] in the deck, [line 3: no bullet, level 1] in the draft", Refusal(Headed(no), Headed(none)));
         // the numbers of one box are nothing to another
         byte[] Two(string bullet) => HiddenDrafts.InTree(original, BulletDrafts.Box(L(no, "하나")) + BulletDrafts.Box(L(bullet, "둘"), id: 72));
         Assert.Equal(["[3] bullet or number '• (U+2022)': gone from a paragraph"], Told(Two(dot), Two(none)));
@@ -207,6 +210,17 @@ public partial class DesignTests
     [InlineData("pic 7: ", "own body")]
     [InlineData("dt 7: ", "own default")]
     [InlineData("sldNum 7: ", "own default")]
+    [InlineData("ftr 7: ", "own default")]
+    [InlineData("dt 7: dt 7", "own layout master default")]
+    [InlineData("ftr 7: ftr 7", "own layout master default")]
+    [InlineData("sldNum 7: sldNum 7", "own layout master default")]
+    [InlineData("body 7: dt 7", "own layout master default")]
+    [InlineData("dt 7: title 7", "own layout master title")]
+    [InlineData("dt 7: dt 8", "own default")]                   // (by the number alone, also for these)
+    [InlineData("title 7: title 0", "own title")]
+    [InlineData("dgm 7: dgm 7", "own layout master body")]
+    [InlineData("media 7: media 7", "own layout master body")]
+    [InlineData("clipArt 7: clipArt 7", "own layout master body")]
     public void ABulletComesFromWherePowerPointTakesIt(string carrier, string takes)
     {
         const string sign = "<a:buFont typeface=\"Wingdings\"/>", text = "<a:buFont typeface=\"Arial\"/>";
