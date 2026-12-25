@@ -114,7 +114,7 @@ public sealed class WholeReviewTests : IDisposable
     [InlineData("‘Silent Night’", 1, 2)]
     [InlineData("恩惠", 1, 2)]
     [InlineData("각각각", 1, 2)]
-    [InlineData("ㄱㄴㄱ", 1, 2)]
+    [InlineData("각ㄱ각", 1, 2)]
     public void AShortDamagedFileIsToldAndNeverWritten(string words, int cut, int damaged)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(words)[..^cut];
@@ -136,6 +136,7 @@ public sealed class WholeReviewTests : IDisposable
     [InlineData("utf-16be-bom", "a first half", 2)]
     [InlineData("utf-16le-bom", "a second half", 2)]
     [InlineData("utf-16be-bom", "a second half", 2)]
+    [InlineData("utf-16le-bom", "a first half before a letter", 2)]
     [InlineData("utf-16le-bom", "a first half at the end", 2)]
     [InlineData("utf-16le-bom", "two first halves", 2)]
     [InlineData("utf-16le-bom", "half a letter pair", 3)]
@@ -150,6 +151,7 @@ public sealed class WholeReviewTests : IDisposable
             "an odd byte" => ((byte[])[.. head, .. tail, 0x41], start + end + "\uFFFD"),
             "a first half" => ([.. head, .. Unit(0xD83D), .. tail], start + "\uFFFD" + end),
             "a second half" => ([.. head, .. Unit(0xDE00), .. tail], start + "\uFFFD" + end),
+            "a first half before a letter" => ([.. head, .. Unit(0xD83D), .. of.GetBytes("끝")], start + "\uFFFD끝"),
             "a first half at the end" => ([.. head, .. Unit(0xD83D)], start + "\uFFFD"),
             "two first halves" => ([.. head, .. Unit(0xD83D), .. Unit(0xD83D), .. Unit(0xDE00)], start + "\uFFFD😀"),
             _ => ([.. head, .. Unit(0xD83D), 0x00], start + "\uFFFD") // (the decoder gives one or two marks for the last three bytes)
@@ -282,7 +284,11 @@ public sealed class WholeReviewTests : IDisposable
         root.Tools.PptxEdit(deck, [Say(1, id, "새 사진")]);
         root.Tools.PptxEdit(deck, [Say(1, id, "하나", "둘")]);
         Assert.Equal(["하나", "둘"], PptxReader.Read(deck).Slides[0].Shapes.Single().Paragraphs.Select(p => p.Text));
-        // Another box, and the same box once the picture is gone, are no captions.
+        // A box of another name, and the caption once the picture is gone, keep no limit.
+        void Name(string name) { using var d = PresentationDocument.Open(deck, true); DesignDecks.Shape(d.Slide(1), id).NonVisualShapeProperties!.NonVisualDrawingProperties!.Name = name; }
+        Name("내 글");
+        root.Tools.PptxEdit(deck, [Say(1, id, "하나", "둘", "셋")]);
+        Name($"Caption {id}");
         uint picture = PptxReader.Read(deck).Slides[0].Pictures![0].ShapeId;
         root.Tools.PptxEdit(deck, [new("remove_picture", 1, picture), Say(1, id, "하나", "둘", "셋")]);
     }

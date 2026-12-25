@@ -68,5 +68,7 @@ State (2026-12-25, branch `feat/a122-mcp-redesign`): 4.1-4.5 written, not instal
 - `Install.ps1` and `Test-Installer.ps1` were changed for the new key; the installer test was not run.
 
 ## Closing
+Texts (after the re-review of the whole change, 2026-12-25): a text file that is neither sound UTF-8 nor sound cp949, or UTF-16 with half a letter pair or an odd last byte, is read with U+FFFD at each damaged place, told, and never written. A cp949 file cut in the middle of a letter counts as damaged UTF-8 and is hardly readable then.
+
 - [ ] 5.1 Whole Mcp suite, installer test, a rehearsal on the isolated copy.
 - [ ] 5.2 Setup exes and installation of the server: only on the user's word (Claude closed).
