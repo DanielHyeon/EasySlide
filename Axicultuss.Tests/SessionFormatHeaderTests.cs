@@ -73,12 +73,21 @@ public class SessionFormatHeaderTests
             return (format.MediaOption, format.MediaLocation, format.MediaVolume, format.MediaBalance, format.MediaMute,
                 format.MediaRepeat, format.MediaWidescreen, format.MediaCaptureDeviceNumber, format.MediaOutputMonitorName);
         }
-        Assert.Equal((3, "a.mp4", 70, -20, 1, 1, 1, 2, "Side"), Media("50=3>51=a.mp4>52=70>53=-20>54=7>55=2>56=Side>"));
+        var folder = Gf.Folders[0]; // (Read also sets the default folder's look, which other tests share)
+        var saved = (folder.FontAlign[0], folder.FontAlign[1], folder.LeftMargin, folder.RightMargin, folder.BottomMargin);
+        try
+        {
+            Assert.Equal((3, "a.mp4", 70, -20, 1, 1, 1, 2, "Side"), Media("50=3>51=a.mp4>52=70>53=-20>54=7>55=2>56=Side>"));
 
-        var defaults = Media("50=0>51=>52=50>53=0>54=0>55=1>56=>");
+            var defaults = Media("50=0>51=>52=50>53=0>54=0>55=1>56=>");
 
-        Assert.Equal((0, "", 50, 0, 0, 0, 0, 1, ""), defaults);
-        Assert.Equal(defaults, Media("21=1>"));
-        Assert.Equal(-1, Media("53=-1>").Item4);
+            Assert.Equal((0, "", 50, 0, 0, 0, 0, 1, ""), defaults);
+            Assert.Equal(defaults, Media("21=1>"));
+            Assert.Equal(-1, Media("53=-1>").Item4);
+        }
+        finally
+        {
+            (folder.FontAlign[0], folder.FontAlign[1], folder.LeftMargin, folder.RightMargin, folder.BottomMargin) = saved;
+        }
     }
 }
