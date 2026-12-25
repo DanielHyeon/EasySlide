@@ -417,6 +417,31 @@ public sealed partial class CaptionConsoleTests
         });
     }
 
+    // The look's file held at the start: said until it is read, though the status line follows the screen meanwhile.
+    [Fact]
+    public async Task AHeldLookFileIsToldUntilItIsRead()
+    {
+        FileStream? hold = null;
+        await FakeCaptionHost.WithConsole(async (console, session, host, _) =>
+        {
+            string told = CaptionText.Format("CaptionConsole", "StyleNotRead", session.StyleNotRead!.Message);
+            host.Show(Verses, ThreeVerses, 0);
+            await Pump(console, 200);
+            Assert.Equal(told, console.Status.Text);
+            hold!.Dispose();
+            session.SetStyle(session.Style with { Size = 130 });
+            Assert.Null(session.StyleNotRead);
+            Assert.NotEqual(told, console.Status.Text);
+        }, keyScreen: session =>
+        {
+            string look = (string)typeof(CaptionSession).GetField("_stylePath", Private)!.GetValue(session)!;
+            File.WriteAllText(look, "{ \"Lines\": 1 }");
+            hold = new FileStream(look, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            session.SetStyle(session.Style with { Size = 140 });
+            return null!;
+        });
+    }
+
     // A recovery kept by the tab carries the folder of its plan, though the host has gone on to another one since.
     private sealed class FolderRecovery : ICaptionQueueRecovery
     {

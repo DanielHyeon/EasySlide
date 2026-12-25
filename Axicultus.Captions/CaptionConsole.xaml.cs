@@ -136,7 +136,7 @@ public partial class CaptionConsole : UserControl
         if (_captions.StyleNotRead is { } unread)
         {
             _host.WriteError("read caption look", unread);
-            Status.Text = CaptionText.Format("CaptionConsole", "StyleNotRead", unread.Message);
+            Status.Text = _lookProblem = CaptionText.Format("CaptionConsole", "StyleNotRead", unread.Message);
         }
         TellStyleRejected();
         MakeChips();
@@ -242,8 +242,13 @@ public partial class CaptionConsole : UserControl
     {
         if (_captions.StyleRejected is not { } kept || _captions.StyleRejectedTold) return;
         _captions.StyleRejectedTold = true;
-        Status.Text = CaptionText.Format("CaptionConsole", "StyleNotUsable", kept);
+        Status.Text = _lookProblem = CaptionText.Format("CaptionConsole", "StyleNotUsable", kept);
     }
+
+    private string? _lookProblem; // what the status line said about the look's file
+
+    // The status line that follows the screen by itself (from the start on) leaves the look's problem to be read; whatever the operator does next replaces it.
+    private void FollowStatus(string text) { if (_lookProblem is null || Status.Text != _lookProblem) Status.Text = text; }
 
     private void BeforeQueueReplacement()
     {
@@ -330,6 +335,7 @@ public partial class CaptionConsole : UserControl
             or nameof(CaptionSession.ReadyText) or nameof(CaptionSession.ReadyImage) or nameof(CaptionSession.Style)) UpdateHeld();
         if (e.PropertyName == nameof(CaptionSession.Style))
         {
+            if (_captions.StyleNotRead == null && _captions.StyleRejected == null && Status.Text == _lookProblem) Status.Text = ""; // (read at last)
             UpdateSteps(); // the next preview in the new look
             ShowChosenColor();
             ShowKeyScreen();
@@ -342,7 +348,7 @@ public partial class CaptionConsole : UserControl
         {
             if (e.PropertyName == nameof(CaptionSession.CurrentSlide)) _scoreRow = 0;
             // The source shows on its switch and the slide on the card: the status line is kept for messages.
-            Status.Text = "";
+            FollowStatus("");
             // The viewed slide follows the one on air, unless the operator is editing its caption (not saved yet).
             if (_captions.Following && !CueEdited && Slides.SelectedItem is int shown && shown != _captions.CurrentSlide) Slides.SelectedItem = _captions.CurrentSlide;
             UpdateScore();
@@ -604,7 +610,7 @@ public partial class CaptionConsole : UserControl
         string text = _host.OutputText ?? "";
         _captions.ShowScreenText(text);
         UpdateScore();
-        Status.Text = !string.IsNullOrWhiteSpace(text) ? "" : CaptionText.Get("CaptionConsole", "NoScreenText");
+        FollowStatus(!string.IsNullOrWhiteSpace(text) ? "" : CaptionText.Get("CaptionConsole", "NoScreenText"));
     }
 
     private static bool IsDeck(CaptionItem? item) => item is { Kind: CaptionItemKind.PowerPoint, PptPath.Length: > 0 };
@@ -620,7 +626,7 @@ public partial class CaptionConsole : UserControl
         if (_captions.Deck == null) return;
         _captions.Follow(slide ?? SelectedSlide, _chosenKey);
         _outputSlide = OutputPanel()?.Slide ?? 0;
-        Status.Text = ""; // the deck is named on the card above
+        FollowStatus(""); // the deck is named on the card above
         UpdateScore();
         Changed();
     }
