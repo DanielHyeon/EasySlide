@@ -445,6 +445,17 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     });
 
     [Fact]
+    public void ASongThatNamesTheClipsFile_IsNotCoveredByIt() => Run(s =>
+    {
+        s.Vm.LoadQueue([s.Clip, s.Song with { ContentPath = s.Clip.ContentPath }]);
+        s.GoLive(s.Clip);
+        s.Vm.NextOutputItemCommand.Execute(null);
+        s.Session.Current.CurrentItemId.Should().Be(s.Song.Id);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+        s.ClipIsSeen.Should().BeFalse("its words are live");
+    });
+
+    [Fact]
     public void AHiddenClipKeepsItsRoom() => Run(s =>
     {
         s.Vm.SelectedItem = s.Clip;
