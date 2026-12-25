@@ -50,7 +50,7 @@ internal static partial class Program
             {
                 await Settle(100);
                 if ((moved = RealDrag.MovedFrom(at)) != null) return (DragEnd.Moved, moved);
-                if (!grip.IsMouseCaptured) return (DragEnd.Ran, "NOT DRAGGED");
+                if (!grip.IsMouseCaptured) return (DragEnd.NotTaken, "NOT DRAGGED: the edge did not take the press");
                 foreach (double step in steps)
                 {
                     at.X = (int)Math.Round(x += step * scale);

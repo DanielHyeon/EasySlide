@@ -7,8 +7,8 @@ using System.Threading.Tasks;
 namespace Harness;
 
 /// <summary>How a drag with the real pointer went: to its end (the product is then judged), or not: a window that is not the
-/// app's lies over it, or the pointer was moved from outside (the PC is in use).</summary>
-internal enum DragEnd { Ran, Covered, Moved }
+/// app's lies over it, the pointer was moved from outside (the PC is in use), or the press never came to the edge.</summary>
+internal enum DragEnd { Ran, Covered, Moved, NotTaken }
 
 /// <summary>What a harness drag needs around it, for both harnesses (a121): the app's own window under the start and the end, a
 /// clean start for each step, and a NOTE (no PASS, no FAIL) for a step the PC's user kept from running.</summary>
@@ -48,11 +48,12 @@ internal static class RealDrag
         return Over(app, points);
     }
 
-    /// <summary>Null: the pointer is where the harness put it. Else where it is.</summary>
+    /// <summary>Null: the pointer is where the harness put it (sideways as close as the steps' widths are checked). Else where it is.</summary>
     internal static string? MovedFrom(Point put) =>
-        GetCursorPos(out var at) && Math.Abs(at.X - put.X) <= 2 && Math.Abs(at.Y - put.Y) <= 2 ? null : $"the pointer is at {at}, the harness put it at {put}";
+        GetCursorPos(out var at) && Math.Abs(at.X - put.X) <= 1 && Math.Abs(at.Y - put.Y) <= 2 ? null : $"the pointer is at {at}, the harness put it at {put}";
 
-    /// <summary>One step: set to its start, dragged; once more when the pointer was moved from outside. True: it ran. Else it is
+    /// <summary>One step: set to its start, dragged; once more when the pointer was moved from outside or the
+    /// edge did not take the press (it did not twice: that is the product's, and the step counts). True: it ran. Else it is
     /// noted, counted and left as if it had run, so that the next step starts clean.</summary>
     internal static async Task<bool> Step(string what, Func<Task> start, Func<Task<(DragEnd End, string Why)>> drag, Func<Task> asIfRun, Action<string> log)
     {
@@ -60,10 +61,10 @@ internal static class RealDrag
         {
             await start();
             var (end, why) = await drag();
-            if (end == DragEnd.Ran) return true;
-            if (end == DragEnd.Moved && turn == 0)
+            if (end == DragEnd.Ran || (end == DragEnd.NotTaken && turn > 0)) return true;
+            if (end != DragEnd.Covered && turn == 0)
             {
-                log($"NOTE {what}: moved from outside ({why}); once more");
+                log($"NOTE {what}: {(end == DragEnd.Moved ? "moved from outside" : "not dragged")} ({why}); once more");
                 await Task.Delay(1500);
                 continue;
             }

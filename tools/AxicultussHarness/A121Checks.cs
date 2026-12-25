@@ -62,6 +62,7 @@ internal static class RealPointer
                 {
                     await Task.Delay(60); // (as a hand's)
                     moved = RealDrag.MovedFrom(at);
+                    if (moved == null && click == 0 && !on.Capture) return (DragEnd.NotTaken, "the edge did not take the press");
                     int steps = by == 0 ? 0 : 12;
                     for (int step = 1; step <= steps && moved == null; step++)
                     {
