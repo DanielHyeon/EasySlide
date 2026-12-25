@@ -30,7 +30,7 @@ public static class ListSaver
             throw new McpException($"The list '{name}' has no recipe settings file of its own ({System.IO.Path.Combine(root.RecipesFolder, name + ".json")}), so it is only read, not saved. " +
                                    "The operator must approve one first; this server does not write it.");
         if (!File.Exists(path)) throw new McpException($"There is no list '{name}' ({path}). service_lists gives the names.");
-        if (rows.Count == 0) throw new McpException("No rows given; a list is not saved empty.");
+        if (rows is not { Count: > 0 }) throw new McpException("No rows given; a list is not saved empty.");
 
         byte[] original = DataRoot.ReadShared(path);
         if (ServiceListDocument.Stamp(original) != stamp)
