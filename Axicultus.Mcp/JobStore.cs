@@ -11,7 +11,7 @@ namespace Axicultus.Mcp;
 /// SHA-256, length and last write time when it was copied (the first time the job changed it).</summary>
 public sealed record BackupEntry(string Path, string Backup, string Sha256, long Length, DateTime LastWriteUtc, DateTime BackedUp);
 
-/// <summary>A file library_add put into the song folder: never deleted by a restore.</summary>
+/// <summary>A new file library_add or service_file_add made: never deleted by a restore.</summary>
 public sealed record AddedFile(string Path, string Sha256, string Source, DateTime Added);
 
 public sealed record BackupManifest(string Job, DateTime Created, string? Note, List<BackupEntry> Files, List<AddedFile>? Added = null);
@@ -20,7 +20,7 @@ public sealed record BackupManifest(string Job, DateTime Created, string? Note, 
 /// backup (null when the file is gone or cannot be read now; Problem says which).</summary>
 public sealed record BackupFile(string Path, string Sha256, long Length, bool? CurrentMatchesBackup, string? Problem = null);
 
-/// <summary>Added: the files library_add put into the song folder in this job (a restore leaves them there). Problem: why
+/// <summary>Added: the new files library_add and service_file_add made in this job (a restore leaves them there). Problem: why
 /// the job's manifest cannot be read now.</summary>
 public sealed record BackupJob(string Id, string Folder, DateTime Created, string? Note, IReadOnlyList<BackupFile> Files, IReadOnlyList<string>? Added, string? Problem = null);
 
@@ -177,13 +177,7 @@ public sealed class JobStore
     {
         DataRoot.CheckLocalPath(path);
         string full = Path.GetFullPath(path);
-        if (IsUnder(full, McpFolder))
-            throw new McpException($"'{path}' is in the server's own folder {McpFolder}; it is never changed by a tool.");
-        var settings = root.ReadSettings();
-        var segments = full.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Any(s => s.Equals(Library.HymnFolderName, StringComparison.OrdinalIgnoreCase) || s.Equals(Library.SongFolderName, StringComparison.OrdinalIgnoreCase))
-            || new[] { settings?.HymnFolder, settings?.SongFolder }.Any(folder => !string.IsNullOrWhiteSpace(folder) && IsUnder(full, folder!)))
-            throw new McpException($"'{path}' is in a hymn or song library folder; library files are never changed.");
+        RefuseClosedFolder(path, full);
 
         var problems = new List<string>();
         foreach (string recipe in Directory.Exists(root.RecipesFolder) ? Directory.EnumerateFiles(root.RecipesFolder, "*.json") : [])
@@ -203,10 +197,59 @@ public sealed class JobStore
                                (problems.Count > 0 ? " Not read: " + string.Join("; ", problems) + "." : ""));
     }
 
+    /// <summary>Refuses a path in the server's own folder (Admin\Mcp) or in a hymn or song library folder.</summary>
+    internal void RefuseClosedFolder(string path, string full)
+    {
+        if (IsUnder(full, McpFolder))
+            throw new McpException($"'{path}' is in the server's own folder {McpFolder}; it is never changed by a tool.");
+        var settings = root.ReadSettings();
+        var segments = full.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Any(s => s.Equals(Library.HymnFolderName, StringComparison.OrdinalIgnoreCase) || s.Equals(Library.SongFolderName, StringComparison.OrdinalIgnoreCase))
+            || new[] { settings?.HymnFolder, settings?.SongFolder }.Any(folder => !string.IsNullOrWhiteSpace(folder) && IsUnder(full, folder!)))
+            throw new McpException($"'{path}' is in a hymn or song library folder; library files are never changed.");
+    }
+
+    /// <summary>The folder the operator named as serviceFolder in the list's own recipe .json: where service_file_add may put new
+    /// files. Refused: none, a whole drive, and a folder that is, holds or lies in a closed one (the working folder's Admin, any
+    /// Admin\Mcp, the hymn and song library folders).</summary>
+    internal string ServiceFolder(string list)
+    {
+        string recipe = Path.Combine(root.RecipesFolder, DataRoot.CheckName(list) + ".json");
+        const string ask = "The operator must set the folder first; this server does not write it.";
+        if (!File.Exists(recipe)) throw new McpException($"The list '{list}' has no recipe settings file of its own ({recipe}), so it has no serviceFolder. {ask}");
+        var settings = JsonSerializer.Deserialize<JsonElement>(DataRoot.ReadJson(recipe), McpSettings.Options);
+        if (settings.ValueKind != JsonValueKind.Object || !settings.TryGetProperty("serviceFolder", out var set))
+            throw new McpException($"{recipe} has no serviceFolder, the folder new files of this service may go into. {ask}");
+        string? given = set.ValueKind == JsonValueKind.String ? set.GetString() : null;
+        if (DataRoot.LocalPathProblem(given) is { } problem) throw new McpException($"The serviceFolder in {recipe} cannot be used: {problem} {ask}");
+        string folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(given!));
+        if (folder == Path.GetPathRoot(folder) || !Directory.Exists(folder))
+            throw new McpException($"The serviceFolder in {recipe} ({given}) is a whole drive or is not a folder on this PC. {ask}");
+        if (InServerFolder(folder) || Library.Folders(root).Append(Path.Combine(root.Path, "Admin")).Any(closed => IsUnder(folder, closed) || IsUnder(closed, folder)))
+            throw new McpException($"The serviceFolder in {recipe} ({given}) is, holds or lies in a hymn or song library folder or the app's Admin folder; no file is put there. {ask}");
+        return folder;
+    }
+
     internal static bool IsUnder(string full, string folder)
     {
         string parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
         return full.StartsWith(parent, StringComparison.OrdinalIgnoreCase) || (full + Path.DirectorySeparatorChar).Equals(parent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The first junction or link from <paramref name="full"/> up to <paramref name="folder"/> (itself too), or null:
+    /// it may point anywhere. What is not there yet is no link.</summary>
+    internal static string? LinkUnder(string full, string folder)
+    {
+        folder = Path.TrimEndingDirectorySeparator(folder);
+        for (string? at = full; at is not null && at.Length >= folder.Length; at = Path.GetDirectoryName(at))
+        {
+            try
+            {
+                if (File.GetAttributes(at).HasFlag(FileAttributes.ReparsePoint)) return at;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        }
+        return null;
     }
 
     /// <summary>Whether an Admin\Mcp folder (any working folder's: backups, downloads, drawn scores) is on the path, compared
@@ -275,7 +318,7 @@ public sealed class JobStore
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson), createNew: !File.Exists(manifestPath));
     }
 
-    /// <summary>Notes in the job that library_add created <paramref name="path"/> (already written): a restore of the job
+    /// <summary>Notes in the job that library_add or service_file_add created <paramref name="path"/> (already written): a restore of the job
     /// leaves it and says it is still there.</summary>
     public void RecordAdded(string job, string path, string sha256, string source)
     {
@@ -306,13 +349,15 @@ public sealed class JobStore
     internal static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
     /// <summary>Writes <paramref name="bytes"/> to a temp file in the same folder and moves it over <paramref name="path"/>.
-    /// When anything fails the temp file is deleted and the file is as it was.</summary>
-    public static void Replace(string path, byte[] bytes, bool createNew = false)
+    /// When anything fails the temp file is deleted and the file is as it was. <paramref name="createNew"/>: only when nothing
+    /// has that name. <paramref name="verify"/>: the temp file is read back and compared before the move.</summary>
+    public static void Replace(string path, byte[] bytes, bool createNew = false, bool verify = false)
     {
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             WriteNew(temp, bytes);
+            if (verify && Sha(File.ReadAllBytes(temp)) != Sha(bytes)) throw new IOException("the copy on the disk differs from the source.");
             if (createNew) File.Move(temp, path);
             else
             {
@@ -443,7 +488,7 @@ public sealed class JobStore
     /// <summary>
     /// Puts every file of a job back to its bytes before the job. First every backup copy is checked against its hash and
     /// every file for being writable: one problem and nothing changes. Then the files as they are now go into a new job
-    /// (so the restore can be undone the same way), and each file is replaced. Files library_add added stay (StillThere);
+    /// (so the restore can be undone the same way), and each file is replaced. Files the job added stay (StillThere);
     /// with nothing else in the job nothing is changed and no backup is made (Backup is null).
     /// </summary>
     public (IReadOnlyList<string> Restored, string? Backup, IReadOnlyList<string>? StillThere) Restore(string job)

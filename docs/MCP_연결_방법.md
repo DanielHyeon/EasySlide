@@ -120,7 +120,7 @@ JSON 파일에서는 경로의 `\`를 `\\`로 적어야 합니다. `bibleVersion
 `04.송구영신`과 `04.성탄예배`의 대응표도 들어 있습니다. 두 대응표에는 해마다 바뀌는 것이 적혀 있지 않습니다.
 
 - **송구영신**: 올해의 추억의 영상과 카운트다운 영상의 경로를 직접 말해 주세요. Claude는 지난해의 영상을 묻지 않고 다시 쓰지 않습니다.
-- **성탄예배**: 그 해의 폴더를 새로 만들고 지난해의 PPT를 복사한 뒤에 시작하세요. 지난해의 폴더는 고치지 않습니다.
+- **성탄예배**: 지난해의 PPT를 그 해의 새 폴더에 복사한 뒤에 고칩니다. 복사는 Claude에게 맡길 수 있습니다(3-6 참고). 지난해의 폴더는 고치지 않습니다.
 - `■2부 예배.txt`는 두 예배가 함께 씁니다.
 
 처음 쓰기 전에 두 `.json` 파일의 `editableFiles`를 3-2의 3번처럼 채우세요.
@@ -134,6 +134,26 @@ JSON 파일에서는 경로의 `\`를 `\\`로 적어야 합니다. `bibleVersion
 - 앱이 재생하는 확장자만 됩니다. 확장자 목록은 작업 폴더의 `Admin\Database\VideoExtensions.txt`와 `AudioExtensions.txt`입니다.
 - 사진은 넣을 수 없습니다. 사진은 한 장짜리 PowerPoint 파일로 만들어 넣으세요.
 - 저장한 뒤에는 앱에서 예배 순서를 다시 열고 한 번 재생해 보세요.
+
+### 3-6. 예배 폴더에 새 파일 넣기
+
+Claude가 지난해의 PPT나 받은 자료를 그 예배의 폴더에 복사할 수 있습니다. 도구의 이름은 `service_file_add`입니다. 먼저 폴더를 정해 주세요.
+
+1. 그 예배의 `.json` 파일에 `serviceFolder`를 더하고 그 예배의 자료 폴더를 전체 경로로 적습니다. 한 해의 폴더가 아니라 해마다 같은 바탕 폴더입니다. 한 번만 적으면 다음 해에도 그대로 씁니다. 서버는 이 항목을 쓰지 않습니다. PC마다 다르므로 설치 파일의 대응표에도 없습니다.
+
+```json
+"serviceFolder": "D:\\예배자료\\예시\\송구영신"
+```
+
+2. 해마다의 파일은 그 아래의 네 자리 해 폴더에 둡니다(`2027`, 다음 해는 `2028`). 송구영신은 새해의 숫자를 씁니다. 2026년 12월 31일의 예배는 `2027`입니다. 성탄예배는 예배를 드리는 해입니다. 해 폴더를 미리 만들고 받은 자료를 넣어 두어도 됩니다.
+3. "지난해의 1부 PPT를 올해 폴더에 복사해 줘"처럼 말합니다. Claude가 원본과 새 파일의 경로를 보이면 확인하고 승인하세요. 해 폴더가 없으면 도구가 만듭니다.
+
+- 한 번에 파일 하나를 새로 만듭니다. 같은 이름의 파일이 있으면 거절합니다. 덮어쓰거나 이름을 바꾸지 않습니다.
+- 넣을 수 있는 파일은 pptx, txt, jpg, jpeg, png, hwp, hwpx, pdf와 앱이 재생하는 영상과 음원입니다. 64MB보다 큰 파일은 직접 복사하세요.
+- 정한 폴더의 밖, 다른 곳을 가리키는 링크, 네트워크에 있는 원본은 거절합니다.
+- 드라이브 전체, 앱의 `Admin` 폴더, 찬송가와 복음성가 폴더는 `serviceFolder`로 쓸 수 없습니다. 이 폴더들을 품은 상위 폴더도 안 됩니다.
+- 새로 넣은 파일을 고치려면 `editableFiles`에 그 경로가 있어야 합니다.
+- 작업을 되돌려도 넣은 파일은 지워지지 않습니다. 필요 없으면 직접 지우세요.
 
 ## 4. Claude Code에 연결하기
 
@@ -247,7 +267,7 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 | 구분 | 도구 |
 | --- | --- |
 | 읽는 도구 | `service_lists`, `service_list_get`, `recipe_get`, `library_find`, `bible_lookup`, `hwp_read`, `text_read`, `pptx_read`, `pptx_render`, `pptx_pictures`, `score_read`, `score_deck_get`, `backups` |
-| 쓰는 도구 | `service_list_save`, `text_write`, `pptx_edit`, `score_transcribe`, `score_compare`, `score_deck_create`, `library_add`, `download_fetch`, `backup_restore` |
+| 쓰는 도구 | `service_list_save`, `text_write`, `pptx_edit`, `score_transcribe`, `score_compare`, `score_deck_create`, `library_add`, `service_file_add`, `download_fetch`, `backup_restore` |
 
 `score_transcribe`는 악보 그림을 읽어 새 악보 파일을 `Admin\Mcp\scores\read`에 씁니다. `score_compare`는 비교한 결과를 `Admin\Mcp\scores`에 적기만 합니다. `download_fetch`는 인터넷에서 파일을 받습니다.
 
@@ -261,7 +281,7 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 
 설치 파일은 이전 서버를 `%LOCALAPPDATA%\AxicultusMcpServer.old-<날짜-시각>`에 남겨 둡니다. 새 서버에 문제가 있으면 Claude를 끝내고 `AxicultusMcpServer` 폴더를 지운 뒤, 이 폴더의 이름을 `AxicultusMcpServer`로 바꾸세요.
 
-설치 파일은 이미 있는 대응표를 바꾸지 않습니다. 이 PC의 대응표가 새것과 다르면 설치 결과에 그 파일의 이름이 나옵니다. 새 대응표는 `%LOCALAPPDATA%\AxicultusMcpServer\Recipes`에 있습니다. 새 규칙을 쓰려면 이름이 나온 파일을 새것에 맞추세요. `.md` 파일은 통째로 바꿔도 됩니다. `.json` 파일은 통째로 바꾸지 마세요. 이 PC의 경로가 적힌 `editableFiles`는 그대로 두고, 나머지 항목만 새것과 같게 고치세요.
+설치 파일은 이미 있는 대응표를 바꾸지 않습니다. 이 PC의 대응표가 새것과 다르면 설치 결과에 그 파일의 이름이 나옵니다. 새 대응표는 `%LOCALAPPDATA%\AxicultusMcpServer\Recipes`에 있습니다. 새 규칙을 쓰려면 이름이 나온 파일을 새것에 맞추세요. `.md` 파일은 통째로 바꿔도 됩니다. `.json` 파일은 통째로 바꾸지 마세요. 이 PC의 경로가 적힌 `editableFiles`와 `serviceFolder`는 그대로 두고, 나머지 항목만 새것과 같게 고치세요.
 
 ## 10. 문제가 생겼을 때
 
@@ -289,6 +309,7 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 | `The program that reads the words is missing` | 서버는 가사를 읽는 프로그램을 `작업 폴더\ocr`에서 찾고, 없으면 설치 파일이 앱을 설치한 폴더의 `ocr`에서 찾음. 메시지에 찾아본 자리가 모두 나옴. 설치 파일로 설치하지 않은 PC이거나 `ocr` 폴더가 지워짐 | 앱의 설치 파일을 다시 실행함. 또는 그 작업 폴더의 `Admin\Mcp\service-prep.json`에 `"ocrFolder": "C:\\Axicultus\\ocr"`처럼 설치 폴더의 `ocr` 폴더를 적음 |
 | `has no recipe settings file of its own` | 그 예배 순서의 `.json` 파일이 없음 | 3-3의 4번을 함 |
 | `is not a media file the app plays` | 영상이나 음원이 아닌 파일임. 사진도 여기에 들어감 | 3-5를 봄 |
+| `The operator must set the folder first` | 그 예배의 `.json` 파일에 쓸 수 있는 `serviceFolder`가 없음 | 3-6의 1번을 함 |
 | txt나 PPT를 고치지 못함 | `editableFiles`에 그 파일이 없음 | 3-2의 3번을 함 |
 | 찬송가를 찾지 못함 | 찬송가 폴더를 모름 | 3-2의 4번을 함 |
 

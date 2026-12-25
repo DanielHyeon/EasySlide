@@ -15,7 +15,7 @@ State (2026-12-25, branch `feat/a122-mcp-more-services`): 1.1-1.5 done, not revi
 - `04.송구영신` was drafted from the row structure of the list only. Its bulletin word and its text files' content are not checked. `New-RehearsalCopy.ps1` and `Test-Installer.ps1` were only parsed, not run.
 
 ## WP2 files into the service folder
-- [ ] 2.1 Recipe key `serviceFolder` (per PC; left out of the Setup comparison); tool `service_file_add` (new file only, inside the folder, local paths, approval, job).
+- [x] 2.1 Recipe key `serviceFolder` (per PC; left out of the Setup comparison); tool `service_file_add` (new file only, inside the folder, local paths, approval, job).
 - [ ] 2.2 Whether a file added this way may be edited without an `editableFiles` entry: the user's decision (question 7).
 - [ ] 2.3 Adversarial review of WP2.
 

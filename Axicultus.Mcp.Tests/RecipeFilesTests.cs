@@ -22,8 +22,11 @@ public sealed class RecipeFilesTests
     // pptx_edit operation names, written like tool names in the recipes.
     private static readonly string[] PptxOperations = ["set_text", "duplicate_slide", "delete_slide", "move_slide"];
 
-    // Writing tools the Sunday recipe need not name, each with its reason. Empty now: the Sunday recipe names all of them.
-    private static readonly Dictionary<string, string> NotInSundayRecipe = new();
+    // Writing tools the Sunday recipe need not name, each with its reason.
+    private static readonly Dictionary<string, string> NotInSundayRecipe = new()
+    {
+        ["service_file_add"] = "The Sunday files stay in one folder; the yearly services copy theirs into a new one."
+    };
 
     private static string RepoRecipes()
     {
@@ -90,6 +93,16 @@ public sealed class RecipeFilesTests
         Assert.Contains("not in the editableFiles", refused.Message);
         Assert.DoesNotContain("Not read", refused.Message);
     }
+
+    // The yearly services tell of the tool and the key that lets it; the key itself is each PC's own, in no repo recipe (above).
+    [Fact]
+    public void TheYearlyRecipesTellHowTheYearFolderIsFilled() =>
+        Assert.All(["04.성탄예배", "04.송구영신"], name =>
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"));
+            Assert.Contains("service_file_add", NamedTools(markdown));
+            Assert.Contains("`serviceFolder`", markdown);
+        });
 
     // A yearly service names no year: its folder and its order are the operator's of that year.
     [Fact]

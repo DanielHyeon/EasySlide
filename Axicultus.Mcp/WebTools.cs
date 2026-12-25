@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Media.Imaging;
+using Axicultus.Wpf.Library;
 using DocumentFormat.OpenXml.Packaging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -23,10 +24,15 @@ public sealed record PptxPicturesResult(string Path, string Folder, int SlideCou
 /// Check: for a drawn score, its independent check as recorded. Record: the note in Admin\Mcp\library.</summary>
 public sealed record LibraryAddResult(string Path, string Job, string Sha256, string Source, string? Check, string Record);
 
+/// <summary>Path: the new file in the list's service folder. Source: the file it was copied from (for a file of the server's
+/// own folder as library_add says it).</summary>
+public sealed record ServiceFileAddResult(string Path, string Job, long Size, string Sha256, string Source);
+
 /// <summary>
 /// Setlist songs from the web (design.md "없는 콘티 곡을 인터넷에서 받기"): download_fetch keeps a checked .pptx in the
 /// quarantine (Admin\Mcp\downloads\&lt;id&gt;), pptx_pictures shows a deck's pictures without PowerPoint, library_add copies
-/// an approved download or drawn score into the song folder as a new file.
+/// an approved download or drawn score into the song folder as a new file. service_file_add (a122) copies one file into a
+/// list's service folder.
 /// </summary>
 [McpServerToolType]
 public sealed class WebTools(DataRoot root, JobStore jobs)
@@ -238,7 +244,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                 throw new McpException("The operator has to approve this deck first: show it (its pictures, source and check) and call again with " +
                                        "operatorApproved true only after they said yes. Nothing was added.");
             CheckLibraryName(fileName);
-            var (bytes, source, check) = Source(id);
+            var (bytes, source, check, _) = Source(id);
             var missing = new List<string>();
             string folder = Library.SongFolder(root, missing)
                 ?? throw new McpException($"The song folder ({Library.SongFolderName}) is not known, so nothing was added. {string.Join(" ", missing)}");
@@ -254,7 +260,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             string? record = null;
             try
             {
-                AfterLibraryFileWritten?.Invoke(target);
+                AfterAddedFileWritten?.Invoke(target);
                 record = WriteRecord(records, target, jobId, id, sha, source, check);
                 jobs.RecordAdded(jobId, target, sha, source);
             }
@@ -265,8 +271,8 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             return new LibraryAddResult(target, jobId, sha, source, check, record);
         }, "was not added");
 
-    /// <summary>Set by tests: runs right after library_add wrote the new file, to make a later step fail.</summary>
-    internal Action<string>? AfterLibraryFileWritten { get; init; }
+    /// <summary>Set by tests: runs right after library_add or service_file_add wrote the new file, to make a later step fail.</summary>
+    internal Action<string>? AfterAddedFileWritten { get; init; }
 
     // A step after the new file was written failed. The file goes again when it is still the bytes this call wrote (only
     // the file this call created); otherwise the answer says plainly that it IS in the song folder and what it lacks.
@@ -296,18 +302,24 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
     /// dot, no character Windows refuses in a file name.</summary>
     internal static void CheckLibraryName(string fileName)
     {
-        string stem = (fileName ?? "").Split('.')[0].TrimEnd().ToUpperInvariant();
-        bool device = stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$"
-                      || (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && "0123456789¹²³".Contains(stem[3]));
-        if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > 150 || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || fileName.Contains("..", StringComparison.Ordinal)
-            || fileName != fileName.Trim() || fileName.EndsWith('.') || device || !fileName.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase) || fileName.Length == ".pptx".Length)
+        if (!IsPlainName(fileName) || !fileName.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase) || fileName.Length == ".pptx".Length)
             throw new McpException($"'{fileName}' is not a plain new .pptx name: no folder, no \"..\", no device name (CON, NUL, COM1…), no " +
                                    "leading or trailing space or dot, at most 150 characters, ending in .pptx, e.g. \"예수 우리 왕이여 (G) 콘티.pptx\". Nothing was added.");
     }
 
+    // A file or folder name Windows takes as it is written.
+    private static bool IsPlainName(string? name)
+    {
+        string stem = (name ?? "").Split('.')[0].TrimEnd().ToUpperInvariant();
+        bool device = stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$"
+                      || (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && "0123456789¹²³".Contains(stem[3]));
+        return !string.IsNullOrWhiteSpace(name) && name.Length <= 150 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+               && !name.Contains("..", StringComparison.Ordinal) && name == name.Trim() && !name.EndsWith('.') && !device;
+    }
+
     // The bytes of a download (read once, then hashed and checked again from those bytes: the quarantine file must still
     // be what was fetched) or of a drawn score; what is written is exactly what was checked.
-    private (byte[] Bytes, string Source, string? Check) Source(string id)
+    private (byte[] Bytes, string Source, string? Check, string File) Source(string id)
     {
         if (!Id.IsMatch(id ?? ""))
             throw new McpException($"'{id}' is not a download or score id (as download_fetch or score_deck_create gives it, e.g. \"20261215-093000-1a2b3c\").");
@@ -325,7 +337,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             var (problem, _) = PackageCheck.Check(bytes, out string? detail);
             if (detail is not null) jobs.LogDetail("library_add", file, detail);
             if (problem is not null) throw new McpException($"The download {id} does not pass the file check now: {problem} Nothing was added.");
-            return (bytes, url, null);
+            return (bytes, url, null, file);
         }
         if (isScore)
         {
@@ -340,7 +352,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                 throw new McpException($"The drawn score {id}'s deck is larger than {Downloader.MaxBytes / (1024 * 1024)} MB; nothing was added.");
             // The check recorded now for the MusicXML the deck was drawn from (score_compare may have run after the draw),
             // else the one deck.json kept.
-            return (DataRoot.ReadShared(file), $"drawn from the score {id}",ScoreCheck.Describe(root, Property("sourceSha256")) ?? Property("check") ?? ScoreCheck.None);
+            return (DataRoot.ReadShared(file), $"drawn from the score {id}",ScoreCheck.Describe(root, Property("sourceSha256")) ?? Property("check") ?? ScoreCheck.None, file);
         }
         throw new McpException($"There is no download or drawn score '{id}' (downloads are deleted after backupDays). Nothing was added.");
     }
@@ -386,5 +398,106 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             throw;
         }
         return record;
+    }
+
+    [McpServerTool(Name = "service_file_add", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Copies ONE file as a NEW file into the service folder of a list: the folder the operator named as serviceFolder in the " +
+                 "list's recipe .json (recipe_get gives it; without it the tool is refused: the operator sets it, never this server). It is the " +
+                 "same folder every year; each year's files go into its sub-folder of that year (the recipe says which year; ask when it is not " +
+                 "clear). target: the path in the folder, sub-folders are made (e.g. " +
+                 "\"2027\\성탄예배-1부.pptx\"), or a full path inside it, with the source's extension. Taken: .pptx, .txt, .jpg, .jpeg, .png, .hwp, " +
+                 ".hwpx, .pdf and the sound and video files the app plays, at most 64 MB. An existing name is refused, never overwritten: ask the " +
+                 "operator. Also refused: a target outside the folder or through a link, a hymn or song library folder, a source on the network, " +
+                 "and one in Admin\\Mcp other than a drawn score's deck or a download that passes its check. Show the operator source and target " +
+                 "first; operatorApproved must be true. The file does not become editable: a tool changes it only when the operator puts its path " +
+                 "into editableFiles. backup_restore of the job does not delete it. It changes no existing file, so it works while a show is on " +
+                 "air. Leave job out on the first change of a service preparation; the answer gives the job id. Pass that id to every later " +
+                 "change of the same preparation.")]
+    public ServiceFileAddResult ServiceFileAdd(
+        [Description("The list name, e.g. 04.성탄예배.")] string list,
+        [Description("Full path of the file to copy, on a drive of this PC.")] string source,
+        [Description("The new file's path in the list's service folder, or its full path inside that folder.")] string target,
+        [Description("True only when the operator approved copying this file to this place.")] bool operatorApproved,
+        [Description("The job id of this preparation, or leave out to start one.")] string? job = null) =>
+        jobs.Run("service_file_add", job, target, () =>
+        {
+            if (!operatorApproved)
+                throw new McpException("The operator has to approve this copy first: show the source and the target and call again with " +
+                                       "operatorApproved true only after they said yes. Nothing was added.");
+            string folder = jobs.ServiceFolder(list);
+            string file = ServiceTarget(folder, target);
+            var (bytes, from) = ServiceSource(source);
+            if (!Path.GetExtension(file).Equals(Path.GetExtension(source), StringComparison.OrdinalIgnoreCase))
+                throw new McpException($"'{target}' must end in {Path.GetExtension(source)} as its source does. Nothing was added.");
+            jobs.HoldFile(file);
+            if (Path.Exists(file))
+                throw new McpException($"'{file}' already exists; a file in the service folder is never overwritten. Ask the operator whether to use the " +
+                                       "file that is there, or choose another name. Nothing was added.");
+            string jobId = jobs.UseJob(job);
+            jobs.CheckJob(jobId);
+            string sha = JobStore.Sha(bytes);
+            var made = new List<string>(); // the folders this call makes, the deepest first
+            for (string at = Path.GetDirectoryName(file)!; !Directory.Exists(at); at = Path.GetDirectoryName(at)!) made.Add(at);
+            bool written = false;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                JobStore.Replace(file, bytes, createNew: true, verify: true);
+                written = true;
+                AfterAddedFileWritten?.Invoke(file);
+                jobs.RecordAdded(jobId, file, sha, from);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                try
+                {
+                    // Only what this call made goes again: its file while it still has the copied bytes, its folders while empty.
+                    if (written && File.Exists(file) && JobStore.Sha(DataRoot.ReadShared(file)) == sha) File.Delete(file);
+                    foreach (string empty in made.Where(Directory.Exists)) Directory.Delete(empty);
+                }
+                catch (Exception left) when (left is IOException or UnauthorizedAccessException) { }
+                if (written && File.Exists(file))
+                    throw new McpException($"'{target}' IS in the service folder now ({file}) and could not be removed again, but the job does not list it: " +
+                                           $"{ex.Message} Tell the operator: remove it by hand, or keep it.");
+                throw;
+            }
+            return new ServiceFileAddResult(file, jobId, bytes.LongLength, sha, from);
+        }, "was not added");
+
+    // The full path of the new file: written plainly (no "..", nothing Windows would read as another name), in the folder and
+    // not through a link.
+    private string ServiceTarget(string folder, string target)
+    {
+        string given = Path.Combine(folder, (target ?? "").Replace('/', Path.DirectorySeparatorChar));
+        DataRoot.CheckLocalPath(given);
+        string full = Path.GetFullPath(given);
+        if (!JobStore.IsUnder(full, folder)) throw new McpException($"'{target}' is not inside the service folder {folder}. Nothing was added.");
+        if (full != given || Path.GetFileNameWithoutExtension(full).Length == 0 || !Path.GetRelativePath(folder, full).Split(Path.DirectorySeparatorChar).All(IsPlainName))
+            throw new McpException($"'{target}' is not a plain path of a new file in {folder}: no \"..\", no device name (CON, NUL, COM1…), no folder or file " +
+                                   "name with a leading or trailing space or dot, e.g. \"2027\\성탄예배-1부.pptx\". Nothing was added.");
+        jobs.RefuseClosedFolder(full, full);
+        if (JobStore.LinkUnder(full, folder) is { } link)
+            throw new McpException($"'{target}' goes through '{link}', which is a link to another place. Nothing was added.");
+        return full;
+    }
+
+    // The bytes to copy and what the job records as their source.
+    private (byte[] Bytes, string From) ServiceSource(string source)
+    {
+        DataRoot.CheckFile(source, [".pptx", ".txt", ".jpg", ".jpeg", ".png", ".hwp", ".hwpx", ".pdf", .. SourceFileExtensions.Media(root.Path)]);
+        string full = Path.GetFullPath(source);
+        for (string? at = full; at is not null; at = Path.GetDirectoryName(at))
+            if (new DirectoryInfo(at).LinkTarget is not null) // (not every reparse point: OneDrive's files are no links)
+                throw new McpException($"'{source}' goes through '{at}', which is a link to another place; give the file's real path. Nothing was added.");
+        if (JobStore.InServerFolder(full))
+        {
+            string id = Path.GetFileName(Path.GetDirectoryName(full))!;
+            if (JobStore.IsUnder(full, jobs.McpFolder) && Id.IsMatch(id) && Source(id) is var own && own.File.Equals(full, StringComparison.OrdinalIgnoreCase))
+                return (own.Bytes, own.Source);
+            throw new McpException($"'{source}' is in a server's own folder (Admin\\Mcp); only a drawn score's deck and a download are taken from there. Nothing was added.");
+        }
+        if (new FileInfo(full).Length > DataRoot.InflateLimit)
+            throw new McpException($"'{source}' is larger than {DataRoot.InflateLimit / (1024 * 1024)} MB; copy it by hand. Nothing was added.");
+        return (DataRoot.ReadShared(full), full);
     }
 }

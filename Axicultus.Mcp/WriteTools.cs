@@ -5,7 +5,7 @@ using ModelContextProtocol.Server;
 namespace Axicultus.Mcp;
 
 /// <summary>BackupOfCurrent: the job holding the files as they were before this restore (null when nothing was restored).
-/// StillThere: files library_add added in the job; a restore never deletes them.</summary>
+/// StillThere: files library_add or service_file_add added in the job; a restore never deletes them.</summary>
 public sealed record RestoreResult(string Job, IReadOnlyList<string> Restored, string? BackupOfCurrent, IReadOnlyList<string>? StillThere);
 
 /// <summary>
@@ -117,7 +117,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
     [McpServerTool(Name = "backup_restore", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Puts every file of one job back to its bytes before the job. All or nothing: when a backup copy does not match its hash, " +
                  "a file is gone or one is open in another program, nothing changes. The files as they are now go into a new job first " +
-                 "(BackupOfCurrent), so the restore can be undone the same way. A file library_add put into the song folder is not deleted: " +
+                 "(BackupOfCurrent), so the restore can be undone the same way. A file library_add or service_file_add added is not deleted: " +
                  "StillThere lists it (remove it by hand if it should go). Refused while a show is on air.")]
     public RestoreResult BackupRestore([Description("The job id, as backups() gives it.")] string id) =>
         Run("backup_restore", id, null, () =>

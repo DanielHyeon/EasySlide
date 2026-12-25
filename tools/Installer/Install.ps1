@@ -172,10 +172,10 @@ function Get-WorkFolder([string]$app, [string]$target, [bool]$newSettings) {
     if ($folder -eq $target -or (Test-Path -LiteralPath $folder -PathType Container)) { $folder }
 }
 
-# A recipe's settings as text, without editableFiles (each PC's own).
+# A recipe's settings as text, without editableFiles and serviceFolder (each PC's own).
 function Get-RecipeSettings([string]$path) {
     $j = [IO.File]::ReadAllText($path) | ConvertFrom-Json
-    $j.PSObject.Properties.Remove('editableFiles')
+    foreach ($own in 'editableFiles', 'serviceFolder') { $j.PSObject.Properties.Remove($own) }
     ConvertTo-Json $j -Depth 20 -Compress
 }
 

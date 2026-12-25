@@ -513,15 +513,8 @@ public sealed partial class PowerPointHost
         if (!full.StartsWith(folder, StringComparison.OrdinalIgnoreCase) || full.IndexOf(':', 2) >= 0)
             throw new PowerPointRefusedException($"'{path}' is not in the server's temp folder {folder}");
         // A folder on the way that is a junction or link may point anywhere: refused like a path outside.
-        for (string? at = full; at is not null && at.Length >= folder.Length - 1; at = Path.GetDirectoryName(at))
-        {
-            try
-            {
-                if (File.GetAttributes(at).HasFlag(FileAttributes.ReparsePoint))
-                    throw new PowerPointRefusedException($"'{path}' is not in the server's temp folder {folder} ('{at}' is a link to another place)");
-            }
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
-        }
+        if (JobStore.LinkUnder(full, folder) is { } link)
+            throw new PowerPointRefusedException($"'{path}' is not in the server's temp folder {folder} ('{link}' is a link to another place)");
     }
 
     // --- desktops, windows and the helper's start ---
