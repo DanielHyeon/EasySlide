@@ -26,8 +26,7 @@ internal sealed class StillPicture : FrameworkElement
 
     private static void Add(ContainerVisual parent, Visual part)
     {
-        // (the drawing of a player is its video as it runs, not the frame it showed)
-        if (part is UIElement { Visibility: not Visibility.Visible } or MediaElement) return;
+        if (part is UIElement { Visibility: not Visibility.Visible }) return;
         var copy = new DrawingVisual
         {
             Offset = VisualTreeHelper.GetOffset(part),

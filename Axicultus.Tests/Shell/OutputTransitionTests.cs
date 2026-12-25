@@ -362,6 +362,7 @@ public sealed class OutputTransitionTests : IDisposable
     // a shadow or an outline, a background picture. And never a copy of the screen's pixels, which holds the app for 60 to 230 ms.
     [Theory]
     [InlineData("slide")]
+    [InlineData("slide higher than its room")]
     [InlineData("song")]
     [InlineData("shadow")]
     [InlineData("outline")]
@@ -376,19 +377,23 @@ public sealed class OutputTransitionTests : IDisposable
         _settings.Set(AxicultusSettingKeys.LyricsMonitorOutline, what == "outline");
         _settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleHeading, true);
         _settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, true);
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorShowVerseHeading, true);
         OnScreen(0, screen =>
         {
-            screen.Output.ApplySession(what == "slide" ? Slide("a", Screen.Red) with { CurrentItemPreviewPixelWidth = 400, CurrentItemPreviewPixelHeight = 300 } : Song("one\ntwo"));
+            screen.Output.ApplySession(Song("text of an item before, hidden now") with { CurrentSectionLabel = "Verse 9" });
+            screen.Pixels();
+            screen.Output.ApplySession(what.StartsWith("slide", StringComparison.Ordinal)
+                ? Slide("a", Screen.Red) with { CurrentItemPreviewPixelWidth = 400, CurrentItemPreviewPixelHeight = 300, CurrentItemPreviewFillMode = what == "slide" ? ImageFillMode.Fit : ImageFillMode.Fill }
+                : Song("one\ntwo") with { CurrentSectionLabel = "Verse 1" });
             var before = screen.Pixels();
             _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, 2000);
             screen.Output.ApplySession(Slide("b", Screen.White));
             Assert.NotNull(screen.FadeLayer.Child);
             screen.FadeLayer.BeginAnimation(UIElement.OpacityProperty, null); // held at its first moment
             var after = screen.Pixels();
-            int bottom = 1280 * 4 * 600; // (the status band under the content is over the old picture, and changes at once)
-            int differ = Enumerable.Range(0, bottom).Count(i => Math.Abs(before[i] - after[i]) > 3);
+            int differ = Enumerable.Range(0, before.Length).Count(i => Math.Abs(before[i] - after[i]) > 3);
             Assert.True(differ == 0, $"{differ} values differ");
-            Assert.True(before.Take(bottom).Chunk(4).Select(p => (p[0], p[1], p[2])).Distinct().Count() > 20, "text is on the screen");
+            Assert.True(before.Chunk(4).Select(p => (p[0], p[1], p[2])).Distinct().Count() > 20, "text is on the screen");
             Assert.DoesNotContain(Tree(screen.FadeLayer), part => part is Image { Source: RenderTargetBitmap });
         }, panel: true, width: 1280, height: 720);
     }
@@ -434,9 +439,10 @@ public sealed class OutputTransitionTests : IDisposable
         screen.Output.ApplySession(Slide("a", Screen.Red));
         screen.WaitForTheEnd();
         screen.Output.ApplySession(Slide("a", Screen.Blue));
-        var old = screen.Part<Decorator>("FadeLayer").Child;
+        var old = screen.FadeLayer.Child;
+        screen.Output.ApplySession(Slide("a", Screen.White));
         screen.Output.ApplySession(Slide("a", Screen.Blue));
-        Assert.Same(old, screen.Part<Decorator>("FadeLayer").Child);
+        Assert.Same(old, screen.FadeLayer.Child);
         var c = screen.Pixel();
         Assert.True(c is { R: > 200, G: 0 }, $"{c}");
         screen.WaitForTheEnd();
@@ -466,14 +472,16 @@ public sealed class OutputTransitionTests : IDisposable
     }, item: "Fade", slide: "None");
 
     [Theory]
-    [InlineData("black")]
-    [InlineData("hidden")]
-    [InlineData("cleared")]
-    [InlineData("off")]
-    public void HidingTheScreenOrEndingTheShowLeavesNoOldPicture(string how) => OnScreen(2000, screen =>
+    [InlineData("black", true)]
+    [InlineData("hidden", true)]
+    [InlineData("cleared", true)]
+    [InlineData("off", true)]
+    [InlineData("black", false)]
+    [InlineData("off", false)]
+    public void HidingTheScreenOrEndingTheShowLeavesNoOldPicture(string how, bool duringAFade) => OnScreen(2000, screen =>
     {
         screen.Output.ApplySession(Slide("a", Screen.Red));
-        Screen.Wait(100);
+        if (duringAFade) Screen.Wait(100); else screen.WaitForTheEnd();
         screen.Output.ApplySession(how switch
         {
             "black" => Slide("a", null, LiveState.Hidden, black: true),
