@@ -26,9 +26,18 @@ public sealed record NoticeOptions(int FontSizePt = 0, int Alignment = 0, int Co
 /// </summary>
 public interface IInfoScreenStore
 {
-    Task SaveAsync(string name, InfoScreenDto screen, CancellationToken cancellationToken = default);
+    /// <param name="name">The screen's name.</param>
+    /// <param name="screen">What to save.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <param name="opened">What the editor opened: a screen that is another one now (Axicultuss saved it meanwhile) is not
+    /// written over, which is told by an <see cref="IOException"/>. Null: saved in any case.</param>
+    Task SaveAsync(string name, InfoScreenDto screen, CancellationToken cancellationToken = default, InfoScreenDto? opened = null);
 
     Task<InfoScreenDto?> LoadAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>The library holds an edit of this .esi file that is newer than the file: one of a build before a120, which
+    /// neither the worship list nor Axicultuss reads.</summary>
+    bool HasNewerEditThan(string? esiPath);
 
     Task<string?> PrepareCopySourceFileAsync(string name, string exportDirectory, CancellationToken cancellationToken = default);
 
@@ -81,10 +90,12 @@ public sealed partial class InfoScreenStore : IInfoScreenStore
     private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(UserFolders.Get(Environment.SpecialFolder.ApplicationData)),
         "InfoScreens");
 
-    public async Task SaveAsync(string name, InfoScreenDto screen, CancellationToken cancellationToken = default)
+    public async Task SaveAsync(string name, InfoScreenDto screen, CancellationToken cancellationToken = default, InfoScreenDto? opened = null)
     {
         ArgumentNullException.ThrowIfNull(screen);
         var path = ResolvePath(name);
+        if (opened is not null && await LoadAsync(name, cancellationToken).ConfigureAwait(false) is { } now && now != opened)
+            throw new IOException(UiText.Get("MainViewModel", "TextFileChangedElsewhere"));
         if (ResolveLegacyPath(name) is { } legacyPath)
         {
             var bytes = (File.Exists(legacyPath) ? WithScreen(legacyPath, screen) : NewLegacyFile(name, screen))
@@ -215,6 +226,11 @@ public sealed partial class InfoScreenStore : IInfoScreenStore
         }
     }
 
+    public bool HasNewerEditThan(string? esiPath)
+        => LegacyDirectory() is { } directory && File.Exists(esiPath) && LegacyNameFromPath(directory, esiPath) is { } name
+            && string.Equals(ResolveLegacyPath(name), Path.GetFullPath(esiPath), StringComparison.OrdinalIgnoreCase)
+            && CurrentJson(name, esiPath) is not null;
+
     // The JSON file of an older build, unless the .esi was written after it (by Axicultuss, for example).
     private string? CurrentJson(string name, string? legacyPath)
     {
@@ -302,8 +318,13 @@ public sealed partial class InfoScreenStore : IInfoScreenStore
     private static byte[]? WithScreen(string path, InfoScreenDto screen)
     {
         var text = FileTextOf(screen);
-        // The heading that reading left out goes back, so that Axicultuss still sees verse 1.
-        if (text.Length > 0 && text[0] != '[') text = FirstVerseHeading().Match(ReadLegacyContents(path) ?? "").Value + text;
+        // The heading that reading left out goes back, so that Axicultuss still sees verse 1. New words that start with a
+        // heading get it only where the ones shown did too ("[1]" directly over "[2]"), and never a second time.
+        var contents = ReadLegacyContents(path) ?? "";
+        var heading = FirstVerseHeading().Match(contents).Value;
+        var shown = contents[heading.Length..];
+        if (text == shown || text.Length > 0 && (text[0] != '[' || shown.StartsWith('[')) && !text.StartsWith(heading.TrimEnd('\n'), StringComparison.Ordinal))
+            text = heading + text;
         return WithLegacyContents(path, text, FormatDataOf(screen));
     }
 

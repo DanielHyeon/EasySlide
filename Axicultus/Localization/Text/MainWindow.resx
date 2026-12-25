@@ -409,6 +409,7 @@
   <data name="WorkingFolderNotFound" xml:space="preserve"><value>The working folder could not be found. Set the working folder in the settings first.</value></data>
   <data name="AxicultusFolderTitle" xml:space="preserve"><value>Axicultus folder</value></data>
   <data name="UnnamedWorshipListUnsaved" xml:space="preserve"><value>The unnamed worship list has {0} unsaved items.&#10;&#10;Yes: don't exit; name and save it in the worship list manager.&#10;No: exit without saving.</value></data>
+  <data name="InfoScreenHasNewerEdit" xml:space="preserve"><value>The info screen list has a newer edit of '{0}', which an earlier Axicultus kept in a file of its own. The worship list and Axicultuss show the older text of the .esi file, and that text opens here.&#10;&#10;To use the newer text, cancel, open the info screen in its own editor and save it. If you save here, the newer edit is not shown any more.&#10;&#10;Open the older text?</value></data>
   <data name="SaveWorshipListTitle" xml:space="preserve"><value>Save worship list</value></data>
   <data name="ExitWithoutSavingConfirm" xml:space="preserve"><value>Exit without saving the changes?</value></data>
   <data name="LoadingDevices" xml:space="preserve"><value>Looking up devices…</value></data>

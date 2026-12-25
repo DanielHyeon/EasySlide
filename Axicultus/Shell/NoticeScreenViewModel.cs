@@ -45,6 +45,7 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
     // What is on disk (or what the window opened with); the window asks before it closes on anything else.
     private InfoScreenDto _savedScreen;
     private string _openedName = "";
+    private InfoScreenDto? _openedScreen; // as it is stored under _openedName
 
     // 공지 가로 정렬(0=기본/1왼쪽/2가운데/3오른쪽). 출력에 31= FormatData 로 실린다. 기본 0=출력 기본 정렬.
     [ObservableProperty]
@@ -257,13 +258,16 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
         var screen = CurrentScreen();
         try
         {
-            await _store.SaveAsync(name, screen).ConfigureAwait(true);
+            await _store.SaveAsync(name, screen,
+                opened: string.Equals(name, _openedName, StringComparison.OrdinalIgnoreCase) ? _openedScreen : null).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             StatusText = UiText.Format("NoticeScreenWindow", "SaveFailed", ex.Message);
             return;
         }
+        try { _openedScreen = await _store.LoadAsync(name).ConfigureAwait(true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _openedScreen = null; } // (saved: no reason to tell)
 
         _savedScreen = screen;
         _openedName = name;
@@ -321,7 +325,7 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
         Underline = dto.Underline;
         FontName = dto.FontName ?? string.Empty; // 글꼴명 복원(옛 파일은 필드 없어 null → 빈=전역 기본).
         _savedScreen = CurrentScreen();
-        _openedName = name;
+        (_openedName, _openedScreen) = (name, dto);
         StatusText = UiText.Format("NoticeScreenWindow", "Opened", name);
     }
 

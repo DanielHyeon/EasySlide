@@ -370,7 +370,7 @@ internal static class WorshipListEntries
     public static ServiceListEntry ToEntry(LiveQueueItem item, ServiceListDocument? existing = null, string folder = "")
     {
         var (itemId, title, text) = Reference(item);
-        var format = item.FormatData ?? "";
+        var format = item.FormatData == item.FileFormatData ? "" : item.FormatData ?? ""; // (the .esi file's look is not the row's own)
         var entry = new ServiceListEntry(itemId, title, itemId.StartsWith('D') ? folder : "", item.UseIndividualFormatting ? format : "")
         {
             Text = text,

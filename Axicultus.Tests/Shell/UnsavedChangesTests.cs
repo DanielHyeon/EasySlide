@@ -28,4 +28,13 @@ public class UnsavedChangesTests
         asked.Should().Be(changed ? 1 : 0);
         (e.Cancel, saved, closed).Should().Be((cancelled, saves, closes));
     }
+
+    [Fact]
+    public async Task ACloseThatIsCancelledAlready_AsksNothing()
+    {
+        int asked = 0, saved = 0;
+        await UnsavedChanges.DecideAsync(new CancelEventArgs(cancel: true), () => true, () => { asked++; return MessageBoxResult.Yes; },
+            () => { saved++; return Task.CompletedTask; }, () => { });
+        (asked, saved).Should().Be((0, 0));
+    }
 }

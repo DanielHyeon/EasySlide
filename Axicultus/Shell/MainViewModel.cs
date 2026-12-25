@@ -2027,7 +2027,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal bool LoadRecoveredQueue(IEnumerable<LiveQueueItem> items, string listName)
     {
         if (RefuseListEdit()) return false;
-        LoadQueue(items);
+        LoadQueue(items.Select(WithFileLook));
         WorshipListHasUnsavedChanges = true;
         if (!string.Equals(listName, CurrentWorshipListName, StringComparison.Ordinal)) SetCurrentWorshipList("", null);
         else if (!string.IsNullOrWhiteSpace(CurrentWorshipListName)) HasPendingWorshipListSave = true;
@@ -2356,12 +2356,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// 예배 순서에서 선택 중인 DB 곡 항목을 곡 편집기 저장 결과로 갱신한다(FrmMain CMenuWorship_Edit → Edit item 대응).
     /// 같은 곡이 여러 번 들어간 예배 순서에서도 선택한 인스턴스만 바꾸기 위해 참조 일치로 위치를 찾는다.
     /// </summary>
-    public bool UpdateSelectedSongQueueItem(Data.SongSummary song, string? sequence, string? formatData)
+    /// <param name="song">The song as saved.</param>
+    /// <param name="sequence">Its verse order.</param>
+    /// <param name="formatData">Its look, for a row without one.</param>
+    /// <param name="row">The row the editor was opened for: automatic rotation or a phone can select another one meanwhile.
+    /// Null: the selected row.</param>
+    public bool UpdateSelectedSongQueueItem(Data.SongSummary song, string? sequence, string? formatData, LiveQueueItem? row = null)
     {
         ArgumentNullException.ThrowIfNull(song);
         if (RefuseListEdit()) return false;
 
-        if (SelectedItem is not { Kind: LiveItemKinds.Song } item || !TryGetSongDatabaseId(item, out var selectedSongId))
+        if ((row ?? SelectedItem) is not { Kind: LiveItemKinds.Song } item || !TryGetSongDatabaseId(item, out var selectedSongId))
         {
             StatusText = UiText.Get("MainViewModel", "SelectSongItemToEdit");
             NotifyCommandStates();
@@ -2403,8 +2408,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             FormatData = string.IsNullOrWhiteSpace(item.FormatData) ? editorFormatData : item.FormatData,
         };
 
+        int selected = SelectedItem is { } current ? IndexOfReference(current) : -1;
         Queue[index] = updated;
-        SelectedItem = updated;
+        SelectEditedOr(selected);
         RepublishLiveSongForBodyChange();
         NotifyCommandStates();
         StatusText = UiText.Format("MainViewModel", "ListItemUpdated", song.Title);
@@ -2417,11 +2423,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <remarks>a120: the text of a .txt or .esi row is the file's (both apps read it from there at every list load, and a list
     /// keeps only the path), so the edit is written to the file first; the row is changed only when that worked.
     /// Any other row that names something else (a passage, a Word document) has no text of its own to edit.
-    /// <paramref name="openedText"/> is the text the editor started from: a file changed since then is not written over.</remarks>
-    public bool UpdateSelectedTextQueueItem(string? title, string? text, string? openedText = null)
+    /// <paramref name="openedText"/> is the text the editor started from: a file changed since then is not written over.
+    /// <paramref name="row"/> is the row the editor was opened for (null: the selected one).</remarks>
+    public bool UpdateSelectedTextQueueItem(string? title, string? text, string? openedText = null, LiveQueueItem? row = null)
     {
         if (RefuseListEdit()) return false;
-        if (SelectedItem is not { } item || item.Kind is not (LiveItemKinds.Bible or LiveItemKinds.Notice))
+        if ((row ?? SelectedItem) is not { } item || item.Kind is not (LiveItemKinds.Bible or LiveItemKinds.Notice))
         {
             StatusText = UiText.Get("MainViewModel", "SelectBibleOrTextToEdit");
             NotifyCommandStates();
@@ -2446,7 +2453,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var index = IndexOfReference(item);
         if (index < 0)
         {
-            StatusText = UiText.Get("MainViewModel", "SelectedItemNotInList");
+            StatusText = UiText.Get("MainViewModel", row is null ? "SelectedItemNotInList" : "EditedRowGone");
             NotifyCommandStates();
             return false;
         }
@@ -2474,11 +2481,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             LyricsPageIndex = 0,
         };
 
+        int selected = SelectedItem is { } current ? IndexOfReference(current) : -1;
         Queue[index] = updated;
         for (var i = 0; textFile is not null && i < Queue.Count; i++) // other rows of the same file
             if (IsTextFileRow(Queue[i]) && string.Equals(Queue[i].ContentPath, textFile, StringComparison.OrdinalIgnoreCase) && Queue[i].Lyrics != trimmedText)
                 Queue[i] = Queue[i] with { Lyrics = trimmedText, LyricsPageIndex = 0 };
-        SelectedItem = updated;
+        SelectEditedOr(selected);
         if (OutputItem is not null && string.Equals(OutputItem.Id, item.Id, StringComparison.Ordinal))
         {
             OutputItem = updated;
@@ -2490,10 +2498,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    /// <summary>The rows of an info screen that the library saved take its new text, as an edit of the row itself does.</summary>
+    // An edited row is a new object at its old place: the selection stays at the place it was (the edited row, mostly).
+    private void SelectEditedOr(int index)
+    {
+        if (index >= 0) SelectedItem = Queue[index];
+    }
+
+    /// <summary>The rows of an info screen that the library saved take its new text, as an edit of the row itself does, and
+    /// its new look where the row has none of its own.</summary>
     internal void RereadInfoScreenRows()
     {
         var changed = false;
+        var outputRow = _outputFromSourcePreview || OutputItem is not { } shown ? null
+            : Queue.FirstOrDefault(IsOutputRow) ?? Queue.FirstOrDefault(row => row.Id == shown.Id);
         // The list keeps only the file's path: nothing is marked to be saved.
         bool unsaved = WorshipListHasUnsavedChanges, replacing = _replacingQueue;
         _replacingQueue = true;
@@ -2502,13 +2519,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             for (var i = 0; i < Queue.Count; i++)
             {
                 var row = Queue[i];
-                if (!IsTextFileRow(row) || !IsInfoScreenFile(row.ContentPath) || ReadNoticeFileText(row.ContentPath) is not { } text || text == row.Lyrics) continue;
-                bool selected = ReferenceEquals(SelectedItem, row), onOutput = !_outputFromSourcePreview && OutputItem?.Id == row.Id;
-                var updated = row with { Lyrics = text, LyricsPageIndex = 0 };
+                if (!IsTextFileRow(row) || !IsInfoScreenFile(row.ContentPath)) continue;
+                var updated = WithFileLook(row);
+                if (ReadNoticeFileText(row.ContentPath) is { } text && text != row.Lyrics) updated = updated with { Lyrics = text, LyricsPageIndex = 0 };
+                if (updated == row) continue;
+                bool selected = ReferenceEquals(SelectedItem, row);
                 Queue[i] = updated;
                 if (selected) SelectedItem = updated;
-                if (onOutput) OutputItem = updated;
-                changed = true;
+                if (ReferenceEquals(row, outputRow))
+                {
+                    _outputFormatSource = updated;
+                    OutputItem = updated with { LyricsPageIndex = updated.Lyrics == row.Lyrics ? OutputItem!.LyricsPageIndex : 0 };
+                }
+                changed |= updated.Lyrics != row.Lyrics || updated.FormatData != row.FormatData;
             }
         }
         finally { _replacingQueue = replacing; WorshipListHasUnsavedChanges = unsaved; }
@@ -2517,10 +2540,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyCommandStates();
     }
 
-    /// <summary>The versions of the selected passage row, as its reference names them (null: not listed on this PC).</summary>
-    internal (BibleVersion? Region1, BibleVersion? Region2) SelectedBibleVersions()
+    /// <summary>The versions of the passage row (the selected one when null), as its reference names them (null: not listed on this PC).</summary>
+    internal (BibleVersion? Region1, BibleVersion? Region2) SelectedBibleVersions(LiveQueueItem? row = null)
     {
-        if (SelectedItem is not { } item || !BibleSelectionId.TryParse(ResolveBibleSelectionId(item), out var id)) return default;
+        if ((row ?? SelectedItem) is not { } item || !BibleSelectionId.TryParse(ResolveBibleSelectionId(item), out var id)) return default;
         BibleVersion? Version(string file) => Bible.Versions.FirstOrDefault(v => string.Equals(v.FileName, file, StringComparison.OrdinalIgnoreCase));
         return (Version(id.Region1FileName), Version(id.Region2FileName));
     }
@@ -2529,15 +2552,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// Shows the selected passage row in other versions. FrmMain edits a passage row this way only (FrmEditBibleItem):
     /// the list keeps the reference with its versions, and the words come from the Bible at every start.
     /// </summary>
-    internal bool ChangeSelectedBibleVersions(BibleVersion region1, BibleVersion? region2)
+    /// <param name="region1">The version of region 1.</param>
+    /// <param name="region2">The version of region 2, or none.</param>
+    /// <param name="row">The row the editor was opened for (null: the selected one).</param>
+    internal bool ChangeSelectedBibleVersions(BibleVersion region1, BibleVersion? region2, LiveQueueItem? row = null)
     {
         if (RefuseListEdit()) return false;
-        if (SelectedItem is not { Kind: LiveItemKinds.Bible } item || IndexOfReference(item) is var index && index < 0)
+        if ((row ?? SelectedItem) is not { Kind: LiveItemKinds.Bible } item || IndexOfReference(item) is var index && index < 0)
         {
-            StatusText = UiText.Get("MainViewModel", "SelectBibleOrTextToEdit");
+            StatusText = UiText.Get("MainViewModel", row is null ? "SelectBibleOrTextToEdit" : "EditedRowGone");
             return false;
         }
-        if (SelectedBibleVersions() == (region1, region2)) return true;
+        if (SelectedBibleVersions(item) == (region1, region2)) return true;
 
         var reference = ResolveBibleSelectionId(item);
         var changed = Bible.ChangeVersions(item.Title, reference, region1, region2);
@@ -2558,8 +2584,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         };
         var onOutput = !_outputFromSourcePreview && (ReferenceEquals(item, _outputFormatSource) || ReferenceEquals(item, OutputItem));
         var live = onOutput && item.Id == _liveItemId;
+        int selected = SelectedItem is { } current ? IndexOfReference(current) : -1;
         Queue[index] = updated;
-        SelectedItem = updated;
+        SelectEditedOr(selected);
         if (onOutput) // the row on the output stays the output's row under its new reference
         {
             _outputFormatSource = updated;
@@ -3715,7 +3742,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static IReadOnlyList<LiveQueueItem> RefreshTextFromFiles(IReadOnlyList<LiveQueueItem> items)
         => [.. items.Select(item => LiveItemKindMatcher.IsNotice(item.Kind) && ReadNoticeFileText(item.ContentPath) is { } text && text != item.Lyrics
             ? item with { Lyrics = text }
-            : item)];
+            : item).Select(WithFileLook)];
+
+    // An info screen row without a look of its own shows the one of its .esi file. A list of a build before a120's review
+    // holds a copy of the file's look: while the copy is still the file's, the row follows the file; else it stays.
+    private static LiveQueueItem WithFileLook(LiveQueueItem row)
+    {
+        if (!LiveItemKindMatcher.IsNotice(row.Kind) || InfoScreenStore.ReadLegacyFile(row.ContentPath) is not { } file) return row;
+        string? look = string.IsNullOrWhiteSpace(file.LegacyFormatData) ? null : file.LegacyFormatData;
+        bool follows = string.IsNullOrWhiteSpace(row.FormatData) || row.FormatData == row.FileFormatData;
+        return row with { FormatData = follows ? look : row.FormatData, FileFormatData = look };
+    }
 
     // The text of a .txt file or of a legacy .esi info screen; null for any other file or when it cannot be read.
     private static string? ReadNoticeFileText(string? path)
@@ -4088,7 +4125,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private static LiveQueueItem WithDisabledFormat(EswWorshipListItem esw, LiveQueueItem item)
         => string.IsNullOrEmpty(esw.FormatData) && esw.DisabledFormatData is { } off
-            ? item with { FormatData = off.Length == 0 ? null : off, UseIndividualFormatting = false }
+            ? item with { FormatData = off.Length == 0 ? item.FileFormatData : off, UseIndividualFormatting = false }
             : item;
 
     private LiveQueueItem BuildEswRow(EswWorshipListItem esw)
@@ -4137,13 +4174,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 var contentPath = esw.Reference.ContentPath ?? esw.Id;
                 // An info screen's text and format come from its .esi file, as FrmMain loads it (gfFileHelpers.LoadInfoFile);
                 // the row's own format wins when it has one. A Word row still shows its title: its text needs Office.
-                var infoScreen = esw.Reference.Kind == LegacyListItemKind.InfoScreen ? InfoScreenStore.ReadLegacyFile(contentPath) : null;
-                return new LiveQueueItem($"esw:{esw.TypeCode}:{contentPath}", DisplayTitleForPath(title, contentPath), LiveItemKinds.Notice)
+                return WithFileLook(new LiveQueueItem($"esw:{esw.TypeCode}:{contentPath}", DisplayTitleForPath(title, contentPath), LiveItemKinds.Notice)
                 {
                     ContentPath = contentPath,
                     Lyrics = ReadNoticeFileText(contentPath) ?? title,
-                    FormatData = string.IsNullOrWhiteSpace(esw.FormatData) ? infoScreen?.LegacyFormatData ?? esw.FormatData : esw.FormatData,
-                };
+                    FormatData = esw.FormatData,
+                });
         }
     }
 
@@ -10590,6 +10626,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return brush;
     }
 
+    private void OnSettingNotSaved(string reason) => TellAfterTheCommand(UiText.Format("MainViewModel", "SettingNotSaved", reason));
+
     // Told again when the command that made the change is done: many write their own words ("... on") after it.
     private void TellAfterTheCommand(string text)
     {
@@ -10600,6 +10638,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs args)
     {
+        // The operator's own change of a default during the show: the end of the show leaves it as it is.
+        if (args.Source != SettingsChangeSource.User) _showKeySavedSettings = null;
+        else if (!_showKeyPressed && _showKeySavedSettings is { } saved)
+            foreach (string key in args.ChangedKeys) saved.Remove(key);
+        LeaveListOfFormerFolder(args);
         SaveListWithChangedFormat(args);
         if (_shortcutRegistry != null && args.ChangedKeys.Any(key => key == "shortcuts" || key.StartsWith("operator.Global", StringComparison.Ordinal)))
             RefreshShortcutBindings(_shortcutRegistry);
@@ -10626,8 +10669,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.JumpToA.Id)
             || ContainsKey(args.ChangedKeys, AxicultusSettingKeys.JumpToB.Id)
             || ContainsKey(args.ChangedKeys, AxicultusSettingKeys.JumpToC.Id))
-    private void OnSettingNotSaved(string reason) => TellAfterTheCommand(UiText.Format("MainViewModel", "SettingNotSaved", reason));
-
             Library.RefreshJumpFolders();
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.IsMonitorWide.Id))
             OnPropertyChanged(nameof(SampleScreenHeight));
@@ -10638,11 +10679,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RefreshLibraryFormatting();
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.PreviewAreaShowNotations.Id))
         {
-        // The operator's own change of a default during the show: the end of the show leaves it as it is.
-        if (args.Source != SettingsChangeSource.User) _showKeySavedSettings = null;
-        else if (!_showKeyPressed && _showKeySavedSettings is { } saved)
-            foreach (string key in args.ChangedKeys) saved.Remove(key);
-        LeaveListOfFormerFolder(args);
             OnPropertyChanged(nameof(PreviewAreaShowNotations));
             RebuildPreviewLyricsPages();
         }
@@ -11012,6 +11048,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         finally { _showKeyPressed = false; }
     });
 
+    private bool _showKeyPressed;
+
+    /// <summary>The settings with the operator's own values where a key changed one for the running show: what a list, a
+    /// template or an item's defaults may take.</summary>
+    internal ISettingsService SettingsWithoutShowKeys()
+    {
+        if (_showKeySavedSettings is not { Count: > 0 } saved || _settings is not SettingsService own) return _settings;
+        var draft = own.BeginEdit(); // (never committed)
+        draft.SetValues(saved);
+        return draft;
+    }
+
     private void RestoreShowKeySettings()
     {
         if (_showKeySavedSettings is not { } saved) return;
@@ -11048,18 +11096,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task SaveAppearanceTemplateAsync()
     {
         var name = NewAppearanceTemplateName?.Trim();
-    private bool _showKeyPressed;
-
-    /// <summary>The settings with the operator's own values where a key changed one for the running show: what a list, a
-    /// template or an item's defaults may take.</summary>
-    internal ISettingsService SettingsWithoutShowKeys()
-    {
-        if (_showKeySavedSettings is not { Count: > 0 } saved || _settings is not SettingsService own) return _settings;
-        var draft = own.BeginEdit(); // (never committed)
-        draft.SetValues(saved);
-        return draft;
-    }
-
         if (string.IsNullOrEmpty(name))
         {
             StatusText = UiText.Get("MainViewModel", "EnterTemplateName");
@@ -11124,6 +11160,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     //    여기서 각 SettingKey.DefaultValue 로 직접 리셋한다. 출력 VM 이 SettingsChanged 로 라이브 즉시 반영.
     private void ResetOutputAppearance()
     {
+        RestoreShowKeySettings(); // (a key's value for the running show ends here: no later end of the show undoes the reset)
+        var draft = (_settings as SettingsService)?.BeginEdit(); // one change of all keys: the file and the output follow once
+        ISettingsService target = draft ?? _settings;
         // ① 템플릿 커버 키.
         LyricsAppearanceTemplate.Defaults.ApplyTo(target);
 
@@ -11161,9 +11200,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RefreshActiveAppearance(); // 인스펙터 표시(색·정렬·크기·효과·전환·배경·영역표시·글꼴 등) 동기화
         StatusText = UiText.Get("MainViewModel", "AppearanceDefaultsRestored");
     }
-        RestoreShowKeySettings(); // (a key's value for the running show ends here: no later end of the show undoes the reset)
-        var draft = (_settings as SettingsService)?.BeginEdit(); // one change of all keys: the file and the output follow once
-        ISettingsService target = draft ?? _settings;
 
     private void DeleteAppearanceTemplate()
     {
@@ -12005,6 +12041,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             [AxicultusSettingKeys.DefaultMediaPath.Id] = normalized,
             [AxicultusSettingKeys.DefaultMediaFormat.Id] = options?.ApplyTo("") ?? ""
         });
+        if (result.Succeeded || result.HoldsForThisRun) NotifyDefaultMediaProperties();
         if (!result.Succeeded) { StatusText = UiText.Get("MainViewModel", "DefaultMediaSaveFailed"); return; }
         StatusText = options is { Mode: 1 or 3 } ? UiText.Get("MainViewModel", "DefaultMediaSaved") : string.IsNullOrWhiteSpace(normalized)
             ? UiText.Get("MainViewModel", "DefaultMediaCleared")
@@ -12040,7 +12077,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = UiText.Format("MainViewModel", "LyricsSize", next);
     }
 
-        if (result.Succeeded || result.HoldsForThisRun) NotifyDefaultMediaProperties();
     /// <summary>가사 폰트 크기 직접 수치 입력(TextBox 양방향 바인딩). 범위 밖 값은 클램프되고 입력 박스가 자동 보정된다.</summary>
     public int LyricsFontSizeInput
     {

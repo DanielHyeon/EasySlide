@@ -102,6 +102,11 @@ public sealed record LiveQueueItem(string Id, string Title, string Kind = LiveIt
     /// </summary>
     public string? FormatData { get; init; }
 
+    /// <summary>The look an info screen row got from its .esi file. While FormatData is this one the row has no look of its
+    /// own: the list file holds none, and the row follows the file.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? FileFormatData { get; init; }
+
     /// <summary>
     /// 항목별 개별 서식 사용(레거시 FrmMain Ind_checkBox "Use Individual Settings"). 기본 true=곡별 FormatData 적용(무회귀).
     /// false 면 이 항목의 FormatData(색·정렬·폰트·배경)를 무시하고 전역 기본 설정으로 송출한다 — 운영자가 항목별로 끌 수 있다.

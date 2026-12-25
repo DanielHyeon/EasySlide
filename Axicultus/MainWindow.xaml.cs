@@ -1672,7 +1672,7 @@ public partial class MainWindow : Window
             else if (screen != null)
             {
                 await store.SaveAsync(info!.Name, screen with
-                { MediaPath = savedOptions.FileName, LegacyFormatData = savedOptions.ApplyTo(screen.LegacyFormatData) });
+                { MediaPath = savedOptions.FileName, LegacyFormatData = savedOptions.ApplyTo(screen.LegacyFormatData) }, opened: screen);
                 _viewModel.StatusText = UiText.Format("NoticeScreenWindow", "Saved", info.Name);
             }
             else _viewModel.SetDefaultMedia(savedOptions.FileName, savedOptions);
@@ -1919,6 +1919,7 @@ public partial class MainWindow : Window
             viewModel.StatusText = UiText.Get("MainWindow", "SelectDbSongToEdit");
             return;
         }
+        var row = viewModel.SelectedItem; // (automatic rotation or a phone can select another one while the editor is open)
 
         await EnsureLibraryLoadedOnceAsync().ConfigureAwait(true);
 
@@ -1992,7 +1993,7 @@ public partial class MainWindow : Window
             LicenceAdmin2: editorViewModel.LicenceAdmin2,
             Capo: editorViewModel.Capo,
             Notations: editorViewModel.Notations);
-        viewModel.UpdateSelectedSongQueueItem(updatedSong, editorViewModel.Sequence, editorViewModel.FormatData);
+        viewModel.UpdateSelectedSongQueueItem(updatedSong, editorViewModel.Sequence, editorViewModel.FormatData, row);
 
         await viewModel.Library.LoadAsync().ConfigureAwait(true);
         if (viewModel.Library.SelectFolderByNo(editorViewModel.FolderNo))
@@ -2010,9 +2011,9 @@ public partial class MainWindow : Window
     {
         if (viewModel.RefuseListEdit()) return;
         await EnsureBibleLoadedOnceAsync().ConfigureAwait(true);
-        var (region1, region2) = viewModel.SelectedBibleVersions();
+        var (region1, region2) = viewModel.SelectedBibleVersions(passage);
         new WorshipPassageEditorWindow(passage.Title, viewModel.Bible.Versions, region1, region2,
-            save: (first, second) => viewModel.ChangeSelectedBibleVersions(first, second) ? null : viewModel.StatusText)
+            save: (first, second) => viewModel.ChangeSelectedBibleVersions(first, second, passage) ? null : viewModel.StatusText)
         {
             Owner = this,
         }.ShowDialog();
@@ -2021,9 +2022,12 @@ public partial class MainWindow : Window
     private void OpenSelectedWorshipTextItemEditor(MainViewModel viewModel, LiveQueueItem item)
     {
         if (viewModel.RefuseListEdit()) return;
+        if (_services.GetRequiredService<IInfoScreenStore>().HasNewerEditThan(item.ContentPath)
+            && MessageBox.Show(this, UiText.Format("MainWindow", "InfoScreenHasNewerEdit", item.Title), UiText.Get("WorshipTextItemEditorWindow", "Title"),
+                MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         var openedText = MainViewModel.EditTextOf(item);
         new WorshipTextItemEditorWindow(item.Title, openedText, titleIsFixed: MainViewModel.IsTextFileRow(item),
-            save: (title, text) => viewModel.UpdateSelectedTextQueueItem(title, text, openedText) ? null : viewModel.StatusText)
+            save: (title, text) => viewModel.UpdateSelectedTextQueueItem(title, text, openedText, item) ? null : viewModel.StatusText)
         {
             Owner = this,
         }.ShowDialog();

@@ -9,6 +9,10 @@ public sealed class WorshipTextItemEditorWindow : Window
 {
     private readonly TextBox _titleBox;
     private readonly TextBox _bodyBox;
+    private (string Title, string Text) _kept; // the words that a row has
+
+    /// <summary>Asked when the window closes with typed words that no row has; true closes it.</summary>
+    internal Func<bool> ConfirmDiscard { get; set; }
 
     /// <param name="save">Saves the title and the text; returns null, or why it could not (the window then stays open with the words).</param>
     /// <param name="titleIsFixed">The title is shown only (a text file row is named by its file).</param>
@@ -89,6 +93,7 @@ public sealed class WorshipTextItemEditorWindow : Window
                 MessageBox.Show(this, problem, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            _kept = (ItemTitle, ItemText);
             DialogResult = true;
         };
         buttons.Children.Add(ok);
@@ -105,6 +110,15 @@ public sealed class WorshipTextItemEditorWindow : Window
         root.Children.Add(buttons);
 
         Content = root;
+        _kept = (ItemTitle, ItemText);
+        ConfirmDiscard = () => MessageBox.Show(this, UiText.Get(nameof(WorshipTextItemEditorWindow), "DiscardPrompt"), Title,
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel && _kept != (ItemTitle, ItemText)) e.Cancel = !ConfirmDiscard();
     }
 
     public string ItemTitle => _titleBox.Text;
