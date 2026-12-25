@@ -96,21 +96,24 @@ public static partial class PptxEditor
         if (op.Box is not null) throw new McpException("picture_slide takes no box: the picture fills the slide with a margin. Use move_picture for another place.");
         var beside = session.At(Math.Max(after, 1), "after");
         var given = PictureFile.Load(op.Picture, session.ScoresFolder);
-        var (layout, ownBackground) = PictureLayout(beside);
+        var layout = PictureLayout(beside);
+        // What the neighbour shows behind its shapes, written on the new slide unless the layout gives the same.
+        var (background, owner) = PptxReader.Background(beside);
+        if (owner == layout || owner is SlideMasterPart && layout.SlideLayout?.CommonSlideData?.Background is null) background = null;
 
         var data = new P.CommonSlideData(new P.ShapeTree(
             new P.NonVisualGroupShapeProperties(new P.NonVisualDrawingProperties { Id = 1, Name = "" }, new P.NonVisualGroupShapeDrawingProperties(), new P.ApplicationNonVisualDrawingProperties()),
             new P.GroupShapeProperties(new A.TransformGroup(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = 0, Cy = 0 }, new A.ChildOffset { X = 0, Y = 0 }, new A.ChildExtents { Cx = 0, Cy = 0 }))));
-        if (ownBackground is not null) data.PrependChild(ownBackground.CloneNode(true));
+        if (background is not null) data.PrependChild(background.CloneNode(true));
         var slide = session.Presentation.AddNewPart<SlidePart>();
         slide.Slide = new P.Slide(data, beside.Slide!.ColorMapOverride?.CloneNode(true) ?? new P.ColorMapOverride(new A.MasterColorMapping()))
         {
             ShowMasterShapes = beside.Slide.ShowMasterShapes?.Value
         };
-        foreach (string id in ownBackground is null ? [] : RelationshipIdsIn(ownBackground).Distinct())
+        foreach (string id in background is null ? [] : RelationshipIdsIn(background).Distinct())
         {
-            if (beside.TryGetPartById(id, out var picture)) slide.CreateRelationshipToPart(picture, id);
-            else if (beside.ExternalRelationships.FirstOrDefault(r => r.Id == id) is { } external) slide.AddExternalRelationship(external.RelationshipType, external.Uri, id);
+            if (owner!.TryGetPartById(id, out var picture)) slide.CreateRelationshipToPart(picture, id);
+            else if (owner.ExternalRelationships.FirstOrDefault(r => r.Id == id) is { } external) slide.AddExternalRelationship(external.RelationshipType, external.Uri, id);
         }
         slide.AddPart(layout);
         ListSlide(session, slide, after);
@@ -121,21 +124,19 @@ public static partial class PptxEditor
         AddPicture(session, slide, given, Within(session, captionHeight), op.AltText, $"new slide with the layout \"{layout.SlideLayout?.CommonSlideData?.Name?.Value}\"{(captionHeight > 0 ? " and a caption" : "")}; ");
     }
 
-    // The layout of a picture slide, and the background to write on the slide itself (the neighbour's own, when it has one).
-    // A blank layout of the neighbour's master (one without content placeholders) keeps the master's background and brings no
-    // title bar; when the neighbour's background or the blank layout's is the layout's own, the two would differ, so the
-    // neighbour's layout is taken, its placeholders left out (an unused placeholder is not shown).
-    private static (SlideLayoutPart Layout, P.Background? Own) PictureLayout(SlidePart beside)
+    // The layout of a picture slide, from the neighbour's master: one the deck calls blank, else one with nothing on it but
+    // date, footer and slide number. Another layout may have a closing line or a picture of its own, so none is guessed.
+    private static SlideLayoutPart PictureLayout(SlidePart beside)
     {
-        var used = beside.SlideLayoutPart ?? throw new McpException("The slide before has no layout, so a new slide cannot be made like it.");
-        var own = beside.Slide!.CommonSlideData?.Background;
-        static bool HasBackground(SlideLayoutPart l) => l.SlideLayout?.CommonSlideData?.Background is not null;
-        if (own is null && HasBackground(used)) return (used, null);
-        var blank = used.SlideMasterPart?.SlideLayoutParts.Where(l => own is not null || !HasBackground(l))
-            .Where(l => !(l.SlideLayout?.CommonSlideData?.ShapeTree?.Descendants<P.PlaceholderShape>() ?? [])
-                .Any(p => p.Type?.InnerText is not ("dt" or "ftr" or "sldNum")))
-            .OrderByDescending(l => l.SlideLayout?.Type?.InnerText == "blank").ThenBy(l => l.Uri.OriginalString, StringComparer.Ordinal).FirstOrDefault();
-        return (blank ?? used, own);
+        var layouts = beside.SlideLayoutPart?.SlideMasterPart?.SlideLayoutParts.OrderBy(l => l.Uri.OriginalString, StringComparer.Ordinal).ToList()
+            ?? throw new McpException("The slide before has no layout, so a new slide cannot be made like it.");
+        static bool Small(OpenXmlElement e) => e is P.NonVisualGroupShapeProperties or P.GroupShapeProperties or P.ExtensionListWithModification
+            || e is P.Shape && e.Descendants<P.PlaceholderShape>().FirstOrDefault()?.Type?.InnerText is "dt" or "ftr" or "sldNum";
+        return layouts.FirstOrDefault(l => l.SlideLayout?.Type?.InnerText == "blank")
+            ?? layouts.FirstOrDefault(l => l.SlideLayout?.CommonSlideData?.ShapeTree?.All(Small) == true)
+            ?? throw new McpException("The deck has no empty layout for a picture slide; its layouts are " +
+                string.Join(", ", layouts.Select(l => $"\"{l.SlideLayout?.CommonSlideData?.Name?.Value}\"")) +
+                ". Use duplicate_slide on a slide with a picture and replace_picture on the copy, or add an empty layout in PowerPoint.");
     }
 
     // The caption: one paragraph of at most two lines under the picture, white on a half-dark panel so that it is read on
@@ -146,9 +147,10 @@ public static partial class PptxEditor
         var area = Within(session, 0);
         long slideHeight = session.SlideSize.Height, inset = slideHeight / 60;
         long letter = slideHeight * 5 / 100; // 27 pt on a 16:9 slide 540 pt high
-        double ems = caption.Sum(c => c >= 0x1100 ? 1.0 : 0.6), perLine = (area.Width - 2 * inset) * 0.95 / letter;
-        if (ems > 2 * perLine) throw new McpException($"The caption is too long: it would take more than two lines under the picture (about {(int)(2 * perLine)} Korean letters fit). Shorten it.");
-        long height = (long)(letter * 1.2 * (ems > perLine ? 2 : 1)) + 2 * inset;
+        double perLine = (area.Width - 2 * inset) * 0.95 / letter;
+        int lines = Lines(caption, perLine);
+        if (lines > 2) throw new McpException($"The caption is too long: it would take more than two lines under the picture (about {(int)(2 * perLine)} Korean letters fit). Shorten it.");
+        long height = (long)(letter * 1.2 * lines) + 2 * inset;
 
         var properties = new A.RunProperties { Language = "ko-KR", FontSize = (int)(letter / 127), Dirty = false }; // 12700 EMU a point, sz in 1/100
         properties.Append(new A.SolidFill(new A.RgbColorModelHex { Val = "FFFFFF" }));
@@ -168,6 +170,22 @@ public static partial class PptxEditor
                 new A.Paragraph(new A.ParagraphProperties { Alignment = A.TextAlignmentTypeValues.Center, LeftMargin = 0, Indent = 0 }, new A.Run(properties, new A.Text(caption))))));
         session.Expected[(slide, id)] = [caption];
         return height + inset;
+    }
+
+    // How many lines a caption takes at most, without the font: a Korean letter, a capital and a wide small letter count as
+    // a whole letter height, any other as 0.6 of it, and a word that does not fit goes to the next line whole.
+    private static int Lines(string caption, double perLine)
+    {
+        static double Width(string word) => word.Sum(c => c >= 0x1100 || char.IsUpper(c) || "mw@%&".Contains(c) ? 1.0 : 0.6);
+        int lines = 1;
+        double used = 0;
+        foreach (double word in caption.Split(' ').Select(Width))
+        {
+            if (used > 0 && used + 0.6 + word > perLine) (lines, used) = (lines + 1, 0);
+            else if (used > 0) used += 0.6;
+            for (used += word; used > perLine; used -= perLine) lines++; // a word longer than a line is broken
+        }
+        return lines;
     }
 
     private static void AddPicture(Session session, SlidePart part, PictureFile given, ShapeBox within, string? altText, string how = "")
@@ -211,9 +229,12 @@ public static partial class PptxEditor
     {
         if (op.ShapeId is not uint id) throw new McpException($"{op.Op} needs shapeId (pptx_read gives the ids of a slide's pictures).");
         string where = $"Slide {op.Slide}, shape {id}";
+        if (id == 0) throw new McpException($"{where}: a background picture is not a picture object; {op.Op} does not change it. Change it in PowerPoint (Format Background).");
         var found = part.Slide!.Descendants<P.NonVisualDrawingProperties>().Where(d => d.Id?.Value == id).ToList();
         if (found.Count == 0) throw new McpException($"{where}: there is no shape with that id on the slide (pptx_read gives the ids).");
         if (found.Count > 1) throw new McpException($"{where}: the id is used by {found.Count} shapes on the slide; the shape is not chosen.");
+        if (found[0].Parent?.Parent is { } filled && PptxReader.PictureFilled(filled))
+            throw new McpException($"{where}: it is a shape filled with a picture, not a picture object; {op.Op} does not change it. Change its fill in PowerPoint (Format Shape, Fill).");
         if (found[0].Parent?.Parent is not P.Picture picture || picture.Ancestors<P.GraphicFrame>().Any())
             throw new McpException($"{where}: it is not a picture; only pictures are changed by {op.Op}.");
         if (picture.Ancestors<AlternateContent>().Any()) throw new McpException($"{where}: the picture is written twice for different PowerPoint versions (mc:AlternateContent); it is not changed.");

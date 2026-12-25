@@ -1,3 +1,4 @@
+using System.Globalization;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using A = DocumentFormat.OpenXml.Drawing;
@@ -38,7 +39,8 @@ public sealed record PptxPicture(uint ShapeId, string Name, ShapeBox? Box, doubl
 public sealed record PptxSlideSize(long Width, long Height);
 
 /// <summary>Content on a slide whose text pptx_read does not give: Kind is table, chart, diagram (SmartArt) or the graphic's
-/// URI for anything else in a graphic frame.</summary>
+/// URI for anything else in a graphic frame; also a picture that is no picture object: picture fill (of the shape named) and
+/// background picture (ShapeId 0; Name says whose: slide, layout or master).</summary>
 public sealed record PptxUnread(string Kind, uint ShapeId, string Name);
 
 /// <summary>Unread lists what the slide holds beyond its text shapes, so nothing is hidden; null when there is nothing.</summary>
@@ -82,7 +84,15 @@ public static class PptxReader
                 var drawing = frame.NonVisualGraphicFrameProperties?.NonVisualDrawingProperties;
                 string uri = frame.Graphic?.GraphicData?.Uri?.Value ?? "";
                 return new PptxUnread(GraphicKinds.GetValueOrDefault(uri, uri), drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? "");
-            }).ToList();
+            }).ToList() ?? [];
+            foreach (var shape in tree?.Descendants().Where(e => PictureFilled(e) && !Skipped(e)) ?? [])
+            {
+                var drawing = shape.FirstChild?.GetFirstChild<P.NonVisualDrawingProperties>();
+                unread.Add(new("picture fill", drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? ""));
+            }
+            var (background, owner) = Background(part);
+            if (background?.BackgroundProperties?.GetFirstChild<A.BlipFill>() is not null)
+                unread.Add(new("background picture", 0, owner is SlidePart ? "slide" : owner is SlideLayoutPart ? "layout" : "master"));
             // The preview picture of an embedded object is inside its graphic frame; it is not a picture of the slide.
             var pictures = tree?.Descendants<P.Picture>().Where(p => !Skipped(p) && !p.Ancestors<P.GraphicFrame>().Any()).Select(p =>
             {
@@ -90,10 +100,34 @@ public static class PptxReader
                 var (box, rotation) = Place(p, part);
                 return new PptxPicture(drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? "", box, rotation, drawing?.Description?.Value, PptxEditor.IsMedia(p) ? true : null);
             }).ToList();
-            slides.Add(new(number, shapes, unread is { Count: > 0 } ? unread : null, pictures is { Count: > 0 } ? pictures : null));
+            slides.Add(new(number, shapes, unread.Count > 0 ? unread : null, pictures is { Count: > 0 } ? pictures : null));
         }
         var size = presentation.Presentation?.SlideSize;
         return new(path, slides, size is { Cx.Value: var width, Cy.Value: var height } ? new(width, height) : null);
+    }
+
+    /// <summary>A shape or group filled with a picture: it shows one but is not a picture object.</summary>
+    internal static bool PictureFilled(OpenXmlElement e) => e is P.Shape { ShapeProperties: { } s } && s.GetFirstChild<A.BlipFill>() is not null
+        || e is P.GroupShape { GroupShapeProperties: { } g } && g.GetFirstChild<A.BlipFill>() is not null;
+
+    /// <summary>The background a slide shows and the part it is written in: its own, else its layout's, else its master's.</summary>
+    internal static (P.Background? Background, OpenXmlPart? Owner) Background(SlidePart slide)
+    {
+        var (layout, master) = (slide.SlideLayoutPart, slide.SlideLayoutPart?.SlideMasterPart);
+        if (slide.Slide?.CommonSlideData?.Background is { } own) return (own, slide);
+        if (layout?.SlideLayout?.CommonSlideData?.Background is { } layouts) return (layouts, layout);
+        return (master?.SlideMaster?.CommonSlideData?.Background, master);
+    }
+
+    /// <summary>A place as the file may write it, in EMU: a whole number, or a number with a unit ("0.5in"); null when it is
+    /// neither. The SDK's own Value throws for a unit.</summary>
+    internal static long? Emu(OpenXmlSimpleType? value)
+    {
+        string text = value?.InnerText?.Trim() ?? "";
+        if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long whole)) return whole;
+        double unit = text.Length < 3 ? 0 : text[^2..] switch { "mm" => 36_000, "cm" => 360_000, "in" => 914_400, "pt" => 12_700, "pc" or "pi" => 152_400, _ => 0 };
+        return unit > 0 && double.TryParse(text[..^2], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double number)
+            && Math.Abs(number * unit) < 1e15 ? (long)Math.Round(number * unit) : null;
     }
 
     /// <summary>Where a shape or picture is on the slide, as <see cref="PptxPicture"/> says.</summary>
@@ -104,16 +138,18 @@ public static class PptxReader
         if (transform is null && shape.FirstChild?.GetFirstChild<P.ApplicationNonVisualDrawingProperties>()?.GetFirstChild<P.PlaceholderShape>() is { } placeholder)
             transform = Own(FindPlaceholder(slide.SlideLayoutPart?.SlideLayout?.CommonSlideData, placeholder, matchIndex: true))
                         ?? Own(FindPlaceholder(slide.SlideLayoutPart?.SlideMasterPart?.SlideMaster?.CommonSlideData, placeholder, matchIndex: false));
-        if (transform is not { Offset: { X.Value: var x, Y.Value: var y }, Extents: { Cx.Value: var width, Cy.Value: var height } }) return (null, null);
-        double? rotation = (transform.Rotation?.Value ?? 0) is var turn && turn != 0 ? turn / 60000.0 : null;
+        if ((Emu(transform?.Offset?.X), Emu(transform?.Offset?.Y), Emu(transform?.Extents?.Cx), Emu(transform?.Extents?.Cy)) is not (long x, long y, long width, long height)) return (null, null);
+        double? rotation = (transform!.Rotation?.Value ?? 0) is var turn && turn != 0 ? turn / 60000.0 : null;
         var box = new ShapeBox(x, y, width, height);
         if (Turned(turn)) box = Swap(box);
         foreach (var group in shape.Ancestors<P.GroupShape>())
         {
-            if (group.GroupShapeProperties?.TransformGroup is not { Offset: { } at, Extents: { } size, ChildOffset: { } from, ChildExtents: { Cx.Value: > 0, Cy.Value: > 0 } inner } frame
-                || (frame.Rotation?.Value ?? 0) != 0 || frame.HorizontalFlip?.Value == true || frame.VerticalFlip?.Value == true) return (null, rotation);
-            double across = (double)size.Cx!.Value / inner.Cx!.Value, down = (double)size.Cy!.Value / inner.Cy!.Value;
-            box = new(at.X!.Value + (long)Math.Round((box.X - from.X!.Value) * across), at.Y!.Value + (long)Math.Round((box.Y - from.Y!.Value) * down),
+            var frame = group.GroupShapeProperties?.TransformGroup;
+            if ((Emu(frame?.Offset?.X), Emu(frame?.Offset?.Y), Emu(frame?.Extents?.Cx), Emu(frame?.Extents?.Cy)) is not (long atX, long atY, long wide, long high)
+                || (Emu(frame?.ChildOffset?.X), Emu(frame?.ChildOffset?.Y), Emu(frame?.ChildExtents?.Cx), Emu(frame?.ChildExtents?.Cy)) is not (long fromX, long fromY, > 0 and long innerWide, > 0 and long innerHigh)
+                || (frame!.Rotation?.Value ?? 0) != 0 || frame.HorizontalFlip?.Value == true || frame.VerticalFlip?.Value == true) return (null, rotation);
+            double across = (double)wide / innerWide, down = (double)high / innerHigh;
+            box = new(atX + (long)Math.Round((box.X - fromX) * across), atY + (long)Math.Round((box.Y - fromY) * down),
                 (long)Math.Round(box.Width * across), (long)Math.Round(box.Height * down));
         }
         return (box, rotation);
