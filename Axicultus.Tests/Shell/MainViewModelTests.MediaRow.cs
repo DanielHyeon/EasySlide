@@ -623,13 +623,15 @@ public partial class MainViewModelTests
         ItemMediaOptions.Read(rig.Vm.DefaultMediaFormat).Should().Be(new ItemMediaOptions(Volume: 30));
     }
 
-    [Fact]
-    public async Task ListDefaultClearedByHand_SavedAndOpenedAgain_IsNotTheOneOfTheListBetween()
+    [Theory]
+    [InlineData("21=1>")]
+    [InlineData("50=2>51=own.mp4>52=30>53=20>54=1>56=main>")]
+    public async Task ListDefaultClearedByHand_SavedAndOpenedAgain_IsNotTheOneOfTheListBetween(string header)
     {
         using var folder = TempSettingsFolder.Create();
         using var rig = await OpenMediaListAsync(folder, "50=2>51=other.mp4>52=70>", "");
-        await OpenNextListAsync(folder, rig, "21=1>", "");
-        rig.Vm.DefaultMediaPath.Should().Be("other.mp4");
+        await OpenNextListAsync(folder, rig, header, "");
+        rig.Vm.DefaultMediaPath.Should().NotBeEmpty();
         rig.Vm.SetDefaultMedia(null);
 
         await SaveOpenAnotherAndReopenAsync(rig, "next");
