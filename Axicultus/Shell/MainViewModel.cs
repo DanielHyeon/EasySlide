@@ -3836,14 +3836,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => string.IsNullOrWhiteSpace(row.FormatData) || row.FormatData == row.FileFormatData ? fileLook : row.FormatData;
 
     // The text of a .txt file or of a legacy .esi info screen (null for any other file or when it cannot be read) with the
-    // look of an info screen, both from one read. A file with neither (just emptied to be written) says
-    // nothing of the look.
+    // look of an info screen, both from one read. A whole info screen without words has the text "": the row follows that
+    // too. One that is empty or half written says nothing (InfoScreenStore.ReadLegacyFile).
     private static (string? Text, bool HasLook, string? Look) ReadNoticeFile(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return default;
-        if (InfoScreenStore.ReadLegacyFile(path) is not { } screen) return (TryReadTextFile(path), false, null);
-        var text = string.IsNullOrWhiteSpace(screen.Text) ? null : screen.Text;
-        return (text, text is not null || screen.LegacyFormatData is not null, screen.LegacyFormatData);
+        return InfoScreenStore.ReadLegacyFile(path) is { } screen ? (screen.Text ?? "", true, screen.LegacyFormatData) : (TryReadTextFile(path), false, null);
     }
 
     // A saved list carries a copy of every song, but FrmMain reads the song from the database each time it

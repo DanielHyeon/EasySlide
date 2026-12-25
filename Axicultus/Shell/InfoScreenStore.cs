@@ -361,7 +361,8 @@ public sealed partial class InfoScreenStore : IInfoScreenStore
     }
 
     /// <summary>Reads a legacy .esi file at any path, as FrmMain loads an info-screen row of a worship list
-    /// (gfFileHelpers.LoadInfoFile). Null when the file is missing or unreadable.</summary>
+    /// (gfFileHelpers.LoadInfoFile). Null when the file is missing or unreadable, or has nothing yet: empty, or half a
+    /// document that is still being written (its markup is no text for the audience).</summary>
     internal static InfoScreenDto? ReadLegacyFile(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)
@@ -370,8 +371,8 @@ public sealed partial class InfoScreenStore : IInfoScreenStore
         try
         {
             var contents = File.ReadAllText(path);
-            // (half a document, still being written: its markup is no text for the audience)
-            return contents.StartsWith('<') && TryReadLegacyItem(contents) is null ? null : ParseLegacy(contents);
+            var start = contents.AsSpan().TrimStart();
+            return start.IsEmpty || start[0] == '<' && TryReadLegacyItem(contents) is null ? null : ParseLegacy(contents);
         }
         catch (Exception ex) when (IsRecoverableFileException(ex))
         {

@@ -33,12 +33,12 @@ public partial class MainViewModelTests
     {
         var (file, sut) = await TextRowBetween(folder, how.Contains("txt") ? "old" : PictureOnly("old"), how.Contains("txt") ? "notice.txt" : "notice.esi");
         if (how.StartsWith("gone")) File.Delete(file);
-        else File.WriteAllText(file, how switch { "picture" => PictureOnly(), "half esi" => PictureOnly("new")[..150], _ => "" });
+        else File.WriteAllText(file, how switch { "picture" => PictureOnly(), "half esi" => PictureOnly("new")[..150], "blank before esi" => "\r\n" + PictureOnly("new"), _ => "" });
         await sut.LoadWorshipListAsync("list");
         return (file, sut);
     }
 
-    public static TheoryData<string> NoWords => ["picture", "gone esi", "gone txt", "empty txt", "empty esi", "half esi"];
+    public static TheoryData<string> NoWords => ["picture", "gone esi", "gone txt", "empty txt", "empty esi", "half esi", "blank before esi"];
 
     [Theory]
     [MemberData(nameof(NoWords))]
@@ -130,5 +130,74 @@ public partial class MainViewModelTests
     {
         LiveSessionService.CreateSnapshot(LiveSessionSnapshot.Off, new LiveQueueItem("text:1", "환영", LiveItemKinds.Notice), "", LiveState.Active, false, false)
             .CurrentItemBodyText.Should().Be("환영");
+    }
+
+    // The words are taken out of an info screen while the list is open.
+    [Theory]
+    [InlineData("library", false)]
+    [InlineData("library", true)] // the look is the same as before
+    [InlineData("pick", false)]
+    [InlineData("restart", false)]
+    public async Task InfoScreenRow_WordsTakenOutOfItsFile_TheRowHasNone(string how, bool sameLook)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await InfoRowBetween(folder);
+        using var _s = sut;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        await sut.NextOutputSlideCommand.ExecuteAsync(null);
+        sut.SelectedItem = sut.Queue[how == "library" ? 1 : 0];
+        int colour = sameLook ? Yellow : Red;
+        File.WriteAllText(file, EsiPages(colour, ""));
+
+        if (how == "library") sut.RereadInfoScreenRows();
+        else if (how == "pick") sut.SelectedItem = sut.Queue[1];
+        else await sut.LoadWorshipListAsync("list");
+
+        sut.Queue[1].Lyrics.Should().BeEmpty();
+        sut.Queue[1].FormatData.Should().Contain($"29={colour}>");
+        MainViewModelCaptionHost.FromRecovery(MainViewModelCaptionHost.ToRecovery(sut.Queue[1])).Lyrics.Should().BeEmpty();
+        if (how != "library") return;
+        sut.PreviewLyricsPages.Should().BeEmpty();
+        sut.OutputLyricsPages.Should().BeEmpty();
+        sut.OutputLyricsText.Should().BeEmpty();
+        Drawn(sut.Session.Current).Should().BeEmpty();
+        sut.Session.Current.OverrideTextColorArgb.Should().Be(colour);
+    }
+
+    // A step on the output takes no empty text (a program that writes a file empties it first): the words go at the next pick.
+    [Fact]
+    public async Task InfoScreenRow_WordsTakenOutOfItsFile_AStepKeepsThem()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await InfoRowBetween(folder);
+        using var _s = sut;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        File.WriteAllText(file, EsiPages(Red, ""));
+        await sut.NextOutputSlideCommand.ExecuteAsync(null);
+        OnAir(sut).Should().Be("two");
+        sut.Session.Current.OverrideTextColorArgb.Should().Be(Yellow, "the words and the look are of one moment");
+    }
+
+    // A file that is gone, empty, half written or no info screen says nothing: the row keeps what it showed until the next start.
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("empty")]
+    [InlineData("half")]
+    [InlineData("blank line, then half")]
+    [InlineData("another document")]
+    public async Task InfoScreenRow_FileThatSaysNothing_TheRowKeepsWhatItShowed(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await InfoRowBetween(folder);
+        using var _s = sut;
+        var before = (sut.Queue[1].Lyrics, sut.Queue[1].FormatData);
+        if (how == "gone") File.Delete(file);
+        else File.WriteAllText(file, how switch { "empty" => " \r\n", "half" => EsiPages(Red)[..150], "another document" => "<a>b</a>", _ => "\r\n" + EsiPages(Red)[..150] });
+
+        sut.RereadInfoScreenRows();
+        sut.SelectedItem = sut.Queue[0];
+        sut.SelectedItem = sut.Queue[1];
+
+        (sut.Queue[1].Lyrics, sut.Queue[1].FormatData).Should().Be(before);
     }
 }
