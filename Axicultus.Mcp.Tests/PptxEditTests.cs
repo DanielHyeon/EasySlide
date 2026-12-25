@@ -487,10 +487,12 @@ public class PptxEditTests
         if (kind == "slideCount") slides = 4;
         if (kind == "textNotReadBack") expected = [(1, 5, ["다른 글"])];
 
-        var ex = Assert.Throws<McpException>(() => PptxEditor.Check(deck, original, edited, untouched, expected, slides));
+        string copy = folder.File("edited.pptx");
+        File.WriteAllBytes(copy, edited);
+        var ex = Assert.Throws<McpException>(() => PptxEditor.Check(deck, deck, copy, untouched, expected, slides));
         Assert.Contains("failed a check", ex.Message);
         Assert.Contains(reason, ex.Message);
-        Assert.Equal(3, PptxEditor.Check(deck, original, original, untouched, [(1, 5, ["예 배"])], 3).Slides.Count); // the good copy passes
+        Assert.Equal(3, PptxEditor.Check(deck, deck, deck, untouched, [(1, 5, ["예 배"])], 3).Slides.Count); // the good copy passes
     }
 
     private static readonly string RealSermon = Path.Combine(Real.SundayDecks, "설교-주일오전.pptx");

@@ -195,10 +195,11 @@ public sealed class ServiceFileAddTests : IDisposable
         Assert.Null(added.Note);
         Assert.Equal([added.Path], Directory.GetFileSystemEntries(Path.GetDirectoryName(added.Path)!)); // no temp file
 
-        // A deck of that size: the answer names the tools that refuse it.
-        Assert.Contains("pptx_render and pptx_pictures refuse it", Add(@"2027\큰 PPT.pptx", Large("큰 PPT.pptx")).Note);
-        string deck = Path.Combine(service, "2027", "큰 PPT.pptx");
-        Assert.Contains("64 MB", Assert.Throws<McpException>(() => Tools.PptxPictures(deck)).Message);
+        // A deck of that size: the answer says what the size costs; one over the limit of the edit names the tools that refuse it.
+        string deck = Large("큰 PPT.pptx");
+        Assert.Contains("every tool takes it", Add(@"2027\큰 PPT.pptx", deck).Note);
+        root.Jobs.Limits = new() { Edited = DataRoot.InflateLimit };
+        Assert.Contains("pptx_edit and pptx_render refuse it", Add(@"2027\더 큰 PPT.pptx", deck).Note);
     }
 
     private string Large(string name)
@@ -218,12 +219,14 @@ public sealed class ServiceFileAddTests : IDisposable
         string video = church.File("영상.mp4");
         using (var stream = File.Create(video)) stream.SetLength(3 * mb);
         string? asked = null;
-        WebTools Free(long bytes) => new(root.Root, root.Jobs) { FreeSpace = path => { asked = path; return bytes; } };
-        string message = Refused(() => Add(@"2027\영상.mp4", video, tools: Free(503 * mb - 1)));
+        void Free(long bytes) => root.Jobs.Limits = new() { FreeSpace = path => { asked = path; return bytes; } };
+        Free(503 * mb - 1);
+        string message = Refused(() => Add(@"2027\영상.mp4", video));
         Assert.Contains("503 MB", message);
         Assert.Contains("502 MB", message);
         Assert.StartsWith(service, asked); // the drive it goes to
-        Assert.True(File.Exists(Add(@"2027\영상.mp4", video, tools: Free(503 * mb)).Path));
+        Free(503 * mb);
+        Assert.True(File.Exists(Add(@"2027\영상.mp4", video).Path));
     }
 
     [Theory]
@@ -435,8 +438,8 @@ public sealed class ServiceFileAddTests : IDisposable
         File.Copy(deck, from);
         if (download) root.Folder.File(@"Admin\Mcp\downloads\20261215-093000-4d5e6f\source.json", JsonSerializer.Serialize(new { url = "https://example.org/a.pptx", sha256 = Bytes.Sha(deck) }));
         else root.Folder.File(@"Admin\Mcp\scores\20261215-093000-4d5e6f\deck.json", JsonSerializer.Serialize(new { fileName = "곡.pptx" }));
-        var tools = new WebTools(root.Root, root.Jobs) { FreeSpace = _ => { File.WriteAllText(from, "another deck"); return long.MaxValue; } };
-        Assert.Contains("changed while it was copied", Refused(() => Add(@"2027\x.pptx", from, tools: tools)));
+        root.Jobs.Limits = new() { FreeSpace = _ => { File.WriteAllText(from, "another deck"); return long.MaxValue; } };
+        Assert.Contains("changed while it was copied", Refused(() => Add(@"2027\x.pptx", from)));
     }
 
     // A step after the file was written fails: the file and the folders made for it go again.

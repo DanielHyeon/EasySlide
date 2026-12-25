@@ -17,20 +17,22 @@ internal static class PictureDeck
     private const string Effect = "<a:effectStyle><a:effectLst/></a:effectStyle>";
     private const string Font = """<a:latin typeface="맑은 고딕"/><a:ea typeface="맑은 고딕"/><a:cs typeface=""/>""";
 
-    /// <summary>One slide a picture, in their order, as picture_slide makes it.</summary>
-    public static (byte[] Bytes, PptxDocument ReadBack, List<string> Changes) Make(string path, IReadOnlyList<DeckPicture> pictures, string scoresFolder)
+    /// <summary>One slide a picture, in their order, as picture_slide makes it. <paramref name="made"/> is the new file, in a folder
+    /// of its own that the caller deletes.</summary>
+    public static (PptxDocument ReadBack, List<string> Changes) Make(string made, IReadOnlyList<DeckPicture> pictures, string scoresFolder)
     {
         var changes = new List<string>();
-        var (bytes, readBack, _, _) = PptxEditor.Edit(path, Empty(),
+        string empty = made + ".empty.pptx";
+        Empty(empty);
+        var (_, readBack, _, _) = PptxEditor.Edit(empty, made,
             [.. pictures.Select((p, i) => new PptxOperation("picture_slide", After: i + 1, Picture: p.Picture, Caption: p.Caption, AltText: p.AltText)), new("delete_slide", Slide: 1)],
             new ShrinkRefitUnavailable(), scoresFolder, changes);
-        return (bytes, readBack, changes);
+        return (readBack, changes);
     }
 
-    private static byte[] Empty()
+    private static void Empty(string path)
     {
-        using var stream = new MemoryStream();
-        using (var document = PresentationDocument.Create(stream, DocumentFormat.OpenXml.PresentationDocumentType.Presentation))
+        using (var document = PresentationDocument.Create(path, DocumentFormat.OpenXml.PresentationDocumentType.Presentation))
         {
             var presentation = document.AddPresentationPart();
             var master = presentation.AddNewPart<SlideMasterPart>("rId1");
@@ -58,6 +60,5 @@ internal static class PictureDeck
                   <p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>
                 """);
         }
-        return stream.ToArray();
     }
 }

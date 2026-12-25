@@ -129,7 +129,7 @@ public class PptxPictureTests
     // shape id twice on a slide, and every part named in same is byte for byte as before.
     private static void Sound(string deck, HashSet<string> problemsBefore, Dictionary<string, byte[]> before, Func<string, bool> same)
     {
-        Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+        Assert.Empty(PptxEditor.LooseEnds(deck));
         Assert.Subset(problemsBefore, TestDecks.Problems(deck));
         var after = TestDecks.Entries(deck);
         foreach (var (name, bytes) in before.Where(e => same(e.Key))) Assert.True(after.TryGetValue(name, out var now) && now.AsSpan().SequenceEqual(bytes), name);
@@ -223,7 +223,7 @@ public class PptxPictureTests
             Assert.DoesNotContain("flipH", xml);
             Assert.Contains("a:ln", xml);
             Assert.Single(TestDecks.Entries(deck).Keys, k => k.StartsWith("ppt/media/", StringComparison.Ordinal));
-            Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+            Assert.Empty(PptxEditor.LooseEnds(deck));
         }
     }
 
@@ -262,7 +262,7 @@ public class PptxPictureTests
 
             root.Tools.PptxEdit(deck, [new("remove_picture", 3, 7)]);
             Assert.DoesNotContain(TestDecks.Entries(deck).Keys, k => k.StartsWith("ppt/media/", StringComparison.Ordinal));
-            Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+            Assert.Empty(PptxEditor.LooseEnds(deck));
         }
     }
 
@@ -337,7 +337,7 @@ public class PptxPictureTests
             root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]);
             Assert.Equal("rIdImg", Slide(deck, 2, p => p.Slide!.CommonSlideData!.Background!.Descendants<A.Blip>().Single().Embed!.Value));
             Assert.Equal(Slide(deck, 1, p => p.GetPartById("rIdImg").Uri), Slide(deck, 2, p => p.GetPartById("rIdImg").Uri));
-            Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+            Assert.Empty(PptxEditor.LooseEnds(deck));
         }
 
         (root, deck, photo) = Deck([TestDecks.SlideBody], TestDecks.LayoutBody);
@@ -525,27 +525,6 @@ public class PptxPictureTests
             });
             Assert.True(Assert.Single(PptxReader.Read(deck).Slides[0].Pictures!).Media);
             Assert.Contains("sound or video", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("remove_picture", 1, 7)])).Message);
-        }
-    }
-
-    // A deck of about 40 MB takes no more 30 MB: refused before the backup and the replacement.
-    [Fact]
-    public void ADeckThatWouldPassTheLimitIsNotSaved()
-    {
-        var (root, deck, _) = Deck();
-        using (root)
-        {
-            using (var document = PresentationDocument.Open(deck, true))
-            {
-                var bytes = new byte[40 * 1024 * 1024];
-                new Random(2).NextBytes(bytes);
-                document.PresentationPart!.SlideParts.First().AddNewPart<ImagePart>("image/png", "rIdBig").FeedData(new MemoryStream(bytes));
-            }
-            string sha = Bytes.Sha(deck);
-            string photo = TestPictures.Write(root.Folder.File("noise.png"), 3800, 2800, jpeg: false, noise: true);
-            Assert.Contains("more than the 64 MB", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo)])).Message);
-            Assert.Equal(sha, Bytes.Sha(deck));
-            Assert.False(Directory.Exists(root.Mcp + @"\backup"));
         }
     }
 
@@ -974,9 +953,11 @@ public class PptxPictureTests
         };
         var given = new HashSet<string>(kind == "noType" ? [JobStore.Sha([1, 2, 3])] : []);
         var mayGo = new HashSet<string>(kind == "dangling" ? [media] : [], StringComparer.OrdinalIgnoreCase);
-        var ex = Assert.ThrowsAny<Exception>(() => PptxEditor.Check(deck, original, edited, [], [], 3, expected, given, mayGo));
+        string copy = folder.File("edited.pptx");
+        File.WriteAllBytes(copy, edited);
+        var ex = Assert.ThrowsAny<Exception>(() => PptxEditor.Check(deck, deck, copy, [], [], 3, expected, given, mayGo));
         Assert.Contains(reason, ex.Message);
-        PptxEditor.Check(deck, original, original, [], [], 3, [new(2, 7, false, null, new(0, 0, 100_000, 100_000))], given, mayGo); // the good copy passes
+        PptxEditor.Check(deck, deck, deck, [], [], 3, [new(2, 7, false, null, new(0, 0, 100_000, 100_000))], given, mayGo); // the good copy passes
     }
 }
 

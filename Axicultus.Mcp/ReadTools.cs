@@ -66,6 +66,10 @@ public sealed class ReadTools(DataRoot root)
     {
         try { return work(); }
         catch (McpException) { throw; }
+        catch (OutOfMemoryException ex)
+        {
+            throw new McpException($"{what} {failure}: it is too large for the memory of this PC now. Close other programs and call again; for a very large deck use PowerPoint.", ex);
+        }
         catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException) && file is not null
                                    && DataRoot.LocalPathProblem(file) is null && JobStore.InServerFolder(file))
         {

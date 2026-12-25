@@ -108,7 +108,7 @@ public class PowerPointTests
             presentation.Save();
             return 0;
         });
-        return PowerPointRefit.Read(File.ReadAllBytes(copy), [new ShrinkTarget(slide, shapeId, autofit)]).Single();
+        return PowerPointRefit.Read(copy, [new ShrinkTarget(slide, shapeId, autofit)]).Single();
     }
 
     private static DocumentFormat.OpenXml.Drawing.NormalAutoFit? NormAutofit(string deck, int slide, uint shapeId)
@@ -186,7 +186,7 @@ public class PowerPointTests
                 File.Copy(RealSermon, control);
                 var typed = Control(host, control, 9, TitleTag, "spAutoFit", text);
                 Assert.Equal(typed with { PowerPoint = PowerPointHost.OnPrivateDesktopPath }, fit);
-                Assert.Equal(typed, PowerPointRefit.Read(File.ReadAllBytes(deck), [new ShrinkTarget(9, TitleTag, "spAutoFit")]).Single());
+                Assert.Equal(typed, PowerPointRefit.Read(deck, [new ShrinkTarget(9, TitleTag, "spAutoFit")]).Single());
                 Assert.NotEqual(1015663, typed.Box!.Height); // the stored size was for the old text
             }
             finally { NothingLeft(host); }

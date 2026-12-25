@@ -96,12 +96,14 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "PictureChanges says for each what was there and what is there now; show it to the operator. " +
                  "All or nothing: the file changes only when every operation worked and the result " +
                  "passed its checks (fonts, theme, masters, layouts, untouched slides and old pictures unchanged; text and pictures read back). Refused: " +
-                 "a damaged or half-downloaded picture file, a picture in a group, of a sound or video, in a shape's fill or the background, or (remove_picture) used by an animation, a deck over 64 MB with the pictures, a new, " +
+                 "a damaged or half-downloaded picture file, a picture in a group, of a sound or video, in a shape's fill or the background, or (remove_picture) used by an animation, a deck over 2 GB with the pictures, too little free space (the deck's size on its drive, for the first edit in a job " +
+                 "as much again for the backup, and 500 MB to spare on each drive), a new, " +
                  "deleted or moved slide in a deck with sections or custom shows, one string for a " +
                  "paragraph of mixed formats (the answer lists its runs), text in a box that fits itself to its text (shrink on overflow or " +
                  "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles (but one service_file_add or picture_deck_create made in this same job less than 30 days ago, unchanged by others since, is taken), a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
                  "it is never closed for you), a deck another program changed during the edit, and anything while a show is on air. The answer is the deck read back, and Options: for each " +
-                 "slide and shape the set_text options applied, as written. " + JobHelp)]
+                 "slide and shape the set_text options applied, as written. A deck with large videos or pictures (over 64 MB) is edited too, in some seconds; " +
+                 "Note then says where the full copy of the old deck is kept: tell the operator. " + JobHelp)]
     public PptxEditResult PptxEdit(
         [Description("Full path of the .pptx file.")] string path,
         [Description("The operations, in order.")] PptxOperation[] operations,
@@ -115,14 +117,25 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
             DataRoot.CheckFile(file, ".pptx");
             string id = Job(job);
             JobStore.RefuseHeldOpen(file);
-            byte[] original = DataRoot.ReadShared(file);
-            var pictureChanges = new List<string>();
-            var (bytes, readBack, fits, applied) = PptxEditor.Edit(file, original, operations, refit, ScoreDeck.ScoresFolder(root), pictureChanges);
-            jobs.RefuseOnAir(); // again: PowerPoint's refit can take a while
-            jobs.Change(id, file, original, bytes);
-            var slides = readBack.Slides.Select(s => new SlideText(s.Number,
-                s.Shapes.Select(shape => new ShapeText(shape.Id, shape.Name, shape.Paragraphs.Select(p => p.Text).ToList())).ToList(), s.Pictures)).ToList();
-            return new PptxEditResult(file, id, slides.Count, slides, fits, applied, pictureChanges.Count > 0 ? pictureChanges : null);
+            long length = new FileInfo(file).Length, pictures = DeckLimits.PictureBytes(operations.Select(o => o.Picture));
+            jobs.Limits.RefuseTooLarge(file, length, pictures);
+            bool backedUp = jobs.HasBackup(id, file);
+            jobs.Limits.RefuseNoRoom("this edit", "Nothing was changed.", [(file, length + pictures), .. backedUp ? [] : new[] { (jobs.BackupFolder, length) }]);
+            string? note = backedUp || length <= jobs.Limits.Large ? null
+                : $"The deck as it was ({length / (1024 * 1024)} MB) is kept in {jobs.BackupFolder} until {jobs.BackupDays} days after the last change of job {id}. " +
+                  "Give this job id for the later edits of this preparation: an edit without it keeps another full copy.";
+            string edited = JobStore.TempOf(file);
+            try
+            {
+                var pictureChanges = new List<string>();
+                var (read, readBack, fits, applied) = PptxEditor.Edit(file, edited, operations, refit, ScoreDeck.ScoresFolder(root), pictureChanges, jobs.Limits);
+                jobs.RefuseOnAir(); // again: PowerPoint's refit and a large deck can take a while
+                jobs.Change(id, file, read, edited);
+                var slides = readBack.Slides.Select(s => new SlideText(s.Number,
+                    s.Shapes.Select(shape => new ShapeText(shape.Id, shape.Name, shape.Paragraphs.Select(p => p.Text).ToList())).ToList(), s.Pictures)).ToList();
+                return new PptxEditResult(file, id, slides.Count, slides, fits, applied, pictureChanges.Count > 0 ? pictureChanges : null, note);
+            }
+            finally { File.Delete(edited); }
         });
 
     [McpServerTool(Name = "backups", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]

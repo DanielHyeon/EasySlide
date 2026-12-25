@@ -330,12 +330,13 @@ public static partial class PptxEditor
         $"{(picture.BlipFill?.Blip?.Embed?.Value is { } id && part.TryGetPartById(id, out var image) ? Path.GetFileName(image.Uri.OriginalString) : "a linked picture")}"
         + $"{(picture.BlipFill?.SourceRectangle is { HasAttributes: true } ? " (cropped)" : "")} at {Words(box)}";
 
-    // Every shape a picture operation placed, moved or removed, in the saved bytes: one shape with that id, at its box, with
+    // Every shape a picture operation placed, moved or removed, in the saved file: one shape with that id, at its box, with
     // the picture given.
-    private static void CheckPictures(byte[] edited, IReadOnlyList<ExpectedPicture> expected, Action<string> fail)
+    private static void CheckPictures(string edited, IReadOnlyList<ExpectedPicture> expected, Action<string> fail)
     {
         if (expected.Count == 0) return;
-        using var document = PresentationDocument.Open(new MemoryStream(edited, writable: false), false);
+        using var stream = DataRoot.OpenShared(edited);
+        using var document = PresentationDocument.Open(stream, false);
         var session = new Session(document.PresentationPart!);
         foreach (var (slide, id, gone, sha, box) in expected)
         {
@@ -354,7 +355,7 @@ public static partial class PptxEditor
 
     // The parts that are not XML (pictures, sound, video, fonts, embedded files): what was there is byte for byte as it was,
     // or gone when an operation let it go; what is new is a picture given.
-    private static void CheckBinaries(byte[] original, byte[] edited, IReadOnlySet<string> given, IReadOnlySet<string>? mayGo, Action<string> fail)
+    private static void CheckBinaries(string original, string edited,IReadOnlySet<string> given, IReadOnlySet<string>? mayGo, Action<string> fail)
     {
         var before = Binaries(original);
         var after = Binaries(edited);
@@ -367,9 +368,9 @@ public static partial class PptxEditor
             if (!before.ContainsKey(name) && !given.Contains(sha)) fail($"{name} is new and is not a picture given");
     }
 
-    private static Dictionary<string, string> Binaries(byte[] package)
+    private static Dictionary<string, string> Binaries(string package)
     {
-        using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
+        using var zip = Zip(package);
         var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in zip.Entries.Where(e => !IsXml(e.FullName) && !e.FullName.EndsWith('/')))
         {
@@ -381,10 +382,10 @@ public static partial class PptxEditor
 
     /// <summary>What does not hold together in a package: a relationship inside the file whose target is not there, a part
     /// without a content type. Empty for a sound one. Internal: tests check decks with it too.</summary>
-    internal static HashSet<string> LooseEnds(byte[] package)
+    internal static HashSet<string> LooseEnds(string package)
     {
         var problems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
+        using var zip = Zip(package);
         var names = zip.Entries.Select(e => Uri.UnescapeDataString(e.FullName)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var types = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in zip.Entries.Where(e => e.FullName == "[Content_Types].xml" || e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))
