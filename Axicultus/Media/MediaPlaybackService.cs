@@ -90,6 +90,7 @@ public interface IMediaPlaybackService
     MediaPlaybackSnapshot Current { get; }
 
     void Load(MediaPlaybackRequest request);
+    void ApplyItemOptions(MediaPlaybackRequest request);
     void LoadFromMediaDirectory(string fileName, TimeSpan duration, string mediaType);
     void LoadLiveCamera(TimeSpan duration, bool isWidescreen = true, string? outputDisplayId = null);
     void Play();
@@ -158,6 +159,22 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath };
 
         TryUpdate(snapshot, () => _backend.Load(snapshot));
+    }
+
+    // a123: the loaded file is now another item's: it takes that item's options and keeps its position and play state.
+    // The same options again change nothing, so what the operator set by hand stays.
+    // shortcut: two rows with equal options are not told apart, pass the row along if a hand-set volume must end with it.
+    public void ApplyItemOptions(MediaPlaybackRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!HasLoadedMedia || request.ItemOptions == _loadedItemOptions) return;
+        _loadedItemOptions = request.ItemOptions;
+        var effective = ApplyConfiguredAudioDefaults(request);
+        ApplySettings(Current with
+        {
+            Volume = Clamp(effective.Volume, 0, 100), Balance = Clamp(effective.Balance, -100, 100), IsMuted = effective.IsMuted,
+            IsRepeatEnabled = effective.IsRepeatEnabled, IsWidescreen = effective.IsWidescreen, OutputDisplayId = effective.OutputDisplayId
+        });
     }
 
     internal void ReportFilePosition(string source, TimeSpan position, TimeSpan duration)

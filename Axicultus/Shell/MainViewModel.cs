@@ -5902,7 +5902,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => CanPlaySelectedWorshipMedia();
 
     private bool CanPlayOutputMedia()
-        => TryGetOutputMediaContext(out _, out _);
+        => TryGetOutputMediaContext(out _, out _) || GetOutputNavigationItem() is { } item && HasOwnMediaFile(item); // (missing: the press names it)
+
+    // a123: a media row plays its own file or nothing: the default media is for items that have none of their own.
+    private static bool HasOwnMediaFile(LiveQueueItem item)
+        => IsMediaItem(item) && !string.IsNullOrWhiteSpace(item.ContentPath) && !IsCameraSource(item.ContentPath);
+
+    private static string MissingMediaName(LiveQueueItem item) => HasOwnMediaFile(item) ? item.ContentPath! : item.Title;
 
     private bool TryGetOutputMediaContext(out LiveQueueItem item, out string mediaPath)
     {
@@ -5931,6 +5937,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             return directMediaPath;
         }
+
+        if (HasOwnMediaFile(item)) return null;
 
         if (TryGetExplicitItemMedia(item, out var specificMediaPath))
         {
@@ -6002,7 +6010,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var mediaPath = ResolveWorshipOutputMediaPath(item);
         if (string.IsNullOrWhiteSpace(mediaPath))
         {
-            StatusText = UiText.Format("MainViewModel", "MediaFileNotFound", item.Title);
+            StatusText = UiText.Format("MainViewModel", "MediaFileNotFound", MissingMediaName(item));
             return;
         }
 
@@ -6199,7 +6207,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var mediaPath = ResolveWorshipOutputMediaPath(item);
         if (string.IsNullOrWhiteSpace(mediaPath))
         {
-            StatusText = UiText.Format("MainViewModel", "OutputMediaNotFound", item.Title);
+            StatusText = UiText.Format("MainViewModel", "OutputMediaNotFound", MissingMediaName(item));
             return;
         }
 
@@ -6239,7 +6247,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var mediaPath = ResolveWorshipOutputMediaPath(item);
         if (string.IsNullOrWhiteSpace(mediaPath))
         {
-            StatusText = UiText.Format("MainViewModel", "OutputMediaNotFound", item.Title);
+            StatusText = UiText.Format("MainViewModel", "OutputMediaNotFound", MissingMediaName(item));
             NotifyCommandStates();
             return;
         }
@@ -6247,9 +6255,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (RefuseDisabledOutput() || RefuseSend(item)) return;
         var request = GetItemMediaRequest(item, mediaPath);
         // (a116: a sound file opens no audience window, it would show an empty one)
-        if (request.MediaType != "Audio" && !OpenAssignedMediaDisplay(request) && !_output.Current.IsOpen)
+        if (request.MediaType != "Audio" && !OpenAssignedMediaDisplay(request))
         {
-            OpenOutput();
+            if (!_output.Current.IsOpen) OpenOutput();
+            // Only a row with its own monitor takes the window off the chosen one: back for a row without.
+            else if (SelectedOutputDisplay is { } usual && _output.Current.Display?.Id != usual.Id) _output.MoveTo(usual, _output.Current.Placement.IsWindowed);
         }
 
         _outputFromOrder = IsFromOrder(item);
@@ -6259,6 +6269,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (shouldLoad)
         {
             Media.Load(request);
+        }
+        else
+        {
+            Media.ApplyItemOptions(request);
         }
 
         if (!Media.PlayPauseCommand.CanExecute(null))
@@ -6280,6 +6294,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             return directMediaPath;
         }
+
+        if (HasOwnMediaFile(item)) return null;
 
         if (TryGetExplicitItemMedia(item, out var specificMediaPath))
         {
@@ -6414,10 +6430,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private ItemMediaOptions GetItemMediaOptions(LiveQueueItem item)
     {
-        var options = ItemMediaOptions.Read(item.UseIndividualFormatting ? item.FormatData : null);
-        return options == new ItemMediaOptions() && DefaultMediaFormat.Length > 0
-            ? ItemMediaOptions.Read(DefaultMediaFormat) : options;
+        // gfHeaderData: a field the item does not carry is the list's. Field 54 is one field with all three flags.
+        var own = ItemMediaOptions.Read(item.UseIndividualFormatting ? item.FormatData : null);
+        var list = ItemMediaOptions.Read(DefaultMediaFormat);
+        var media = own.Mode >= 0 || own.FileName.Length > 0 ? own : list; // (which media: these fields belong together)
+        // MonitorLayout.ResolveMedia: the item's monitor when it is connected, else the list's.
+        string monitor = list.Monitor.Length > 0 && FindMediaDisplay(own.Monitor) is null ? list.Monitor : own.Monitor;
+        return new(media.Mode, media.FileName, own.Volume ?? list.Volume, own.Balance ?? list.Balance, own.Flags ?? list.Flags, media.Camera, monitor);
     }
+
+    private OutputDisplay? FindMediaDisplay(string? monitor)
+        => string.IsNullOrWhiteSpace(monitor) ? null : _display.GetDisplays().FirstOrDefault(d => string.Equals(monitor, d.Id, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(monitor, d.Name, StringComparison.OrdinalIgnoreCase));
 
     private MediaPlaybackRequest GetItemMediaRequest(LiveQueueItem item, string source)
     {
@@ -6429,10 +6453,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private bool OpenAssignedMediaDisplay(MediaPlaybackRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.OutputDisplayId)) return false;
-        var display = _display.GetDisplays().FirstOrDefault(d => string.Equals(request.OutputDisplayId, d.Id, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(request.OutputDisplayId, d.Name, StringComparison.OrdinalIgnoreCase));
-        if (display == null) return false;
+        if (FindMediaDisplay(request.OutputDisplayId) is not { } display) return false;
         if (!_output.Current.IsOpen) _output.Open(display, windowed: false);
         else if (_output.Current.Display?.Id != display.Id) _output.MoveTo(display, windowed: false);
         return true;
@@ -7316,6 +7337,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if ((Media.State == MediaPlaybackState.Empty && (!_output.Current.IsOpen || InferMediaType(path) == "Audio"))
             || (Media.State == MediaPlaybackState.Stopped && !IsShowRunning && !string.Equals(Media.Source, path, StringComparison.OrdinalIgnoreCase)))
             Media.Load(GetItemMediaRequest(row, path));
+        else if (Media.State == MediaPlaybackState.Stopped && !IsShowRunning)
+            Media.ApplyItemOptions(GetItemMediaRequest(row, path));
     }
 
     private void OnMediaPlayRefused(object? sender, EventArgs e) => StatusText = UiText.Get("MainViewModel", "OpenOutputFirst");
@@ -8598,8 +8621,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (Media.PlayerDisplay is null
             && (Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused)
-                || Media.MediaType == "Live Camera" || IsOutputMediaOf(projection)))
+                || Media.MediaType == "Live Camera"))
         {
+            return;
+        }
+
+        if (Media.PlayerDisplay is null && IsOutputMediaOf(projection))
+        {
+            Media.ApplyItemOptions(GetItemMediaRequest(projection, Media.Source)); // the same clip goes on, as this item's
             return;
         }
 
@@ -8950,6 +8979,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Output "처음으로"는 live Output 항목에 작용해야 한다(FrmMain Output 영역 분리).
     private bool TryRestartOutputMedia(LiveQueueItem item)
     {
+        if (HasOwnMediaFile(item) && !TryResolveExistingFile(item.ContentPath, out _))
+        {
+            StatusText = UiText.Format("MainViewModel", "OutputMediaNotFound", MissingMediaName(item));
+            return true;
+        }
+
         if (!TryGetOutputMediaContext(out var mediaItem, out var mediaPath)
             || !string.Equals(mediaItem.Id, item.Id, StringComparison.Ordinal))
         {
@@ -8966,6 +9001,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             || Media.State is MediaPlaybackState.Empty or MediaPlaybackState.Failed)
         {
             Media.Load(GetItemMediaRequest(item, mediaPath));
+        }
+        else
+        {
+            Media.ApplyItemOptions(GetItemMediaRequest(item, mediaPath));
         }
 
         if (!Media.RestartCommand.CanExecute(null))
