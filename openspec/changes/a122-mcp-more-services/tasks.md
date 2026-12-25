@@ -13,14 +13,15 @@ State (2026-12-25, branch `feat/a122-mcp-more-services`): 1.1-1.6 done, not inst
 - `Axicultus.Mcp.Tests\MediaRows.json` is the list the server must save. The tests of both apps hold it against their own writer and reader, so there is no project reference from an app's tests to the server.
 - Repeat and mute share one field (54) with widescreen. A row with any option of its own takes none of the list's in Axicultus, so the server writes the list's volume, balance, flags and output monitor (52, 53, 54, 56) into such a row with the given values over them. The row then keeps the list's settings of that day.
 - `service_list_get` gives a media row's `volume`, `repeat` and `mute`, and `otherMedia`; `notCompared` names lists it could not read.
-- `04.송구영신` was drafted from the row structure of the list only. Its bulletin word and its text files' content are not checked. `Test-Installer.ps1` was only parsed; `New-RehearsalCopy.ps1` was run on made-up folders only.
+- `04.송구영신` was drafted from the row structure of the list only. It was corrected after a rehearsal with last year's data (2026-12-25). Its bulletin word is not checked. `Test-Installer.ps1` was only parsed; `New-RehearsalCopy.ps1` was run on made-up folders only.
 
 ## WP2 files into the service folder
 - [x] 2.1 Recipe key `serviceFolder` (per PC; left out of the Setup comparison); tool `service_file_add` (new file only, inside the folder, local paths, approval, job).
 - [x] 2.2 A file added this way may be edited without an `editableFiles` entry, in the same job only (user's decision 2026-12-25).
+- [x] 2.4 `service_file_add` copies a file of any size (user, 2026-12-25): block by block, free space checked first, a source that changes is refused.
 - [ ] 2.3 Adversarial review of WP2.
 
-State (2026-12-25): 2.1 and 2.2 done, not reviewed, not installed. `serviceFolder` is the service's own folder, set once; each year is a sub-folder (user, 2026-12-25). `Test-Installer.ps1` was not run (it also writes a test key into the registry); the changed comparison was run alone.
+State (2026-12-25): 2.1, 2.2 and 2.4 done, not reviewed, not installed. `serviceFolder` is the service's own folder, set once; each year is a sub-folder (user, 2026-12-25). `Test-Installer.ps1` was not run (it also writes a test key into the registry); the changed comparison was run alone.
 
 ## WP3 pictures
 - [ ] 3.1 `pptx_read`: slide size, pictures (`shapeId`, name, box), boxes of text shapes.

@@ -152,7 +152,9 @@ Claude가 지난해의 PPT나 받은 자료를 그 예배의 폴더에 복사할
 3. "지난해의 1부 PPT를 올해 폴더에 복사해 줘"처럼 말합니다. Claude가 원본과 새 파일의 경로를 보이면 확인하고 승인하세요. 해 폴더가 없으면 도구가 만듭니다.
 
 - 한 번에 파일 하나를 새로 만듭니다. 같은 이름의 파일이 있으면 거절합니다. 덮어쓰거나 이름을 바꾸지 않습니다.
-- 넣을 수 있는 파일은 pptx, txt, jpg, jpeg, png, hwp, hwpx, pdf와 앱이 재생하는 영상과 음원입니다. 64MB보다 큰 파일은 직접 복사하세요.
+- 넣을 수 있는 파일은 pptx, txt, jpg, jpeg, png, hwp, hwpx, pdf와 앱이 재생하는 영상과 음원입니다. 크기 제한은 없습니다. 큰 PPT도 읽고 고칠 수 있지만, 클수록 메모리와 시간이 더 듭니다. 64MB가 넘는 PPT는 `pptx_render`와 `pptx_pictures`가 거절하므로 PowerPoint에서 직접 확인하세요.
+- 올해의 영상도 이렇게 해 폴더에 넣고, 예배 순서의 영상 줄이 그 파일을 가리키게 합니다. 영상을 직접 해 폴더에 넣어도 됩니다.
+- 드라이브의 여유가 파일 크기에 500MB를 더한 것보다 적으면 거절합니다. 복사하는 동안 원본이 바뀌어도 거절합니다. 거절하면 남는 파일이 없습니다.
 - 정한 폴더의 밖, 다른 곳을 가리키는 링크, 네트워크에 있는 원본은 거절합니다.
 - 드라이브 전체, 앱의 `Admin` 폴더, 찬송가와 복음성가 폴더는 `serviceFolder`로 쓸 수 없습니다. 이 폴더들을 품은 상위 폴더도 안 됩니다.
 - 새로 넣은 파일은 같은 준비(같은 작업 id)에서만 `editableFiles`에 적지 않아도 고칠 수 있습니다. 전부터 있던 파일, 원본 파일, 다른 준비에서 넣은 파일은 적어야 합니다. 넣은 뒤에 직접 고치거나 바꿔 넣은 파일도 적어야 합니다.
@@ -268,6 +270,8 @@ Claude에게 이렇게 물어보세요. 둘 다 파일을 고치지 않습니다
 
 Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도구는 항상 허용해도 됩니다. 쓰는 도구는 항상 허용하지 말고, 부를 때마다 확인하는 것이 좋습니다.
 
+`library_add`와 `service_file_add`는 운영자가 승인했다는 표시(`operatorApproved`)가 없으면 거절합니다. `text_write`, `pptx_edit`, `service_list_save`, `backup_restore`에는 그 표시가 없습니다. 이 도구들은 승인을 받았는지 스스로 확인하지 못합니다. Claude는 대응표에 따라 전후 비교표를 보이고 승인을 받은 뒤에 이 도구들을 부릅니다. 서버는 대응표의 `.json`이 허락한 목록과 파일, 이번 준비에서 새로 넣은 파일만 고칩니다.
+
 | 구분 | 도구 |
 | --- | --- |
 | 읽는 도구 | `service_lists`, `service_list_get`, `recipe_get`, `library_find`, `bible_lookup`, `hwp_read`, `text_read`, `pptx_read`, `pptx_render`, `pptx_pictures`, `score_read`, `score_deck_get`, `backups` |
@@ -314,10 +318,10 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 | `has no recipe settings file of its own` | 그 예배 순서의 `.json` 파일이 없음 | 3-3의 4번을 함 |
 | `is not a media file the app plays` | 영상이나 음원이 아닌 파일임. 사진도 여기에 들어감 | 3-5를 봄 |
 | `The operator must set the folder first` | 그 예배의 `.json` 파일에 쓸 수 있는 `serviceFolder`가 없음 | 3-6의 1번을 함 |
-| txt나 PPT를 고치지 못함 | `editableFiles`에 그 파일이 없음. 이번 준비에서 새로 넣은 파일은 3-6의 예외를 봄 | 3-2의 3번을 함 |
+| txt나 PPT를 고치지 못함 | `editableFiles`에 그 파일이 없음. 이번 준비에서 새로 넣은 파일은 3-6의 예외를 봄 | 3-2의 3번을 함. 답에 작업 id가 나오면 같은 준비인지 확인하고 그 id로 다시 시킴 |
 | 찬송가를 찾지 못함 | 찬송가 폴더를 모름 | 3-2의 4번을 함 |
 
-고친 내용을 되돌리려면 Claude에게 "백업 목록을 보여 줘"라고 한 뒤, 되돌릴 작업을 골라 달라고 하세요. `backups`와 `backup_restore` 도구를 씁니다.
+고친 내용을 되돌리려면 Claude에게 "백업 목록을 보여 줘"라고 한 뒤, 되돌릴 작업을 골라 달라고 하세요. `backups`와 `backup_restore` 도구를 씁니다. 작업 전체가 되돌아갑니다. 파일 하나만 되돌릴 수는 없습니다. 작업 뒤에 직접 고친 파일도 함께 되돌아가며, 답에 그 파일의 이름이 나옵니다. 직접 고친 내용은 되돌리기가 만든 새 백업에 남습니다.
 
 Claude Desktop의 로그 파일은 `mcp.log`와 `mcp-server-axicultus.log`입니다. 보통 `%APPDATA%\Claude\logs`에 있습니다.
 
