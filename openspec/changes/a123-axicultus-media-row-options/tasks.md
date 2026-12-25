@@ -7,12 +7,13 @@
 - [x] 2.2 Review 2 (FIX FIRST: a save invented header fields 50-56): a list without media defaults is saved without invented values; the monitor name after every load.
 - [x] 2.3 Review 3 (FIX FIRST: such a list took the defaults of the list opened before): the saved list says "no default media" itself (51=, 55=1, 56=); the reviewer tried this fix in 34 sequences.
 - [x] 2.4 Axicultuss reads a missing balance (53) of a list header as 0, not -1.
-- [ ] 3.1 gstack review of the net change.
+- [x] 2.5 The same file in the next row also takes the row's options when the clip is loaded but not playing (ended, stopped, paused) and the row goes live; a missing file sent live is named on the status line.
+- [x] 3.1 Second, independent look at the net change (the gstack review skill did not run in the session; done by its checklist): two code findings fixed (2.5), two spec texts corrected (a list with an empty header; the monitor at going live).
 - [ ] 3.2 Try by hand on an isolated copy: a real video on the output with two rows of the same file, a row with a monitor that is not connected, a deleted file.
 
 ## State (2026-12-25)
-Branch `fix/a123-axicultus-media-row-options` from main 019bba75, head 3c7d9995 plus this document. Not merged, not pushed, not installed. Texts in `D:\claude-work\easislides\a123\` (report.txt, review.txt, review2.txt, review3.txt).
-- Axicultus.Tests 6182 passed / 0 failed / 24 skipped (a first run had 3 time-limit failures in untouched code; each passed alone). Axicultuss.Tests 1210 / 0 / 2. Both apps Debug and Release: 0 errors.
+Branch `fix/a123-axicultus-media-row-options` from main 019bba75, head ad276618 plus this document. Not merged, not pushed, not installed. Texts in `D:\claude-work\easislides\a123\` (report.txt, review.txt, review2.txt, review3.txt).
+- Axicultus.Tests 6198 passed / 0 failed / 24 skipped (first runs had time-limit failures in untouched licence and PowerPoint worker tests; each passed alone). Axicultuss.Tests 1210 / 0 / 2. Both apps Debug and Release: 0 errors.
 - Harness `a123`: 0 FAIL, real data unchanged.
-- Known and left: windowed state lost on a display refresh (also on main); a default set by hand on a list with an empty header is not saved into it (also on main); the installed older Axicultuss writes 53=-1 at its next save (not audible).
+- Known and left: a list with an empty header keeps taking the media defaults of the list opened before (also on main; the operator's open question 1); windowed state lost on a display refresh (also on main); a default set by hand on a list with an empty header is not saved into it (also on main); the installed older Axicultuss writes 53=-1 at its next save (not audible).
 - `MediaKeys.cs` and its tests are not in the diff.
