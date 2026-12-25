@@ -344,17 +344,8 @@ static class gfFileHelpers
     {
         try
         {
-            string fileContents = "";
-
-            using StreamReader streamReader = new(InFileName, Encoding.Default, detectEncodingFromByteOrderMarks: true);
-            fileContents = streamReader.ReadToEnd();
-            // Not UTF-8: an old Korean file (code page 949), as Axicultus and Notepad read it. A byte order mark still wins.
-            if (fileContents.Contains('\uFFFD')
-                && File.ReadAllText(InFileName, CodePagesEncodingProvider.Instance.GetEncoding(949)) is var legacy && !legacy.Contains('\uFFFD'))
-            {
-                fileContents = legacy;
-            }
-            return fileContents.Replace("\r\n", "\n").Replace("\v", "\n");
+            // (the text and HTML imports read their files here too)
+            return TextFileText.Decode(File.ReadAllBytes(InFileName)).Replace("\r\n", "\n").Replace("\v", "\n");
         }
         catch (Exception e)
         {
