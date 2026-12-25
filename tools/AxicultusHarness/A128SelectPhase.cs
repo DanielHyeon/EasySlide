@@ -269,7 +269,7 @@ internal static partial class Program
             await Settle(500);
             if (OutputWin() is null) await Exec("OpenOutputCommand", null, 1500);
             // (without a show the window need not fill the screen; its frame and the shadow beside it are left out)
-            Rectangle Inside() => OutputWin() is { } window ? Rectangle.Inflate(A128Place(window), -48, -48) : screen;
+            Rectangle Inside() => OutputWin() is OutputWindow window ? Rectangle.Inflate(A128Place(window), -48, -48) : screen;
             var opened = Inside();
             var open = A128Read(opened);
             await A128Same(opened, $"{with}no show, the output window open, video row selected", () => Select(video));
