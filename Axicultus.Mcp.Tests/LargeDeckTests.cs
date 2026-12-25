@@ -132,7 +132,7 @@ public sealed class LargeDeckTests : IDisposable
     [Fact]
     public void AnEditNeedsRoomForItsFilesAndTheMargin()
     {
-        void Free(long bytes) => root.Jobs.Limits = new() { FreeSpace = _ => bytes };
+        void Free(long bytes) => root.Jobs.Limits = new() { Large = Mb, FreeSpace = _ => bytes };
         Free(2 * size + Margin - 1);
         string message = Refused(Words);
         Assert.Contains("this edit needs 507 MB", message);
@@ -152,7 +152,7 @@ public sealed class LargeDeckTests : IDisposable
     [Fact]
     public void ARefitNeedsRoomInTheTempFolderTwice()
     {
-        root.Jobs.Limits = new() { FreeSpace = path => path == PptxEditor.RefitRoot ? 2 * size + Margin - 2 * Mb : long.MaxValue };
+        root.Jobs.Limits = new() { Large = Mb, FreeSpace = path => path == PptxEditor.RefitRoot ? 2 * size + Margin - 2 * Mb : long.MaxValue };
         Assert.Contains("the refit by PowerPoint needs", Refused(Shrinks));
         root.Tools.PptxEdit(deck, Words); // no refit
     }
@@ -160,9 +160,9 @@ public sealed class LargeDeckTests : IDisposable
     [Fact]
     public void ADrawingAndTheTakenOutPicturesNeedRoomInTheTempFolder()
     {
-        root.Jobs.Limits = new() { FreeSpace = _ => size + Margin - 1 };
+        root.Jobs.Limits = new() { Large = Mb, FreeSpace = _ => size + Margin - 1 };
         Assert.Contains("the copy PowerPoint draws needs", Assert.Throws<McpException>(() => RenderTools.Render(new PowerPointHost(() => false), deck, null, root.Jobs.Limits)).Message);
-        root.Jobs.Limits = new() { FreeSpace = _ => Margin };
+        root.Jobs.Limits = new() { Large = Mb, FreeSpace = _ => Margin };
         Assert.Contains("the next picture needs", Assert.Throws<McpException>(() => new WebTools(root.Root, root.Jobs).PptxPictures(deck)).Message);
     }
 

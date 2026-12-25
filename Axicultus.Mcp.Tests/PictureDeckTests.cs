@@ -83,6 +83,44 @@ public sealed class PictureDeckTests : IDisposable
         Assert.Equal(2, root.Tools.Backups().Single(j => j.Id == made.Job).Added!.Count);
     }
 
+    // On air nothing large is even written to the temp folder: the pictures are not opened (one is damaged).
+    [Fact]
+    public void OnAirALargePictureDeckIsRefusedBeforeItIsMade()
+    {
+        string cut = church.File(@"사진\끊긴.jpg");
+        File.WriteAllBytes(cut, File.ReadAllBytes(wide)[..2000]);
+        root.Jobs.Limits = new() { Large = 1000 };
+        using (root.OnAir()) Assert.Contains("on air", Assert.Throws<McpException>(() => Make(Target, null, new DeckPicture(cut))).Message);
+    }
+
+    // The deck is made in the temp folder, whose folder goes with the call, also when a step after the copy runs out of memory.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheWorkFolderGoesAndAFileOfAFailedCallToo(bool fails)
+    {
+        string? work = null, added = null;
+        var tools = new WebTools(root.Root, root.Jobs)
+        {
+            AfterAddedFileWritten = file =>
+            {
+                added = file;
+                work = Directory.GetDirectories(RenderTools.RenderRoot, "made-*").Single(d => File.Exists(Path.Combine(d, "deck.pptx")) && Same(Path.Combine(d, "deck.pptx"), file));
+                if (fails) throw new OutOfMemoryException();
+            }
+        };
+        static bool Same(string one, string two)
+        {
+            try { return Bytes.Sha(one) == Bytes.Sha(two); }
+            catch (IOException) { return false; } // another test's
+        }
+        void Create() => tools.PictureDeckCreate(List, [new(wide)], Target, true);
+        if (fails) Assert.Contains("too large for the memory of this PC", Assert.Throws<McpException>(Create).Message);
+        else Create();
+        Assert.False(Directory.Exists(work));
+        Assert.Equal(!fails, File.Exists(added));
+    }
+
     // What the deck holds is what a slide row of the list shows: the saved list takes it as a powerpoint row.
     [Fact]
     public void TheDeckGoesIntoAListAsAPowerPointRow()

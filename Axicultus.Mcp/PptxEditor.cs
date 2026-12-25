@@ -90,7 +90,6 @@ public static partial class PptxEditor
         string? scoresFolder = null, List<string>? pictureChanges = null, DeckLimits? limits = null)
     {
         if (operations.Count == 0) throw new McpException("No operations given.");
-        using (var deck = DataRoot.OpenShared(path)) PptxReader.CheckPartSizes(deck);
         var untouched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var expected = new List<(int Slide, uint Shape, List<string> Texts)>();
         var shrink = new List<ShrinkTarget>();
@@ -100,8 +99,10 @@ public static partial class PptxEditor
         bool slideDeleted;
         int slideCount;
         string originalSha = JobStore.Copy(path, edited);
-        using (var stream = new FileStream(edited, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        using (var stream = JobStore.OpenOwn(edited))
         {
+            PptxReader.CheckPartSizes(stream); // the copy that is edited, not the file, which another program may change meanwhile
+            stream.Position = 0;
             using (var document = PresentationDocument.Open(stream, true, new OpenSettings { AutoSave = false }))
             {
                 var presentation = document.PresentationPart ?? throw new InvalidDataException("The file has no presentation part.");
@@ -136,13 +137,15 @@ public static partial class PptxEditor
             }
             stream.Flush(true);
         }
+        limits ??= new();
+        limits.RefuseGrown(path, new FileInfo(edited).Length);
 
         IReadOnlyList<ShrinkFit>? fits = null;
         if (shrink.Count > 0)
         {
-            fits = Refit(path, edited, shrink, refit, limits ?? new());
+            fits = Refit(path, edited, shrink, refit, limits);
             // Both writes hold about the deck's size; the first is freed before the second (300 MB: a peak of 690 MB without it).
-            if (new FileInfo(edited).Length > (limits ?? new()).Large) GC.Collect();
+            if (new FileInfo(edited).Length > limits.Large) GC.Collect();
             WriteFits(edited, fits);
         }
         PptxDocument readBack;
@@ -482,7 +485,8 @@ public static partial class PptxEditor
     private static IReadOnlyList<ShrinkFit> Refit(string path, string edited, List<ShrinkTarget> targets, IShrinkRefit refit, DeckLimits limits)
     {
         RenderTools.RemoveOld(RefitRoot, "*");
-        limits.RefuseNoRoom("the refit by PowerPoint", "Nothing was saved.", (RefitRoot, 2 * new FileInfo(edited).Length)); // this copy and the one PowerPoint saves
+        long length = new FileInfo(edited).Length;
+        limits.RefuseNoRoom("the refit by PowerPoint", "Nothing was saved.", length > limits.Large, (RefitRoot, 2 * length)); // this copy and the one PowerPoint saves
         string folder = Path.Combine(RefitRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
@@ -515,7 +519,7 @@ public static partial class PptxEditor
 
     private static void WriteFits(string edited, IReadOnlyList<ShrinkFit> fits)
     {
-        using var stream = new FileStream(edited, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var stream = JobStore.OpenOwn(edited);
         using (var document = PresentationDocument.Open(stream, true, new OpenSettings { AutoSave = false }))
         {
             var session = new Session(document.PresentationPart!);

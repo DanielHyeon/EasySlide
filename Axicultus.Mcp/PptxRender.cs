@@ -30,7 +30,7 @@ public sealed class RenderTools(PowerPointHost host)
                  "PowerPoint opens a temp copy read-only without a window; the deck itself is never opened. The answer has the picture " +
                  "files and shows up to 8 of them; for more, call again with slides. Refused while a show is on air, while a " +
                  "PowerPoint slide show runs, and on a PC without PowerPoint. .pptm, a deck that needs a password to open, a deck over 2 GB and too little free " +
-                 "space for the temp copy (the deck's size and 500 MB) are refused. A deck of some hundred MB takes longer; PowerPoint has 2 minutes, ask for fewer slides then.")]
+                 "space for the temp copy (the deck's size, and 500 MB more for a deck over 64 MB) are refused. A deck of some hundred MB takes longer; PowerPoint has 2 minutes, ask for fewer slides then.")]
     public CallToolResult PptxRender(
         [Description("Full path of the .pptx or .ppt file, on a drive of this PC.")] string path,
         [Description(SlideArgument.Help + "; all when left out.")] JsonElement? slides = null) =>
@@ -51,11 +51,9 @@ public sealed class RenderTools(PowerPointHost host)
         long length = new FileInfo(path).Length;
         limits ??= new();
         limits.RefuseTooLarge(path, length);
-        if (Path.GetExtension(path).Equals(".pptx", StringComparison.OrdinalIgnoreCase))
-            using (var deck = DataRoot.OpenShared(path)) PptxReader.CheckPartSizes(deck);
 
         RemoveOld();
-        limits.RefuseNoRoom("the copy PowerPoint draws", "Nothing was drawn.", (RenderRoot, length));
+        limits.RefuseNoRoom("the copy PowerPoint draws", "Nothing was drawn.", length > limits.Large, (RenderRoot, length));
         string folder = Path.Combine(RenderRoot, "render-" + Guid.NewGuid().ToString("N")[..8]);
         string copyFolder = Path.Combine(folder, "deck");
         Directory.CreateDirectory(copyFolder);
@@ -63,6 +61,9 @@ public sealed class RenderTools(PowerPointHost host)
         try
         {
             JobStore.Copy(path, copy);
+            limits.RefuseTooLarge(path, new FileInfo(copy).Length);
+            if (Path.GetExtension(path).Equals(".pptx", StringComparison.OrdinalIgnoreCase)) // the copy PowerPoint opens, not the file, which another program may change meanwhile
+                using (var deck = DataRoot.OpenShared(copy)) PptxReader.CheckPartSizes(deck);
             PowerPointJobResult done;
             string way;
             try { (done, way) = host.Do(new PowerPointJob("render", copy, Folder: folder, Slides: slides)); }

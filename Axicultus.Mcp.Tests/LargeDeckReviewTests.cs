@@ -1,0 +1,398 @@
+using System.Text.Json;
+using ModelContextProtocol;
+using Xunit;
+
+namespace Axicultus.Mcp.Tests;
+
+/// <summary>What the review of the large files found (a122, 2026-12-25): a restore of several decks, a show that starts and a program that
+/// writes while a deck is copied and hashed, working folders without a drive letter, temp files a killed server left.</summary>
+public sealed class LargeDeckReviewTests : IDisposable
+{
+    private const long Mb = 1024 * 1024, Margin = 500 * Mb;
+    private static readonly PptxOperation[] Words = [new("set_text", 3, 2, Text("새 글"))];
+
+    private readonly WriteRoot root = new(new FakeRefit(80000, 10000));
+    private readonly string deck, sha;
+
+    public LargeDeckReviewTests()
+    {
+        deck = TestDecks.WithVideo(root.Folder.File(@"예배\큰 PPT.pptx"), 3 * Mb);
+        sha = Bytes.Sha(deck);
+        root.Recipe(deck);
+        root.Jobs.Limits = new() { Large = Mb };
+    }
+
+    public void Dispose() => root.Dispose();
+
+    private static JsonElement[] Text(string text) => JsonSerializer.Deserialize<JsonElement[]>($"[\"{text}\"]")!;
+    private static string Refusal(Action act) => Assert.Throws<McpException>(act).Message;
+    private string Beside(string folder) => string.Join("|", Directory.GetFileSystemEntries(folder).Order(StringComparer.Ordinal));
+
+    // M1: each deck grows back when it is restored, and all of that stays on the drive.
+    [Fact]
+    public void ARestoreCountsWhatEveryFileGrows()
+    {
+        string[] decks = [deck, TestDecks.WithVideo(root.Folder.File(@"예배\둘.pptx"), 3 * Mb), TestDecks.WithVideo(root.Folder.File(@"예배\셋.pptx"), 2 * Mb)];
+        root.Recipe(decks);
+        long[] full = [.. decks.Select(d => new FileInfo(d).Length)];
+        string? job = null;
+        foreach (string d in decks) job = root.Tools.PptxEdit(d, [new("delete_slide", 3)], job).Job; // the slide with the video goes
+        long[] small = [.. decks.Select(d => new FileInfo(d).Length)];
+        Assert.All(small, length => Assert.InRange(length, 1, Mb));
+
+        long needed = small.Sum() + full.Sum() - small.Sum() + full.Max() + Margin;
+        root.Jobs.Limits = new() { Large = Mb, FreeSpace = _ => needed - 1 };
+        string message = Refusal(() => root.Tools.BackupRestore(job!));
+        Assert.Contains("this restore needs", message);
+        Assert.All(decks, d => Assert.Contains(d, message));
+        Assert.Equal(small, decks.Select(d => new FileInfo(d).Length));
+        root.Jobs.Limits = new() { Large = Mb, FreeSpace = _ => needed };
+        Assert.Equal(3, root.Tools.BackupRestore(job!).Restored.Count);
+        Assert.Equal(full, decks.Select(d => new FileInfo(d).Length));
+    }
+
+    [Fact]
+    public void EachDriveIsAskedForItsOwnFiles()
+    {
+        long size = new FileInfo(deck).Length;
+        void Free(long forDeck, long forBackup) => root.Jobs.Limits = new()
+        {
+            Large = Mb,
+            Drive = path => path.StartsWith(root.Mcp, StringComparison.Ordinal) ? "backup" : "deck",
+            FreeSpace = path => path.StartsWith(root.Mcp, StringComparison.Ordinal) ? forBackup : forDeck
+        };
+        Free(size + Margin, size + Margin - 1);
+        string message = Refusal(() => root.Tools.PptxEdit(deck, Words));
+        Assert.Contains($"The drive of {root.Jobs.BackupFolder} has", message);
+        Assert.DoesNotContain(deck + " and", message);
+        Free(size + Margin - 1, size + Margin);
+        Assert.Contains($"The drive of {deck} has", Refusal(() => root.Tools.PptxEdit(deck, Words)));
+        Free(size + Margin, size + Margin); // each has room for its own, not for both
+        string job = root.Tools.PptxEdit(deck, Words).Job;
+        Free(size + size + Margin, new FileInfo(deck).Length + Margin);
+        root.Tools.BackupRestore(job);
+    }
+
+    // M3: a share and a long path have free bytes too; the share of a drive is that drive.
+    [Fact]
+    public void FreeSpaceIsAskedOfTheFolder()
+    {
+        var limits = new DeckLimits();
+        long? here = limits.FreeSpace(deck);
+        Assert.InRange(here!.Value, 1, long.MaxValue);
+        Assert.NotNull(limits.FreeSpace(Path.Combine(root.Path, "없는 폴더", "x.pptx")));
+        Assert.NotNull(limits.FreeSpace(Directory.CreateDirectory(Path.Combine(root.Path, new string('가', 120), new string('나', 120))).FullName));
+        Assert.Equal(limits.Drive(deck), limits.Drive(root.Path.ToUpperInvariant()));
+        Assert.Null(limits.FreeSpace(@"\\localhost\no-such-share-a122\x"));
+        string share = @"\\localhost\" + root.Path.Replace(":", "$");
+        if (!Directory.Exists(share)) return; // (a PC without the drives' own shares)
+        Assert.NotNull(limits.FreeSpace(share));
+        Assert.Equal(limits.Drive(root.Path), limits.Drive(share));
+        var net = new DataRoot(share);
+        Assert.Equal(3, new WriteTools(net, new JobStore(net, () => false), new FakeRefit(1, 1)).PptxEdit(deck, Words).SlideCount);
+    }
+
+    [Fact]
+    public void WhereTheFreeSpaceIsNotKnownOnlyLargeWorkIsRefused()
+    {
+        root.Jobs.Limits = new() { Large = Mb, FreeSpace = _ => null };
+        string message = Refusal(() => root.Tools.PptxEdit(deck, Words));
+        Assert.Contains("cannot be learned", message);
+        Assert.Contains(deck, message);
+        Assert.Equal(sha, Bytes.Sha(deck));
+        root.Jobs.Limits = new() { FreeSpace = _ => null };
+        root.Tools.PptxEdit(deck, Words);
+    }
+
+    // L3: 500 MB to spare are for large decks; a small one needs room for its own copies.
+    [Fact]
+    public void ASmallDeckNeedsRoomForItsCopiesOnly()
+    {
+        long size = new FileInfo(deck).Length;
+        root.Jobs.Limits = new() { FreeSpace = _ => 2 * size - 1 };
+        string message = Refusal(() => root.Tools.PptxEdit(deck, Words));
+        Assert.Contains("free", message);
+        Assert.DoesNotContain("to spare", message);
+        root.Jobs.Limits = new() { FreeSpace = _ => 2 * size };
+        root.Tools.PptxEdit(deck, Words);
+    }
+
+    // M2: the copy and the hashes of a large deck take seconds, in which a show can start.
+    [Theory]
+    [InlineData("backup")]
+    [InlineData("last")]
+    public void AShowThatStartsDuringAnEditOrARestoreKeepsTheDeck(string when)
+    {
+        IDisposable? air = null;
+        void Start() => air ??= root.OnAir();
+        void Arm()
+        {
+            if (when == "backup") root.Jobs.DuringBackup = Start;
+            else root.Jobs.AfterLastHash = _ => Start();
+        }
+        void End()
+        {
+            (root.Jobs.DuringBackup, root.Jobs.AfterLastHash) = (null, null);
+            air!.Dispose();
+            air = null;
+            Assert.Equal(deck, Beside(Path.GetDirectoryName(deck)!));
+            Assert.Empty(Directory.GetFiles(Path.Combine(root.Mcp, "temp")));
+            Assert.All(root.Tools.Backups(), j => Assert.Equal(j.Files.Count + 1, Directory.GetFiles(j.Folder).Length)); // every copy is named
+        }
+        Arm();
+        Assert.Contains("on air", Refusal(() => root.Tools.PptxEdit(deck, Words)));
+        End();
+        Assert.Equal(sha, Bytes.Sha(deck));
+
+        string job = root.Tools.PptxEdit(deck, Words).Job, edited = Bytes.Sha(deck);
+        Arm();
+        string message = Refusal(() => root.Tools.BackupRestore(job));
+        End();
+        Assert.Contains("on air", message);
+        Assert.Contains("Restored: none", message);
+        Assert.Equal(edited, Bytes.Sha(deck));
+        root.Tools.BackupRestore(job);
+        Assert.Equal(sha, Bytes.Sha(deck));
+    }
+
+    // M5: written in place, the same length, after the last hash has passed.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhatAnotherProgramWritesDuringTheLastHashIsKept(bool closed)
+    {
+        FileStream? other = null;
+        void Write(string path)
+        {
+            root.Jobs.AfterLastHash = null;
+            other = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+            other.Position = 100;
+            other.Write("OPERATOR"u8);
+            other.Flush();
+            if (closed) other.Dispose();
+        }
+        void Kept(string message)
+        {
+            other!.Dispose();
+            Assert.Contains(closed ? "changed by another program" : "open in another program", message);
+            Assert.Equal("OPERATOR"u8.ToArray(), File.ReadAllBytes(deck)[100..108]);
+            Assert.Equal(deck, Beside(Path.GetDirectoryName(deck)!));
+        }
+        root.Jobs.AfterLastHash = Write;
+        Kept(Refusal(() => root.Tools.PptxEdit(deck, Words)));
+
+        TestDecks.WithVideo(deck, 3 * Mb);
+        string job = root.Tools.PptxEdit(deck, Words).Job;
+        root.Jobs.AfterLastHash = Write;
+        Kept(Refusal(() => root.Tools.BackupRestore(job)));
+    }
+
+    // The temp file of a server that was killed: its record and the file, both from before this server started.
+    private string Killed(string beside)
+    {
+        string temp = root.Jobs.BeginTemp(beside);
+        File.Copy(deck, temp);
+        return temp;
+    }
+
+    [Fact]
+    public void ATempFileOfAKilledServerIsRemovedByTheNextEditInItsFolder()
+    {
+        string job = root.Tools.PptxEdit(deck, Words).Job;
+        string other = root.Folder.File(@"다른 폴더\x.pptx", "x");
+        string temp = Killed(deck), elsewhere = Killed(other), folder = Path.GetDirectoryName(deck)!;
+        File.Delete(root.Jobs.BeginTemp(deck)); // killed before the file was there: the record goes
+        // Not before a restart: another tool of this server may be the one that writes it.
+        Assert.Contains(temp, root.Tools.PptxEdit(deck, Words, job).Note);
+        Assert.True(File.Exists(temp));
+
+        root.Jobs.Started = DateTime.UtcNow.AddSeconds(5);
+        Assert.Equal([temp], root.Tools.Backups().Single().LeftOver); // reads only
+        Assert.True(File.Exists(temp));
+        using (root.OnAir()) Refusal(() => root.Tools.PptxEdit(deck, Words, job));
+        Assert.True(File.Exists(temp));
+        string note = root.Tools.PptxEdit(deck, Words, job).Note!;
+        Assert.Contains("Removed: ", note);
+        Assert.Contains(temp, note);
+        Assert.Equal(deck, Beside(folder));
+        Assert.True(File.Exists(elsewhere));
+        Assert.Single(Directory.GetFiles(Path.Combine(root.Mcp, "temp")));
+        Assert.Contains(Directory.GetFiles(root.Jobs.LogFolder).Select(File.ReadAllText), log => log.Contains(temp, StringComparison.Ordinal));
+        Assert.Null(root.Tools.PptxEdit(deck, Words, job).Note);
+        Assert.Null(root.Tools.Backups().Single().LeftOver);
+    }
+
+    // It deletes in a church folder: whatever is not certainly this server's stays, and is named when it is a file.
+    [Theory]
+    [InlineData("no record")] // a real deck of the operator with such a name
+    [InlineData("newer")]
+    [InlineData("read-only")]
+    [InlineData("open")]
+    [InlineData("record of another name")]
+    [InlineData("record of no temp name")]
+    [InlineData("folder")]
+    [InlineData("junction")]
+    [InlineData("link")]
+    public void ATempFileThatMayNotBeOursStays(string kind)
+    {
+        string folder = Path.GetDirectoryName(deck)!, temp = kind == "no record" ? JobStore.TempOf(deck) : root.Jobs.BeginTemp(deck);
+        string own = root.Folder.File(@"운영자\내 PPT.pptx", "the operator's"), record = Directory.CreateDirectory(Path.Combine(root.Mcp, "temp")).FullName;
+        FileStream? held = null;
+        switch (kind)
+        {
+            case "folder": File.Copy(own, Path.Combine(Directory.CreateDirectory(temp).FullName, "a.pptx")); break;
+            case "junction": ServiceFileEditTests.Junction(temp, Path.GetDirectoryName(own)!); break;
+            case "link":
+                try { File.CreateSymbolicLink(temp, own); }
+                catch (IOException) { return; } // (Windows gives this right to administrators and in developer mode only)
+                break;
+            default: File.Copy(deck, temp); break;
+        }
+        if (kind == "record of another name") File.Move(Directory.GetFiles(record).Single(), Path.Combine(record, Guid.NewGuid().ToString("N") + ".txt"));
+        if (kind == "record of no temp name") File.WriteAllText(Directory.GetFiles(record).Single(), temp = own);
+        root.Jobs.Started = kind == "newer" ? DateTime.UtcNow.AddSeconds(-5) : DateTime.UtcNow.AddSeconds(5);
+        if (kind == "newer") File.SetLastWriteTimeUtc(Directory.GetFiles(record).Single(), DateTime.UtcNow.AddDays(-1));
+        if (kind == "read-only") File.SetAttributes(temp, FileAttributes.ReadOnly);
+        if (kind == "open") held = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        try
+        {
+            string? note = root.Tools.PptxEdit(deck, Words).Note;
+            Assert.True(Path.Exists(temp));
+            Assert.Equal("the operator's", File.ReadAllText(own));
+            Assert.DoesNotContain("Removed", note);
+            if (kind is not ("folder" or "junction" or "record of no temp name")) Assert.Contains(temp, note);
+        }
+        finally
+        {
+            held?.Dispose();
+            if (kind == "read-only") File.SetAttributes(temp, FileAttributes.Normal);
+            if (kind == "junction") Directory.Delete(temp);
+        }
+    }
+
+    // L1: a picture written anew can be larger than its file.
+    [Fact]
+    public void TheFinishedDeckIsHeldAgainstTheLimit()
+    {
+        string png = root.Folder.File("palette.png");
+        var pixels = new byte[1000 * 2000];
+        new Random(1).NextBytes(pixels);
+        var palette = new System.Windows.Media.Imaging.BitmapPalette([.. Enumerable.Range(0, 16).Select(i => System.Windows.Media.Color.FromRgb((byte)(i * 16), (byte)(i * 7), (byte)(255 - i * 9)))]);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(4000, 1000, 96, 96, System.Windows.Media.PixelFormats.Indexed4, palette, pixels, 2000)));
+        using (var file = File.Create(png)) encoder.Save(file);
+        root.Jobs.Limits = new() { Edited = new FileInfo(deck).Length + new FileInfo(png).Length };
+        Assert.Contains("With this edit", Refusal(() => root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: png)])));
+        Assert.Equal(sha, Bytes.Sha(deck));
+        Assert.Equal(deck, Beside(Path.GetDirectoryName(deck)!));
+        Assert.Contains("With this edit", Refusal(() => PictureDeck.Make(root.Folder.File(@"새\새.pptx"), [new(png)], root.Path, new() { Edited = new FileInfo(png).Length })));
+        root.Jobs.Limits = new();
+        root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: png)]);
+    }
+
+    // L2: the deck is another one when it is copied for PowerPoint; what PowerPoint opens is what was checked.
+    [Fact]
+    public void ADrawingChecksTheCopyPowerPointOpens()
+    {
+        int asked = 0; // (a broken check would come to PowerPoint's second question, which says on air)
+        var limits = new DeckLimits { FreeSpace = _ => { File.WriteAllBytes(deck, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 1]); return long.MaxValue; } };
+        string message = "";
+        try { RenderTools.Render(new PowerPointHost(() => ++asked > 1), deck, null, limits); }
+        catch (Exception ex) { message = ex.Message; }
+        Assert.Contains("protected with a password", message);
+    }
+
+    // L5
+    [Fact]
+    public void ASecondFullCopyIsSaidToo()
+    {
+        string job = root.Tools.PptxEdit(deck, Words).Job;
+        TestDecks.WithVideo(deck, 2 * Mb);
+        string own = Bytes.Sha(deck), note = root.Tools.PptxEdit(deck, Words, job).Note!;
+        string copy = Directory.GetFiles(root.Tools.Backups().Single().Folder, "*.pptx").Single(f => Bytes.Sha(f) == own);
+        Assert.Contains("Somebody changed the deck between two edits", note);
+        Assert.Contains(copy, note);
+    }
+
+    // L6: a copy no manifest names would lie there for 90 days, as large as the deck.
+    [Fact]
+    public void ACopyTheManifestCannotNameIsRemoved()
+    {
+        root.Jobs.DuringBackup = () => Directory.CreateDirectory(Path.Combine(Directory.GetDirectories(root.Jobs.BackupFolder).Single(), "manifest.json"));
+        Refusal(() => root.Tools.PptxEdit(deck, Words));
+        Assert.Empty(Directory.GetFiles(root.Jobs.BackupFolder, "*", SearchOption.AllDirectories));
+        Assert.Equal(sha, Bytes.Sha(deck));
+    }
+
+    // L7, and the limit itself.
+    [Fact]
+    public void TwoGigabytesAreTakenAndAByteMoreIsNot()
+    {
+        var limits = new DeckLimits();
+        limits.RefuseTooLarge("a.pptx", 2048 * Mb);
+        limits.RefuseGrown("a.pptx", 2048 * Mb);
+        Assert.Contains("over 2048 MB", Refusal(() => limits.RefuseGrown("a.pptx", 2048 * Mb + 1)));
+        Assert.Contains("pptx_read still reads it", Refusal(() => limits.RefuseTooLarge("a.pptx", 2048 * Mb + 1)));
+        Assert.DoesNotContain("pptx_read", Refusal(() => limits.RefuseTooLarge("a.ppt", 2048 * Mb + 1)));
+    }
+
+    [Fact]
+    public void ABackupCopyThatChangesDuringTheRestoreIsNotPutBack()
+    {
+        string job = root.Tools.PptxEdit(deck, Words).Job, edited = Bytes.Sha(deck);
+        string copy = Directory.GetFiles(root.Tools.Backups().Single().Folder, "*.pptx").Single();
+        root.Jobs.DuringBackup = () =>
+        {
+            root.Jobs.DuringBackup = null;
+            using var file = new FileStream(copy, FileMode.Open, FileAccess.Write);
+            file.Position = 100;
+            file.WriteByte(0xEE);
+        };
+        Assert.Contains("backup copy changed", Refusal(() => root.Tools.BackupRestore(job)));
+        Assert.Equal(edited, Bytes.Sha(deck));
+    }
+
+    [Fact]
+    public void AnotherDeckOfTheSameLengthIsNotTheBackup()
+    {
+        root.Tools.PptxEdit(deck, Words);
+        string copy = Directory.GetFiles(root.Tools.Backups().Single().Folder, "*.pptx").Single();
+        File.Copy(copy, deck, overwrite: true);
+        Assert.True(root.Tools.Backups().Single().Files.Single().CurrentMatchesBackup);
+        using (var file = new FileStream(deck, FileMode.Open, FileAccess.Write)) file.WriteByte(0xEE);
+        Assert.False(root.Tools.Backups().Single().Files.Single().CurrentMatchesBackup);
+    }
+
+    [Fact]
+    public void ThePicturesFolderGoesWhenThereIsNoRoom()
+    {
+        string? folder = null;
+        root.Jobs.Limits = new() { FreeSpace = path => { folder = Path.GetDirectoryName(path); return 0; } };
+        Assert.Contains("the next picture needs", Refusal(() => new WebTools(root.Root, root.Jobs).PptxPictures(deck)));
+        Assert.False(Directory.Exists(folder));
+        Assert.Contains("pictures-", folder);
+    }
+
+    // Another program (a virus scanner, a cloud client) reads the new temp file for a moment.
+    private sealed class HeldForAMoment(string folder, int milliseconds) : IShrinkRefit
+    {
+        public IReadOnlyList<ShrinkFit> Refit(string deckCopy, IReadOnlyList<ShrinkTarget> shapes)
+        {
+            var held = new FileStream(Directory.GetFiles(folder, "*.tmp").Single(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            _ = Task.Delay(milliseconds).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+            return [.. shapes.Select(s => new ShrinkFit(s.Slide, s.ShapeId, 80000, 10000))];
+        }
+    }
+
+    [Fact]
+    public void ATempFileHeldForAMomentIsWaitedFor()
+    {
+        root.Refit = new HeldForAMoment(Path.GetDirectoryName(deck)!, 300);
+        Assert.Equal("새 글", root.Tools.PptxEdit(deck, [new("set_text", 1, 2, Text("새 글"))]).Slides[0].Shapes[0].Paragraphs[0]);
+        string before = Bytes.Sha(deck);
+        root.Refit = new HeldForAMoment(Path.GetDirectoryName(deck)!, 6000); // longer than it waits: refused, nothing changed
+        Assert.Contains("used by another process", Refusal(() => root.Tools.PptxEdit(deck, [new("set_text", 1, 2, Text("둘"))])));
+        Assert.Equal(before, Bytes.Sha(deck));
+        Assert.Equal(deck, Beside(Path.GetDirectoryName(deck)!));
+    }
+}

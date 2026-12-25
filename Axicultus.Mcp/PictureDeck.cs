@@ -19,14 +19,14 @@ internal static class PictureDeck
 
     /// <summary>One slide a picture, in their order, as picture_slide makes it. <paramref name="made"/> is the new file, in a folder
     /// of its own that the caller deletes.</summary>
-    public static (PptxDocument ReadBack, List<string> Changes) Make(string made, IReadOnlyList<DeckPicture> pictures, string scoresFolder)
+    public static (PptxDocument ReadBack, List<string> Changes) Make(string made, IReadOnlyList<DeckPicture> pictures, string scoresFolder, DeckLimits? limits = null)
     {
         var changes = new List<string>();
         string empty = made + ".empty.pptx";
         Empty(empty);
         var (_, readBack, _, _) = PptxEditor.Edit(empty, made,
             [.. pictures.Select((p, i) => new PptxOperation("picture_slide", After: i + 1, Picture: p.Picture, Caption: p.Caption, AltText: p.AltText)), new("delete_slide", Slide: 1)],
-            new ShrinkRefitUnavailable(), scoresFolder, changes);
+            new ShrinkRefitUnavailable(), scoresFolder, changes, limits);
         return (readBack, changes);
     }
 

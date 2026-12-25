@@ -180,7 +180,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                     byte[] picture;
                     using (var stream = image.GetStream(FileMode.Open, FileAccess.Read)) picture = DataRoot.ReadCapped(stream, image.Uri.OriginalString);
                     string file = Path.Combine(folder, $"slide-{number:000}-{pictures.Count(p => p.Slide == number) + 1}{Extension(image.ContentType)}");
-                    try { jobs.Limits.RefuseNoRoom("the next picture", "Call again with fewer slides.", (file, picture.Length)); }
+                    try { jobs.Limits.RefuseNoRoom("the next picture", "Call again with fewer slides.", deck.Length > jobs.Limits.Large, (file, picture.Length)); }
                     catch
                     {
                         Delete(folder);
@@ -474,19 +474,26 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             if (!Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase)) throw new McpException($"'{target}' must end in .pptx. Nothing was added.");
             // The sizes first: every picture is in memory until its deck is written.
             long bytes = DeckLimits.PictureBytes(pictures.Select(p => p.Picture));
+            RefuseLargeOnAir(bytes);
             jobs.Limits.RefuseTooLarge(file, 0, bytes);
             RenderTools.RemoveOld("made-*");
-            jobs.Limits.RefuseNoRoom("this deck", "Nothing was added.", (RenderTools.RenderRoot, bytes));
+            jobs.Limits.RefuseNoRoom("this deck", "Nothing was added.", bytes > jobs.Limits.Large, (RenderTools.RenderRoot, bytes));
             string work = Directory.CreateDirectory(Path.Combine(RenderTools.RenderRoot, "made-" + Guid.NewGuid().ToString("N")[..8])).FullName, made = Path.Combine(work, "deck.pptx");
             try
             {
-                var (readBack, changes) = PictureDeck.Make(made, pictures, ScoreDeck.ScoresFolder(root));
+                var (readBack, changes) = PictureDeck.Make(made, pictures, ScoreDeck.ScoresFolder(root), jobs.Limits);
                 var added = AddNew(list, folder, file, target, "picture_deck_create: " + string.Join("; ", pictures.Select(p => p.Picture)), new FileInfo(made).Length, job,
                     () => JobStore.CopyNew(made, file, null, null));
                 return new PictureDeckResult(added.Path, added.Job, added.Size, added.Sha256, readBack.Slides.Count, changes, added.Note);
             }
             finally { Delete(work); }
         }, "was not made");
+
+    private void RefuseLargeOnAir(long length)
+    {
+        if (jobs.OnAir() && length > jobs.Limits.Large)
+            throw new McpException($"A show is on air, and a copy of a file over {jobs.Limits.Large / (1024 * 1024)} MB may disturb it (the disk). Copy it after the service. Nothing was added.");
+    }
 
     // The rules of a new file in a service folder, whatever makes it: its name is free, the drive has room, and when a step
     // fails only what this call made goes again. length: what write is going to write; source: what the job records.
@@ -496,9 +503,8 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
         if (Path.Exists(file))
             throw new McpException($"'{file}' already exists; a file in the service folder is never overwritten. Ask the operator whether to use the " +
                                    "file that is there, or choose another name. Nothing was added.");
-        if (jobs.OnAir() && length > DataRoot.InflateLimit)
-            throw new McpException($"A show is on air, and a copy of a file over {DataRoot.InflateLimit / (1024 * 1024)} MB may disturb it (the disk). Copy it after the service. Nothing was added.");
-        jobs.Limits.RefuseNoRoom("this copy", "Nothing was added.", (file, length));
+        RefuseLargeOnAir(length);
+        jobs.Limits.RefuseNoRoom("this copy", "Nothing was added.", large: true, (file, length));
         var left = JobStore.LeftOver(Path.GetDirectoryName(file)!);
         string jobId = jobs.UseJob(job);
         jobs.CheckJob(jobId);
@@ -532,7 +538,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
         string? large = !Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase) || size <= jobs.Limits.Large ? null
             : size > jobs.Limits.Edited ? "This deck is over 2 GB: it can be read and go into a list, but pptx_edit and pptx_render refuse it."
             : "This deck is over 64 MB: every tool takes it, but an edit and a picture of it take longer, and its first edit in a job keeps a full copy.";
-        string? halves = left.Count == 0 ? null : $"Left over from a copy or an edit that was cut off: {string.Join(", ", left)}. No tool uses or deletes them; the operator may delete them.";
+        string? halves = left.Count == 0 ? null : $"Left over from a copy or an edit that was cut off: {string.Join(", ", left)}. No tool uses them; the operator may delete them.";
         return new ServiceFileAddResult(file, jobId, size, sha, source, string.Join(" ", new[] { large, halves }.OfType<string>()) is { Length: > 0 } both ? both : null);
     }
 
