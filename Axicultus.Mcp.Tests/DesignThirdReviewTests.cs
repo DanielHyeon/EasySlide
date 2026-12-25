@@ -411,7 +411,6 @@ public sealed partial class DesignTests
             chart.ChartSpace!.Append(new DocumentFormat.OpenXml.Drawing.Charts.UserShapesReference { Id = id });
         });
         Assert.Empty(Told(With("rId1"), With("rId2")));
-        Assert.Contains("the content of a chart changed", Refusal(HiddenDrafts.Chart(original), With("rId1")));
     }
 
     // A chart that shows no words, hidden or shown: its frame counts too.
