@@ -480,6 +480,7 @@ public sealed class LargeDeckReviewTests : IDisposable
         string folder = Directory.CreateDirectory(Path.Combine(root.Path, "working")).FullName;
         JobStore Server() => new(new DataRoot(folder), () => false, TimeSpan.FromMilliseconds(300));
         var old = Server();
+        old.EnterWrite().Dispose(); // it has worked in the folder before
         Directory.Move(folder, folder + "-old");
         Directory.CreateDirectory(folder);
         string refused = "";
