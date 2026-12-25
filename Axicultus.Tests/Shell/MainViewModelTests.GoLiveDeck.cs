@@ -86,6 +86,27 @@ public partial class MainViewModelTests
         sut.PowerPoint.LoadedContentPath.Should().Be("other.pptx", "the preview stays on it");
     }
 
+    // The same deck of the library, saved since: the preview is drawn again with it, not with the selected row's deck.
+    [Fact]
+    public async Task GoLiveDeck_ADeckOfTheLibrarySavedSince_IsDrawnAgainItself()
+    {
+        using var folder = TempSettingsFolder.Create();
+        string path = Path.Combine(folder.Root, "other.pptx");
+        File.WriteAllText(path, "one");
+        var (sut, _) = DeckSut(DeckRow());
+        using var _s = sut;
+        await PreviewReady(sut, "deck.pptx");
+        await sut.PreviewExternalPowerPointSourceAsync(path);
+        await PreviewReady(sut, path);
+        var old = sut.PowerPoint.PreviewImage;
+        File.WriteAllText(path, "one, saved again");
+
+        sut.OpenOutputCommand.Execute(null);
+
+        await Until(() => !ReferenceEquals(sut.PowerPoint.PreviewImage, old) && sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        sut.PowerPoint.LoadedContentPath.Should().Be(path);
+    }
+
     // The deck was saved since its preview was drawn: the old slide does not go out, the preview is drawn again.
     [Fact]
     public async Task GoLiveDeck_ChangedSinceItsPreview_DoesNotGoOutWithTheOldPicture()
@@ -144,9 +165,13 @@ public partial class MainViewModelTests
         sut.LoadQueue([DeckRow()]);
         await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Failed);
         render.Count = 3;
+        int width = render.Requests[0].PixelWidth;
+        int Asked() => render.Requests.FindAll(r => r.PixelWidth == width).Count; // (the thumbnails are asked for in another size)
+        int asked = Asked();
 
         sut.OpenOutputCommand.Execute(null);
 
+        Asked().Should().BeGreaterThan(asked);
         await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
     }
 

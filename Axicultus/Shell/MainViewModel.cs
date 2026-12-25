@@ -6819,12 +6819,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ = EndShowAsync();
         }
 
-        // The output opens or moves: a preview deck that could not be drawn, or was saved since, is drawn again. One that is
-        // ready stays: a send opens the window just before it takes the preview's picture, and a new draw left the audience
+        // The output opens or moves: a preview deck that is not drawn (yet), or was saved since, is drawn again. One that is
+        // drawn stays: a send opens the window just before it takes the preview's picture, and a new draw left the audience
         // without the slide until PowerPoint's own show was up (a129).
         // (The canonical kind only, as in ApplySelectedItemContentAsync, which clears the preview for any other.)
         if (_output.Current.IsOpen && PreviewItem is { Kind: LiveItemKinds.PowerPoint } deck
-            && (PowerPoint.State != Rendering.PowerPointPreviewState.Ready || !PreviewDeckRead || DeckChangedOnDisk(PowerPoint, deck.ContentPath!)))
+            && (!PreviewDeckRead || DeckChangedOnDisk(PowerPoint, deck.ContentPath!)))
         {
             // (a079: at the slide picked in the preview: a send that opens the output went out at the first one)
             int? picked = PowerPoint.SlideBeingDrawn(deck.ContentPath) ?? (PowerPoint.SlideNumber > 0 && PreviewDeckRead ? PowerPoint.SlideNumber : null);
