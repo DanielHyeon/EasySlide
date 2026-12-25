@@ -153,4 +153,26 @@ public sealed class CaptionRecoveryFolderTests : IDisposable
 
     [Fact]
     public void TheSystemDriveStandsForNoOther() => Assert.Null(Axicultus.Interop.DriveTargets.Of(Environment.SystemDirectory[..2]));
+
+    private sealed class RowsOfFolderOne : ICaptionQueueRecovery
+    {
+        public string? Folder => One;
+        public (System.Text.Json.JsonElement[] Items, int Selected) Capture() => ([], -1);
+        public void Restore(System.Collections.Generic.IReadOnlyList<System.Text.Json.JsonElement> items, string plan, int selected) { }
+        public event Action? Replacing { add { } remove { } }
+    }
+
+    // The caption tab offers the draft of the host's folder, not another folder's and not none.
+    [Fact]
+    public Task TheTabOffersTheDraftOfItsFolder() => FakeCaptionHost.WithConsole(async (console, _, host, directory) =>
+    {
+        using (var store = new CaptionRecoveryStore(Path.Combine(directory.FullName, "CaptionRecovery")))
+            foreach (var folder in new[] { One, Two })
+                await store.SaveAsync(new CaptionRecovery(1, 1, host.PlanName, "draft of " + folder, null, 1, "", [], [], [], Folder: folder));
+        console.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.FrameworkElement.LoadedEvent));
+        var offered = typeof(CaptionConsole).GetField("_recoverable", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        for (int i = 0; i < 100 && offered.GetValue(console) == null; i++) await Task.Delay(50);
+        Assert.Equal("draft of " + One, ((CaptionRecovery?)offered.GetValue(console))?.Draft);
+        Assert.True(console.Settings.RecoverButton.IsEnabled);
+    }, show: false, setUp: host => host.Recovery = new RowsOfFolderOne());
 }
