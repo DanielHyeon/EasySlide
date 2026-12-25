@@ -86,9 +86,10 @@ public static partial class PptxEditor
 
     /// <summary>Writes the edited deck to <paramref name="edited"/>, a name nothing has yet; the caller deletes it when it is not used,
     /// also after a failure. OriginalSha: the SHA-256 of the deck as it was read. <paramref name="written"/> runs each time the file is
-    /// complete and closed: after the copy, and before PowerPoint's refit, which can take minutes.</summary>
+    /// complete and closed, with the SHA-256 of what was written:
+    /// after the copy, after the operations (PowerPoint's refit, which can take minutes, comes then) and after the refit.</summary>
     internal static (string OriginalSha, PptxDocument ReadBack, IReadOnlyList<ShrinkFit>? Refitted, IReadOnlyList<TextOptions>? Options) Edit(string path, string edited, IReadOnlyList<PptxOperation> operations, IShrinkRefit refit,
-        string? scoresFolder = null, List<string>? pictureChanges = null, DeckLimits? limits = null, Action? written = null)
+        string? scoresFolder = null, List<string>? pictureChanges = null, DeckLimits? limits = null, Action<string>? written = null)
     {
         if (operations.Count == 0) throw new McpException("No operations given.");
         var untouched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -99,8 +100,8 @@ public static partial class PptxEditor
         HashSet<string> given, mayGo;
         bool slideDeleted;
         int slideCount;
-        string originalSha = JobStore.Copy(path, edited);
-        written?.Invoke();
+        string originalSha = JobStore.Copy(path, edited), editedSha = "";
+        written?.Invoke(originalSha);
         using (var stream = JobStore.OpenOwn(edited))
         {
             PptxReader.CheckPartSizes(stream); // the copy that is edited, not the file, which another program may change meanwhile
@@ -138,10 +139,11 @@ public static partial class PptxEditor
                 slideCount = live.Count;
             }
             stream.Flush(true);
+            if (written is not null) editedSha = JobStore.ShaOf(stream); // while nobody else can write it
         }
         limits ??= new();
         limits.RefuseGrown(path, new FileInfo(edited).Length);
-        written?.Invoke();
+        written?.Invoke(editedSha);
 
         IReadOnlyList<ShrinkFit>? fits = null;
         if (shrink.Count > 0)
@@ -149,7 +151,8 @@ public static partial class PptxEditor
             fits = Refit(path, edited, shrink, refit, limits);
             // Both writes hold about the deck's size; the first is freed before the second (300 MB: a peak of 690 MB without it).
             if (new FileInfo(edited).Length > limits.Large) GC.Collect();
-            WriteFits(edited, fits);
+            string refitted = WriteFits(edited, fits);
+            written?.Invoke(refitted);
         }
         PptxDocument readBack;
         try { readBack = Check(path, path, edited, untouched, expected, slideCount, pictures, given, slideDeleted ? null : mayGo); }
@@ -520,7 +523,7 @@ public static partial class PptxEditor
         }
     }
 
-    private static void WriteFits(string edited, IReadOnlyList<ShrinkFit> fits)
+    private static string WriteFits(string edited, IReadOnlyList<ShrinkFit> fits)
     {
         using var stream = JobStore.OpenOwn(edited);
         using (var document = PresentationDocument.Open(stream, true, new OpenSettings { AutoSave = false }))
@@ -558,6 +561,7 @@ public static partial class PptxEditor
             }
         }
         stream.Flush(true);
+        return JobStore.ShaOf(stream);
     }
 
     // The edited copy against the original: theme, masters and layouts (and their relationships) byte for byte, untouched

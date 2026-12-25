@@ -70,9 +70,11 @@ public sealed class JobStore
         this.root = root;
         this.onAir = onAir;
         this.writeWait = writeWait ?? TimeSpan.FromSeconds(5);
-        // One name per working folder, however its path is written (a share of its drive, a link, another case), shared by every server on this PC session.
-        writeName = @"Local\Axicultus.Mcp.Write." + NameOf(FolderId(root.Path) ?? Path.TrimEndingDirectorySeparator(root.Path));
     }
+
+    // One name per working folder, however its path is written (a share of its drive, a link, another case), shared by every server on this
+    // PC session. Asked for each time: the folder may have been put aside and made again since this server started.
+    private string WriteName => @"Local\Axicultus.Mcp.Write." + NameOf(FolderId(root.Path) ?? Path.TrimEndingDirectorySeparator(root.Path));
 
     // The drive's serial number and the folder's number on it; null when Windows does not give them (the path is used then).
     private static string? FolderId(string folder)
@@ -100,13 +102,12 @@ public sealed class JobStore
         Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path.ToUpperInvariant())))[..32];
 
     private readonly TimeSpan writeWait;
-    private readonly string writeName;
 
     /// <summary>
     /// Held for the whole of a writing tool call: two servers on one working folder (Claude Code and Claude Desktop) never
     /// change files at the same time. The other one waits a few seconds, then is refused. Dispose on the same thread.
     /// </summary>
-    public IDisposable EnterWrite() => new Held(Take(writeName,
+    public IDisposable EnterWrite() => new Held(Take(WriteName,
         "Another Axicultus.Mcp server (Claude Code or Claude Desktop) is changing files in this working folder now; " +
         "nothing was changed. Try again in a moment."));
 
@@ -313,20 +314,18 @@ public sealed class JobStore
         try
         {
             WriteNew(temp, stream => stream.Write(bytes));
-            Change(job, path, Sha(original), temp);
+            Change(job, path, Sha(original), temp, Sha(bytes));
         }
         finally { File.Delete(temp); }
     }
 
     /// <summary>The same for a file of any size, nothing of it whole in memory: <paramref name="read"/> is the SHA-256 of what was
-    /// read, <paramref name="temp"/> the complete new file (<see cref="TempOf"/>), which is moved over the old one. The caller deletes it
-    /// when that did not happen. Gives the copy the backup made, null when the job had one of this state.</summary>
-    internal string? Change(string job, string path, string read, string temp)
+    /// read, <paramref name="temp"/> the complete new file (<see cref="TempOf"/>), which is moved over the old one, <paramref name="written"/> its
+    /// SHA-256 as this server wrote it. The caller deletes it when that did not happen. Gives the copy the backup made, null when the job had one of this state.</summary>
+    internal string? Change(string job, string path, string read, string temp, string written)
     {
-        MarkTemp(temp);
         if (ShaOf(path) != read) throw ChangedMeanwhile(path);
         string? kept = Backup(job, path, read);
-        string written = ShaOf(temp);
         RecordWritten(job, path, written);
         var (_, manifestPath, manifest) = OpenJob(job, null);
         if (LastAdded(manifest, path) is { } added && Wrote(added, read))
@@ -515,7 +514,7 @@ public sealed class JobStore
         write(full);
         try
         {
-            if (at >= 0) manifest.Files[at] = manifest.Files[at] with { Between = [.. manifest.Files[at].Between ?? [], copy] };
+            if (at >= 0) manifest.Files[at] = manifest.Files[at] with { Between = [.. (manifest.Files[at].Between ?? []).Where(b => b != copy), copy] }; // (one that was gone is made again under its name)
             else manifest.Files.Add(new(path, copy, sha, new FileInfo(full).Length, File.GetLastWriteTimeUtc(path), DateTime.Now, Real: RealPath(path), AddedIn: addedIn));
             Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson), createNew: !File.Exists(manifestPath));
         }
@@ -577,6 +576,13 @@ public sealed class JobStore
     internal static string ShaOf(string path)
     {
         using var stream = DataRoot.OpenShared(path);
+        return ShaOf(stream);
+    }
+
+    /// <summary>The same of a file that is open already, from its start.</summary>
+    internal static string ShaOf(Stream stream)
+    {
+        stream.Position = 0;
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
@@ -677,28 +683,32 @@ public sealed class JobStore
         return temp;
     }
 
-    /// <summary>Notes the length and the times of a temp file this server has just written and closed: only a file that still has exactly
-    /// these is known to hold what the server wrote. Without the note the file is never removed, so a failure here stops nothing.</summary>
-    internal void MarkTemp(string temp)
+    /// <summary>Notes the length, the times and the SHA-256 (<paramref name="sha"/>, of what this server wrote, not of what is there now) of a
+    /// complete temp file: only a file that is still exactly this may be removed later. Without the note the file is never removed, so a
+    /// failure here stops nothing.</summary>
+    internal void MarkTemp(string temp, string sha)
     {
         try
         {
             var file = new FileInfo(temp);
-            File.WriteAllText(RecordOf(temp), RecordText(temp, file.CreationTimeUtc, file.LastWriteTimeUtc, file.Length));
+            File.WriteAllText(RecordOf(temp), RecordText(temp, file.CreationTimeUtc, file.LastWriteTimeUtc, file.Length) + sha);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Axicultus.Mcp: {temp} is not recorded: {ex.Message}"); }
     }
 
+    /// <summary>What a record says before the SHA-256.</summary>
     internal static string RecordText(string temp, DateTime created, DateTime written, long length) =>
-        string.Create(CultureInfo.InvariantCulture, $"{temp}\n{created.Ticks}\n{written.Ticks}\n{length}");
+        string.Create(CultureInfo.InvariantCulture, $"{temp}\n{created.Ticks}\n{written.Ticks}\n{length}\n");
 
     /// <summary>Whether a file is certainly one a server of this working folder wrote and nobody changed since: no folder, no link of any
-    /// kind and not read-only, the length and both times exactly as <paramref name="record"/> has them, and written before
-    /// <paramref name="started"/>, the start of this server.</summary>
-    internal static bool CertainlyOurs(string record, string temp, FileAttributes attributes, DateTime created, DateTime written, long length, DateTime started) =>
+    /// kind and not read-only, written before <paramref name="started"/>, the start of this server, the length and both times exactly as
+    /// <paramref name="record"/> has them, and its bytes: length and times also stay the same when a program changes it through a mapping
+    /// or sets them back. <paramref name="sha"/> reads the whole file, so it is asked for last.</summary>
+    internal static bool CertainlyOurs(string record, string temp, FileAttributes attributes, DateTime created, DateTime written, long length, DateTime started, Func<string> sha) =>
         (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.ReadOnly)) == 0
-        && record == RecordText(temp, created, written, length)
-        && written < started;
+        && written < started
+        && RecordText(temp, created, written, length) is var figures && record.StartsWith(figures, StringComparison.Ordinal)
+        && record[figures.Length..] == sha();
 
     /// <summary>Deletes the temp file when it is still there, and its record. One that cannot be deleted now keeps its record.</summary>
     internal void EndTemp(string temp)
@@ -738,7 +748,7 @@ public sealed class JobStore
                     {
                         using var alone = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.Delete); // nobody reads or writes it from here on
                         var file = new FileInfo(temp);
-                        if (!CertainlyOurs(text, temp, file.Attributes, file.CreationTimeUtc, file.LastWriteTimeUtc, file.Length, Started)) continue;
+                        if (!CertainlyOurs(text, temp, file.Attributes, file.CreationTimeUtc, file.LastWriteTimeUtc, file.Length, Started, () => ShaOf(alone))) continue;
                         File.Delete(temp);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
@@ -1040,7 +1050,7 @@ public sealed class JobStore
                 try
                 {
                     if (Copy(copy, temp) != entry.Sha256) throw new IOException("its backup copy changed during the restore");
-                    MarkTemp(temp);
+                    MarkTemp(temp, entry.Sha256);
                     RecordWritten(undo, path, entry.Sha256);
                     MoveOver(temp, path, sha, () => new IOException("it was changed by another program during the restore"));
                 }

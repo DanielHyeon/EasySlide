@@ -126,9 +126,10 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
             try
             {
                 var pictureChanges = new List<string>();
-                var (read, readBack, fits, applied) = PptxEditor.Edit(file, edited, operations, refit, ScoreDeck.ScoresFolder(root), pictureChanges, jobs.Limits, () => jobs.MarkTemp(edited));
+                string written = ""; // the SHA-256 of the edited copy, as it was last written
+                var (read, readBack, fits, applied) = PptxEditor.Edit(file, edited, operations, refit, ScoreDeck.ScoresFolder(root), pictureChanges, jobs.Limits, sha => jobs.MarkTemp(edited, written = sha));
                 jobs.RefuseOnAir(); // again: PowerPoint's refit and a large deck can take a while
-                string? kept = jobs.Change(id, file, read, edited);
+                string? kept = jobs.Change(id, file, read, edited, written);
                 string until = $"until {jobs.BackupDays} days after the last change of job {id}";
                 string? note = kept is null || length <= jobs.Limits.Large ? null
                     : backedUp ? $"Somebody changed the deck between two edits of job {id}; that version ({length / (1024 * 1024)} MB) is kept too, in {kept}, {until}. Tell the operator."

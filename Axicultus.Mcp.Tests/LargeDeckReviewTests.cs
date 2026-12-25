@@ -1,3 +1,4 @@
+using System.IO.MemoryMappedFiles;
 using System.Text.Json;
 using ModelContextProtocol;
 using Xunit;
@@ -196,7 +197,7 @@ public sealed class LargeDeckReviewTests : IDisposable
         return temp;
     }
 
-    private void Mark(string temp) => root.Jobs.MarkTemp(temp);
+    private void Mark(string temp) => root.Jobs.MarkTemp(temp, Bytes.Sha(temp));
 
     [Fact]
     public void ATempFileOfAKilledServerIsRemovedByTheNextEditInItsFolder()
@@ -232,8 +233,12 @@ public sealed class LargeDeckReviewTests : IDisposable
     {
         var states = new List<string>();
         string edited = root.Jobs.BeginTemp(deck);
-        PptxEditor.Edit(deck, edited, [new("set_text", 1, 2, Text("a"))], new DuringRefit(() => states.Add("refit")), written: () => states.Add(Bytes.Sha(edited) == sha ? "copy" : "edited"));
-        Assert.Equal(["copy", "edited", "refit"], states);
+        PptxEditor.Edit(deck, edited, [new("set_text", 1, 2, Text("a"))], new DuringRefit(() => states.Add("refit")), written: now =>
+        {
+            Assert.Equal(Bytes.Sha(edited), now);
+            states.Add(now == sha ? "copy" : "edited");
+        });
+        Assert.Equal(["copy", "edited", "refit", "edited"], states);
         root.Jobs.EndTemp(edited);
 
         // And by the tools: during the refit, and right before the move of an edit and of a restore.
@@ -241,7 +246,7 @@ public sealed class LargeDeckReviewTests : IDisposable
         void Recorded()
         {
             var temp = new FileInfo(Directory.GetFiles(Path.GetDirectoryName(deck)!, "*.tmp").Single());
-            Assert.Equal(JobStore.RecordText(temp.FullName, temp.CreationTimeUtc, temp.LastWriteTimeUtc, temp.Length), File.ReadAllText(Directory.GetFiles(Path.Combine(root.Mcp, "temp")).Single()));
+            Assert.Equal(JobStore.RecordText(temp.FullName, temp.CreationTimeUtc, temp.LastWriteTimeUtc, temp.Length) + Bytes.Sha(temp.FullName), File.ReadAllText(Directory.GetFiles(Path.Combine(root.Mcp, "temp")).Single()));
             looked++;
         }
         root.Refit = new DuringRefit(Recorded);
@@ -258,6 +263,10 @@ public sealed class LargeDeckReviewTests : IDisposable
     [InlineData("cut off while it was written")] // what is in it is not known
     [InlineData("the operator's work saved into it")]
     [InlineData("the operator's old deck renamed to it")]
+    [InlineData("changed through a mapping")] // NTFS leaves the length and the time of the last write as they were
+    [InlineData("still mapped by a program")] // it has closed the file and can write yet: Windows opens it for nobody alone
+    [InlineData("other content, both times set back")]
+    [InlineData("record without a hash")] // of a server before the hash was in it
     [InlineData("another ending")]
     [InlineData("read-only")]
     [InlineData("open")]
@@ -292,6 +301,28 @@ public sealed class LargeDeckReviewTests : IDisposable
                 break;
         }
         if (kind == "the operator's work saved into it") File.WriteAllText(temp, "the operator's own work"); // at once, under the same name
+        MemoryMappedViewAccessor? view = null;
+        if (kind is "changed through a mapping" or "still mapped by a program")
+        {
+            using (var map = MemoryMappedFile.CreateFromFile(temp)) view = map.CreateViewAccessor();
+            if (kind == "changed through a mapping")
+            {
+                view.Write(4096, (byte)(view.ReadByte(4096) ^ 1));
+                view.Dispose();
+            }
+        }
+        if (kind == "other content, both times set back")
+        {
+            var (created, written) = (File.GetCreationTimeUtc(temp), File.GetLastWriteTimeUtc(temp));
+            File.WriteAllBytes(temp, new byte[new FileInfo(temp).Length]);
+            File.SetCreationTimeUtc(temp, created);
+            File.SetLastWriteTimeUtc(temp, written);
+        }
+        if (kind == "record without a hash")
+        {
+            string record = Directory.GetFiles(records).Single();
+            File.WriteAllText(record, string.Join('\n', File.ReadAllText(record).Split('\n').Take(4)));
+        }
         if (kind == "record of another name") File.Move(Directory.GetFiles(records).Single(), Path.Combine(records, Guid.NewGuid().ToString("N") + ".txt"));
         if (kind == "record of no temp name")
         {
@@ -308,12 +339,13 @@ public sealed class LargeDeckReviewTests : IDisposable
             Assert.True(Path.Exists(temp));
             Assert.Equal("the operator's", File.ReadAllText(own));
             Assert.DoesNotContain("Removed", note);
-            if (kind is not ("folder" or "junction" or "record of no temp name" or "another ending" or "newer")) Assert.Contains(temp, note);
+            if (kind is not ("folder" or "junction" or "record of no temp name" or "another ending" or "newer" or "still mapped by a program")) Assert.Contains(temp, note);
             Assert.Equal(kind == "no record" ? 0 : 1, Directory.GetFiles(records).Length); // the record goes with its file, not before
         }
         finally
         {
             held?.Dispose();
+            view?.Dispose();
             if (kind == "read-only") File.SetAttributes(temp, FileAttributes.Normal);
             if (kind == "junction") Directory.Delete(temp);
         }
@@ -331,11 +363,13 @@ public sealed class LargeDeckReviewTests : IDisposable
     [InlineData("length", false)]
     [InlineData("path", false)]
     [InlineData("not complete", false)]
+    [InlineData("no hash", false)]
+    [InlineData("content", false)]
     [InlineData("younger", false)]
     public void OnlyAFileExactlyAsRecordedIsOurs(string other, bool ours)
     {
         DateTime created = DateTime.UtcNow.AddHours(-1), written = created.AddSeconds(3);
-        string temp = JobStore.TempOf(deck), record = other == "not complete" ? temp : JobStore.RecordText(temp, created, written, 1000);
+        string temp = JobStore.TempOf(deck), record = other == "not complete" ? temp : JobStore.RecordText(temp, created, written, 1000) + (other == "no hash" ? "" : "ABC");
         var attributes = FileAttributes.Archive | other switch
         {
             "link" => FileAttributes.ReparsePoint,
@@ -345,7 +379,7 @@ public sealed class LargeDeckReviewTests : IDisposable
             _ => 0
         };
         Assert.Equal(ours, JobStore.CertainlyOurs(record, other == "path" ? temp + "x" : temp, attributes, other == "created" ? created.AddTicks(1) : created,
-            other == "written" ? written.AddTicks(1) : written, other == "length" ? 1001 : 1000, other == "younger" ? written : written.AddSeconds(1)));
+            other == "written" ? written.AddTicks(1) : written, other == "length" ? 1001 : 1000, other == "younger" ? written : written.AddSeconds(1), () => other == "content" ? "ABD" : "ABC"));
     }
 
     // Windows gives this right to administrators and in developer mode only.
@@ -439,6 +473,40 @@ public sealed class LargeDeckReviewTests : IDisposable
         Assert.Null(live); // a file that is being written is not left over
     }
 
+    // The working folder put aside and made again while a server runs: that server and a new one still have one lock.
+    [Fact]
+    public void AFolderMadeAgainHasOneLock()
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(root.Path, "working")).FullName;
+        JobStore Server() => new(new DataRoot(folder), () => false, TimeSpan.FromMilliseconds(300));
+        var old = Server();
+        Directory.Move(folder, folder + "-old");
+        Directory.CreateDirectory(folder);
+        string refused = "";
+        using (old.EnterWrite())
+        {
+            var thread = new Thread(() =>
+            {
+                try { Server().EnterWrite().Dispose(); }
+                catch (McpException ex) { refused = ex.Message; }
+            });
+            thread.Start();
+            thread.Join();
+        }
+        Assert.Contains("Another Axicultus.Mcp server", refused);
+    }
+
+    [Fact]
+    public void ATextWriteLeavesNoRecord()
+    {
+        string text = root.Folder.File(@"예배\글.txt", "one"), records = Path.Combine(root.Mcp, "temp");
+        root.Recipe(deck, text);
+        root.Tools.PptxEdit(deck, Words);
+        string job = root.Tools.TextWrite(text, "two").Job;
+        root.Tools.TextWrite(text, "three", job);
+        Assert.Empty(Directory.GetFiles(records));
+    }
+
     // Each try with the operator's version in the deck, refused after the backup, kept another full copy of it.
     [Fact]
     public void OneVersionIsKeptOnce()
@@ -459,6 +527,13 @@ public sealed class LargeDeckReviewTests : IDisposable
         string note = root.Tools.BackupRestore(job).Note!;
         Assert.DoesNotContain("written over", note); // nothing was
         Assert.Contains(copy, note);
+
+        // Gone by hand: kept again, and named once.
+        File.WriteAllBytes(deck, version);
+        File.Delete(copy);
+        root.Tools.PptxEdit(deck, Words, job);
+        Assert.Equal(own, Bytes.Sha(copy));
+        Assert.Equal(2, root.Tools.BackupRestore(job).Note!.Split(copy).Length);
 
         // The edit that does write over it says where it is.
         File.WriteAllBytes(deck, version);
