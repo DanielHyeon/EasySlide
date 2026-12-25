@@ -27,7 +27,7 @@ public sealed class TempFolder : IDisposable
 /// <summary>A test on this PC's real files (read only), named by the fields of <see cref="Real"/>; skipped where they are not.
 ///
 /// Categories, to leave tests out: "RealChurchFiles" opens a file of the church (<see cref="Real"/>; every such test has it, with this attribute or
-/// another one), "Slow" works on decks of real size (<see cref="LargeDeckSlowTests"/>).
+/// another one; no attribute, test data or static field opens such a file, because they run before the filter), "Slow" works on decks of real size (<see cref="LargeDeckSlowTests"/>).
 /// dotnet test --filter "Category!=RealChurchFiles&amp;Category!=Slow"
 /// The tests that drive PowerPoint are told by their classes (…PowerPoint…Tests); they work on a kept copy of a sermon deck
 /// (<see cref="PowerPointTests.RealSermon"/>), which is no file of the church's folder.</summary>
