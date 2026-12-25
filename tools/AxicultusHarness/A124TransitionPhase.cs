@@ -30,25 +30,26 @@ internal static partial class Program
 
     private sealed record ScreenLine(long At, Color[] Pixels, string Window);
 
-    // One row of pixels at half the height of the output's screen.
-    private static ScreenLine ReadScreenLine(Rectangle screen, Stopwatch watch)
+    // One row of pixels at half the height of the output's screen; or, for a real slide, a column at a third of its width,
+    // which crosses every line of a song (the row can lie between two lines, where all slides look the same).
+    private static ScreenLine ReadScreenLine(Rectangle screen, Stopwatch watch, bool column = false)
     {
-        const int Step = 40;
+        int step = column ? 4 : 40;
         var at = watch.ElapsedMilliseconds;
-        using var row = new Bitmap(screen.Width, 1);
-        using (var graphics = Graphics.FromImage(row)) graphics.CopyFromScreen(screen.Left, screen.Top + screen.Height / 2, 0, 0, row.Size);
+        using var line = column ? new Bitmap(1, screen.Height) : new Bitmap(screen.Width, 1);
+        using (var graphics = Graphics.FromImage(line)) graphics.CopyFromScreen(screen.Left + (column ? screen.Width / 3 : 0), screen.Top + (column ? 0 : screen.Height / 2), 0, 0, line.Size);
         var kind = new StringBuilder(100);
         GetClassName(WindowFromPoint(new System.Drawing.Point(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2)), kind, kind.Capacity);
-        return new ScreenLine(at, [.. Enumerable.Range(0, screen.Width / Step).Select(i => row.GetPixel(i * Step + Step / 2, 0))], kind.ToString().Split('[')[0]);
+        return new ScreenLine(at, [.. Enumerable.Range(0, Math.Max(line.Width, line.Height) / step).Select(i => i * step + step / 2).Select(i => column ? line.GetPixel(0, i) : line.GetPixel(i, 0))], kind.ToString().Split('[')[0]);
     }
 
     // The screen from just before the change until ms after it. The change runs on the UI thread, the reading beside it.
-    private static async Task<List<ScreenLine>> WatchScreen(Rectangle screen, int ms, Func<Task> change)
+    private static async Task<List<ScreenLine>> WatchScreen(Rectangle screen, int ms, Func<Task> change, bool column = false)
     {
         var watch = Stopwatch.StartNew();
-        var lines = new List<ScreenLine> { ReadScreenLine(screen, watch) };
+        var lines = new List<ScreenLine> { ReadScreenLine(screen, watch, column) };
         var stop = false;
-        var reader = Task.Run(() => { while (!Volatile.Read(ref stop)) lines.Add(ReadScreenLine(screen, watch)); });
+        var reader = Task.Run(() => { while (!Volatile.Read(ref stop)) lines.Add(ReadScreenLine(screen, watch, column)); });
         await change();
         await Task.Delay(ms);
         Volatile.Write(ref stop, true);
@@ -262,6 +263,7 @@ internal static partial class Program
         {
             if (OutputWin() is not OutputWindow output) { A124(false, "no output window"); return; }
             var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(output).Handle).Bounds;
+            int seen = 0;
             // A reading is "outside" where a pixel is darker or brighter than in both the picture before and the one after.
             async Task Look(string what, string command, int ms, object? parameter = null)
             {
@@ -270,7 +272,7 @@ internal static partial class Program
                 void Take(object? sender, EventArgs e) => taken.Add((output.Scene.FindName("FadeLayer") as System.Windows.Controls.Decorator)?.Child?.GetType().Name ?? "none");
                 var view = (OutputWindowViewModel)output.DataContext;
                 view.SceneChanged += Take;
-                var lines = await WatchScreen(screen, ms, async () => await Exec(command, parameter, 100));
+                var lines = await WatchScreen(screen, ms, async () => await Exec(command, parameter, 100), column: true);
                 view.SceneChanged -= Take;
                 var (first, last) = (lines[0].Pixels, lines[^1].Pixels);
                 static bool Out(byte v, byte a, byte b) => v < Math.Min(a, b) - 24 || v > Math.Max(a, b) + 24;
@@ -283,6 +285,7 @@ internal static partial class Program
                 Log("A124", $"NOTE {what}: windows on the screen {string.Join(" ", windows)}; {lines.Count} readings, outside both pictures: " +
                     string.Join(" ", lines.Where(l => Outside(l) > 0.02).Select(l => $"{l.At}:{Outside(l):P0}").DefaultIfEmpty("none")));
                 // (the start fades from the screen before the show; every later change goes from one slide to another)
+                if (changed > 0.01) seen++;
                 if (command != "GoLiveCommand") A124(lines.All(l => Outside(l) <= 0.02), $"{what}: the screen shows the slide before, the one after, or their mix");
             }
             _vm.SelectedItem = _vm.Queue[0];
@@ -292,6 +295,7 @@ internal static partial class Program
             await Look("a slide picked", "GoToOutputSlideCommand", 2500, 1);
             await Look("the next deck", "NextOutputItemCommand", 9000);
             await Look("next slide in it", "NextOutputSlideCommand", 2500);
+            A124(seen >= 5, $"{seen} of 7 changes are seen in the pixels that are read");
         }
         finally
         {
