@@ -889,6 +889,30 @@ public class ItemSettingsWidthTests
         Assert.Equal([$"{action} main True"], work); // (one: the drop did happen)
     });
 
+    // The key's message for Windows' loop comes when the drag has just ended by itself: it is marked, and is no Esc for the show
+    // (also with a new press between).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCancelsOwnEscAfterTheDragDoesNothing(bool pressBetween) => WithShow((columns, _, _, end) =>
+    {
+        using var list = new ListView();
+        columns.Panes.Panel2.Controls.Add(list);
+        list.CreateControl();
+        bool asked = false;
+        ((UnseenForm)columns.Host).KeyTaken = (msg, key) =>
+        {
+            asked = true;
+            return (bool)typeof(FrmMain).GetMethod("ProcessCmdKey", Part)!.Invoke(columns.Form, [msg, key])!;
+        };
+        columns.Set("_dragSource", list);
+        Assert.True(SendEsc(columns.Form)); // (posts it)
+        columns.Set("_dragSource", null);
+        columns.Set("_escCancelledDrag", !pressBetween);
+        Application.DoEvents();
+        Assert.Equal((true, false, 0), (asked, end.ByTheMainWindow, end.ByItsWindow));
+    });
+
     // The window closed while its list is dragged from: the cancel, posted before, finds the list gone.
     [Fact]
     public void ACancelAfterTheListIsGoneDoesNothing() => WithShow((columns, _, router, _) =>
