@@ -42,7 +42,8 @@ public sealed class LicenceStore
 
     // Two programs write the file: each reads it and writes a changed copy back. The lock keeps one of them from
     // writing back a copy that is older than what the other one wrote. A write under it takes milliseconds.
-    private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(1);
+    // (The tests that are about the order of two programs wait longer: a PC under load can take a second for nothing.)
+    internal TimeSpan LockWait { get; init; } = TimeSpan.FromSeconds(1);
 
     private readonly string _folder;
     private readonly string _path;
