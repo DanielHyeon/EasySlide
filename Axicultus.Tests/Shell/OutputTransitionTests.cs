@@ -353,6 +353,68 @@ public sealed class OutputTransitionTests : IDisposable
         Assert.Equal(Colors.Blue, screen.Pixel());
     });
 
+    // Every kind of step ends a running fade.
+    [Theory]
+    [InlineData("a song's page")]
+    [InlineData("a song's text")]
+    [InlineData("a slide's number")]
+    public void AStepOfEachKindDuringAFadeCuts(string what) => OnScreen(2000, screen =>
+    {
+        var live = what == "a slide's number" ? Slide("a", Screen.Blue) with { PptSlideNumber = 1 } : Song("one");
+        screen.Output.ApplySession(Slide("before", Screen.Red));
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(live);
+        Assert.NotNull(screen.FadeLayer.Child);
+        Screen.NextFrame();
+        screen.Output.ApplySession(what switch
+        {
+            "a song's page" => live with { CurrentLyricsPageIndex = 1 },
+            "a song's text" => live with { CurrentItemBodyText = "two" },
+            _ => live with { PptSlideNumber = 2 },
+        });
+        Assert.True(screen.OldFrameIsEmpty);
+        Assert.Equal(1, screen.Opacity);
+    });
+
+    // A setting is no step, and the transition chosen during a fade counts for the change after it.
+    [Fact]
+    public void SettingsChangedDuringAFadeLeaveItRunning_TheNewTransitionCountsFromTheNextChange() => OnScreen(2000, screen =>
+    {
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("b", Screen.Blue));
+        var old = screen.FadeLayer.Child;
+        Assert.NotNull(old);
+        Screen.NextFrame();
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorItemTransitionName, "None");
+        Screen.NextFrame();
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorTextColorArgb, unchecked((int)0xFFFFFF00));
+        Assert.Same(old, screen.FadeLayer.Child);
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("c", Screen.Red));
+        Assert.True(screen.OldFrameIsEmpty);
+        Assert.Equal(Colors.Red, screen.Pixel());
+    });
+
+    // The gap screen is a picture too: it fades in over the old slide, and Clear, which changes nothing on it, leaves the fade running.
+    [Fact]
+    public void TheGapScreenFadesInOverTheOldSlide_AlsoUnderClear()
+    {
+        _settings.Set(AxicultusSettingKeys.GapItemUseFade, true);
+        OnScreen(2000, screen =>
+        {
+            screen.Output.ApplySession(Slide("a", Screen.Red));
+            screen.WaitForTheEnd();
+            var gap = new LiveSessionSnapshot(LiveState.Active, "", "Display 2", false, LiveItemKinds.Gap, CurrentItemId: "gap");
+            screen.Output.ApplySession(gap);
+            var old = screen.FadeLayer.Child;
+            Assert.NotNull(old);
+            Screen.NextFrame();
+            screen.Output.ApplySession(gap with { State = LiveState.Hidden, IsCleared = true });
+            Assert.Same(old, screen.FadeLayer.Child);
+        });
+    }
+
     private static LiveSessionSnapshot Song(string text) => new(LiveState.Active, "Song title", "Display 2", false, LiveItemKinds.Song, CurrentItemId: "song", CurrentItemBodyText: text);
 
     private static IEnumerable<DependencyObject> Tree(DependencyObject part)
@@ -493,6 +555,22 @@ public sealed class OutputTransitionTests : IDisposable
         var c = screen.Pixel(20, 20);
         Assert.Equal(0, c.R);
         if (how is "black" or "hidden") Assert.Equal(Colors.Black, c);
+    });
+
+    // The slide itself stays the same: it is the state that ends the fade.
+    [Theory]
+    [InlineData(LiveState.Hidden, false)]
+    [InlineData(LiveState.Hidden, true)]
+    [InlineData(LiveState.Off, false)]
+    public void HidingClearingOrStoppingTheSameSlideDuringItsFadeEndsTheFade(LiveState state, bool cleared) => OnScreen(2000, screen =>
+    {
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("a", Screen.Blue));
+        Assert.NotNull(screen.FadeLayer.Child);
+        Screen.NextFrame();
+        screen.Output.ApplySession(Slide("a", Screen.Blue, state) with { IsCleared = cleared });
+        Assert.True(screen.OldFrameIsEmpty);
     });
 
     [Fact]
