@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media.Animation;
 using System.Windows.Input;
@@ -78,7 +79,7 @@ public partial class OutputWindow : Window, IOutputSurface
     // The parts of the shared scene (a075) the window animates and plays media in.
     private System.Windows.Controls.Grid ContentArea => Scene.ContentArea;
     private System.Windows.Controls.Image PreviousLayer => Scene.PreviousLayer;
-    private System.Windows.Controls.Image FadeLayer => Scene.FadeLayer;
+    private System.Windows.Controls.Decorator FadeLayer => Scene.FadeLayer;
     private System.Windows.Controls.MediaElement OutputMediaElement => Scene.OutputMediaElement;
     private System.Windows.Controls.Image OutputCameraImage => Scene.OutputCameraImage;
     private System.Windows.Shapes.Rectangle OutputCameraBackdrop => Scene.OutputCameraBackdrop;
@@ -214,11 +215,11 @@ public partial class OutputWindow : Window, IOutputSurface
         if (_viewModel.ContentTransitionKind == Settings.LyricsTransitionKind.Fade)
         {
             // A fade that has not begun to show (two changes before the next frame) keeps its old picture.
-            if (FadeLayer.Source is not null && FadeLayer.Opacity == 1.0) return;
+            if (FadeLayer.Child is not null && FadeLayer.Opacity == 1.0) return;
             var screen = TrySnapshotScreen();
             ClearFadeLayer();
             if (screen is null) return;
-            FadeLayer.Source = screen;
+            FadeLayer.Child = screen;
             FadeLayer.Visibility = Visibility.Visible;
             return;
         }
@@ -250,13 +251,13 @@ public partial class OutputWindow : Window, IOutputSurface
     private void ClearFadeLayer()
     {
         FadeLayer.Visibility = Visibility.Collapsed;
-        FadeLayer.Source = null;
+        FadeLayer.Child = null;
         FadeLayer.BeginAnimation(OpacityProperty, null);
     }
 
     // The picture on the screen, opaque and in the screen's pixels: the background and the content, also in the middle of
     // a transition, or the black. Without the alerts, the status band and the caption, which lie over the FadeLayer.
-    private System.Windows.Media.Imaging.RenderTargetBitmap? TrySnapshotScreen()
+    private UIElement? TrySnapshotScreen()
     {
         try
         {
@@ -264,27 +265,37 @@ public partial class OutputWindow : Window, IOutputSurface
             var area = new Rect(0, 0, Scene.ActualWidth, Scene.ActualHeight);
             if (_viewModel is null || area.Width <= 0 || area.Height <= 0) return null;
 
+            bool black = _viewModel.BlackoutOverlayVisibility == Visibility.Visible;
+            var old = new System.Windows.Controls.Grid { Background = System.Windows.Media.Brushes.Black };
+            if (black) return old;
+            old.Children.Add(new System.Windows.Shapes.Rectangle { Fill = _viewModel.SceneBackgroundBrush });
+            if (_viewModel.BackgroundImageVisibility == Visibility.Visible) old.Children.Add(new System.Windows.Shapes.Rectangle { Fill = _viewModel.BackgroundImageBrush });
+            // A slide's picture is there already: shown again by the graphics card, not copied (over 100 ms at 2560x1440).
+            if (ShowsPictureOnly())
+            {
+                var slide = Scene.ContentPicture;
+                var content = ContentArea.TransformToAncestor(Scene).TransformBounds(new Rect(ContentArea.RenderSize));
+                var place = slide.TransformToAncestor(Scene).TransformBounds(new Rect(slide.RenderSize));
+                var canvas = new System.Windows.Controls.Canvas { Clip = new System.Windows.Media.RectangleGeometry(content) };
+                var picture = new System.Windows.Controls.Image { Source = slide.Source, Stretch = System.Windows.Media.Stretch.Fill, Width = place.Width, Height = place.Height };
+                System.Windows.Controls.Canvas.SetLeft(picture, place.Left);
+                System.Windows.Controls.Canvas.SetTop(picture, place.Top);
+                canvas.Children.Add(picture);
+                old.Children.Add(canvas);
+                return old;
+            }
+
+            old.Measure(area.Size);
+            old.Arrange(area);
             var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-            var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            var copy = new System.Windows.Media.Imaging.RenderTargetBitmap(
                 (int)Math.Ceiling(area.Width * dpi.DpiScaleX), (int)Math.Ceiling(area.Height * dpi.DpiScaleY),
                 dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
-            bool black = _viewModel.BlackoutOverlayVisibility == Visibility.Visible;
-            var background = new System.Windows.Media.DrawingVisual();
-            using (var context = background.RenderOpen())
-            {
-                context.DrawRectangle(System.Windows.Media.Brushes.Black, null, area);
-                if (!black)
-                {
-                    context.DrawRectangle(_viewModel.SceneBackgroundBrush, null, area);
-                    if (_viewModel.BackgroundImageVisibility == Visibility.Visible) context.DrawRectangle(_viewModel.BackgroundImageBrush, null, area);
-                }
-            }
-            picture.Render(background);
-            if (!black)
-                foreach (var layer in new FrameworkElement[] { PreviousLayer, ContentArea, FadeLayer })
-                    if (layer.Visibility == Visibility.Visible) picture.Render(layer);
-            picture.Freeze();
-            return picture;
+            copy.Render(old);
+            foreach (var layer in new FrameworkElement[] { PreviousLayer, ContentArea, FadeLayer })
+                if (layer.Visibility == Visibility.Visible) copy.Render(layer);
+            copy.Freeze();
+            return new System.Windows.Controls.Image { Source = copy, Stretch = System.Windows.Media.Stretch.Fill };
         }
         catch (Exception ex)
         {
@@ -292,6 +303,17 @@ public partial class OutputWindow : Window, IOutputSurface
             return null;
         }
     }
+
+    // A slide's picture stands still and nothing else is drawn in the content area.
+    private bool ShowsPictureOnly()
+        => _viewModel?.ContentVisibility == Visibility.Visible && Scene.ContentPicture.Source is not null
+            && FadeLayer.Child is null && PreviousLayer.Source is null && !ContentArea.HasAnimatedProperties && ContentArea.Clip is null
+            && ContentArea.Children.OfType<UIElement>().Skip(1).All(part => !Draws(part));
+
+    private static bool Draws(DependencyObject part)
+        => part is not UIElement { Visibility: not Visibility.Visible }
+            && ((part is System.Windows.Media.Visual visual && System.Windows.Media.VisualTreeHelper.GetContentBounds(visual) is { IsEmpty: false, Width: > 0, Height: > 0 })
+                || Enumerable.Range(0, System.Windows.Media.VisualTreeHelper.GetChildrenCount(part)).Any(i => Draws(System.Windows.Media.VisualTreeHelper.GetChild(part, i))));
 
     // ContentArea 의 현재(옛) 비주얼을 비트맵으로 캡처. 크기 0·예외면 null → 단일 레이어 강등.
     // (영상은 호출 전에 OnSceneChanging 이 걸러낸다 — RTB 가 검게 캡처하므로 별도 처리.)
@@ -334,7 +356,7 @@ public partial class OutputWindow : Window, IOutputSurface
         var (translate, scale, rotate) = EnsureContentTransforms();
         var duration = _viewModel.ContentFadeDuration;
         if (!_viewModel.IsShowOnScreen) ClearFadeLayer(); // hidden, black, cleared or off: no old picture over it
-        var old = FadeLayer.Source;
+        var old = FadeLayer.Child;
         if (duration <= TimeSpan.Zero || old is not null)
         {
             // 전환 비활성(즉시 컷): 모든 애니메이션을 멈추고 항등/불투명1/클립·뒤 레이어 제거로 보장.
@@ -348,7 +370,7 @@ public partial class OutputWindow : Window, IOutputSurface
             {
                 var fade = new DoubleAnimation(1.0, 0.0, new Duration(duration));
                 // A later change has put its own picture there: that one stays.
-                fade.Completed += (_, _) => { if (ReferenceEquals(FadeLayer.Source, old)) ClearFadeLayer(); };
+                fade.Completed += (_, _) => { if (ReferenceEquals(FadeLayer.Child, old)) ClearFadeLayer(); };
                 FadeLayer.BeginAnimation(OpacityProperty, fade);
             }
             return;

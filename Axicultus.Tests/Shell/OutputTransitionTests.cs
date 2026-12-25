@@ -174,14 +174,22 @@ public sealed class OutputTransitionTests : IDisposable
 
         private static BitmapSource Fill(Color color)
         {
-            var image = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new[] { color.B, color.G, color.R, color.A }, 4);
-            image.Freeze();
-            return image;
+            // As the app gets a slide's picture (PowerPointPreviewViewModel.DecodePng): a frame decoded on another thread.
+            return System.Threading.Tasks.Task.Run(() =>
+            {
+                var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new[] { color.B, color.G, color.R, color.A }, 4)) } };
+                using var file = new MemoryStream();
+                encoder.Save(file);
+                file.Position = 0;
+                var frame = BitmapDecoder.Create(file, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                frame.Freeze();
+                return frame;
+            }).GetAwaiter().GetResult();
         }
 
         public T Part<T>(string name) where T : class => (_root.FindName(name) as T)!;
         public double Opacity => Part<Grid>("ContentArea").Opacity;
-        public bool OldFrameIsEmpty => Part<Image>("PreviousLayer").Source is null && Part<Image>("FadeLayer")?.Source is null;
+        public bool OldFrameIsEmpty => Part<Image>("PreviousLayer").Source is null && Part<Decorator>("FadeLayer")?.Child is null;
 
         // A RenderTargetBitmap can draw an Image as it was before the last frame: one frame is let through first.
         private void NextFrame()
@@ -283,6 +291,33 @@ public sealed class OutputTransitionTests : IDisposable
         Assert.True(screen.OldFrameIsEmpty);
     });
 
+    // Copying the screen blocks the app for over 100 ms at 2560x1440: a slide alone is not copied, text over it is.
+    [Fact]
+    public void TheOldFrameOfASlideIsItsOwnPicture_NotACopyOfTheScreen() => OnScreen(2000, screen =>
+    {
+        // (the text of an item before it is hidden, and is no reason to copy)
+        screen.Output.ApplySession(new LiveSessionSnapshot(LiveState.Active, "song", "Display 2", false, LiveItemKinds.Song, CurrentItemId: "song", CurrentItemBodyText: "text"));
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("a", Screen.Blue));
+        Assert.IsType<Grid>(screen.Part<Decorator>("FadeLayer").Child);
+        Assert.True(screen.Pixel() is { R: > 200, G: 0 });
+        screen.Output.ApplySession(Slide("a", Screen.White)); // during the fade: what is mixed on the screen
+        Assert.IsType<Image>(screen.Part<Decorator>("FadeLayer").Child);
+    });
+
+    [Fact]
+    public void AFadeFromATextKeepsTheText() => OnScreen(2000, screen =>
+    {
+        screen.Output.ApplySession(new LiveSessionSnapshot(LiveState.Active, "song", "Display 2", false, LiveItemKinds.Song, CurrentItemId: "song", CurrentItemBodyText: "text"));
+        screen.WaitForTheEnd();
+        screen.Output.ApplySession(Slide("a", Screen.Red));
+        Assert.IsType<Image>(screen.Part<Decorator>("FadeLayer").Child);
+        screen.WaitForTheEnd();
+        Assert.Equal(Colors.Red, screen.Pixel());
+    });
+
     // The app can publish a slide twice before the next frame (the picture, then its list state).
     [Fact]
     public void TwoChangesBeforeTheNextFrameStillFadeFromTheSlideOnTheScreen() => OnScreen(2000, screen =>
@@ -290,9 +325,9 @@ public sealed class OutputTransitionTests : IDisposable
         screen.Output.ApplySession(Slide("a", Screen.Red));
         screen.WaitForTheEnd();
         screen.Output.ApplySession(Slide("a", Screen.Blue));
-        var old = screen.Part<Image>("FadeLayer").Source;
+        var old = screen.Part<Decorator>("FadeLayer").Child;
         screen.Output.ApplySession(Slide("a", Screen.Blue));
-        Assert.Same(old, screen.Part<Image>("FadeLayer").Source);
+        Assert.Same(old, screen.Part<Decorator>("FadeLayer").Child);
         var c = screen.Pixel();
         Assert.True(c is { R: > 200, G: 0 }, $"{c}");
         screen.WaitForTheEnd();

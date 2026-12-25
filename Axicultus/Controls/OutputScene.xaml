@@ -89,7 +89,8 @@
             <!-- The live content picture (a PowerPoint slide's thumbnail) at Scene.ContentPlacement; clipped to its row during a transition. -->
             <Viewbox Visibility="{Binding ContentVisibility}" IsHitTestVisible="False" Stretch="Uniform">
                 <Canvas Width="{Binding Scene.Viewport.Width}" Height="{Binding Scene.Viewport.Height}" ClipToBounds="True">
-                    <Image Source="{Binding ContentImageSource}"
+                    <Image x:Name="ContentPicture"
+                           Source="{Binding ContentImageSource}"
                            Canvas.Left="{Binding ContentLeft}"
                            Canvas.Top="{Binding ContentTop}"
                            Width="{Binding ContentWidth}"
@@ -427,12 +428,11 @@
 
         <!-- A Fade: the old picture (background and content) over the new one, getting transparent (a124, OutputWindow). Under the
              alert row, the status band, the caption and the black. -->
-        <Image Grid.Row="0"
-               Grid.RowSpan="3"
-               x:Name="FadeLayer"
-               Stretch="Fill"
-               Visibility="Collapsed"
-               IsHitTestVisible="False" />
+        <Decorator Grid.Row="0"
+                   Grid.RowSpan="3"
+                   x:Name="FadeLayer"
+                   Visibility="Collapsed"
+                   IsHitTestVisible="False" />
 
         <Border Grid.Row="0"
                 MinHeight="36"
