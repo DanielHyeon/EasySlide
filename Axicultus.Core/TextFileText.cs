@@ -23,7 +23,8 @@ public static class TextFileText
         if (System.Text.Unicode.Utf8.IsValid(bytes))
         {
             // Some syllables of 949 are, byte for byte, accented Latin letters of UTF-8. Those stand in words of a Latin text.
-            if (!text.Any(c => c >= '\u00C0') || text.Any(c => c >= '\u0800') || LetterBesideAccent.IsMatch(text)) return text;
+            // The common syllables have no byte below A1; many signs and capitals of UTF-8 do, and 949 would make "?" of some.
+            if (bytes.Any(b => b is >= 0x80 and < 0xA1) || !text.Any(c => c >= '\u00C0') || text.Any(c => c >= '\u0800') || LetterBesideAccent.IsMatch(text)) return text;
             string korean = OldKorean.GetString(bytes);
             return korean.All(c => c < '\u0080' || IsHangul(c)) ? korean : text;
         }

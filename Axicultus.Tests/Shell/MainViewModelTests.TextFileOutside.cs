@@ -824,6 +824,10 @@ public partial class MainViewModelTests
             { "949 whose bytes form a UTF-8 character", korean.GetBytes("\uAE30\uB3C4"), "\uAE30\uB3C4" },
             { "949 whose bytes are all valid UTF-8", korean.GetBytes("\uD654\uD658"), "\uD654\uD658" },
             { "UTF-8 with accents only", utf8.GetBytes("caf\u00E9 25\u00B0"), "caf\u00E9 25\u00B0" },
+            { "UTF-8 with a multiplication sign", utf8.GetBytes("3 \u00D7 4"), "3 \u00D7 4" },
+            { "UTF-8 with a multiplication sign between digits", utf8.GetBytes("1920\u00D71080"), "1920\u00D71080" },
+            { "UTF-8 of a Cyrillic word in capitals", utf8.GetBytes("\u041C\u0418\u0420"), "\u041C\u0418\u0420" },
+            { "UTF-8 with an accented capital as a word", utf8.GetBytes("\u00C0 la carte"), "\u00C0 la carte" },
             { "empty", [], "" },
         };
     }

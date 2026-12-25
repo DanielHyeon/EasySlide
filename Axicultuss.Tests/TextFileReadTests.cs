@@ -70,6 +70,16 @@ public sealed class TextFileReadTests : IDisposable
         Assert.DoesNotContain(texts, text => TextFileText.Decode(korean.GetBytes(text)) != text);
     }
 
+    // 949 gives "?" for bytes it does not know, and that must not pass for a Korean reading of a good UTF-8 file.
+    [Fact]
+    public void AGoodUtf8CharacterNeverBecomesAQuestionMark()
+    {
+        var lost = Enumerable.Range(0x80, 0x800 - 0x80).Select(c => (char)c)
+            .Where(c => TextFileText.Decode(Encoding.UTF8.GetBytes($"1 {c} 2")).Contains('?'));
+
+        Assert.Empty(lost);
+    }
+
     public static TheoryData<string, byte[], string> TextFileBytes()
     {
         var korean = CodePagesEncodingProvider.Instance.GetEncoding(949)!;
@@ -89,6 +99,10 @@ public sealed class TextFileReadTests : IDisposable
             { "949 whose bytes form a UTF-8 character", korean.GetBytes("\uAE30\uB3C4"), "\uAE30\uB3C4" },
             { "949 whose bytes are all valid UTF-8", korean.GetBytes("\uD654\uD658"), "\uD654\uD658" },
             { "UTF-8 with accents only", utf8.GetBytes("caf\u00E9 25\u00B0"), "caf\u00E9 25\u00B0" },
+            { "UTF-8 with a multiplication sign", utf8.GetBytes("3 \u00D7 4"), "3 \u00D7 4" },
+            { "UTF-8 with a multiplication sign between digits", utf8.GetBytes("1920\u00D71080"), "1920\u00D71080" },
+            { "UTF-8 of a Cyrillic word in capitals", utf8.GetBytes("\u041C\u0418\u0420"), "\u041C\u0418\u0420" },
+            { "UTF-8 with an accented capital as a word", utf8.GetBytes("\u00C0 la carte"), "\u00C0 la carte" },
             { "empty", [], "" },
         };
     }
