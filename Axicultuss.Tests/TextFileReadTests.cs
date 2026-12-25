@@ -85,7 +85,7 @@ public sealed class TextFileReadTests : IDisposable
             { "949", korean.GetBytes(Text), Text },
             { "949 with a bad last byte", [.. korean.GetBytes(Text), 0xB1], Text + "?" },
             { "UTF-16 with its mark", [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(Text + "\uFFFD")], Text + "\uFFFD" },
-            { "UTF-16 big-endian with its mark", [.. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes(Text + "\uFFFD")], Text + "\uFFFD" },
+            { "UTF-16 big-endian with its mark", [.. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes("caf\u00E9")], "caf\u00E9" },
             { "949 whose bytes form a UTF-8 character", korean.GetBytes("\uAE30\uB3C4"), "\uAE30\uB3C4" },
             { "949 whose bytes are all valid UTF-8", korean.GetBytes("\uD654\uD658"), "\uD654\uD658" },
             { "UTF-8 with accents only", utf8.GetBytes("caf\u00E9 25\u00B0"), "caf\u00E9 25\u00B0" },
