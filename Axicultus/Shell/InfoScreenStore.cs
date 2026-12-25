@@ -369,7 +369,9 @@ public sealed partial class InfoScreenStore : IInfoScreenStore
             || !File.Exists(path)) return null;
         try
         {
-            return ParseLegacy(File.ReadAllText(path));
+            var contents = File.ReadAllText(path);
+            // (half a document, still being written: its markup is no text for the audience)
+            return contents.StartsWith('<') && TryReadLegacyItem(contents) is null ? null : ParseLegacy(contents);
         }
         catch (Exception ex) when (IsRecoverableFileException(ex))
         {
@@ -486,6 +488,9 @@ public sealed partial class InfoScreenStore : IInfoScreenStore
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\A\[\d+\](?=.|\n)[\r\n]*")]
     private static partial System.Text.RegularExpressions.Regex FirstVerseHeading();
+
+    /// <summary>The text of a screen from its file's contents, as <see cref="ReadLegacyFile"/> gives it.</summary>
+    internal static string TextOfContents(string contents) => WithoutHeading(contents.Trim(), isDocument: true);
 
     // In a document only the "[1]" of the first verse is a heading: "[Notice] lunch" is the operator's text.
     // Without a document the first bracket is the header of a version 3.2 file.

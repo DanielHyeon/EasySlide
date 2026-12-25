@@ -344,11 +344,8 @@ static class gfFileHelpers
     {
         try
         {
-            string fileContents = "";
-
-            using StreamReader streamReader = new(InFileName, Encoding.Default, detectEncodingFromByteOrderMarks: true);
-            fileContents = streamReader.ReadToEnd();
-            return fileContents.Replace("\r\n", "\n").Replace("\v", "\n");
+            // (the text and HTML imports read their files here too)
+            return TextFileText.Decode(File.ReadAllBytes(InFileName)).Replace("\r\n", "\n").Replace("\v", "\n");
         }
         catch (Exception e)
         {

@@ -2026,7 +2026,7 @@ public partial class MainWindow : Window
 
     internal static WorshipTextItemEditorWindow TextEditorOf(MainViewModel viewModel, LiveQueueItem item)
     {
-        var openedText = MainViewModel.EditTextOf(item);
+        var openedText = viewModel.OpenEditText(item);
         return new(item.Title, openedText, titleIsFixed: MainViewModel.IsTextFileRow(item),
             save: (title, text) => viewModel.UpdateSelectedTextQueueItem(title, text, openedText, item) ? null : viewModel.StatusText);
     }

@@ -244,16 +244,22 @@ internal sealed class MainViewModelCaptionHost : ICaptionHost, ICaptionQueueReco
     }
 
     // The worship order's rows in the recovery file: as the worship list keeps them (WorshipListItemDto, the shape the
-    // file has always had). A row never changes (a changed row is a new object), so each is serialized once, on the UI
-    // thread, however often the recovery is saved.
+    // file has always had). A changed row is a new object, but a text file's row takes its file's new text and look in place; so
+    // each row is serialized once for its text and look, on the UI thread, however often the recovery is saved.
     internal static JsonElement ToRecovery(LiveQueueItem item) => RecoveryRow(item).Value;
 
     /// <summary>The kept serialized form of the row (a test sees that it is made once).</summary>
-    internal static StrongBox<JsonElement> RecoveryRow(LiveQueueItem item) => RecoveryRows.GetValue(item, row => new(JsonSerializer.SerializeToElement(
-        new WorshipListItemDto(row.Id, row.Title, row.Kind, row.SlideNumber, row.Lyrics, row.ContentPath, row.FormatData, row.UseIndividualFormatting,
-            row.Sequence, row.SongLayout, row.SourceFolderNo, row.Capo, row.Notations))));
+    internal static StrongBox<JsonElement> RecoveryRow(LiveQueueItem item)
+    {
+        if (RecoveryRows.TryGetValue(item, out var kept) && ReferenceEquals(kept.Item1, item.Lyrics) && ReferenceEquals(kept.Item2, item.FormatData)) return kept.Item3;
+        var made = new StrongBox<JsonElement>(JsonSerializer.SerializeToElement(
+            new WorshipListItemDto(item.Id, item.Title, item.Kind, item.SlideNumber, item.Lyrics, item.ContentPath, item.FormatData, item.UseIndividualFormatting,
+                item.Sequence, item.SongLayout, item.SourceFolderNo, item.Capo, item.Notations)));
+        RecoveryRows.AddOrUpdate(item, Tuple.Create(item.Lyrics, item.FormatData, made));
+        return made;
+    }
 
-    private static readonly ConditionalWeakTable<LiveQueueItem, StrongBox<JsonElement>> RecoveryRows = new();
+    private static readonly ConditionalWeakTable<LiveQueueItem, Tuple<string?, string?, StrongBox<JsonElement>>> RecoveryRows = new();
 
     internal static LiveQueueItem FromRecovery(JsonElement row)
     {

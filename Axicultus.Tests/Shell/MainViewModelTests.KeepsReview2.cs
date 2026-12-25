@@ -322,7 +322,7 @@ public partial class MainViewModelTests
     // The words the audience reads stay where they are when the library changes the look only.
     [Theory]
     [InlineData(false, 1)]
-    [InlineData(true, 0)]
+    [InlineData(true, 1)] // (a125: the page stays while the file has it)
     public async Task InfoScreenRow_OnAirAtItsSecondPage_StaysThereWhenOnlyTheLookChanges(bool words, int page)
     {
         using var folder = TempSettingsFolder.Create();

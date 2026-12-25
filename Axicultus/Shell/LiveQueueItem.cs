@@ -35,7 +35,13 @@ public sealed record LiveQueueItem(string Id, string Title, string Kind = LiveIt
     public string NextTitle { get; init; } = "";
 
     /// <summary>곡 항목의 가사(추가 시점에 적재 — 선택 시 미리보기에 표시). 라이브 큐 콘텐츠 plumbing.</summary>
-    public string? Lyrics { get; init; }
+    public string? Lyrics { get => _lyrics; init => _lyrics = value; }
+    private string? _lyrics;
+
+    /// <summary>a125: the row of a text file takes the text its file has now, and the look of an info screen's file (a120). The
+    /// one thing of a row that changes in place: the row stays the same object for all who hold it (the selection, the output's
+    /// source, the LIVE mark, a drag). Only <c>MainViewModel.RereadTextRows</c> calls it; it draws again what shows them.</summary>
+    internal void TakeFile(string? text, string? look, string? fileLook) => (_lyrics, _formatData, _fileFormatData) = (text, look, fileLook);
 
     /// <summary>
     /// The chords of a song as the database keeps them, apart from the lyrics (MSC): "(line;chord;position;...)"
@@ -100,12 +106,14 @@ public sealed record LiveQueueItem(string Id, string Title, string Kind = LiveIt
     /// 곡별 출력 포맷(레거시 v32 FORMATDATA, "code=value>…" 사전). 글자·배경색·정렬·폰트를 담는다.
     /// GoLive 시 파싱돼 그 곡만의 색으로 송출(없으면 운영 기본색). 곡이 아니면 null.
     /// </summary>
-    public string? FormatData { get; init; }
+    public string? FormatData { get => _formatData; init => _formatData = value; }
+    private string? _formatData;
 
     /// <summary>The look an info screen row got from its .esi file. While FormatData is this one the row has no look of its
     /// own: the list file holds none, and the row follows the file.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string? FileFormatData { get; init; }
+    public string? FileFormatData { get => _fileFormatData; init => _fileFormatData = value; }
+    private string? _fileFormatData;
 
     /// <summary>
     /// 항목별 개별 서식 사용(레거시 FrmMain Ind_checkBox "Use Individual Settings"). 기본 true=곡별 FormatData 적용(무회귀).
