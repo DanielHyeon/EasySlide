@@ -21,10 +21,11 @@
 - [ ] 3.4 Try by hand: the same list in Axicultus and Axicultuss on the real second screen. Also the same song in two rows after each other (Axicultus: slide transition for the second, Axicultuss: item transition).
 
 ## State (2026-12-26)
-Branch `feat/a127-item-transitions-in-axicultus-output`, on the a124 branch (c607da13), not merged. 1.1 to 3.2 are done; open: 3.3 (independent review) and 3.4 (by hand). If a124 changes in its re-review, merge it here and run 3.1 again.
+Branch `feat/a127-item-transitions-in-axicultus-output`, on the a124 branch (b1433081, merged here without conflicts), not merged into main. 1.1 to 3.2 are done; open: 3.3 (independent review) and 3.4 (by hand). If a124 changes in its re-review, merge it here and run 3.1 again.
 
 - Tests: `ItemTransitionTests` (20), 12 of the first 17 seen failing before the fix. 20 mutants of the change, all killed (3 lived at first and got their tests).
 - Whole Axicultus.Tests: 6144 passed, 0 failed, 25 skipped. Debug and Release: 0 errors.
 - Harness, on the audience's screen (2560x1440), one run of `a127,a124,a124ppt,liveview`: a127 14 PASS, 0 FAIL (lists with None and with Fade; songs with and without their own; next item and next verse), a124 and a124ppt 0 FAIL, `liveview` 10 FAIL: the same lines as a124's own second run (9 baseline lines and the known time limit "next slides"). Real data unchanged.
 - Step cost with a124's probe, three runs before and three after the change: every call median (36 figures) within 0.2 ms, 0.5 to 0.9 ms. Held key: 91 of 91 steps in every run. The lateness of a held step varies more than 1 ms between runs of the same code (0.1 to 4.5 ms before, 0.1 to 4.0 after), so it cannot show a difference of 1 ms; one 4K run after the change, during a restart of the session, had 21.3 and 12.7 ms and the two later ones 0.1 to 0.3.
+- After the merge of a124's last additions (c50b3ca4): Debug and Release 0 errors; ItemTransitionTests and OutputTransitionTests 70 passed; whole Axicultus.Tests 6153 passed, 0 failed, 25 skipped; harness `a127,a124,a124ppt` 64 PASS, 0 FAIL, real data unchanged. `liveview` and the step cost were measured before this merge and not again.
 - Not checked: Axicultuss was read, not run beside it; a Bible passage and a text file with their own transitions on the real screen (unit tests only); a real worship list written by Axicultuss.
