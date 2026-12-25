@@ -20,7 +20,8 @@ public sealed class RecipeFilesTests
     private static readonly string[] Texts = [.. Lists, General];
 
     // pptx_edit operation names, written like tool names in the recipes.
-    private static readonly string[] PptxOperations = ["set_text", "duplicate_slide", "delete_slide", "move_slide"];
+    private static readonly string[] PptxOperations = ["set_text", "duplicate_slide", "delete_slide", "move_slide",
+        "insert_picture", "replace_picture", "move_picture", "remove_picture", "picture_slide"];
 
     // Writing tools the Sunday recipe need not name, each with its reason.
     private static readonly Dictionary<string, string> NotInSundayRecipe = new()

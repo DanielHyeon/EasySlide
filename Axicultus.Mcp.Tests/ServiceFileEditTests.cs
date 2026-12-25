@@ -466,6 +466,40 @@ public sealed class ServiceFileEditTests : IDisposable
         Assert.Equal([added.Path], Directory.GetFiles(Path.GetDirectoryName(added.Path)!));
     }
 
+    // The picture operations (WP3) write by the same rules as every other edit: a deck the job added is changed again and
+    // again in that job only, and the restore gives the copied bytes back.
+    [Fact]
+    public void PicturesGoIntoAnAddedDeckInItsJobOnly()
+    {
+        var added = Add(@"2027\설교.pptx", from: TestDecks.Sermon(church));
+        string photo = TestPictures.Write(church.File(@"사진\풍경.jpg"), 400, 200);
+        PptxOperation[] insert = [new("insert_picture", 1, Picture: photo)];
+        foreach (string? other in new[] { null, Add(@"2027\다른.txt").Job })
+            Assert.Contains("editableFiles", Assert.Throws<McpException>(() => root.Tools.PptxEdit(added.Path, insert, other)).Message);
+        Assert.Equal(added.Sha256, Bytes.Sha(added.Path));
+
+        root.Tools.PptxEdit(added.Path, insert, added.Job);
+        uint id = PptxReader.Read(added.Path).Slides[0].Pictures!.Single().ShapeId;
+        root.Tools.PptxEdit(added.Path, [new("replace_picture", 1, id, Picture: photo), new("picture_slide", After: 1, Picture: photo)], added.Job);
+        root.Tools.PptxEdit(added.Path, [new("move_picture", 1, id, Box: new(0, 0, 400_000, 400_000)), new("remove_picture", 2, 2)], added.Job);
+        Assert.Equal(4, PptxReader.Read(added.Path).Slides.Count);
+
+        root.Tools.BackupRestore(added.Job);
+        Assert.Equal(added.Sha256, Bytes.Sha(added.Path));
+    }
+
+    [Fact]
+    public void ADeckAnotherProgramChangedDuringAPictureEditIsKept()
+    {
+        var added = Add(@"2027\설교.pptx", from: TestDecks.Sermon(church));
+        string photo = TestPictures.Write(church.File(@"사진\풍경.jpg"), 400, 200);
+        root.Jobs.BeforeReplace = path => File.WriteAllText(path, "운영자의 마지막 PPT");
+        string message = Assert.Throws<McpException>(() => root.Tools.PptxEdit(added.Path, [new("picture_slide", After: 1, Picture: photo)], added.Job)).Message;
+        Assert.Contains("changed by another program during the edit", message);
+        Assert.Equal("운영자의 마지막 PPT", File.ReadAllText(added.Path));
+        Assert.Equal([added.Path], Directory.GetFiles(Path.GetDirectoryName(added.Path)!));
+    }
+
     // Recorded first: a server that ends right after the replacement leaves a file its job still knows.
     [Fact]
     public void TheNewBytesAreRecordedBeforeTheyReplaceTheFile()
