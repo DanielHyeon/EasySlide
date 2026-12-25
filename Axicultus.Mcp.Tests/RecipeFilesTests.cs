@@ -139,17 +139,31 @@ public sealed class RecipeFilesTests
             Assert.DoesNotContain("장으로 만들지 않는다. 사진", markdown);
         });
 
+    // The slide picture_slide makes with a caption has a box of text: known again the next time, and its words changed with the picture.
+    [Fact]
+    public void APhotoSlideWithACaptionIsKnownAndItsCaptionChangedInTheSameWordsEverywhere()
+    {
+        string[] Lines(string name) => [.. File.ReadAllLines(Path.Combine(RepoRecipes(), name + ".md")).Where(l => l.StartsWith("- **사진 장 알아보기.**", StringComparison.Ordinal) || l.StartsWith("- **사진을 바꿀 때의 설명.**", StringComparison.Ordinal))];
+        string[] first = Lines(General);
+        Assert.Equal(2, first.Length);
+        Assert.Contains("`Caption 3`", first[0]);
+        Assert.Contains("`set_text`", first[1]);
+        Assert.All(["01.주일예배", "04.성탄예배", "04.송구영신"], name => Assert.Equal(first, Lines(name)));
+        Assert.All(Texts, name => Assert.DoesNotContain("글이 없고 사진만 있다", File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"))));
+        Assert.Contains("a caption on the slide is not changed", typeof(WriteTools).GetMethod(nameof(WriteTools.PptxEdit))!.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()!.Description, StringComparison.OrdinalIgnoreCase);
+    }
+
     // The refusals the recipes explain are quoted as the server writes them.
     [Fact]
     public void TheRefusalsOfAPhotoAreQuotedAsTheServerWritesThem()
     {
-        string code = string.Concat(new[] { "PictureFile.cs", "PptxEditor.cs", "PptxEditor.Pictures.cs", "DeckLimits.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
+        string code = string.Concat(new[] { "PictureFile.cs", "PptxEditor.cs", "PptxEditor.Pictures.cs", "DeckLimits.cs", "JobStore.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
         string[]? first = null;
         foreach (string name in new[] { "01.주일예배", General })
         {
             string table = Regex.Match(File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md")), @"\| 답의 글 \|.*?\n\r?\n", RegexOptions.Singleline).Value;
             string[] quoted = [.. Regex.Matches(table, @"^\| `([^`]+)` \|", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
-            Assert.Equal(7, quoted.Length);
+            Assert.Equal(12, quoted.Length);
             Assert.All(quoted, text => Assert.Contains(text, code));
             Assert.Equal(first ??= quoted, quoted);
         }
