@@ -44,19 +44,20 @@ public sealed record ItemDisplayFormat(int? Effects, int? Heading, int? HeadingA
     public int? BackgroundPattern { get; init; }
     public int? SecondBackgroundColour { get; init; }
 
-    private static readonly ItemDisplayFormat Empty = new(null, null, null, null, null, null, 0);
+    // An own format that holds only a colour, a font or transitions: nothing here differs from the list's look.
+    internal static readonly ItemDisplayFormat Empty = new(null, null, null, null, null, null, 0);
 
+    // Null only without an own format: then the list's capo rule counts, which an own format switches off.
     internal static ItemDisplayFormat? Read(string? raw)
     {
         if (string.IsNullOrEmpty(raw)) return null;
         var fields = ItemFormatFields.Parse(raw);
         int? Number(int key, int max) => int.TryParse(fields.GetValueOrDefault(key), out int n) && n >= 0 && n <= max ? n : null;
-        ItemDisplayFormat read = new(Number(22, 127), Number(21, 3), Number(23, 4), Number(25, 2), Number(45, 100), Number(46, 100), Number(71, 11) ?? 0)
+        return new(Number(22, 127), Number(21, 3), Number(23, 4), Number(25, 2), Number(45, 100), Number(46, 100), Number(71, 11) ?? 0)
         {
             BackgroundPattern = Number(28, 11),
             SecondBackgroundColour = int.TryParse(fields.GetValueOrDefault(27), out int second) ? second : null,
         };
-        return read == Empty ? null : read; // an own format of transitions only shows nothing different
     }
 
     internal bool? Flag(int bit) => Effects is int flags ? (flags & bit) != 0 : null;

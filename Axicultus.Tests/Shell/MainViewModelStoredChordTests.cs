@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Controls;
 using Axicultus.Wpf.Data;
+using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
@@ -42,6 +43,65 @@ public partial class MainViewModelTests
         settings.Set(AxicultusSettingKeys.LyricsMonitorShowNotations, false);
         sut.Session.Current.CurrentItemBodyText.Should().Be("주의 친절한 팔에 안기세\n우리 맘이 평안하리니");
         sut.Session.Current.StageRegion1!.WithChords.Should().StartWith($"{StoredChordMark}G#    A#m\n", "the stage monitor has its own switch");
+    }
+
+    // "To Capo 0" is a rule of the list: a song with an own format, whatever that holds, has its own transpose or none
+    // (gfSlides.cs, Format.TransposeOffset). The chord is G, the capo 3.
+    [Theory]
+    [InlineData(null, true, "A#")] // no own format yet
+    [InlineData("71=2", false, "A#")] // the default format, old values left in the row
+    [InlineData("29=-1", true, "G")] // text colour
+    [InlineData("43=Arial", true, "G")] // font
+    [InlineData("47=40", true, "G")] // size
+    [InlineData("26=-16776961", true, "G")] // background colour
+    [InlineData("61=C:\\none.png", true, "G")] // background picture
+    [InlineData("72=Fade>73=None", true, "G")] // transitions
+    [InlineData("71=0", true, "G")] // "Transpose 0"
+    [InlineData("71=2", true, "A")]
+    [InlineData("22=4", true, "G")] // a look
+    public async Task ToCapo0_IsForSongsWithoutAnOwnFormat(string? format, bool ownFormat, string chord)
+    {
+        using var folder = TempSettingsFolder.Create();
+        foreach (bool overflow in new[] { true, false })
+        {
+            var settings = folder.CreateSettings();
+            settings.Set(AxicultusSettingKeys.AutoTextOverflow, overflow);
+            settings.Set(AxicultusSettingKeys.LyricsMonitorShowNotations, true);
+            settings.Set(AxicultusSettingKeys.PreviewAreaShowNotations, true);
+            settings.Set(AxicultusSettingKeys.LyricsMonitorCapoZero, true);
+            using var sut = CreateSut(settings: settings, seedSampleQueue: false);
+            sut.LoadQueue([new LiveQueueItem("song:1", "song", LiveItemKinds.Song)
+                { Lyrics = "[1]\none line", Notations = "(1;G;0;)", Capo = 3, FormatData = format, UseIndividualFormatting = ownFormat }]);
+            sut.SelectedItem = sut.Queue[0];
+            string text = $"{StoredChordMark}{chord}\none line";
+
+            sut.PreviewLyricsPages.Single().BodyText.Should().Be(text, "overflow {0}", overflow);
+            sut.ProjectPreviewLyricsPage(sut.Queue[0], 0).TransposeSemitones.Should().Be(chord switch { "A#" => 3, "A" => 2, _ => 0 });
+            await sut.GoLiveCommand.ExecuteAsync(null);
+            sut.Session.Current.CurrentItemBodyText.Should().Be(text, "overflow {0}", overflow);
+        }
+    }
+
+    [Fact]
+    public async Task ToCapo0_StopsForTheLiveSongAtItsFirstOwnValue_AndTranspose0KeepsItsKey()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        settings.Set(AxicultusSettingKeys.AdvanceNextItem, false);
+        settings.Set(AxicultusSettingKeys.LyricsMonitorShowNotations, true);
+        settings.Set(AxicultusSettingKeys.LyricsMonitorCapoZero, true);
+        using var sut = CreateSut(settings: settings, seedSampleQueue: false);
+        var song = new LiveQueueItem("song:1", "song", LiveItemKinds.Song) { Lyrics = "[1]\none line", Notations = "(1;G;0;)", Capo = 3 };
+        foreach (var choose in new System.Action[] { () => sut.SelectedItemTransitionKindInput = TransitionEffectKind.Heart, () => sut.ApplySelectedItemFormatDataTemplate("71=0") })
+        {
+            sut.LoadQueue([song]);
+            sut.SelectedItem = sut.Queue[0];
+            await sut.GoLiveCommand.ExecuteAsync(null);
+            sut.Session.Current.CurrentItemBodyText.Should().Be($"{StoredChordMark}A#\none line");
+            choose();
+            sut.Session.Current.CurrentItemBodyText.Should().Be($"{StoredChordMark}G\none line");
+            sut.StopLiveCommand.Execute(null);
+        }
     }
 
     [Fact]

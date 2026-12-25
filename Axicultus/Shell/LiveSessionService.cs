@@ -288,7 +288,8 @@ public sealed class LiveSessionService : ILiveSessionService
             // 항목 식별자 — 출력 VM 의 "항목 전환 vs 슬라이드 전환" 판별 근거(같은 곡 안 절 이동은 같은 Id 로 재송출됨).
             MessageAlert: previous.MessageAlert,
             ParentalAlert: previous.ParentalAlert,
-            ItemDisplay: item.UseIndividualFormatting ? Library.ItemDisplayFormat.Read(item.FormatData) : null,
+            // (a first transition choice switches the own format on; without a look of its own the screen stays the same, a127)
+            ItemDisplay: item.UseIndividualFormatting && Library.ItemDisplayFormat.Read(item.FormatData) is { } look && look != Library.ItemDisplayFormat.Empty ? look : null,
             CurrentItemId: item.Id,
             IsExternalTextPage: LiveItemKindMatcher.IsExternalTextFileItem(item),
             OverrideVerticalAlignment: format?.VerticalAlignment,
