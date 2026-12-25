@@ -663,7 +663,7 @@ public class PptxPicturePowerPointTests
             File.WriteAllBytes(damaged, TestPackages.Change(File.ReadAllBytes(deck), zip =>
             {
                 string part = zip.Entries.First(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal) && TestPackages.Read(zip, e.FullName).Contains("<p:pic>")).FullName;
-                TestPackages.Put(zip, part, TestPackages.Read(zip, part).Replace("</p:pic>", "</p:pic><p:nvPr/>"));
+                TestPackages.Put(zip, part, TestPackages.Read(zip, part).Replace("<a:ext cx=\"", "<a:ext cx=\"x"));
             }));
             Assert.Contains("could not open", Assert.Throws<McpException>(() => RenderTools.Render(host, damaged, null)).Message);
         }
