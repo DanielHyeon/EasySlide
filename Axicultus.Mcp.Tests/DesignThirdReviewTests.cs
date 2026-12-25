@@ -400,6 +400,20 @@ public sealed partial class DesignTests
         Assert.True(Refusal(chart, HiddenDrafts.InChart(chart, x => x.Replace(old, now))).Contains(Rule, StringComparison.Ordinal), kind);
     }
 
+    // PowerPoint may number the parts of a chart anew.
+    [Fact]
+    public void TheNumberOfAChartsRelationIsNoContent()
+    {
+        byte[] With(string id) => DesignDecks.Edit(HiddenDrafts.Chart(original), d =>
+        {
+            var chart = d.Slide(3).ChartParts.Single();
+            chart.AddNewPart<ChartDrawingPart>(id).UserShapes = new();
+            chart.ChartSpace!.Append(new DocumentFormat.OpenXml.Drawing.Charts.UserShapesReference { Id = id });
+        });
+        Assert.Empty(Told(With("rId1"), With("rId2")));
+        Assert.Contains("the content of a chart changed", Refusal(HiddenDrafts.Chart(original), With("rId1")));
+    }
+
     // A chart that shows no words, hidden or shown: its frame counts too.
     [Fact]
     public void AChartWithoutWordsIsNotHiddenUnseen()

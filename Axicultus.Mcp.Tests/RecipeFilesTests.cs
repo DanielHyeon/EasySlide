@@ -193,7 +193,7 @@ public sealed class RecipeFilesTests
         // The refusals are quoted as the server writes them.
         string code = string.Concat(new[] { "DesignTools.cs", "DesignDraft.cs", "JobStore.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
         string[] quoted = [.. Regex.Matches(christmas, @"^\| `([^`]+)` \|", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
-        Assert.Equal(23, quoted.Length);
+        Assert.Equal(24, quoted.Length);
         Assert.Contains("is open in another program", quoted);
         Assert.All(quoted, text => Assert.Contains(text, code));
     }
