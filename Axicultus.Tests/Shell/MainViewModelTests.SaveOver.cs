@@ -147,4 +147,25 @@ public partial class MainViewModelTests
         app.CurrentWorshipListName.Should().Be(name + " (WPF)");
         ServiceListDocument.Read(File.ReadAllText(ListFile(folder, name + " (WPF)"))).Items.Select(row => row.Title).Should().Contain("row");
     }
+
+    // The copy's name was open here before and its file is deleted elsewhere since: the copy is a new file all the same.
+    [Fact]
+    public async Task TheCopyOfAListChangedElsewhere_IsWrittenAlsoUnderANameThatWasOpenBefore()
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        SaveOtherList(folder, "주일 (WPF)");
+        using var app = ListApp(folder);
+        await app.LoadWorshipListAsync("주일 (WPF)");
+        await app.LoadWorshipListAsync("주일");
+        File.Delete(ListFile(folder, "주일 (WPF)"));
+        string other = SaveOtherList(folder, "주일");
+        app.AddTextItem("mine");
+
+        (await app.SavePendingWorshipListChangesAsync()).Should().BeTrue(app.StatusText);
+
+        app.CurrentWorshipListName.Should().Be("주일 (WPF)");
+        ServiceListDocument.Read(File.ReadAllText(ListFile(folder, "주일 (WPF)"))).Items.Select(row => row.Title).Should().Contain("mine");
+        File.ReadAllText(ListFile(folder, "주일")).Should().Be(other);
+    }
 }

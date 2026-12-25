@@ -3654,6 +3654,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var names = _worshipLists.ListNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
             var copy = WorshipListStore.FreeCopyName(name, names.Contains);
+            _worshipLists.ExpectAtNextSave(copy, replace: false); // (a list of that name may have been open here before)
             await _worshipLists.SaveSessionAsync(copy, rows, current, notes).ConfigureAwait(false);
             return copy;
         }
