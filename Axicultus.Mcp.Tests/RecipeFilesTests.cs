@@ -119,6 +119,38 @@ public sealed class RecipeFilesTests
             Assert.Contains("`service_file_add`", File.ReadAllLines(Path.Combine(RepoRecipes(), name + ".md")).Single(l => l.StartsWith("되돌리기:", StringComparison.Ordinal))));
     }
 
+    // A photo cell of a sermon manuscript is a picture slide in every recipe with a sermon deck; the file is the one the
+    // operator names, never one searched for.
+    [Fact]
+    public void APhotoCellOfTheManuscriptBecomesAPictureSlideWithTheOperatorsFile() =>
+        Assert.All(["01.주일예배", "04.성탄예배", "04.송구영신", General], name =>
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"));
+            Assert.Contains("`사진)` 칸", markdown);
+            Assert.Contains("picture_slide", markdown);
+            Assert.Contains("replace_picture", NamedTools(markdown));
+            Assert.Contains("인터넷에서 찾", markdown);
+            Assert.Contains("설명은 원고에 있을 때만", markdown);
+            Assert.DoesNotContain("운영자가 PowerPoint에서 한다", markdown);
+            Assert.DoesNotContain("장으로 만들지 않는다. 사진", markdown);
+        });
+
+    // The refusals the recipes explain are quoted as the server writes them.
+    [Fact]
+    public void TheRefusalsOfAPhotoAreQuotedAsTheServerWritesThem()
+    {
+        string code = string.Concat(new[] { "PictureFile.cs", "PptxEditor.cs", "PptxEditor.Pictures.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
+        string[]? first = null;
+        foreach (string name in new[] { "01.주일예배", General })
+        {
+            string table = Regex.Match(File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md")), @"\| 답의 글 \|.*?\n\r?\n", RegexOptions.Singleline).Value;
+            string[] quoted = [.. Regex.Matches(table, @"^\| `([^`]+)` \|", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
+            Assert.Equal(7, quoted.Length);
+            Assert.All(quoted, text => Assert.Contains(text, code));
+            Assert.Equal(first ??= quoted, quoted);
+        }
+    }
+
     // Where a recipe reads alsoIn, it also says which lists the answer could not compare.
     [Fact]
     public void ARecipeThatReadsAlsoInTellsOfTheListsNotCompared() =>
