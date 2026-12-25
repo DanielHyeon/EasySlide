@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -627,6 +628,174 @@ public partial class MainViewModelTests
             .Lyrics.Should().Be("new");
     }
 
+    // The preview took the new text already; the audience has not seen it.
+    [Theory]
+    [InlineData("notice.txt")]
+    [InlineData("notice.esi")]
+    public async Task TextFileRow_OfOnePagePickedAfterAChange_TheRepeatOneRotationShowsIt(string name)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string Content(string text) => name.EndsWith(".esi") ? EsiHead + "[1]\r\n" + text + EsiTail("") : text;
+        var (file, sut) = await TextRowBetween(folder, Content("old"), name);
+        using var _s = sut;
+        sut.SelectedItem = sut.Queue[1];
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.AutoRotateModeInput = Axicultus.Wpf.Settings.AutoRotateMode.OneRepeat;
+        File.WriteAllText(file, Content("new"));
+        sut.SelectedItem = sut.Queue[0];
+        sut.SelectedItem = sut.Queue[1];
+        OnAir(sut).Should().Contain("old");
+
+        sut.AdvanceAutoRotation();
+
+        OnAir(sut).Should().Contain("new");
+        Bodies(sut.OutputLyricsPages).Should().ContainSingle().Which.Should().Contain("new");
+    }
+
+    [Theory]
+    [InlineData("send")]
+    [InlineData("pick")]
+    public async Task TextFileRow_SentOrPickedWhileItsFileIsEmpty_NextWorksOnceTheFileIsWhole(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await TextRowOnAir(folder, "1\n\n2\n\n3");
+        using var _s = sut;
+        File.WriteAllText(file, "");
+        if (how == "send") await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.SelectedItem = sut.Queue[0];
+        sut.SelectedItem = sut.Queue[1];
+        if (how == "send")
+        {
+            OnAir(sut).Should().Be("notice.txt");
+            await sut.NextOutputSlideCommand.ExecuteAsync(null); // (still empty: the screen stays)
+            OnAir(sut).Should().Be("notice.txt");
+        }
+        File.WriteAllText(file, "1\n\n2\n\n3");
+
+        sut.NextOutputSlideCommand.CanExecute(null).Should().BeTrue();
+        await sut.NextOutputSlideCommand.ExecuteAsync(null);
+
+        OnAir(sut).Should().Be("2");
+        Bodies(sut.OutputLyricsPages).Should().Equal("1", "2", "3");
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public async Task TextFileRow_ShorterThanThePageInTheOutputPanel_PreviousShowsTheLastPage(int page)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await TextRowBetween(folder, "1\n\n2\n\n3\n\n4\n\n5");
+        using var _s = sut;
+        sut.SelectedItem = sut.Queue[1];
+        sut.CopyPreviewToOutputCommand.Execute(null);
+        sut.GoToOutputLyricsPageCommand.Execute(page);
+        File.WriteAllText(file, "a\n\nb");
+
+        await sut.PreviousOutputSlideCommand.ExecuteAsync(null);
+
+        sut.OutputLyricsText.Should().Be("b");
+    }
+
+    // "next item" with the output off puts the row itself in the output panel.
+    [Fact]
+    public async Task TextFileRow_InTheOutputPanelAsItself_ThePanelTakesTheFileWhenTheRowIsPicked()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await TextRowBetween(folder, "old");
+        using var _s = sut;
+        sut.CopyPreviewToOutputCommand.Execute(null);
+        await sut.NextOutputItemCommand.ExecuteAsync(null);
+        sut.OutputLyricsText.Should().Be("old");
+        File.WriteAllText(file, "new");
+        var told = new List<string?>();
+        sut.SelectedItem = sut.Queue[0];
+        sut.SelectedItem = sut.Queue[1];
+        sut.OutputLyricsText.Should().Be("new");
+
+        File.WriteAllText(file, "newer");
+        sut.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        sut.ShowWorshipSelectionPreview();
+        told.Should().Contain(nameof(sut.PreviewPanelItem), "the sample picture is drawn again on it");
+    }
+
+    [Fact]
+    public async Task TextFileRow_EditedOnAnotherPage_ThePreviewStartsAtTheFirst()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (_, sut) = await TextRowBetween(folder, "1\n\n2");
+        using var _s = sut;
+        sut.SelectedItem = sut.Queue[1];
+        sut.LyricsPageIndex = 1;
+        sut.UpdateSelectedTextQueueItem(null, "a\n\nb").Should().BeTrue();
+        sut.LyricsPageIndex.Should().Be(0);
+    }
+
+    // Another program (a virus scanner, a backup) holds the file right after the save. Here the saved file takes a deny of
+    // reading from its folder, which is the same to the reader and does not depend on time.
+    [Theory]
+    [InlineData("notice.txt")]
+    [InlineData("notice.esi")]
+    public async Task TextFileRow_SavedButNotReadableAfterwards_TheRowTakesWhatWasWritten(string name)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await TextRowBetween(folder, name.EndsWith(".esi") ? EsiHead + "[1]\r\nold" + EsiTail("") : "old", name);
+        using var _s = sut;
+        sut.SelectedItem = sut.Queue[1];
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.SelectedItem = sut.Queue[1];
+        var info = new DirectoryInfo(folder.Root);
+        var access = info.GetAccessControl();
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.ReadData, System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+            System.Security.AccessControl.PropagationFlags.InheritOnly, System.Security.AccessControl.AccessControlType.Deny);
+        var own = new FileInfo(file).GetAccessControl();
+        own.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
+        new FileInfo(file).SetAccessControl(own); // (the file as it is now stays readable)
+        access.AddAccessRule(deny);
+        info.SetAccessControl(access);
+        try
+        {
+            sut.UpdateSelectedTextQueueItem(null, "[1]\nnew").Should().BeTrue(sut.StatusText);
+            new Action(() => File.ReadAllText(file)).Should().Throw<UnauthorizedAccessException>();
+
+            sut.Queue[1].Lyrics.Should().Contain("new");
+            OnAir(sut).Should().Contain("new");
+        }
+        finally
+        {
+            access.RemoveAccessRule(deny);
+            info.SetAccessControl(access);
+        }
+    }
+
+    // A clip on the air must not be sent, and so started, again because the text of another row changed.
+    [Theory]
+    [InlineData("transpose")]
+    [InlineData("edit another row")]
+    public async Task MediaOnAir_IsNotSentAgainWhenATextChanges(string what)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var clip = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(clip, "clip");
+        var text = Path.Combine(folder.Root, "notice.txt");
+        File.WriteAllText(text, "old");
+        using var sut = CreateSut(seedSampleQueue: false);
+        sut.LoadQueue([new LiveQueueItem("clip", "clip", LiveItemKinds.Media) { ContentPath = clip },
+            new LiveQueueItem("t", "notice.txt", LiveItemKinds.Notice) { ContentPath = text, Lyrics = "old" }]);
+        sut.SelectedItem = sut.Queue[0];
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.LiveRow.Should().BeSameAs(sut.Queue[0]);
+        sut.SelectedItem = sut.Queue[1];
+        int sent = 0;
+        sut.Session.SessionChanged += (_, _) => sent++;
+
+        if (what == "transpose") sut.TransposeLiveUpCommand.Execute(null);
+        else sut.UpdateSelectedTextQueueItem(null, "changed").Should().BeTrue();
+
+        sent.Should().Be(0);
+    }
+
     // The text whose bytes the case names, or a part of it, and how it is read.
     [Theory]
     [MemberData(nameof(TextFileBytes))]
@@ -649,12 +818,16 @@ public partial class MainViewModelTests
         {
             { "UTF-8", utf8.GetBytes(Text), Text },
             { "UTF-8 cut in its last character", utf8.GetBytes(Text)[..^1], Text[..^1] + "\uFFFD" },
-            { "UTF-8 cut so that 949 can read it without a fault", utf8.GetBytes("\uCC2C\uC591")[..^2], "\uCC2C\uFFFD" },
+            { "UTF-8 of two syllables cut in the second: as likely a short 949 file, so it is read as one", utf8.GetBytes("\uCC2C\uC591")[..^2], korean.GetString(utf8.GetBytes("\uCC2C\uC591")[..^2]) },
             { "UTF-8 with one bad byte", [.. utf8.GetBytes(Text), 0xA0, .. utf8.GetBytes(Text)], Text + "\uFFFD" + Text },
             { "UTF-8 with a real replacement character", utf8.GetBytes(Text + "\uFFFD"), Text + "\uFFFD" },
             { "949", korean.GetBytes(Text), Text },
             { "949 with a bad last byte", [.. korean.GetBytes(Text), 0xB1], Text + "?" },
             { "UTF-16 with its mark", [.. System.Text.Encoding.Unicode.GetPreamble(), .. System.Text.Encoding.Unicode.GetBytes(Text + "\uFFFD")], Text + "\uFFFD" },
+            { "UTF-16 big-endian with its mark", [.. System.Text.Encoding.BigEndianUnicode.GetPreamble(), .. System.Text.Encoding.BigEndianUnicode.GetBytes(Text + "\uFFFD")], Text + "\uFFFD" },
+            { "949 whose bytes form a UTF-8 character", korean.GetBytes("\uAE30\uB3C4"), "\uAE30\uB3C4" },
+            { "949 whose bytes are all valid UTF-8", korean.GetBytes("\uD654\uD658"), "\uD654\uD658" },
+            { "UTF-8 with accents only", utf8.GetBytes("caf\u00E9 25\u00B0"), "caf\u00E9 25\u00B0" },
             { "empty", [], "" },
         };
     }

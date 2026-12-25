@@ -2446,7 +2446,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (textFile is not null)
         {
             // The rows of the file take what the next start will read from it. (The title of such a row is the file's name.)
-            RereadTextRow(item, toOutput: true);
+            // Another program can hold the file right after the save: then they take what was written.
+            RereadTextRow(item, toOutput: true, written: IsInfoScreenFile(textFile) ? InfoScreenStore.TextOfContents(trimmedText) : trimmedText);
             ShowWorshipSelectionPreview();
             LyricsPageIndex = 0;
         }
@@ -2485,19 +2486,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     /// <param name="step">A step in the row on the output: an empty file is not taken. A program that writes a file empties it
     /// first, and a row without a text has no next page.</param>
-    internal bool RereadTextRow(LiveQueueItem item, bool toOutput = false, bool step = false)
+    /// <param name="written">The text that was just saved in the file, for when it cannot be read now.</param>
+    internal bool RereadTextRow(LiveQueueItem item, bool toOutput = false, bool step = false, string? written = null)
         => IsTextFileRow(item)
-            && RereadTextRows(row => string.Equals(row.ContentPath, item.ContentPath, StringComparison.OrdinalIgnoreCase), toOutput, step);
+            && RereadTextRows(row => string.Equals(row.ContentPath, item.ContentPath, StringComparison.OrdinalIgnoreCase), toOutput, step, written);
 
     // The rows keep their objects (LiveQueueItem.TakeFileText), and the list keeps only the file's path: nothing is marked to
     // be saved. Each file is read once.
-    private bool RereadTextRows(Func<LiveQueueItem, bool> which, bool toOutput, bool step = false)
+    private bool RereadTextRows(Func<LiveQueueItem, bool> which, bool toOutput, bool step = false, string? written = null)
     {
         var files = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         string? NewText(LiveQueueItem row)
         {
             if (!IsTextFileRow(row) || !which(row)) return null;
-            if (!files.TryGetValue(row.ContentPath!, out var text)) files[row.ContentPath!] = text = ReadNoticeFileText(row.ContentPath);
+            if (!files.TryGetValue(row.ContentPath!, out var text)) files[row.ContentPath!] = text = ReadNoticeFileText(row.ContentPath) ?? written;
             return text is null || text == row.Lyrics || step && string.IsNullOrWhiteSpace(text) ? null : text;
         }
 
@@ -7124,17 +7126,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // to: the page shown now and the labels of the pages -> the page to show; null: stay. A text file is read once, before its
-    // pages are counted: it may have fewer than the page shown.
+    // pages are counted: it may have fewer than the page shown (the step starts at the page shown before the read).
     private void MoveOutputLyricsPage(Func<int, IReadOnlyList<string>, int?> to)
     {
-        if (GetOutputLyricsNavigationItem() is { } shown) RereadTextRow(shown, toOutput: true, step: true);
+        if ((GetOutputLyricsNavigationItem() ?? EmptyTextFileOnOutput()) is not { } shown) return;
+        int from = GetOutputLyricsPageIndex(shown);
+        RereadTextRow(shown, toOutput: true, step: true);
         if (GetOutputLyricsNavigationItem() is not { } item)
         {
             return;
         }
 
         var (Count, Labels) = BuildLyricsPageModel(item);
-        if (to(GetOutputLyricsPageIndex(item), Labels) is not { } page)
+        if (to(from, Labels) is not { } page)
         {
             return;
         }
@@ -7246,8 +7250,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             : null;
     }
 
+    // A text file that was empty when it was sent or picked has no pages, but it can have some by the next step.
+    private LiveQueueItem? EmptyTextFileOnOutput()
+        => (_session.Current.State == LiveState.Off ? OutputItem : GetLiveQueueItem()) is { } item
+            && IsTextFileRow(item) && string.IsNullOrWhiteSpace(item.Lyrics) ? item : null;
+
     private bool IsOutputLyricsPageNavReady()
     {
+        if (EmptyTextFileOnOutput() is not null) return true;
         if (GetOutputLyricsNavigationItem() is not { } item)
         {
             return false;
@@ -10447,7 +10457,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
         }
 
-        return prepared;
+        // The output keeps the text that was sent; the row can take its file's new text meanwhile.
+        return IsTextFileRow(prepared) ? prepared with { } : prepared;
     }
 
     private static string ResolveBibleSelectionId(LiveQueueItem item)
