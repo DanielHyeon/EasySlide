@@ -759,7 +759,7 @@ public partial class MainViewModelTests
             sut.UpdateSelectedTextQueueItem(null, "[1]\nnew").Should().BeTrue(sut.StatusText);
             new Action(() => File.ReadAllText(file)).Should().Throw<UnauthorizedAccessException>();
 
-            sut.Queue[1].Lyrics.Should().Contain("new");
+            sut.Queue[1].Lyrics.Should().Be(name.EndsWith(".esi") ? "new" : "[1]\nnew", "as a read of the file gives it");
             OnAir(sut).Should().Contain("new");
         }
         finally
