@@ -32,6 +32,14 @@ public class ItemSettingsWidthTests
     public void TheWidthStaysBetweenTheLeastAndTheRoom(int wanted, int normal, int room, int shown) =>
         Assert.Equal(shown, ItemSettingsWidth.Shown(wanted, normal, Least, room));
 
+    // 220 at a scale of 100 %, more pixels at a higher one. (The scale is this PC's: at 100 % the two cannot be told apart.)
+    [Fact]
+    public void TheLeastWidthIs220InDip() => WithColumns(columns =>
+    {
+        Assert.Equal(220, ItemSettingsWidth.Least);
+        Assert.Equal((int)Math.Round(220 * columns.Dpi / 96.0), columns.Least);
+    });
+
     // The main form cannot be made in a test: one without its constructor, with the parts the width rule reads, laid out as
     // BuildLiveView and SetItemSettingsShown(true) leave them.
     private sealed class Columns : IDisposable
@@ -759,6 +767,19 @@ public class ItemSettingsWidthTests
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
 
+    // The drag waits for the mouse, then asks its source over and over. (The real pointer is not moved.)
+    private static System.Threading.Timer MouseForTheDrag()
+    {
+        Application.OleRequired();
+        uint thread = GetCurrentThreadId();
+        int at = 0;
+        return new System.Threading.Timer(_ =>
+        {
+            var info = new GuiThreadInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<GuiThreadInfo>() };
+            if (GetGUIThreadInfo(thread, ref info) && info.Capture != 0) PostMessage(info.Capture, 0x200 /* WM_MOUSEMOVE */, 1 /* the button down */, ++at % 10);
+        }, null, 30, 30);
+    }
+
     // Runs the list's own drag handler; the button counts as held until Esc comes or it has gone on long enough (never dropped:
     // the pointer is where the user has it).
     private static bool DragEndsByEsc(Columns columns, string source, string handler, Action inTheDrag)
@@ -774,13 +795,7 @@ public class ItemSettingsWidthTests
             byEsc |= e.EscapePressed;
             e.Action = e.EscapePressed || left <= 0 ? DragAction.Cancel : DragAction.Continue;
         };
-        Application.OleRequired();
-        uint thread = GetCurrentThreadId();
-        using var mouse = new System.Threading.Timer(_ => // (the drag waits for the mouse, then asks its source over and over)
-        {
-            var info = new GuiThreadInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<GuiThreadInfo>() };
-            if (GetGUIThreadInfo(thread, ref info) && info.Capture != 0) PostMessage(info.Capture, 0x200 /* WM_MOUSEMOVE */, 1 /* the button down */, left);
-        }, null, 30, 30);
+        using var mouse = MouseForTheDrag();
         using var timer = new Timer { Interval = 30 };
         timer.Tick += (_, _) =>
         {
@@ -827,6 +842,104 @@ public class ItemSettingsWidthTests
         Assert.True(SendEsc(columns.Form));
         Assert.True(end.ByTheMainWindow);
     });
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint WindowFromPoint(Point at);
+
+    // Windows calls the drop's handler inside DoDragDrop, and its work can take long (a PowerPoint file's slides) and handle
+    // messages: Esc then is the show's. A real drop, or one the target does not take (it hears that the drag left), on a window
+    // of the test's own that cannot be seen and stays under the pointer; the drag is let go over that window only.
+    [Theory]
+    [InlineData(true, "App", "CloseVideo")]
+    [InlineData(true, "LiveDeck", "EndShow")]
+    [InlineData(false, "App", "CloseVideo")]
+    public void EscWhileADropIsWorkedOnIsTheShows(bool taken, string front, string action) => WithShow((columns, _, router, end) =>
+    {
+        SetHook(router, front, video: action == "CloseVideo", liveVideo: false);
+        using var target = new UnseenForm { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, TopMost = true, Opacity = .01, AllowDrop = true };
+        void Follow() => target.Bounds = new Rectangle(Cursor.Position.X - 60, Cursor.Position.Y - 60, 120, 120);
+        Follow();
+        bool over = false, letGo = false;
+        int left = 200;
+        var work = new System.Collections.Generic.List<string>(); // (Windows would lose an exception here)
+        void Work()
+        {
+            if (!letGo) return;
+            HookEsc(router);
+            Application.DoEvents();
+            SendEsc(columns.Form);
+            work.Add($"{string.Join(",", end.Posted)} main {end.ByTheMainWindow}");
+        }
+        target.DragEnter += (_, e) => (over, e.Effect) = (true, taken ? DragDropEffects.Link : DragDropEffects.None);
+        target.DragLeave += (_, _) => { over = false; Work(); };
+        target.DragDrop += (_, _) => Work();
+        using var list = new ListView();
+        columns.Panes.Panel2.Controls.Add(list);
+        list.QueryContinueDrag += (_, e) =>
+        {
+            letGo = over && WindowFromPoint(Cursor.Position) == target.Handle;
+            e.Action = letGo ? DragAction.Drop : left <= 0 ? DragAction.Cancel : DragAction.Continue;
+        };
+        using var mouse = MouseForTheDrag();
+        using var timer = new Timer { Interval = 30 };
+        timer.Tick += (_, _) => { left--; Follow(); };
+        target.Show();
+        timer.Start();
+        typeof(FrmMain).GetMethod("DragAndDrop", Part)!.Invoke(columns.Form, [list, new DataObject("axicultus test", "")]);
+        Assert.Equal([$"{action} main True"], work); // (one: the drop did happen)
+    });
+
+    // The window closed while its list is dragged from: the cancel, posted before, finds the list gone.
+    [Fact]
+    public void ACancelAfterTheListIsGoneDoesNothing() => WithShow((columns, _, router, _) =>
+    {
+        SetHook(router, "App", video: true, liveVideo: false);
+        var list = new ListView();
+        list.CreateControl();
+        columns.Set("_dragSource", list);
+        Assert.True(HookEsc(router));
+        list.Dispose();
+        Application.DoEvents();
+        SendEsc(columns.Form);
+        columns.Set("_dragSource", null);
+    });
+
+    // A program that died in its drag never says that it left. A button held on something of this window is no such drag.
+    [Fact]
+    public void EscAfterAnotherProgramDiedInItsDragIsTheShows() => WithShow((columns, _, router, end) =>
+    {
+        SetHook(router, "App", video: true, liveVideo: false);
+        var platform = HookManager.Platform;
+        try
+        {
+            var keys = new HeldButton { Down = true };
+            HookManager.Platform = keys;
+            columns.Set("_otherDragOver", true);
+            columns.Header.Capture = true;
+            Assert.True(HookEsc(router));
+            Assert.Single(end.Posted);
+            columns.Header.Capture = false;
+            Assert.True(HookEsc(router)); // (forgotten)
+            Assert.Equal(2, end.Posted.Count);
+
+            columns.Set("_otherDragOver", true);
+            keys.Down = false;
+            HookEsc(router);
+            keys.Down = true;
+            HookEsc(router);
+            Assert.Equal(4, end.Posted.Count);
+        }
+        finally { HookManager.Platform = platform; }
+    });
+
+    [Fact]
+    public void TheMainWindowWatchesForOtherProgramsDrags()
+    {
+        var root = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (!System.IO.File.Exists(System.IO.Path.Combine(root.FullName, "Axicultus.sln"))) root = root.Parent!;
+        string code = System.IO.File.ReadAllText(System.IO.Path.Combine(root.FullName, "Axicultuss", "Forms", "FrmMain.cs"));
+        Assert.Matches(@"(?m)^\s*WatchOtherProgramsDrags\(this, WorshipListItems, PraiseBookItems, PreviewScreen\);", code);
+    }
 
     // Another program's drag (it has the key and ends it). Only while a button is down.
     [Theory]

@@ -50,16 +50,24 @@ public partial class FrmMain
 
     private Control _dragSource; // the list or text dragged from while the drag and drop runs
 
-    // All drags this window starts: Windows' own loop, which returns when the drag ends.
+    // All drags this window starts: Windows' own loop, which returns when the drag ends. It runs the drop's own work too, which
+    // can be long (a PowerPoint file's slides): the drag is over when it is let go, and Esc is the show's again.
     private void DragAndDrop(Control source, object data)
     {
+        void LetGo(object sender, QueryContinueDragEventArgs e)
+        {
+            if (e.Action == DragAction.Drop) _dragSource = null;
+        }
+
         _dragSource = source;
+        source.QueryContinueDrag += LetGo;
         try
         {
             source.DoDragDrop(data, DragDropEffects.Link);
         }
         finally
         {
+            source.QueryContinueDrag -= LetGo;
             _dragSource = null;
             _escCancelledDrag = true; // (Windows' loop had the press, if Esc ended it: its repeats come here; a new press is a new one)
         }
@@ -67,8 +75,10 @@ public partial class FrmMain
 
     // That loop ends a drag on the key's own message, and the hook may have taken it, or another window has the keyboard: one more,
     // as a repeat (should the drag have ended meanwhile, it does nothing).
-    private static void CancelDragAndDrop(Control source) =>
-        PostKey(source.Handle, 0x100 /* WM_KEYDOWN */, (IntPtr)(int)Keys.Escape, 1 << 30);
+    private static void CancelDragAndDrop(Control source)
+    {
+        if (!source.IsDisposed) PostKey(source.Handle, 0x100 /* WM_KEYDOWN */, (IntPtr)(int)Keys.Escape, 1 << 30);
+    }
 
     private bool _otherDragOver; // another program's drag (a file from Explorer) is over this window
 
@@ -85,9 +95,11 @@ public partial class FrmMain
         }
     }
 
-    // (a program that died in its drag never says that it left: no drag without a button down)
-    private bool OtherProgramsDrag() => _otherDragOver
-        && (HookManager.Platform.AsyncState(Keys.LButton) < 0 || HookManager.Platform.AsyncState(Keys.RButton) < 0);
+    // A program that died in its drag never says that it left: no drag without a button down now, nor with one held on a part
+    // of this window (it has the mouse then).
+    private bool OtherProgramsDrag() => _otherDragOver = _otherDragOver
+        && (HookManager.Platform.AsyncState(Keys.LButton) < 0 || HookManager.Platform.AsyncState(Keys.RButton) < 0)
+        && Control.FromChildHandle(GetCapture()) == null;
 
     // What cancels the drag that runs; null when none does.
     private Action RunningSplitterDrag()

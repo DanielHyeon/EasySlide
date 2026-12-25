@@ -75,6 +75,7 @@ public partial class MainViewModelTests
         internal int EscapesToTheShow { get; private set; }
         internal double Width => _window.ItemSettingsBody.Width;
         internal int Saved => _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth);
+        internal double ReckonedInTheWindow => (double)typeof(MainWindow).GetProperty("ItemSettingsDefaultWidth", Any)!.GetValue(_window)!;
 
         internal void Press() => Press(Grip);
 
@@ -210,7 +211,7 @@ public partial class MainViewModelTests
     [Fact]
     public void ThePanelsEdge_DraggedNarrowerThanTheDefault_StopsAtTheLeast() => StaHelper.RunOnSta(() =>
     {
-        const int least = (int)MainWindow.ItemSettingsWidth.Least;
+        const int least = 260; // (what the pages need in this app; the WinForms app's need 220)
         using var edge = new PanelEdge(saved: 0);
         edge.Width.Should().Be(340);
         edge.Press();
@@ -220,6 +221,7 @@ public partial class MainViewModelTests
         edge.Width.Should().Be(least);
         edge.Release();
         (edge.Width, edge.Saved, edge.Saves).Should().Be((least, least, 1));
+        edge.ReckonedInTheWindow.Should().Be(345, "the window's widths keep room for the default (a086)");
         using var again = new PanelEdge(edge.Saved);
         again.Width.Should().Be(least);
         again.Press();
