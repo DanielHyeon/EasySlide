@@ -741,6 +741,7 @@ public class DesignPowerPointTests
         File.WriteAllBytes(source, DesignDecks.Redesigned(original));
         var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
         var tools = new DesignTools(root.Root, root.Jobs, host);
+        var there = Directory.GetDirectories(Directory.CreateDirectory(RenderTools.RenderRoot).FullName, "design-*"); // (a killed server leaves its own for a day)
         try
         {
             var answer = tools.DesignDraftTool("04.성탄예배", deck, source);
@@ -756,7 +757,7 @@ public class DesignPowerPointTests
                 return $"{pixel[2]:X2}{pixel[1]:X2}{pixel[0]:X2}";
             }
             Assert.Equal(("FFFFFF", "203864"), (Corner(draft.Slides[2].Before), Corner(draft.Slides[2].After)));
-            Assert.Empty(Directory.GetDirectories(RenderTools.RenderRoot, "design-*"));
+            Assert.Empty(Directory.GetDirectories(RenderTools.RenderRoot, "design-*").Except(there));
             Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
             Assert.Equal(3, PptxPicturePowerPointTests.Ask(File.ReadAllBytes(draft.Draft)).SlideCount);
             tools.DesignApply("04.성탄예배", deck, draft.Job, true);
@@ -765,14 +766,14 @@ public class DesignPowerPointTests
         finally { Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)), "PowerPoint did not end"); }
     }
 
-    // What PowerPoint shows for three drafts the server took before the review (H1 a, c, d) and refuses now: the letters of slide 3 are not
-    // the deck's, though the file still holds these. Set AXICULTUS_KEEP_PICTURES to a folder to look at them.
+    // What PowerPoint shows for drafts the server took before the review (H1 a, c) and refuses now: the letters of slide 3 are not the deck's,
+    // though the file still holds these. Of a SmartArt (H1 d) it shows the data part's words and draws them itself; the server compares the drawing part too, for programs that show that. Set AXICULTUS_KEEP_PICTURES to a folder to look at them.
     [PowerPointFact]
     public void PowerPointShowsOtherWordsForTheDraftsThatAreRefused()
     {
         using var folder = new TempFolder();
         byte[] church = DesignDecks.Church(folder.File("1부.pptx"));
-        // A SmartArt Office itself wrote (slide 3 of its preview template, as a deck): PowerPoint lays out one written by hand anew, and shows no drawing part.
+        // A SmartArt Office itself wrote (slide 3 of its preview template, as a deck).
         string office = Directory.EnumerateFiles(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft Office\root\Office16"), "PREVIEWTEMPLATE.POTX", SearchOption.AllDirectories).First();
         byte[] smart = TestPackages.Change(File.ReadAllBytes(office), zip => TestPackages.Put(zip, "[Content_Types].xml", TestPackages.Read(zip, "[Content_Types].xml").Replace("presentationml.template.main", "presentationml.presentation.main")));
         static byte[] Shown(byte[] deck)
@@ -789,6 +790,7 @@ public class DesignPowerPointTests
             ["forms"] = Shown(DesignDecks.Edit(church, d => DesignTricks.TwoForms(DesignDecks.Shape(d.Slide(3), 2), "다른 말"))),
             ["forms-as-words"] = Shown(DesignDecks.Edit(church, d => DesignDecks.Run(d.Slide(3), 2).Text!.Text = "다른 말")),
             ["smartart"] = Shown(smart),
+            ["smartart-data"] = Shown(TestPackages.Change(smart, zip => TestPackages.Put(zip, "ppt/diagrams/data1.xml", TestPackages.Read(zip, "ppt/diagrams/data1.xml").Replace("<a:t>하나</a:t>", "<a:t>바뀜</a:t>")))),
             ["smartart-drawing"] = Shown(DesignTricks.SmartArtDrawing(smart, "<a:t>하나</a:t>", "<a:t>바뀜</a:t>"))
         };
         if (Environment.GetEnvironmentVariable("AXICULTUS_KEEP_PICTURES") is { Length: > 0 } keep)
@@ -798,6 +800,7 @@ public class DesignPowerPointTests
             () => Assert.True(pictures["field"].SequenceEqual(pictures["field-as-words"]), "a field shows the slide's number"),
             () => Assert.False(pictures["forms"].SequenceEqual(pictures["deck"]), "forms"),
             () => Assert.True(pictures["forms"].SequenceEqual(pictures["forms-as-words"]), "the form for others is shown"),
-            () => Assert.False(pictures["smartart-drawing"].SequenceEqual(pictures["smartart"]), "the drawing part is shown"));
+            () => Assert.False(pictures["smartart-data"].SequenceEqual(pictures["smartart"]), "the data part is shown"),
+            () => Assert.True(pictures["smartart-drawing"].SequenceEqual(pictures["smartart"]), "the drawing part is not shown"));
     }
 }

@@ -200,7 +200,7 @@ public static class DesignDraft
         return (text.ToString(), fields.ToString());
     }
 
-    // The words of a chart (its own shapes too) or of a SmartArt: its data, and the drawing the data names, which PowerPoint shows.
+    // The words of a chart (its own shapes too) or of a SmartArt: its data, which PowerPoint shows, and the drawing the data names, for programs that show that.
     private static string PartWords(OpenXmlPart owner, string? id)
     {
         if (id is null || !owner.TryGetPartById(id, out var part)) return "";
