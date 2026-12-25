@@ -71,9 +71,10 @@ internal sealed partial record DeckLimits
         }
     }
 
-    /// <summary>The size of the picture files named, without opening one or touching a path that is not on this PC's drives.</summary>
+    /// <summary>The size of the picture files named, without opening one; a path that is not on this PC's drives, or goes through a link the
+    /// picture is refused for (PictureFile.Load), counts nothing.</summary>
     public static long PictureBytes(IEnumerable<string?> pictures) =>
-        pictures.Where(p => DataRoot.LocalPathProblem(p) is null && File.Exists(p)).Sum(p => new FileInfo(p!).Length);
+        pictures.Where(p => DataRoot.LocalPathProblem(p) is null && JobStore.LinkProblem(Path.GetFullPath(p!)) is null && File.Exists(p)).Sum(p => new FileInfo(p!).Length);
 
     // The folder of the path that is there already, with a backslash at its end, as Windows takes it at any length.
     private static string? Folder(string path)

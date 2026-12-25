@@ -51,7 +51,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
 
     [McpServerTool(Name = "text_write", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Writes the text of an existing .txt file in the file's own encoding, byte order mark and line breaks. Refused: a file " +
-                 "no recipe lists in editableFiles (but one service_file_add or picture_deck_create made in this same job less than 30 days ago, unchanged by others since, is taken), a hymn or song library file, a file that does not exist yet, a file open in another program, " +
+                 "no recipe lists in editableFiles (but one service_file_add made in this same job less than 30 days ago, unchanged by others since, is taken), a hymn or song library file, a UTF-8 file with damaged bytes (the operator repairs it in an editor first), a file that does not exist yet, a file open in another program, " +
                  "text the file's encoding cannot hold (nothing is replaced by \"?\"), a file another program changed during the edit, and anything while a show is on air. " + JobHelp)]
     public TextWriteResult TextWrite(
         [Description("Full path of the .txt file.")] string path,
@@ -90,7 +90,8 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "{\"op\": \"insert_picture\", \"slide\": n, \"picture\": full path, \"box\"?, \"altText\"?} puts it on top of the slide, without box over the whole " +
                  "slide with a margin; {\"op\": \"replace_picture\", \"slide\": n, \"shapeId\": id, \"picture\": full path, \"altText\"?} fits it into the old " +
                  "picture's box and drops the old crop, quarter turn, picture effects and alt text (frame line, shadow, link and animation stay; the same picture on another " +
-                 "slide does not change); {\"op\": \"move_picture\", \"slide\": n, \"shapeId\": id, \"box\"} moves and sizes it, keeping its proportions; " +
+                 "slide does not change). A caption on the slide is NOT changed: it still tells of the old picture. In the same job give its box the new words with set_text, or, when the new picture has none, " +
+                 "delete the slide and make it again with picture_slide without caption (an emptied box leaves its dark panel); {\"op\": \"move_picture\", \"slide\": n, \"shapeId\": id, \"box\"} moves and sizes it, keeping its proportions; " +
                  "{\"op\": \"remove_picture\", \"slide\": n, \"shapeId\": id}; {\"op\": \"picture_slide\", \"after\": n, \"picture\": full path, \"caption\"?, \"altText\"?} " +
                  "makes a new slide after slide n (0 = first) with a layout and the background of the slide before (refused when the deck has no empty layout), the picture and at most two lines of caption under it. " +
                  "PictureChanges says for each what was there and what is there now; show it to the operator. " +
@@ -113,6 +114,8 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
             jobs.RefuseOnAir();
             if (Path.GetExtension(path).Equals(".ppt", StringComparison.OrdinalIgnoreCase))
                 throw new McpException($"'{path}' is an old .ppt file; only .pptx is edited.");
+            if (operations is null or { Length: 0 }) throw new McpException("No operations given.");
+            if (Array.IndexOf(operations, null) is >= 0 and var empty) throw new McpException($"Operation {empty + 1} is empty (null). Nothing was changed.");
             string file = jobs.Editable(path, job);
             DataRoot.CheckFile(file, ".pptx");
             string id = Job(job);

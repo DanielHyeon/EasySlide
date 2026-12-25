@@ -469,6 +469,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                 throw new McpException("The operator has to approve this deck first: show the pictures, their captions and the target and call again with " +
                                        "operatorApproved true only after they said yes. Nothing was added.");
             if (pictures is null or { Length: 0 }) throw new McpException("No pictures given. Nothing was added.");
+            if (Array.IndexOf(pictures, null) is >= 0 and var empty) throw new McpException($"Picture {empty + 1} is empty (null); each entry is {{\"picture\": full path, \"caption\"?, \"altText\"?}}. Nothing was added.");
             string folder = jobs.ServiceFolder(list);
             string file = ServiceTarget(folder, target);
             if (!Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase)) throw new McpException($"'{target}' must end in .pptx. Nothing was added.");

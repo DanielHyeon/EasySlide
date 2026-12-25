@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
@@ -21,11 +22,12 @@ public sealed record ServiceListRow(int Index, string Kind, string Title, string
 /// lists that could not be read, so AlsoIn does not know them; null when all were.</summary>
 public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows, IReadOnlyList<string>? NotCompared);
 
-public sealed record TextFile(string Path, string Encoding, string Text);
+/// <summary>DamagedBytes and Note: only for UTF-8 text with bytes that are no UTF-8 (each run of them reads as U+FFFD in Text).</summary>
+public sealed record TextFile(string Path, string Encoding, string Text, int? DamagedBytes = null, string? Note = null);
 
 /// <summary>Markdown is for the agent to follow; Settings is the server's part (files it may change, words of the tables
 /// to read), as written. General: the text is the general recipe, because the list has none of its own (else null).</summary>
-public sealed record Recipe(string Name, string? Markdown, JsonElement? Settings, IReadOnlyList<string> Missing, bool? General = null);
+public sealed record Recipe(string Name, string? Markdown, JsonElement? Settings, IReadOnlyList<string> Missing, bool? General = null, string? Note = null);
 
 /// <summary>The reading tools (package 1). None of them writes anything.</summary>
 [McpServerToolType]
@@ -190,7 +192,8 @@ public sealed class ReadTools(DataRoot root)
     [McpServerTool(Name = "recipe_get", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The recipe of a service list (Admin\\Mcp\\recipes\\<name>.md and .json): which bulletin cell goes to which row, text " +
                  "file and slide, and which files may be changed. Follow its .md. A list with neither file gets the general recipe (general: true): it can be read and prepared, but is " +
-                 "saved only after the operator approves a .json of its own. For a list with a .json and no .md, recipe_get(\"일반예배\") gives the general text.")]
+                 "saved only after the operator approves a .json of its own. For a list with a .json and no .md, recipe_get(\"일반예배\") gives the general text. " +
+                 "Note says when the text file is damaged: show it to the operator before you follow the text.")]
     public Recipe RecipeGet([Description("The list name, e.g. 01.주일예배.")] string name) => Answer($"The recipe '{name}'", () =>
     {
         string basePath = Path.Combine(root.RecipesFolder, DataRoot.CheckName(name));
@@ -203,16 +206,17 @@ public sealed class ReadTools(DataRoot root)
                 throw new McpException($"There is no recipe for '{name}': neither {markdownPath} nor {settingsPath} exists, and there is no list of that name (service_lists gives the names).");
             if (!File.Exists(general))
                 throw new McpException($"There is no recipe for '{name}': neither {markdownPath} nor {settingsPath} exists, nor the general recipe {general}.");
-            return new Recipe(name, ReadText(general).Text, null, missing, General: true);
+            var text = ReadText(general);
+            return new Recipe(name, text.Text, null, missing, General: true, text.Note);
         }
-        string? markdown = File.Exists(markdownPath) ? ReadText(markdownPath).Text : null;
+        var own = File.Exists(markdownPath) ? ReadText(markdownPath) : null;
         JsonElement? settings = null;
         if (File.Exists(settingsPath))
         {
             try { settings = JsonSerializer.Deserialize<JsonElement>(DataRoot.ReadJson(settingsPath), McpSettings.Options); }
             catch (JsonException ex) { throw new McpException($"The recipe file {settingsPath} is not valid JSON: {ex.Message}"); }
         }
-        return new Recipe(name, markdown, settings, missing);
+        return new Recipe(name, own?.Text, settings, missing, Note: own?.Note);
     });
 
     [McpServerTool(Name = "library_find", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
@@ -232,7 +236,8 @@ public sealed class ReadTools(DataRoot root)
         => Answer($"The Bible reference '{reference}'", () => Mcp.BibleLookup.Find(root, reference));
 
     [McpServerTool(Name = "text_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("The text of a .txt file and its encoding (utf-8-bom, utf-8, utf-16le-bom, utf-16be-bom or cp949).")]
+    [Description("The text of a .txt file and its encoding (utf-8-bom, utf-8, utf-16le-bom, utf-16be-bom or cp949). " +
+                 "A UTF-8 file with damaged bytes is read all the same, each damaged place as U+FFFD; DamagedBytes and Note say so: tell the operator. text_write does not write such a file.")]
     public TextFile TextRead([Description("Full path of the .txt file, on a drive of this PC.")] string path) => Answer($"'{path}'", () =>
     {
         DataRoot.CheckFile(path, ".txt");
@@ -242,33 +247,45 @@ public sealed class ReadTools(DataRoot root)
     internal static TextFile ReadText(string path)
     {
         byte[] bytes = DataRoot.ReadShared(path);
-        var (name, encoding, skip) = DetectEncoding(bytes);
-        return new(path, name, encoding.GetString(bytes, skip, bytes.Length - skip));
+        var (name, encoding, skip, damaged) = DetectEncoding(bytes);
+        return new(path, name, encoding.GetString(bytes, skip, bytes.Length - skip), damaged == 0 ? null : damaged, damaged == 0 ? null :
+            $"'{path}' {DamagedWords(damaged)} The text shows U+FFFD at each damaged place. Tell the operator: the file has to be repaired in an editor (Notepad) and saved as UTF-8.");
     }
 
+    /// <summary>How a file with damaged UTF-8 is named to the agent.</summary>
+    internal static string DamagedWords(int damaged) => $"is UTF-8 text with {damaged} damaged byte{(damaged == 1 ? "" : "s")}.";
+
     /// <summary>The encoding of a text file's bytes and the length of its byte order mark. Without a mark: UTF-8 when the
-    /// bytes are valid UTF-8, else the Korean ANSI code page. Encoding text that the encoding cannot hold throws (never "?");
-    /// decoding replaces a broken byte as before.</summary>
-    internal static (string Name, Encoding Encoding, int Skip) DetectEncoding(byte[] bytes)
+    /// bytes are valid UTF-8, or damaged UTF-8 (more Hangul letters than damaged places; Damaged is the number of damaged bytes),
+    /// else the Korean ANSI code page. Encoding text that the encoding cannot hold throws (never "?"); decoding replaces a broken byte.</summary>
+    internal static (string Name, Encoding Encoding, int Skip, int Damaged) DetectEncoding(byte[] bytes)
     {
-        static Encoding Strict(int codePage) => Encoding.GetEncoding(codePage, EncoderFallback.ExceptionFallback, DecoderFallback.ReplacementFallback);
+        static Encoding Strict(int codePage) => Encoding.GetEncoding(codePage, EncoderFallback.ExceptionFallback,
+            codePage == 65001 ? new DecoderReplacementFallback("\uFFFD") : DecoderFallback.ReplacementFallback); // (that one gives "?")
         switch (bytes)
         {
-            case [0xEF, 0xBB, 0xBF, ..]: return ("utf-8-bom", Strict(65001), 3);
-            case [0xFF, 0xFE, ..]: return ("utf-16le-bom", Strict(1200), 2);
-            case [0xFE, 0xFF, ..]: return ("utf-16be-bom", Strict(1201), 2);
+            case [0xEF, 0xBB, 0xBF, ..]: return ("utf-8-bom", Strict(65001), 3, Damage(bytes.AsSpan(3)).Bytes);
+            case [0xFF, 0xFE, ..]: return ("utf-16le-bom", Strict(1200), 2, 0);
+            case [0xFE, 0xFF, ..]: return ("utf-16be-bom", Strict(1201), 2, 0);
         }
-        try
+        var (damaged, places, hangul) = Damage(bytes);
+        if (damaged == 0 || hangul > places) return ("utf-8", Strict(65001), 0, damaged);
+        // Older text files are in the Korean ANSI code page, as the apps read them (MainViewModel.ReadTextFileAsIs).
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return ("cp949", Strict(949), 0, 0);
+    }
+
+    // The bytes that are no UTF-8, the places they are at (each decodes to one U+FFFD) and the Hangul letters of the rest.
+    private static (int Bytes, int Places, int Hangul) Damage(ReadOnlySpan<byte> bytes)
+    {
+        int damaged = 0, places = 0, hangul = 0;
+        while (!bytes.IsEmpty)
         {
-            new UTF8Encoding(false, throwOnInvalidBytes: true).GetCharCount(bytes);
-            return ("utf-8", Strict(65001), 0);
+            if (Rune.DecodeFromUtf8(bytes, out var letter, out int length) != OperationStatus.Done) (damaged, places) = (damaged + length, places + 1);
+            else if (letter.Value is >= 0xAC00 and <= 0xD7A3 or >= 0x1100 and <= 0x11FF or >= 0x3130 and <= 0x318F) hangul++; // syllables; single letters, as a Mac may write them
+            bytes = bytes[length..];
         }
-        catch (DecoderFallbackException)
-        {
-            // Older text files are in the Korean ANSI code page, as the apps read them (MainViewModel.ReadTextFileAsIs).
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            return ("cp949", Strict(949), 0);
-        }
+        return (damaged, places, hangul);
     }
 
     [McpServerTool(Name = "pptx_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]

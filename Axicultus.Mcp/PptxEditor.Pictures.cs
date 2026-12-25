@@ -123,7 +123,7 @@ public static partial class PptxEditor
         session.Dirty.Add(slide);
 
         string? caption = Words(op.Caption, "caption");
-        long captionHeight = string.IsNullOrWhiteSpace(caption) ? 0 : AddCaption(session, slide, beside, caption);
+        long captionHeight = string.IsNullOrWhiteSpace(caption) ? 0 : AddCaption(session, slide, after, caption);
         AddPicture(session, slide, given, Within(session, captionHeight), op.AltText, $"new slide with the layout \"{layout.SlideLayout?.CommonSlideData?.Name?.Value}\"{(captionHeight > 0 ? " and a caption" : "")}; ");
     }
 
@@ -156,8 +156,9 @@ public static partial class PptxEditor
     }
 
     // The caption: one paragraph of at most two lines under the picture, white on a half-dark panel so that it is read on
-    // any background, in the first typeface written on the slide before (else the theme's). Returns the height it takes.
-    private static long AddCaption(Session session, SlidePart slide, SlidePart beside, string caption)
+    // any background, in the first typeface written on the nearest slide before that has one (else after, else the theme's: a photo slide
+    // without a caption has none). Returns the height it takes.
+    private static long AddCaption(Session session, SlidePart slide, int after, string caption)
     {
         if (caption.Contains('\n')) throw new McpException("The caption is one line of text without line breaks.");
         var area = Within(session, 0);
@@ -170,7 +171,9 @@ public static partial class PptxEditor
 
         var properties = new A.RunProperties { Language = "ko-KR", FontSize = (int)(letter / 127), Dirty = false }; // 12700 EMU a point, sz in 1/100
         properties.Append(new A.SolidFill(new A.RgbColorModelHex { Val = "FFFFFF" }));
-        if (beside.Slide!.Descendants<A.RunProperties>().FirstOrDefault(r => r.GetFirstChild<A.LatinFont>() is not null) is { } written)
+        int slides = session.Ids.Count; // the new slide is number after + 1
+        var near = Enumerable.Range(1, after).Reverse().Concat(Enumerable.Range(after + 2, slides - after - 1));
+        if (near.Select(n => session.At(n, "after").Slide!.Descendants<A.RunProperties>().FirstOrDefault(r => r.GetFirstChild<A.LatinFont>() is not null)).FirstOrDefault(r => r is not null) is { } written)
             foreach (var face in written.ChildElements.Where(e => e is A.LatinFont or A.EastAsianFont)) properties.Append(face.CloneNode(true));
         var tree = slide.Slide!.CommonSlideData!.ShapeTree!;
         uint id = FreeId(slide);

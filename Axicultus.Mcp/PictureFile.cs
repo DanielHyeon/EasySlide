@@ -28,6 +28,8 @@ internal sealed record PictureFile(string Name, byte[] Bytes, string ContentType
         string full = Path.GetFullPath(path);
         if (JobStore.InServerFolder(full) && (scoresFolder is null || !JobStore.IsUnder(full, scoresFolder)))
             throw new McpException($"'{path}' is in a server's own folder (Admin\\Mcp: backups, downloads); only the pictures of drawn scores are taken from there.");
+        if (JobStore.LinkProblem(full) is { } link && (scoresFolder is null || !JobStore.IsUnder(JobStore.RealPath(full), JobStore.RealPath(scoresFolder))))
+            throw new McpException($"'{path}' {link}; such a picture is not taken.");
         if (!File.Exists(full)) throw new McpException($"There is no file '{path}'.");
         if (new FileInfo(full).Length > DataRoot.InflateLimit)
             throw new McpException($"'{path}' is larger than {DataRoot.InflateLimit / (1024 * 1024)} MB; it is not put into a deck.");
