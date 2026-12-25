@@ -5290,16 +5290,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var place = WindowPlacement();
-            var percent = WindowPlacementCalculator.ComputeSplitPercent(
-                BrowserRow.ActualHeight,
-                WorshipQueueRow.ActualHeight,
-                BrowserSplitMinPercent,
-                BrowserSplitMaxPercent);
-
-            // 0: not laid out, not saved.
-            if (percent > 0) place[AxicultusSettingKeys.MainBrowserSplitPercent.Id] = percent;
-
+            var place = PlaceOf(this, BrowserRow.ActualHeight, WorshipQueueRow.ActualHeight);
             SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth, ItemSettingsLeastWidth,
                 _livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height), place);
         }
@@ -5354,24 +5345,26 @@ public partial class MainWindow : Window
         }
     }
 
-    private Dictionary<string, object> WindowPlacement()
+    // The window's place and the browser's share of the left side, as the settings keep them.
+    internal static Dictionary<string, object> PlaceOf(Window window, double browserHeight, double queueHeight)
     {
-        var maximized = WindowState == WindowState.Maximized;
+        var place = new Dictionary<string, object>();
+        var percent = WindowPlacementCalculator.ComputeSplitPercent(browserHeight, queueHeight, BrowserSplitMinPercent, BrowserSplitMaxPercent);
+        if (percent > 0) place[AxicultusSettingKeys.MainBrowserSplitPercent.Id] = percent; // (0: not laid out, not saved)
+
         // 일반 상태면 현재 좌표·실제 크기를, 최대화/최소화 상태면 RestoreBounds(원래 크기·위치)를 저장한다 —
         // 그래야 다음에 최대화를 풀었을 때 올바른 크기로 돌아간다.
-        var bounds = WindowState == WindowState.Normal
-            ? new Rect(Left, Top, ActualWidth, ActualHeight)
-            : RestoreBounds;
+        var bounds = window.WindowState == WindowState.Normal
+            ? new Rect(window.Left, window.Top, window.ActualWidth, window.ActualHeight)
+            : window.RestoreBounds;
 
-        if (bounds.Width <= 0 || bounds.Height <= 0) return []; // (no size: not saved)
-        return new()
-        {
-            [AxicultusSettingKeys.MainWindowLeft.Id] = (int)Math.Round(bounds.Left),
-            [AxicultusSettingKeys.MainWindowTop.Id] = (int)Math.Round(bounds.Top),
-            [AxicultusSettingKeys.MainWindowWidth.Id] = (int)Math.Round(bounds.Width),
-            [AxicultusSettingKeys.MainWindowHeight.Id] = (int)Math.Round(bounds.Height),
-            [AxicultusSettingKeys.MainWindowMaximized.Id] = maximized,
-        };
+        if (bounds.Width <= 0 || bounds.Height <= 0) return place; // (no size: not saved)
+        place[AxicultusSettingKeys.MainWindowLeft.Id] = (int)Math.Round(bounds.Left);
+        place[AxicultusSettingKeys.MainWindowTop.Id] = (int)Math.Round(bounds.Top);
+        place[AxicultusSettingKeys.MainWindowWidth.Id] = (int)Math.Round(bounds.Width);
+        place[AxicultusSettingKeys.MainWindowHeight.Id] = (int)Math.Round(bounds.Height);
+        place[AxicultusSettingKeys.MainWindowMaximized.Id] = window.WindowState == WindowState.Maximized;
+        return place;
     }
 
     protected override void OnClosed(EventArgs e)

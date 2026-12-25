@@ -377,6 +377,7 @@ public sealed class SettingsKeepTests : IDisposable
     [InlineData("Axicultus/MainWindow.LiveView.cs", "SetSourceColumnWidth(SourceShare(_settings) *")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth,")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "_livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height), place);")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "var place = PlaceOf(this, BrowserRow.ActualHeight, WorshipQueueRow.ActualHeight);")]
     [InlineData("Axicultus/App.xaml.cs", "GetRequiredService<ISettingsService>().LoadProblem is { } problem)")]
     [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "_captions.StyleSaveFailed += TellStyleNotSaved;")]
     [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "if (_captions.StyleNotRead is { } unread)")]
@@ -436,6 +437,36 @@ public sealed class SettingsKeepTests : IDisposable
         MainWindow.SaveSplits(again, source: 0, both: 0, panel: 344, (new(1, System.Windows.GridUnitType.Star), System.Windows.GridLength.Auto));
         MainWindow.SourceShare(Open()).Should().Be(.5);
         MainWindow.LiveListRows(Open()).Should().NotBeNull();
+        return Task.CompletedTask;
+    });
+
+    // The close of an ordinary run: the window's place, the browser's share and the two other splitters, each a value of its own.
+    // A maximized window keeps the size it goes back to, not the screen's.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task TheWindowsPlaceAndEverySplitter_AreAsLeftAtTheNextStart(bool maximized) => StaHelper.RunOnStaAsync(() =>
+    {
+        var settings = Open();
+        var window = new System.Windows.Window
+        {
+            WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false, Opacity = 0,
+            Left = 60, Top = 25, Width = 700, Height = 410,
+        };
+        try
+        {
+            window.Show();
+            if (maximized) window.WindowState = System.Windows.WindowState.Maximized;
+            MainWindow.SaveSplits(settings, source: 426, both: 1196, panel: 344, (new(70, System.Windows.GridUnitType.Star), new(30, System.Windows.GridUnitType.Star)),
+                MainWindow.PlaceOf(window, browserHeight: 340, queueHeight: 660));
+        }
+        finally { window.Close(); }
+
+        var again = Open();
+        (again.Get(AxicultusSettingKeys.MainWindowLeft), again.Get(AxicultusSettingKeys.MainWindowTop), again.Get(AxicultusSettingKeys.MainWindowWidth),
+            again.Get(AxicultusSettingKeys.MainWindowHeight), again.Get(AxicultusSettingKeys.MainWindowMaximized)).Should().Be((60, 25, 700, 410, maximized));
+        (again.Get(AxicultusSettingKeys.MainBrowserSplitPercent), again.Get(AxicultusSettingKeys.MainSourceColumnPercent), again.Get(AxicultusSettingKeys.MainLiveListPercent))
+            .Should().Be((34, 50, 70));
         return Task.CompletedTask;
     });
 
