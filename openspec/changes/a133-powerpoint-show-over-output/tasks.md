@@ -33,7 +33,7 @@ All of it is drawn by the output window. Before this change it was seen on a dec
 | Reference alert | not seen (by code) | seen |
 | Panel band with clock and text, title on the panel, position, next item, item number, copyright | not seen (by code) | seen, unless "no panel over PowerPoint" is on |
 | Background picture | not seen | not seen |
-| Notice (a live item of its own), camera with its captions, clip | seen, the output window is over the show (the notice and the clip measured) | seen |
+| Notice (a live item of its own), camera with its captions, clip | seen, the output window is over the show (the notice and the clip measured) | not looked at |
 
 ### Questions for the manager
 1. The live message and the reference alert are not seen while a deck is live, although the operator is told "Live message shown". Recommended: while one of them is up, put the output window over the show (a still picture of the slide with the message, as before this change). The place for it is `OutputWindowViewModel.NativeDeckPath`.
