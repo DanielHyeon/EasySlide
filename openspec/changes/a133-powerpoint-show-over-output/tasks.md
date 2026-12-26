@@ -31,7 +31,7 @@ Branch `fix/a133-powerpoint-show-over-output`, from main a168eb58. Not merged. O
 
 Round 3 (after the independent review; commits 6048c8ed and 564be571):
 
-- No audience's window (the output is on the operator's monitor, is windowed or is not up) now means "not topmost": the show goes under the output window and no poll raises it. A show on another monitor than the output window is not raised either, and that is told. When the output is on its own monitor again the show is on top again (17 ms, same slide, no other picture between).
+- No audience's window (the output is on the operator's monitor, is windowed or is not up) now means "not topmost": the show goes under all windows (round 4) and no poll raises it. A show on another monitor than the output window is not raised either, and that is told. When the output is on its own monitor again the show is on top again (17 ms, same slide, no other picture between).
 - Measured, output moved to the operator's monitor during a deck: the last topmost show window was read 1 ms after the command, none in the rest of 2.5 s (six polls). The audience's monitor still shows the live slide (PowerPoint's show stays there, not topmost; only the taskbar lies over its lower edge). The operator's monitor shows the output window, over the operator window. The window order is the same as on the base.
 - From send to "show on top": output open 237 to 272 ms (round 2: 242 to 257), output opened by the send 278 to 309 ms (round 2: 274 to 309). Four sends each.
 - A raise that fails again for the next deck is told again. A show whose window is not found is told, but only when the first poll does not find it either.
@@ -45,7 +45,17 @@ Round 3 (after the independent review; commits 6048c8ed and 564be571):
 - Final code of round 3 against the base: `a129` 155 PASS 0 FAIL, `a124ppt` and `a128ppt` 19 PASS 0 FAIL, `liveview` 99 PASS and the same 9 known FAIL lines. `a133close` 0 FAIL; `a133kill`, then `a133after`: 1 topmost show window left, 0 after the start-up lowering, which took 48 ms.
 - Known: starting Axicultuss during a live Axicultus deck lowers the live show for a moment, because Axicultuss lowers all topmost shows at its start. Until the next poll (about 0.4 s) the still picture of the slide is seen, not a bare screen. By code, not run; Axicultuss is not changed here.
 - Known: the start-up lowering is skipped while another process named Axicultus or Axicultuss runs. The app's own `--ppt-render-worker` child has that name too, so one that is still ending after a kill skips it.
+- Known: when a show is told as not on the output monitor, the app does not move it back by itself; sending the deck again does. The told text stays in the status line until another text replaces it.
 - Not tried: a real loss of the second display (moving the show to the operator's monitor by hand stood in for it), and a PowerPoint that hangs.
+
+Round 4 (after the second review):
+
+- A show that leaves the top is sent under all windows (`DesktopWindowPlacement.Lower`), as OfficeLib does. Before, it went only under the output window, so it lay over the operator window when it was on the operator's monitor and the output went back alone.
+- A show window that no longer exists sets no order error.
+- Not changed: an output that is on the operator's monitor from the start. The show is taken off the top as on the base, not sent to the bottom, because there it is what the audience sees.
+- With the output on the operator's monitor the show lies under all windows of the audience's monitor too. A normal window that is open there (a dialog, 1.2 % of the screen, in the harness run) then covers a part of the slide; on the base and in round 3 the show covered it. While the output is on the audience's monitor nothing is seen differently: black, a message, a song, a clip and the camera put the output window over the show, which stays topmost.
+- Harness, final code: `a133` 133 PASS 0 FAIL (one check more than round 3; the base 84 PASS 49 FAIL with the same phase); `a129` 155 PASS 0 FAIL, `a124ppt` and `a128ppt` 19 PASS 0 FAIL, `liveview` 99 PASS and the same 9 known FAIL lines: as in round 3. `a133close` 0 FAIL; `a133after`: 1 topmost show left by the killed run, 0 after the lowering. Send to show on top: 228 to 265 ms and 288 to 310 ms.
+- Tests: the same classes, 2490 passed, 0 failed, 1 skipped; two mutants (no step to the bottom, no check for a window that is gone) turn `SlideShowOverOutputTests` red. The whole suite was not run. Debug and Release: 0 errors.
 
 ### What the show now covers (1.7)
 All of it is drawn by the output window. Before this change it was seen on a deck row, over the still picture of the slide.
