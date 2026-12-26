@@ -586,6 +586,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Vm.Media.StopCommand.Execute(null);
         s.Vm.IsShowRunning.Should().BeFalse();
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
+        s.Vm.CloseOutputCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped, "no show ended");
         s.Vm.SelectedItem = s.Clip2;
         s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
         s.Vm.Media.Waiting.Should().BeNull();

@@ -7677,11 +7677,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // a128: after the show no row is waited for: the sent video is let go, and the selected row is loaded as before the show.
-    private void LoadSelectedMediaAfterTheShow()
+    private void LetSentVideoGo()
     {
         if (Media.HasSentVideo) Media.Unload();
         else Media.MarkSent(null);
-        LoadSelectedMediaAgain();
     }
 
     /// <summary>확장자로 오디오/비디오를 추정(미디어 요청 MediaType).</summary>
@@ -7777,12 +7776,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 _session.Stop();
                 RestoreShowKeySettings();
+                LetSentVideoGo();
             }
         }
         finally { _endingShow = false; }
 
         _output.Close();
-        LoadSelectedMediaAfterTheShow();
+        LoadSelectedMediaAgain();
         SetLiveItemId(null);
         OutputItem = null;
         _listLoadedDuringShow = false; // the panel is emptied; a list loaded during the show has nothing to follow
@@ -8347,6 +8347,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var powerPointStopError = await StopPowerPointSlideShowForLiveAsync().ConfigureAwait(true);
             _session.Stop();
             RestoreShowKeySettings();
+            LetSentVideoGo();
             if (_output.Current.IsOpen && !_output.Current.Placement.IsWindowed) _output.Close();
             SetLiveItemId(null);
             // The output panel keeps its item, so its deck's thumbnails and slide too (WinForms GoLive(false)).
@@ -8358,7 +8359,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             NotifyCommandStates();
         }
         finally { _endingShow = false; }
-        LoadSelectedMediaAfterTheShow(); // (the transport was the live item's until now)
+        LoadSelectedMediaAgain(); // (the transport was the live item's until now)
         _ = SettleKeptOutputPanelAsync(); // not awaited: the live commands are back at once while the deck is drawn
     }
 
