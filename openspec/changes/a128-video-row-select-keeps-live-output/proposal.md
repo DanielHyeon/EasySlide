@@ -19,6 +19,7 @@ a124의 재리뷰(2026-12-26)에서 찾은 이전 결함이다. main(019bba75)�
 ## Impact
 
 - 코드: `Axicultus/MainViewModel.cs`(`ApplySelectedItemContentAsync`와 영상을 싣는 곳), `Axicultus/OutputWindow.xaml(.cs)`(재생기의 보임), 재생 클래스.
-- 바뀌지 않는 것: a116의 키 표(`Axicultus/Input/MediaPlayerKeyMap.cs`), 재생/일시 정지/정지/음소거의 동작, 미리보기 탭의 미디어 화면, Axicultuss, 설정 키.
+- 바뀌지 않는 것: a116의 키 표(`Axicultus/Input/MediaPlayerKeyMap.cs`), 송출 화면에 보이는 영상의 재생/일시 정지/정지/음소거 동작, Axicultuss, 설정 키.
+- 바뀌는 것(합치기 뒤): 미리보기 탭의 미디어 화면. 송출한 영상이 재생기를 쥐고 있는 동안 고른 파일은 기다리고, 미디어 화면은 그 파일의 이름과 "준비됨"을 보여 준다. 재생과 처음부터 단추는 그 파일을 재생한다. 정지, 되감기, 빨리 감기, 음소거, 반복 단추는 그동안 꺼진다.
 - 운영자가 보게 되는 차이: 동영상 항목을 골라도 송출 화면은 그대로다. 재생을 누르면 지금처럼 영상이 나온다.
 - a123(미디어 항목 옵션), a124(전환), a126(재생 시작)과 같은 곳을 건드린다. main에서 만들고, 병합 순서는 그때 정한다.

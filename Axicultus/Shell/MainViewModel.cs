@@ -6240,7 +6240,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         // It waits for its row. When the list does not have that row (any more), it is let go, and its file with it.
         else if (!Queue.Any(row => row.Id == Media.SentFor)) Media.Unload();
-        else Media.Waiting ??= UnlessLoaded(ClipOf(PreviewItem));
+        // (while only the order may be sent, a file from outside it is no clip to play: PreviewMediaSource)
+        else Media.Waiting ??= UnlessLoaded(ClipOf(OnlyOrderAllowed ? SelectedItem : PreviewItem));
     }
 
     // selected: the clip of the row or file that is selected; null for one that has none.
@@ -6248,7 +6249,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         // a128: a selection alone never takes a video from the row it was sent for, whether that row is live or comes back later.
         // There is one player: only while the video is set aside does another clip that is selected get it (its length is read).
-        bool sentVideoStays = IsShowRunning && Media.HasSentVideo && (selected is null || !IsClipSetAside);
+        // (The live row's own clip is loaded again, for the row's media options: the picture and the place stay.)
+        bool ownClip = selected is not null && UnlessLoaded(selected) is null && PreviewItem?.Id == Media.SentFor;
+        bool sentVideoStays = IsShowRunning && Media.HasSentVideo && !ownClip && (selected is null || !IsClipSetAside);
         Media.Waiting = Media.IsPlayingOrPaused ? null : UnlessLoaded(selected); // (loaded below, it waits no more)
         // FrmMain drives its media player from the live item, never from the list selection: media or a
         // camera that is playing or paused stays on screen when another row is selected.
@@ -7676,11 +7679,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else if (Media is { HasFilePlayback: true, IsPlayingOrPaused: true }) Media.StopCommand.Execute(null);
     }
 
-    // a128: after the show no row is waited for: the sent video is let go, and the selected row is loaded as before the show.
+    // a128: after the show no row is waited for: the sent video is let go. The clip that waited for the player, the selected row's or
+    // a file from the media tab, gets it; without one the selected row is loaded as before the show.
     private void LetSentVideoGo()
     {
-        if (Media.HasSentVideo) Media.Unload();
-        else Media.MarkSent(null);
+        if (!Media.HasSentVideo) Media.MarkSent(null);
+        else if (Media.Waiting is { } next) Media.Load(next);
+        else Media.Unload();
     }
 
     /// <summary>확장자로 오디오/비디오를 추정(미디어 요청 MediaType).</summary>

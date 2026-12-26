@@ -1428,4 +1428,225 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     }
 
     private static BitmapSource Pixel() => BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgr24, null, new byte[4], 4);
+
+    // Second join review. The media page is drawn from change notices only: what a control shows is what it last read when told.
+    private static void ThroughAShow(Screen s, Action<string> afterEach)
+    {
+        void Step(string name, Action act) { act(); afterEach(name); }
+        Step("sent", () => s.GoLive(s.Clip));
+        Step("muted", () => s.Vm.Media.ToggleMuteCommand.Execute(null));
+        Step("repeated", () => s.Vm.Media.ToggleRepeatCommand.Execute(null));
+        Step("playing", () => s.Vm.Media.PlayPauseCommand.Execute(null));
+        Step("its place", () => s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(9)));
+        Step("paused", () => s.Vm.Media.PlayPauseCommand.Execute(null));
+        Step("stopped", () => s.Vm.Media.StopCommand.Execute(null));
+        Step("moved", () => s.Playback.Seek(TimeSpan.FromSeconds(2)));
+        Step("another waits", () => s.Vm.SelectedItem = s.Clip2);
+        Step("the live row selected", () => s.Vm.SelectedItem = s.Clip);
+        Step("another waits again", () => s.Vm.SelectedItem = s.Clip2);
+        Step("the live clip failed", () => s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken")));
+        Step("the other played", () => s.Vm.Media.PagePlayCommand.Execute(null));
+        Step("taken down, and loaded for its row", () => s.Vm.Media.Unload());
+    }
+
+    [Theory]
+    [InlineData("PageSource")]
+    [InlineData("PageStatusText")]
+    [InlineData("PagePositionText")]
+    [InlineData("PageDurationText")]
+    [InlineData("PageIsMuted")]
+    [InlineData("PageMuteSymbol")]
+    [InlineData("PageIsRepeatEnabled")]
+    public void WhatTheMediaPageShows_FollowsThePlayer(string name) => Run(s =>
+    {
+        var property = typeof(MediaPlaybackViewModel).GetProperty(name)!;
+        object? shown = property.GetValue(s.Vm.Media);
+        s.Vm.Media.PropertyChanged += (_, e) => { if (e.PropertyName == name) shown = property.GetValue(s.Vm.Media); };
+        var values = new HashSet<object?>();
+        ThroughAShow(s, step =>
+        {
+            values.Add(shown);
+            shown.Should().Be(property.GetValue(s.Vm.Media), step);
+        });
+        values.Count.Should().BeGreaterThan(1);
+    });
+
+    [Theory]
+    [InlineData("PagePlayCommand")]
+    [InlineData("PageRestartCommand")]
+    [InlineData("PageStopCommand")]
+    [InlineData("FastForwardCommand")]
+    [InlineData("FastReverseCommand")]
+    [InlineData("PageToggleMuteCommand")]
+    [InlineData("PageToggleRepeatCommand")]
+    public void TheMediaPagesButtons_FollowThePlayer(string name) => Run(s =>
+    {
+        var button = (System.Windows.Input.ICommand)typeof(MediaPlaybackViewModel).GetProperty(name)!.GetValue(s.Vm.Media)!;
+        bool on = button.CanExecute(null);
+        on.Should().BeFalse("nothing is loaded");
+        button.CanExecuteChanged += (_, _) => on = button.CanExecute(null);
+        bool plays = name is "PagePlayCommand" or "PageRestartCommand";
+        ThroughAShow(s, step =>
+        {
+            on.Should().Be(button.CanExecute(null), step);
+            on.Should().Be(plays || !(step.StartsWith("another", StringComparison.Ordinal) || step == "the live clip failed"), step);
+        });
+    });
+
+    // The page's switches and its stop button changed the live video while the page named another clip.
+    [Fact]
+    public void WhileAClipWaits_ThePageLeavesTheLiveVideoAlone_AndTheKeysAreThatVideos() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.StopCommand.Execute(null);
+        s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
+        s.Vm.Media.PageIsMuted.Should().BeTrue();
+        s.Vm.SelectedItem = s.Clip2;
+
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.PageIsMuted.Should().BeNull("it is not the waiting clip's");
+        s.Vm.Media.PageIsRepeatEnabled.Should().BeNull();
+        s.Vm.Media.PageMuteSymbol.Should().Be(Axicultus.Wpf.Theme.EsIcons.MediaUnmute);
+        s.Vm.Media.PageToggleMuteCommand.CanExecute(null).Should().BeFalse();
+        s.Vm.Media.PageToggleRepeatCommand.CanExecute(null).Should().BeFalse();
+        s.Vm.Media.PageStopCommand.CanExecute(null).Should().BeFalse();
+
+        s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
+        s.Playback.Current.IsMuted.Should().BeFalse("M is the live video's key");
+
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.PageToggleMuteCommand.Execute(null);
+        s.Vm.Media.PageToggleRepeatCommand.Execute(null);
+        s.Playback.Current.Should().Match<MediaPlaybackSnapshot>(now => now.IsMuted && now.IsRepeatEnabled);
+        (s.Vm.Media.PageIsMuted, s.Vm.Media.PageIsRepeatEnabled).Should().Be((true, true));
+        s.Vm.Media.PageStopCommand.Execute(null);
+        s.Playback.Current.State.Should().NotBe(MediaPlaybackState.Playing);
+    });
+
+    // A clip set aside in its pause was put back to its start by the page's stop button.
+    [Fact]
+    public void WhileAClipWaits_ThePageDoesNotStopTheVideoSetAside() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.SelectedItem = s.Clip2;
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+        s.Vm.Media.PageStopCommand.CanExecute(null).Should().BeFalse();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLiveVideoFailsWhileAnotherClipWaits_ThePagePlaysTheOther(bool restart) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.SelectedItem = s.Clip2;
+        s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken"));
+
+        s.Vm.Media.PageStatusText.Should().Be(UiText.Get(nameof(MediaPlaybackViewModel), "Ready"));
+        var button = restart ? s.Vm.Media.PageRestartCommand : s.Vm.Media.PagePlayCommand;
+        button.CanExecute(null).Should().BeTrue("the page says that the clip is ready");
+        button.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+    });
+
+    // The live row's media options, changed while its video stands on the screen, are used when it is played next.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLiveRowsOptionsChanged_HoldAtTheNextPlay_AndThePictureStays(bool played) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        if (played) PlayAndStop(s);
+        s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.Zero, TimeSpan.FromSeconds(9));
+        if (played) s.Playback.Seek(TimeSpan.FromSeconds(3));
+        var (state, place, open) = (s.Playback.Current.State, s.Playback.Current.Position, s.Window.Scene.OutputMediaElement.Source);
+        int changes = 0;
+        var source = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(MediaElement.SourceProperty, typeof(MediaElement));
+        void Count(object? sender, EventArgs e) => changes++;
+        source.AddValueChanged(s.Window.Scene.OutputMediaElement, Count);
+
+        s.Vm.Queue[1] = Muted(s.Clip);
+        s.Vm.SelectedItem = s.Vm.Queue[1];
+        source.RemoveValueChanged(s.Window.Scene.OutputMediaElement, Count);
+
+        changes.Should().Be(0, "a file opened again is black until it plays");
+        s.Window.Scene.OutputMediaElement.Source.Should().NotBeNull().And.BeSameAs(open);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Playback.Current.State.Should().Be(state);
+        s.Playback.Current.Position.Should().Be(place).And.Be(TimeSpan.FromSeconds(played ? 3 : 0));
+        s.Playback.Current.Duration.Should().Be(TimeSpan.FromSeconds(9));
+        s.Vm.Media.PageIsMuted.Should().BeTrue();
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.IsMuted.Should().BeTrue();
+        s.Window.Scene.OutputMediaElement.IsMuted.Should().BeTrue();
+    });
+
+    [Fact]
+    public void AnotherRowOfTheLiveClipsFile_DoesNotGiveItItsOptions() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Queue[5] = Muted(s.ClipAgain);
+        s.Vm.SelectedItem = s.Vm.Queue[5];
+        s.Playback.Current.SentFor.Should().Be(s.Clip.Id);
+        s.Playback.Current.IsMuted.Should().BeFalse();
+    });
+
+    private static LiveQueueItem Muted(LiveQueueItem row) => row with { UseIndividualFormatting = true, FormatData = new ItemMediaOptions(Flags: 1 | 4).ApplyTo("") };
+
+    // A file shown from the media tab during the show was forgotten when the show ended.
+    [Theory]
+    [InlineData("show ended", true)]
+    [InlineData("output closed", true)]
+    [InlineData("show ended", false)]
+    public void TheClipThatWaits_IsLoadedAfterTheShow(string how, bool previewed) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        if (previewed) s.Vm.PreviewMediaSource(s.Clip2.ContentPath!); else s.Vm.SelectedItem = s.Clip2;
+        (how == "show ended" ? s.Vm.StopLiveCommand : s.Vm.CloseOutputCommand).Execute(null);
+
+        s.Vm.IsShowRunning.Should().BeFalse();
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        s.Playback.Current.Should().Match<MediaPlaybackSnapshot>(now => now.State == MediaPlaybackState.Ready && now.SentFor == null && now.Source == s.Clip2.ContentPath);
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Theory]
+    [InlineData("row removed")]
+    [InlineData("list replaced")]
+    public void AClipWhoseRowIsGone_DoesNotWait(string how) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.SelectedItem = s.Clip2;
+        s.Vm.Media.Waiting.Should().NotBeNull();
+        if (how == "row removed") s.Vm.RemoveSelectedItemCommand.Execute(null); else s.Vm.LoadQueue([s.Song]);
+        (s.Vm.Media.Waiting?.Source).Should().NotBe(s.Clip2.ContentPath);
+        s.Vm.Media.PageSource.Should().NotBe(s.Clip2.ContentPath);
+    });
+
+    // As before a128: a live video that has come to its end is stopped at its start, and the keys play it again.
+    [Theory]
+    [InlineData(System.Windows.Input.Key.Space)]
+    [InlineData(System.Windows.Input.Key.Enter)]
+    public void ALiveVideoThatCameToItsEnd_IsPlayedAgainByTheKeys(System.Windows.Input.Key key) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(9));
+        s.Playback.ReportFileEnded(s.Clip.ContentPath!);
+
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
+        s.Playback.Current.Position.Should().Be(TimeSpan.Zero);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Vm.TryHandleMediaKey(key, false, false, false).Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.Session.Current.CurrentItemId.Should().Be(s.Clip.Id);
+    });
 }

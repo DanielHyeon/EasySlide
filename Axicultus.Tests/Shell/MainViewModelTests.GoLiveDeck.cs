@@ -615,4 +615,31 @@ public partial class MainViewModelTests
         window.DisplayTitle.Should().Be("deck.pptx");
         session.Current.CurrentItemTitle.Should().Be("deck.pptx", "the operator's side names it");
     }
+
+    // a128, second join review: while only the order may be sent, a file from outside it became the clip that waits.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhileOnlyTheOrderMayBeSent_AFileOutsideIt_DoesNotWaitForThePlayer(bool outputMovesOn)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string clip = Path.Combine(folder.Root, "clip.mp4"), other = Path.Combine(folder.Root, "other.mp4");
+        File.WriteAllText(clip, "clip");
+        File.WriteAllText(other, "clip");
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(Axicultus.Licensing.LicenceGateKind.Grace));
+        sut.LoadQueue([new LiveQueueItem("clip", "clip", LiveItemKinds.Media) { ContentPath = clip }, OneVerse("b", "row b")]);
+        sut.SelectedItem = sut.Queue[0];
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.PreviewMediaSource(other);
+        if (outputMovesOn)
+        {
+            await sut.NextOutputItemCommand.ExecuteAsync(null);
+            sut.Session.Current.CurrentItemId.Should().Be("b");
+        }
+
+        sut.Media.Waiting.Should().BeNull();
+        sut.Media.PageSource.Should().Be(clip);
+        sut.Media.PagePlayCommand.Execute(null);
+        sut.Media.Source.Should().Be(clip);
+    }
 }

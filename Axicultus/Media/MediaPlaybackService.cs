@@ -165,10 +165,10 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
                 // (the same file loaded again, by a refresh or its other row, stays its live row's)
                 SentFor = string.Equals(effectiveRequest.Source, Current.Source, StringComparison.OrdinalIgnoreCase) ? Current.SentFor : null };
 
-        // a128: a sent clip that is stopped or paused keeps its picture and its place: the file is not opened again.
+        // a128: a sent clip that stands still keeps its picture and its place: the file is not opened again, only its settings apply.
         // (One in the output monitor's player is loaded: only that takes the player's window down.)
         if (snapshot is { SentFor: not null, IsVideoFile: true, PlayerDisplay: null }
-            && Current is { PlayerDisplay: null, State: MediaPlaybackState.Stopped or MediaPlaybackState.Paused })
+            && Current is { PlayerDisplay: null, State: MediaPlaybackState.Ready or MediaPlaybackState.Stopped or MediaPlaybackState.Paused })
         {
             ApplySettings(snapshot with { State = Current.State, Position = Current.Position, Duration = Current.Duration });
             return;
