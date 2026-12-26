@@ -18,12 +18,38 @@ public sealed record MissingFileRow(int Row, string Path);
 
 /// <summary>MissingFiles: kept rows whose file is not on this PC (saved as they were). Note: an app that has the list
 /// open shows it only after reopening it.</summary>
-public sealed record ListSaveResult(string Name, int Rows, string Stamp, string? Job, IReadOnlyList<MissingFileRow>? MissingFiles, string? Note);
+public sealed record ListSaveResult(string Name, int Rows, string Stamp, string? Job, IReadOnlyList<MissingFileRow>? MissingFiles, string? Note, OtherAppSave OtherApp);
+
+/// <summary>What became of the other app's list of the same name (a132). Stamp: of its file as it is now, null when there is none or
+/// it is not known. Reason: why it was not written. Note: as the list's own.</summary>
+public sealed record OtherAppSave(string App, bool Saved, string? Path, string? Stamp, string? Reason, string? Note = null);
+
+/// <summary>The other app's list of the same name: Document with Root and Bytes when it can be read, else Reason. Unreadable: the
+/// file is there and only cannot be read, so it is not passed over as one that is not there.</summary>
+internal sealed record OtherList(string App, string? Path, string? Reason, bool Unreadable = false, DataRoot? Root = null, byte[]? Bytes = null, ServiceListDocument? Document = null);
 
 /// <summary>service_list_save: the rows are built here and saved through ServiceListDocument.SaveIfUnchanged.</summary>
 public static class ListSaver
 {
-    public static ListSaveResult Save(DataRoot root, JobStore jobs, string name, string stamp, IReadOnlyList<ListRowInput> rows, string job)
+    internal static OtherList FindOther(DataRoot root, string name)
+    {
+        var (other, reason) = root.Other();
+        if (other is null) return new(root.OtherApp, null, reason);
+        string path = System.IO.Path.Combine(other.ListsFolder, name + ".json");
+        if (JobStore.SameFolder(root.ListsFolder, other.ListsFolder)) return new(other.App, null, $"{other.App} has the same list folder, so this list is its list too.");
+        if (!File.Exists(path)) return new(other.App, null, $"{other.App} has no list '{name}' ({path}). It is made in the app; this server does not make it.");
+        try
+        {
+            byte[] bytes = DataRoot.ReadShared(path);
+            return new(other.App, path, null, Root: other, Bytes: bytes, Document: ReadTools.ParseList(bytes));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return new(other.App, path, $"The list '{name}' of {other.App} ({path}) cannot be read: {ex.Message}", Unreadable: true); }
+    }
+
+    /// <summary>Saves the list, then the other app's list of the same name: its own header, and the new rows as <see cref="OtherRows"/> gives them (a132). Everything that can
+    /// be refused is refused before either file changes, and the old bytes of both are in the job's backup by then.
+    /// <paramref name="otherApp"/>: "skip" leaves the other app's list alone.</summary>
+    public static ListSaveResult Save(DataRoot root, JobStore jobs, string name, string stamp, IReadOnlyList<ListRowInput> rows, string job, string? otherStamp = null, string? otherApp = null)
     {
         string path = System.IO.Path.Combine(root.ListsFolder, DataRoot.CheckName(name) + ".json");
         if (!File.Exists(System.IO.Path.Combine(root.RecipesFolder, name + ".json")))
@@ -32,12 +58,16 @@ public static class ListSaver
         if (!File.Exists(path)) throw new McpException($"There is no list '{name}' ({path}). service_lists gives the names.");
         if (rows is not { Count: > 0 }) throw new McpException("No rows given; a list is not saved empty.");
 
+        if (otherApp is not (null or "skip")) throw new McpException($"otherApp takes only \"skip\" (got '{otherApp}'); leave it out to save the list in both apps.");
+        var other = otherApp is null ? FindOther(root, name) : new(root.OtherApp, null, "Skipped, as otherApp \"skip\" says.");
+        // The other app's server writes these two files too: both held, in one order for both servers, before what is in them is looked at.
+        foreach (string file in new[] { path, other.Path }.OfType<string>().Order(StringComparer.OrdinalIgnoreCase)) jobs.HoldFile(file);
+
         byte[] original = DataRoot.ReadShared(path);
         if (ServiceListDocument.Stamp(original) != stamp)
             throw new McpException($"The list '{name}' changed after it was read (the stamp differs), so it was not saved. Read the list again with service_list_get and build the rows from that.");
-        ServiceListDocument document;
-        try { document = ServiceListDocument.ReadJson(new StreamReader(new MemoryStream(original), Encoding.UTF8, true).ReadToEnd()); }
-        catch (InvalidDataException ex) { throw new JsonException(ex.Message, ex); }
+        RefuseUnseen(other, name, otherApp is null ? otherStamp : null);
+        var document = ReadTools.ParseList(original);
 
         var items = new List<ServiceListEntry>();
         var kept = new List<(int From, int To)>();
@@ -59,23 +89,154 @@ public static class ListSaver
         var missing = kept.Select(k => (k.To, Item: items[k.To])).Select(k => (k.To, File: LegacyListReference.Parse(k.Item.ItemId, k.Item.Title).ContentPath))
             .Where(k => !string.IsNullOrWhiteSpace(k.File) && DataRoot.LocalPathProblem(k.File) is null && !File.Exists(k.File))
             .Select(k => new MissingFileRow(k.To, k.File!)).ToList();
-        // Every row kept in its place: nothing to save, so no job, backup or log line.
-        if (kept.Count == document.Items.Count && rows.Count == kept.Count && kept.All(k => k.From == k.To))
-            return new(name, items.Count, stamp, null, missing.Count > 0 ? missing : null, "The list is already like this; nothing was saved.");
-
+        // Every row kept in its place: this list is not written (the other app's may still have other rows).
+        bool same = kept.Count == document.Items.Count && rows.Count == kept.Count && kept.All(k => k.From == k.To);
         var updated = document with { Items = items };
-        string? format = CheckKept(original, document, updated.ToJson(), kept);
-        jobs.Backup(job, path, original);
-        jobs.RecordWritten(job, path, updated.ToJson());
-        string saved;
-        try { saved = updated.SaveIfUnchanged(path, stamp); }
-        catch (ServiceListChangedException)
+        string? format = same ? "The list is already like this; nothing was saved." : CheckKept(original, document, updated.ToJson(), kept);
+        var otherResult = new OtherAppSave(other.App, false, other.Path, null, other.Reason);
+        ServiceListDocument? updatedOther = null;
+        if (other.Document is { } there)
         {
-            throw new McpException($"The list '{name}' changed while it was being saved, so it was not saved. Read the list again with service_list_get.");
+            var (otherItems, taken) = OtherRows(there.Items, items, kept);
+            RefuseAnotherMeaning(root, other.Root!, items, taken);
+            otherResult = otherResult with { Stamp = otherStamp, Reason = "The list is already like this there; nothing was written." };
+            if (taken.Count != there.Items.Count || taken.Count != items.Count || taken.Any(k => k.From != k.To))
+            {
+                updatedOther = there with { Items = otherItems };
+                try
+                {
+                    otherResult = otherResult with { Note = CheckKept(other.Bytes!, there, updatedOther.ToJson(), taken) };
+                    JobStore.RefuseHeldOpen(other.Path!);
+                }
+                catch (McpException ex) { throw new McpException($"The list '{name}' of {other.App} ({other.Path}): {ex.Message} Nothing was saved in either app.", ex); }
+            }
+        }
+        // Nothing to save: no job, backup or log line.
+        if (same && updatedOther is null) return new(name, items.Count, stamp, null, missing.Count > 0 ? missing : null, format, otherResult);
+
+        if (!same)
+        {
+            jobs.Backup(job, path, original);
+            jobs.RecordWritten(job, path, updated.ToJson());
+        }
+        if (updatedOther is not null)
+        {
+            jobs.Backup(job, other.Path!, other.Bytes!);
+            jobs.RecordWritten(job, other.Path!, updatedOther.ToJson());
+            if (same) format = $"The list is already like this in {root.App}; only {other.App} was behind.";
+        }
+        string saved = stamp;
+        if (!same)
+        {
+            try { saved = updated.SaveIfUnchanged(path, stamp); }
+            catch (ServiceListChangedException)
+            {
+                throw new McpException($"The list '{name}' changed while it was being saved, so it was not saved. Read the list again with service_list_get.");
+            }
+        }
+        if (updatedOther is not null)
+        {
+            jobs.BeforeReplace?.Invoke(other.Path!);
+            // From here the first list may be saved, so whatever goes wrong is told in the answer, not as a refusal.
+            try { otherResult = otherResult with { Saved = true, Stamp = updatedOther.SaveIfUnchanged(other.Path!, otherStamp), Reason = null }; }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                otherResult = new(other.App, false, other.Path, null,
+                    (ex is ServiceListChangedException ? "It was changed by another program while the lists were being saved, so it was not written and is as that program left it."
+                        : $"It could not be written ({ex.GetType().Name}: {ex.Message}); it is as it was.") +
+                    $" The list of {root.App} is saved. Call service_list_get again, show the operator the rows that differ and save again. " +
+                    $"backup_restore of job {job} puts this list back to how it was before the job too.");
+            }
         }
 
         string? note = string.Join(" ", new[] { format, RunningNote(RunningApps()) }.OfType<string>()) is { Length: > 0 } both ? both : null;
-        return new(name, items.Count, saved, job, missing.Count > 0 ? missing : null, note);
+        return new(name, items.Count, saved, job, missing.Count > 0 ? missing : null, note, otherResult);
+    }
+
+    // The other app's list is written over only as service_list_get showed it. One that was there then and is not now is a change too.
+    private static void RefuseUnseen(OtherList other, string name, string? otherStamp)
+    {
+        const string again = "Nothing was saved in either app. Call service_list_get again and show the operator the rows that differ.";
+        const string skip = "Only when the operator says to leave the other app's list alone, give otherApp \"skip\".";
+        if (other.Unreadable) throw new McpException($"{other.Reason} Nothing was saved in either app. The operator opens and saves the list in {other.App} first. {skip}");
+        if (other.Document is null)
+        {
+            if (!string.IsNullOrWhiteSpace(otherStamp)) throw new McpException($"otherStamp was given, but there is no such list now: {other.Reason} {again}");
+        }
+        else if (string.IsNullOrWhiteSpace(otherStamp))
+            throw new McpException($"{other.App} has the list '{name}' too ({other.Path}), and its rows are replaced with this save: give otherStamp, the stamp of otherApp in service_list_get. {again} {skip}");
+        // (the file as well: it may have changed between the reading and the hold)
+        else if (ServiceListDocument.Stamp(other.Bytes!) != otherStamp || ServiceListDocument.Stamp(DataRoot.ReadShared(other.Path!)) != otherStamp)
+            throw new McpException($"The list '{name}' of {other.App} ({other.Path}) changed after it was read (otherStamp differs). {again}");
+    }
+
+    /// <summary>What makes two rows of two lists the same item. Not the format: each app's list has its own for a row.</summary>
+    internal static bool SameItem(ServiceListEntry a, ServiceListEntry b) => (a.ItemId, a.Title, a.Folder) == (b.ItemId, b.Title, b.Folder);
+
+    /// <summary>The rows of the other app's list after the save: its own row, format and unknown fields with it, where it has the same item
+    /// (each of its rows once, the first one first; Taken: its index there and in the new list). A row it does not have comes as the
+    /// server writes a new one: a kept row without the format it has in this app's list, but with the text of a typed notice, which is
+    /// nowhere else.</summary>
+    private static (List<ServiceListEntry> Rows, List<(int From, int To)> Taken) OtherRows(IReadOnlyList<ServiceListEntry> there, List<ServiceListEntry> items, List<(int From, int To)> kept)
+    {
+        var rows = new List<ServiceListEntry>();
+        var taken = new List<(int From, int To)>();
+        for (int i = 0; i < items.Count; i++)
+        {
+            int own = Enumerable.Range(0, there.Count).FirstOrDefault(n => SameItem(there[n], items[i]) && taken.All(k => k.From != n), -1);
+            if (own >= 0) taken.Add((own, i));
+            rows.Add(own >= 0 ? there[own] : kept.Any(k => k.To == i) ? new(items[i].ItemId, items[i].Title, items[i].Folder, "") { Text = items[i].Text } : items[i]);
+        }
+        return (rows, taken);
+    }
+
+    // A song or passage that is new in the other app's list (also a row kept here) must be the same one there; a row taken from that list
+    // is its own. A row is held against what it is in this app; against its own title and folder where this app has no such song.
+    private static void RefuseAnotherMeaning(DataRoot root, DataRoot other, List<ServiceListEntry> items, List<(int From, int To)> taken)
+    {
+        string songs = root.SongDatabase(), otherSongs = other.SongDatabase();
+        var bible = new BibleRepository();
+        var bibles = new Lazy<HashSet<string>>(() => bible.GetVersions(other.Path).Select(v => v.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        var problems = new List<string>();
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (taken.Any(k => k.To == i)) continue;
+            var reference = LegacyListReference.Parse(items[i].ItemId, items[i].Title);
+            string row = $"Row {i} ('{items[i].Title}')";
+            if (reference.Kind == LegacyListItemKind.DatabaseSong && !songs.Equals(otherSongs, StringComparison.OrdinalIgnoreCase))
+            {
+                var here = reference.SongId is int own ? Song(songs, own) ?? (items[i].Title, items[i].Folder) : default;
+                var there = reference.SongId is int id ? Song(otherSongs, id) : null;
+                if (there is null) problems.Add($"{row}: there is no song {reference.Id} in {otherSongs}.");
+                else if (there != here) problems.Add($"{row}: song {reference.Id} is '{here.Title}' ({here.Folder}) here and '{there.Value.Title}' ({there.Value.Folder}) in {otherSongs}.");
+            }
+            else if (reference.Kind == LegacyListItemKind.BiblePassage)
+            {
+                if (!BibleSelectionId.TryParse(reference.Id, out var passage)) problems.Add($"{row}: '{items[i].ItemId}' cannot be read as a passage, so it cannot be compared.");
+                else if (new[] { passage.Region1FileName, passage.Region2FileName }.FirstOrDefault(f => f.Length > 0 && !bibles.Value.Contains(f)) is { } missing)
+                    problems.Add($"{row}: the Bible {missing} is not among those of {other.App} ({other.Path}).");
+                else
+                {
+                    string here = bible.ExpandSelection(root.Path, reference.Id), there = bible.ExpandSelection(other.Path, reference.Id);
+                    if (there.Length == 0 || here.Length > 0 && here != there) problems.Add($"{row}: its verses are not the same in the Bible of {other.App} ({other.Path}).");
+                }
+            }
+        }
+        if (problems.Count > 0)
+            throw new McpException($"These rows would not be the same in {other.App}: {string.Join(" ", problems)} Nothing was saved in either app. Tell the operator; " +
+                                   "only when the operator says to leave the other app's list alone, give otherApp \"skip\".");
+    }
+
+    // The title and folder name of a song that is in a folder; null when the database has none.
+    private static (string Title, string Folder)? Song(string database, int id)
+    {
+        if (!File.Exists(database)) return null;
+        using var connection = SqliteReadOnly.Open(database);
+        using var command = connection.CreateCommand();
+        command.CommandText = "select s.TITLE_1, f.Name from SONG s left join FOLDER f on f.FolderNo = s.FOLDERNO where s.SONGID = @id and s.FOLDERNO > 0";
+        command.Parameters.AddWithValue("@id", id);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? (reader.GetValue(0) as string ?? "", reader.GetValue(1) as string ?? "") : null;
     }
 
     private static ServiceListEntry NewRow(DataRoot root, JobStore jobs, ListRowInput row, int index, ItemMediaOptions list)
@@ -123,13 +284,8 @@ public static class ListSaver
                 int id = row.SongId is > 0 and int songId ? songId : throw new McpException($"Row {index}: a song row needs songId (library_find gives it).");
                 string database = root.SongDatabase();
                 if (!File.Exists(database)) throw new McpException($"Row {index}: there is no song database {database}.");
-                using var connection = SqliteReadOnly.Open(database);
-                using var command = connection.CreateCommand();
-                command.CommandText = "select s.TITLE_1, f.Name from SONG s left join FOLDER f on f.FolderNo = s.FOLDERNO where s.SONGID = @id and s.FOLDERNO > 0";
-                command.Parameters.AddWithValue("@id", id);
-                using var reader = command.ExecuteReader();
-                if (!reader.Read()) throw new McpException($"Row {index}: there is no song {id} in {database}.");
-                return new("D" + id.ToString(System.Globalization.CultureInfo.InvariantCulture), reader.GetValue(0) as string ?? "", reader.GetValue(1) as string ?? "", "");
+                var song = Song(database, id) ?? throw new McpException($"Row {index}: there is no song {id} in {database}.");
+                return new("D" + id.ToString(System.Globalization.CultureInfo.InvariantCulture), song.Title, song.Folder, "");
             }
             default:
                 throw new McpException($"Row {index}: give keep, or kind powerpoint, text, bible, song or media (got '{row.Kind}').");

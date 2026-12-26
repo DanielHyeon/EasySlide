@@ -216,6 +216,21 @@ public sealed class RecipeFilesTests
         Assert.All([General, "04.성탄예배", "04.송구영신"], name =>
             Assert.Contains("`notCompared`", File.ReadAllLines(Path.Combine(RepoRecipes(), name + ".md")).Single(l => l.Contains("`alsoIn`", StringComparison.Ordinal))));
 
+    // One save writes the list of both apps (a132): every recipe says in the same words, right under its saving step, what the operator sees before it.
+    [Fact]
+    public void EveryRecipeTellsThatBothAppsAreSavedAndTheDifferingRowsAreShownFirst()
+    {
+        string Rule(string name)
+        {
+            string[] lines = File.ReadAllLines(Path.Combine(RepoRecipes(), name + ".md"));
+            return lines[Array.FindIndex(lines, l => Regex.IsMatch(l, @"^\d\. `service_list_save\(.*, otherStamp\)`")) + 1];
+        }
+        string rule = Rule(General);
+        Assert.StartsWith("   - **두 앱에 저장한다.**", rule);
+        Assert.All(new[] { "`onlyInOtherApp`", "승인을 받기 전에 전·후 표에", "`otherApp: \"skip\"`", "그대로 두라고 한 경우에만" }, words => Assert.Contains(words, rule));
+        Assert.All(Lists, name => Assert.Equal(rule, Rule(name)));
+    }
+
     // A yearly service names no year: its folder and its order are the operator's of that year.
     [Fact]
     public void NoRecipeOfAYearlyServiceAndNotTheGeneralOneNamesAYear() =>

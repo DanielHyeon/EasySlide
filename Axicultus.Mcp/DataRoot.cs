@@ -21,6 +21,36 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     /// <summary>The WPF app's settings file (another one in tests).</summary>
     internal string WpfSettingsFile { get; init; } = DefaultWpfSettingsFile;
 
+    /// <summary>The working folder Axicultuss saved, null when it saved none (another one in tests).</summary>
+    internal Func<string?> WinFormsSavedFolder { get; init; } = () => AppSetting("config", "root_directory");
+
+    /// <summary>Where the apps' default working folders are looked for (other ones in tests).</summary>
+    internal string Documents { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    internal string Drive { get; init; } = @"C:\";
+
+    public string OtherApp => App == Wpf ? WinForms : Wpf;
+
+    /// <summary>The working folder of the other app as that app resolves it, asked for each time (its settings may change while the
+    /// server runs), or why there is none. With --data-root it is not looked for: nothing outside that folder is read. A
+    /// folder off this PC's drives is not used: backup_restore could not put its files back.</summary>
+    internal (DataRoot? Root, string? Reason) Other()
+    {
+        if (!MachineSettings) return (null, $"This server works only on the folder given with --data-root; {OtherApp} is not looked for.");
+        try
+        {
+            // (named: false: a fallback that is the WPF app's own folder is no folder of Axicultuss)
+            string folder = OtherApp == WinForms ? WinFormsWorkingFolder(WinFormsSavedFolder(), Drive, named: false, WpfSettingsFile)
+                : WpfWorkingFolder(WpfSettingsFile, Documents, Drive, File.Exists(WpfSettingsFile) ? null : WinFormsSavedFolder());
+            if (LocalPathProblem(folder) is { } problem) return (null, $"The working folder of {OtherApp} is not used: {problem}");
+            return Directory.Exists(folder) ? (new(folder, machineSettings: true, OtherApp) { WpfSettingsFile = WpfSettingsFile }, null)
+                : (null, $"The working folder of {OtherApp}, {folder}, does not exist.");
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or NotSupportedException)
+        {
+            return (null, $"The working folder of {OtherApp} is not known: {ex.Message}");
+        }
+    }
+
     private static string DefaultWpfSettingsFile => System.IO.Path.Combine(
         ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)), "settings.json");
 

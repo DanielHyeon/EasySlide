@@ -83,6 +83,9 @@ public sealed class JobStore
         return !handle.IsInvalid && GetFileInformationByHandle(handle, out var about) ? $"{about.Volume:X8}:{about.IndexHigh:X8}{about.IndexLow:X8}" : null;
     }
 
+    /// <summary>Whether two paths lead to one folder (the two apps may share a working folder, or one reach it through a link).</summary>
+    internal static bool SameFolder(string a, string b) => string.Equals(FolderId(a) ?? a, FolderId(b) ?? b, StringComparison.OrdinalIgnoreCase);
+
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private struct HandleInformation
     {
@@ -1114,7 +1117,7 @@ public sealed class JobStore
         return (restored, undo, stillThere, Note(), skipped);
     }
 
-    /// <summary>Set by tests: runs before the last check of a file that is replaced (its new bytes are in the temp file), in a change and for each file of a restore.</summary>
+    /// <summary>Set by tests: runs before the last check of a file that is replaced (its new bytes are in the temp file), in a change and for each file of a restore, and before the other app's list is written.</summary>
     internal Action<string>? BeforeReplace { get; set; }
 
     /// <summary>Set by tests: runs when the last hash of a file that is replaced is made, before the last look at it.</summary>
