@@ -7,7 +7,7 @@
 - [x] 1.4 The move from a live song to a deck, the slide steps and the transitions of a124 and a127 are unchanged (times not longer than on the base, f8c92cd0).
 - [x] 2.1 Whole Axicultus.Tests suite; Debug and Release 0 errors.
 - [x] 2.2 WPF harness on an isolated copy (lock held): a phase `a129` that reads the audience's screen for the scenarios of the spec; `a124ppt` and `liveview` compared with the base's lines.
-- [ ] 2.3 One independent review of the net change.
+- [x] 2.3 One independent review of the net change (fix first; the fixes are below, "After the review"; not reviewed again yet).
 - [ ] 2.4 Try by hand on the real second screen: nothing live, Go Live on the first deck of a service.
 
 ## State (2026-12-26)
@@ -22,4 +22,16 @@ Branch `fix/a129-go-live-on-a-deck-shows-its-slide`, from `join/a120-a121-a124-a
 - Tests: `MainViewModelTests.GoLiveDeck.cs`, 17 cases; seven mutants (always draw again, never, each of the two conditions left out, the selected row instead of the preview's deck, the picked slide lost, the name drawn) each turn a test red. Whole suite: 6660 passed, 0 failed, 25 skipped (base 6644, 0, 24; the one skip more, `Fuzz_SplitAndMerge...`, needs the WinForms app built beside the tests). Debug and Release: 0 errors.
 - Harness, final code: `a129` 40 PASS 0 FAIL, `a124ppt` 16 PASS 0 FAIL, `liveview` 99 PASS and the 9 known FAIL lines, the same as on the base. Real data unchanged. Step-cost probe: slide step median 0.6 to 0.8 ms, song step 0.6 to 0.7 ms, held key 91 of 91 (base 0.6 to 0.8, 0.7 to 0.8, 91 of 91).
 - Seen, not changed: (a) a media item still has its title in the middle of the screen with the panel on (by test only); (b) at the first opening of the output window in a run, "OUTPUT READY" was read once (one reading, 58 to 66 ms) before a deck without pictures (told from the picture of one run, the same single reading in the others); (c) on the harness's second monitor PowerPoint's show window is not topmost and lies under the app's own output window, so the picture that is seen is the app's (640x480), before and after this change; the cause is not known.
-- Open: 2.3 and 2.4.
+- Open: 2.4, and a review of the fixes below.
+
+### After the review (2026-12-26, on branch `fix/a131-no-song-title-without-words`, together with a130 and a131)
+Base in this part: main 961c9c21, measured with the same harness.
+
+- A stopped clip stayed over the live deck (the session is active before the clip's row is left, so nothing took it down; not so on main). `FollowLiveItemMedia` takes a stopped clip down too when another row goes live, a song as well as a deck. The clip of the live row itself stays.
+- "Show title on panel" (and the heading) show a deck row's and a media row's name again, as on main. Only the middle text is gone: the condition is in `OutputWindowViewModel.ApplyGapLogo`, `OutputRenderer.GetDisplayText` is as on main.
+- "OUTPUT READY" for about 240 ms at the first deck: NetOffice's libraries were read from the disk on the UI thread. They are now loaded in the background when the window is idle for the first time. PowerPoint is not started (0 processes before the first deck). First deck after a fresh build: 0 and 57 ms of letters (243 before). First idle after the process start: 4789 and 4850 ms (before the fix 4782, main 5726).
+- A deck saved since its preview showed its old slide for 834 to 913 ms (main the same, except Go Live). Now the background alone for 0.4 to 0.9 s, then the new slide. A deck whose file is gone showed its old slide until the next send; now the background alone, and the operator is told the same as on main. The check is `RedrawOutdatedPreviewDeck` (at the output's opening and before a send) and `DeckChangedOnDisk` in `PrepareOutputItemForNavigationAsync`.
+- A double click with the output closed opened the window twice (first windowed). It opens once, full screen, by the send itself: command to live 27 to 34 ms (main 73 to 85).
+- Harness: the allowance for letters or background is 90 ms (the longest measured 72 ms, one reading). Fresh build: `a129` 0 FAIL twice (alone, and after `a130`: 109 PASS), `a130` 90 PASS 0 FAIL, `a124ppt` 14 PASS 0 FAIL (main the same lines). An earlier run, while unit tests ran beside it, had 2 FAIL. Fade: 111 ms of background (two readings; probably the load, not proved). A stopped-clip case: the slide was there and the clip gone, but from the moment PowerPoint's show started the Windows taskbar lay over the lower edge of the output (window list of that reading: taskbar first, output second). Not made by these changes: harness logs of a124 and a127 have the same order in 11 readings. It belongs to the window order question below.
+- Tests: `MainViewModelTests.GoLiveDeck.cs` and `MediaTitle.cs`; 20 mutants of this round, all killed, the five the review found alive among them. Only the changed part was run, not the whole suite.
+- Not changed: the window order on the output's monitor (PowerPoint's show window under the app's output window, and now and then the taskbar over it; the user decides).

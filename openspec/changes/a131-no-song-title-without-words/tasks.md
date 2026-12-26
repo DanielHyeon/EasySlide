@@ -17,4 +17,5 @@ Branch `fix/a131-no-song-title-without-words`, from `fix/a130-no-media-title-on-
 - The preview, the live pane, the next slides and the stage monitor are drawn by the same view model and show what the audience sees, as after a120 and a130. The list, the live bar and the session keep the title.
 - 2.1: changed-part tests 360 passed, 0 failed (7 of the new ones failed on the base); Debug and Release 0 errors. The whole suite was NOT run; it is run once right before a Setup exe, so the box stays open.
 - 2.2: phase `a130` 60 PASS, 0 FAIL. Song without words, panel on: 1423 of 1465 ms letters on the base, 0 now; panel off: 0 on both. The other rows as on the base. The phase's row between the looks was a typed one whose title stood as words; one frame of it could be read as letters (1 FAIL in a first run). It is a row of a file that is gone now.
+- After the review of a129 (2026-12-26): deck and media rows use the same condition in `ApplyGapLogo` now; the song's rule is unchanged. See a129's tasks, "After the review".
 - Open: 2.3 by hand on the real second screen.

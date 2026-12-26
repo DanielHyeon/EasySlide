@@ -217,6 +217,90 @@ public partial class MainViewModelTests
         sut.PowerPoint.SlideNumber.Should().Be(slide);
     }
 
+    // The same from a live song: the window is full screen already, so its opening asks for no new draw.
+    [Fact]
+    public async Task GoLiveDeck_SavedSinceItsPreview_FromALiveSong_NeverShowsTheOldSlide()
+    {
+        using var folder = TempSettingsFolder.Create();
+        string path = Path.Combine(folder.Root, "deck.pptx");
+        File.WriteAllText(path, "one");
+        var (sut, _) = DeckSut(DeckRow(path));
+        using var _s = sut;
+        var deck = sut.Queue[0];
+        sut.Queue.Insert(0, new LiveQueueItem("song", "Song", LiveItemKinds.Song) { Lyrics = "words" });
+        sut.SelectedItem = sut.Queue[0];
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.SelectedItem = deck;
+        await PreviewReady(sut, path);
+        var old = sut.PowerPoint.PreviewImage;
+        var shown = Pictures(sut);
+        File.WriteAllText(path, "one, saved again");
+
+        await sut.GoLiveCommand.ExecuteAsync(null);
+
+        await Until(() => sut.Session.Current is { PptPath: { } live, CurrentItemPreviewSource: not null } && live == path);
+        shown.Should().NotContain(old);
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        sut.PowerPoint.PreviewImage.Should().NotBeSameAs(old, "the operator sees the new file as well");
+    }
+
+    // Saved with fewer slides than the one picked: its first slide.
+    [Theory]
+    [InlineData("GoLive")]
+    [InlineData("OutputLive")]
+    public async Task GoLiveDeck_SavedWithFewerSlides_StartsAtTheFirst(string command)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string path = Path.Combine(folder.Root, "deck.pptx");
+        File.WriteAllText(path, "one");
+        var render = new ChangingDeckRender();
+        using var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()));
+        sut.LoadQueue([DeckRow(path)]);
+        await PreviewReady(sut, path);
+        await sut.GoToSlideCommand.ExecuteAsync(3);
+        sut.OpenOutputCommand.Execute(null);
+        render.Count = 1;
+        File.WriteAllText(path, "one, saved again");
+
+        await SendDeck(sut, command);
+
+        sut.Session.Current.PptSlideNumber.Should().Be(1);
+        sut.Session.Current.CurrentItemPreviewSource.Should().NotBeNull();
+    }
+
+    // With the output closed, the double click opens it once: full screen, on the monitor the settings give (as Go Live).
+    [Theory]
+    [InlineData("DoubleClick", "projector", true, "projector")]
+    [InlineData("DoubleClick", "primary", true, "primary")]
+    [InlineData("DoubleClick", "", true, "projector")]
+    [InlineData("DoubleClick", "", false, "primary")]
+    [InlineData("DoubleClick", "removed", false, "primary")]
+    [InlineData("GoLive", "projector", true, "projector")]
+    [InlineData("GoLive", "", false, "primary")]
+    public async Task GoLiveDeck_OutputClosed_OpensItOnceFullScreenOnTheSetMonitor(string command, string monitor, bool secondary, string expected)
+    {
+        var settings = TempSettingsFolder.CreateDetachedSettings();
+        settings.Set(AxicultusSettingKeys.DefaultOutputMonitorId, monitor);
+        settings.Set(AxicultusSettingKeys.DisplayAlwaysUseSecondaryMonitor, secondary);
+        var output = new OutputWindowService();
+        using var sut = CreateSut(seedSampleQueue: false, output: output, settings: settings, display: new FixedDisplayService(
+            new OutputDisplay("primary", "Primary", 0, 0, 1920, 1080, 1, IsPrimary: true),
+            new OutputDisplay("projector", "Projector", 1920, 0, 1920, 1080, 1)));
+        sut.LoadQueue([DeckRow(@"D:\deck.pptx")]);
+        await PreviewReady(sut, @"D:\deck.pptx");
+        List<(string? Display, bool Windowed)> opened = [];
+        output.OutputChanged += (_, _) =>
+        {
+            if (output.Current.IsOpen) opened.Add((output.Current.Display?.Id, output.Current.Placement.IsWindowed));
+        };
+
+        await SendDeck(sut, command);
+
+        opened.Should().Equal((expected, false));
+        sut.Session.Current.State.Should().Be(LiveState.Active);
+    }
+
     // The deck's file is gone: nothing of it is shown, its last picture neither.
     [Theory]
     [InlineData("DoubleClick", false)]
