@@ -115,9 +115,11 @@ internal static partial class Program
                     void FromTheClip(string what, List<(long At, int[] Shot)> seen)
                     {
                         var after = seen.SkipWhile(s => s.Shot.Count(IsClip) > s.Shot.Length / 2).ToList();
+                        // A Cross keeps a wrong old frame whole behind the song to its end, so the clip must be gone at once.
+                        long gone = after.Count > 0 ? after[0].At : long.MaxValue;
                         double worst = after.Max(s => Outside(s.Shot, ground, one));
-                        A124(_vm.Session.Current.CurrentItemId == first.Id && after.Count > 5 && worst <= 0.001 && A128Changed(after[^1].Shot, one) <= 0.001,
-                            $"{with}{what}: {after.Count} readings, nothing but the background and the song's words, most outside {worst:P2}, the song at the end; words {Row(after, Strength)}; media {_vm.Media.State}, file {(output.Scene.OutputMediaElement.Source is null ? "none" : "loaded")}");
+                        A124(_vm.Session.Current.CurrentItemId == first.Id && after.Count > 5 && gone < 400 && worst <= 0.001 && A128Changed(after[^1].Shot, one) <= 0.001,
+                            $"{with}{what}: the clip is gone at {gone} ms, {after.Count} readings, nothing but the background and the song's words, most outside {worst:P2}, the song at the end; words {Row(after, Strength)}; media {_vm.Media.State}, file {(output.Scene.OutputMediaElement.Source is null ? "none" : "loaded")}");
                         if (worst > 0.001) A128Picture(screen, "a124clip end " + kind + " " + state);
                     }
                     FromTheClip("clip to song", await Watch("NextOutputItemCommand"));
@@ -128,6 +130,7 @@ internal static partial class Program
 
                     await Exec("PreviousOutputItemCommand", null, Ms + 900);
                     var back = await Watch("PreviousOutputItemCommand");
+                    // Loaded anew and not played: such a player draws black.
                     if (state == "playing") { Log("A124", $"NOTE {with}back on the clip (loaded anew): black {Row(back, A128Black)}, clip {Row(back, s => s.Count(IsClip) / (double)s.Length)}"); continue; }
                     double off = back.Max(s => Outside(s.Shot, one, held));
                     int fading = back.Count(s => A128Changed(s.Shot, one) > 0.01 && A128Changed(s.Shot, held) > 0.01);
