@@ -26,9 +26,25 @@ internal static partial class Program
 {
     private static void A133(bool pass, string what) => Log("A133", (pass ? "PASS " : "FAIL ") + what);
 
-    private static OfficePptSession.OutputShow? A133Show()
+    private static OfficePptSession.OutputShow? A133Show(IPowerPointSlideShowControl? control = null)
         => (OfficePptSession.OutputShow?)typeof(OfficePowerPointSlideShowControl).GetProperty("Output", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .GetValue(_sp.GetRequiredService<IPowerPointSlideShowControl>());
+            .GetValue(control ?? _sp.GetRequiredService<IPowerPointSlideShowControl>());
+
+    // The output window's own picture of what is live, read while that window lies over the show for a moment. The app's next look
+    // at the show (every 400 ms) puts the show on top again. (Before a133 the output window was over it all the time.)
+    private static async Task<T> A133Own<T>(Func<T> read)
+    {
+        var put = typeof(OutputWindow).Assembly.GetType("Axicultus.Wpf.Platform.DesktopWindowPlacement")!.GetMethod("PutOver", BindingFlags.NonPublic | BindingFlags.Static);
+        for (int i = 0; ; i++)
+        {
+            nint show = A133Show()?.Handle ?? 0, output = A133Output();
+            put?.Invoke(null, [output, show]);
+            await Task.Delay(100); // (the desktop is drawn)
+            var picture = read();
+            if (A133IsOver(output, show)) { await Idle(1500); return picture; }
+            if (i == 20) throw new InvalidOperationException("the output window did not stay over the show");
+        }
+    }
 
     private static nint A133Output() => OutputWin() is { } window ? new WindowInteropHelper(window).Handle : 0;
 
@@ -47,19 +63,23 @@ internal static partial class Program
             $"keyboard in {(front == new WindowInteropHelper(_main).Handle ? "the operator window" : $"0x{front:X} \"{Desktop.ReadWindowTitle(front, 60)}\"")}";
     }
 
-    // What was seen from just before a command until ms after it, and which window had the keyboard.
-    private static async Task<List<(long At, int[] Pixels, nint Front)>> A133Watch(Rectangle screen, Func<Task> command, int ms)
+    // What was seen from just before a command (times below 0) until ms after it, and which window had the keyboard.
+    private static async Task<List<(long At, int[] Pixels, nint Front, bool ShowOver)>> A133Watch(Rectangle screen, Func<Task> command, int ms)
     {
-        var seen = new List<(long, int[], nint)>();
+        var seen = new List<(long, int[], nint, bool)>();
+        var control = _sp.GetRequiredService<IPowerPointSlideShowControl>();
+        nint output = A133Output();
         bool stop = false;
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var reader = Task.Run(() => { while (!Volatile.Read(ref stop)) seen.Add((watch.ElapsedMilliseconds, A128Read(screen), GetForegroundWindow())); });
+        var reader = Task.Run(() => { while (!Volatile.Read(ref stop)) seen.Add((watch.ElapsedMilliseconds, A128Read(screen), GetForegroundWindow(), A133Show(control) is { Handle: not 0 } show && A133IsOver(show.Handle, output))); });
+        await Task.Delay(150);
+        long start = watch.ElapsedMilliseconds;
         await command();
         await Task.Delay(ms);
         Volatile.Write(ref stop, true);
         await reader;
         Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
-        return seen;
+        return [.. seen.Select(s => (s.Item1 - start, s.Item2, s.Item3, s.Item4))];
     }
 
     private static async Task A133Phase()
@@ -74,7 +94,7 @@ internal static partial class Program
             string file = Path.Combine(folder, $"a133 deck {number}{Path.GetExtension(files[number])}");
             File.Copy(files[number], file, true);
             File.SetAttributes(file, FileAttributes.Normal);
-            return new("a133-deck" + number, "a133 deck " + number, LiveItemKinds.PowerPoint) { ContentPath = file };
+            return new("a133-deck" + number, $"a133 deck {number}, a title as long as a reference alert", LiveItemKinds.PowerPoint) { ContentPath = file };
         }
         var operatorWindow = new WindowInteropHelper(_main).Handle;
         using var settings = new A124Settings();
@@ -101,14 +121,14 @@ internal static partial class Program
             if (row.Kind == LiveItemKinds.PowerPoint) for (int i = 0; i < 150 && _vm.PowerPoint.State != PowerPointPreviewState.Ready; i++) await Idle(200);
             await Idle(400);
         }
-        void Keyboard(string what, List<(long At, int[] Pixels, nint Front)> seen)
+        void Keyboard(string what, List<(long At, int[] Pixels, nint Front, bool ShowOver)> seen)
         {
             var other = seen.Where(s => s.Front != operatorWindow).ToList();
             A133(other.Count == 0, $"{what}: the keyboard stays in the operator window ({seen.Count} readings{(other.Count == 0 ? "" : $", {other.Count} elsewhere from {other[0].At} ms: \"{Desktop.ReadWindowTitle(other[0].Front, 60)}\"")})");
         }
         double Green(int[] p) => p.Count(IsBackground) / (double)p.Length;
         // The longest time without a break in which the readings were such a picture.
-        long Longest(List<(long At, int[] Pixels, nint Front)> seen, Func<int[], bool> of)
+        long Longest(List<(long At, int[] Pixels, nint Front, bool ShowOver)> seen, Func<int[], bool> of)
         {
             long most = 0, from = -1;
             foreach (var s in seen) { if (!of(s.Pixels)) from = -1; else { if (from < 0) from = s.At; most = Math.Max(most, s.At - from); } }
@@ -169,12 +189,124 @@ internal static partial class Program
             if (_vm.Session.Current.State != LiveState.Active) await Exec("ToggleOutputClearCommand", null, 1500);
             Over($"both taken off ({_vm.Session.Current.State})");
 
-            // 1.7: a message for the audience is drawn by the output window, under the show. A question for the user, so a NOTE.
-            var plain = A128Read(screen);
-            _vm.OutputLiveMessage = "a133 message";
-            await Exec("SendLiveMessageCommand", null, 1500);
-            Log("A133", $"NOTE a live message over a deck: {A128Changed(A128Read(screen), plain):P1} of the screen changed; drawn by the output window: {(output.DataContext as OutputWindowViewModel)?.LyricsAlertVisibility} \"{(output.DataContext as OutputWindowViewModel)?.LyricsAlertText}\"; status \"{_vm.StatusText}\"");
-            await Exec("ClearLiveMessageCommand", null, 800);
+            // 1.7: a message or an alert for the audience is drawn by the output window, so that window lies over the show while one is
+            // up. "(as before a133)": what the audience sees is compared with the log of a run on the code before a133.
+            var view = (OutputWindowViewModel)output.DataContext;
+            settings.Set(AxicultusSettingKeys.ReferenceAlertDurationSeconds, 4);
+            settings.Set(AxicultusSettingKeys.ReferenceAlertSource, 1); // (the item's title)
+            settings.Set(AxicultusSettingKeys.ReferenceAlertUsePick, false);
+            settings.Set(AxicultusSettingKeys.ReferenceAlertFlash, true); // (red in turn: its own colours are those of the slide's paper)
+            async Task Slide(string command)
+            {
+                int from = _vm.Session.Current.PptSlideNumber;
+                for (int i = 0; i < 8 && _vm.Session.Current.PptSlideNumber == from; i++) await Exec(command, null, 1500); // (a click animation is no new slide)
+            }
+            int one = _vm.Session.Current.PptSlideNumber;
+            var show1 = A128Read(screen);
+            var own1 = await A133Own(() => A128Read(screen));
+            await Slide("NextOutputSlideCommand");
+            int two = _vm.Session.Current.PptSlideNumber;
+            var show2 = A128Read(screen);
+            var own2 = await A133Own(() => A128Read(screen));
+            await Slide("PreviousOutputSlideCommand");
+            A133(two != one && !SamePicture(show1, show2) && !SamePicture(own1, own2), $"two slides that differ: {one} and {two}, {A128Changed(show1, show2):P1}; the output window's own pictures differ from the show's by {A128Changed(show1, own1):P1} and {A128Changed(show2, own2):P1}");
+            string Seen(int[] p) => $"{A128Changed(p, own1):P1} of the output window's slide {one}, {A128Changed(p, own2):P1} of its slide {two}, black {A128Black(p):P1}, background {Green(p):P1}";
+            void Message(string what, List<(long At, int[] Pixels, nint Front, bool ShowOver)> look, int[] own, bool flashes = false)
+            {
+                A128Picture(screen, "a133 " + what);
+                Under(what);
+                double changed = flashes ? look.Where(s => !s.ShowOver).Max(s => A128Changed(s.Pixels, own)) : A128Changed(look[^1].Pixels, own);
+                A133(!look[^1].ShowOver && changed is > 0.005 and < 0.6 && Longest(look, p => Green(p) > 0.5) <= 90, $"{what}: it is seen over the slide ({changed:P1} of the screen, first at {look.FirstOrDefault(s => s.At > 0 && A128Changed(s.Pixels, own) > 0.005 && !s.ShowOver).At} ms); status \"{_vm.StatusText}\"");
+                Keyboard(what, look);
+            }
+            // The show again: from when, and nothing but the slide (or the picture just before) on the way.
+            void Back(string what, List<(long At, int[] Pixels, nint Front, bool ShowOver)> look, int[] show, int[] own)
+            {
+                int at = look.FindLastIndex(s => !s.ShowOver) + 1;
+                int gone = look.FindIndex(s => !SamePicture(s.Pixels, look[0].Pixels) || A128Changed(s.Pixels, look[0].Pixels) > 0.004);
+                var other = look.Where(s => !SamePicture(s.Pixels, look[0].Pixels) && !SamePicture(s.Pixels, show) && !SamePicture(s.Pixels, own)).ToList();
+                Over(what);
+                A133(at < look.Count && SamePicture(look[^1].Pixels, show) && other.Count == 0,
+                    $"{what}: the show is on top from {(at < look.Count ? look[at].At : -1)} ms, the picture changed first at {(gone < 0 ? -1 : look[gone].At)} ms, {other.Count} readings of another picture{(other.Count == 0 ? "" : $" ({other[0].At} to {other[^1].At} ms)")}, slide {_vm.Session.Current.PptSlideNumber}; {A128Changed(look[^1].Pixels, show):P1} differs from the show before");
+                Keyboard(what, look);
+            }
+            Task<List<(long At, int[] Pixels, nint Front, bool ShowOver)>> Do(Action act, int ms = 2000) => A133Watch(screen, () => { act(); return Task.CompletedTask; }, ms);
+            void Run(string command) => Command(command)!.Execute(null);
+            void Send() { _vm.OutputLiveMessage = "a133 message"; Run("SendLiveMessageCommand"); }
+            void Alert(int seconds, bool parental = false) => _vm.Session.SetAudienceAlert(parental, new OutputAlert("a133 alert", false, false, false, DateTimeOffset.UtcNow.AddSeconds(seconds)));
+
+            // a, c: up and gone, by hand and by its own time.
+            Message("live message", await Do(Send, 4000), own1); // (it flashes first)
+            Back("live message gone", await Do(() => Run("ClearLiveMessageCommand")), show1, own1);
+            Message("reference alert (4 s)", await Do(() => Run("ToggleOutputReferenceAlertCommand"), 1500), own1, flashes: true);
+            Back("reference alert gone by its own time", await Do(() => { }, 4000), show1, own1);
+            await Exec("ToggleOutputReferenceAlertCommand", null, 1000);
+            Back("reference alert switched off", await Do(() => Run("ToggleOutputReferenceAlertCommand")), show1, own1);
+            Message("message alert (4 s)", await Do(() => Alert(4), 1500), own1);
+            Back("message alert gone by its own time", await Do(() => { }, 4000), show1, own1);
+            Message("parental alert", await Do(() => Alert(60, true), 1500), own1);
+            Back("parental alert stopped", await Do(() => _vm.Session.SetAudienceAlert(true, null)), show1, own1);
+
+            // d: a step. A live message goes with it (as before a133), an alert stays.
+            await Do(Send, 4000);
+            seen = await Do(() => Run("NextOutputSlideCommand"), 3000);
+            for (int i = 0; i < 8 && _vm.Session.Current.PptSlideNumber != two; i++) seen = await Do(() => Run("NextOutputSlideCommand"), 3000);
+            Log("A133", $"NOTE step under a live message: message visible after it {view.LyricsAlertVisibility}; {Seen(seen[^1].Pixels)}");
+            Back("step under a live message", seen, show2, own2);
+            await Slide("PreviousOutputSlideCommand");
+            await Do(() => Alert(60));
+            await Slide("NextOutputSlideCommand");
+            var stepped = A128Read(screen);
+            Under("step under an alert");
+            A133(_vm.Session.Current.PptSlideNumber == two && A128Changed(stepped, own2) < A128Changed(stepped, own1) / 2, $"step under an alert: slide {_vm.Session.Current.PptSlideNumber} is seen, and the alert; {Seen(stepped)}");
+            Back("that alert stopped", await Do(() => _vm.Session.SetAudienceAlert(false, null)), show2, own2);
+            await Slide("PreviousOutputSlideCommand");
+
+            // e: Black, Hide and Clear under a message, and a message sent under each.
+            foreach (var (name, on, off) in new[] { ("Black", "ToggleOutputBlackCommand", "ToggleOutputBlackCommand"), ("Hide", "HideOutputCommand", "GoLiveCommand"), ("Clear", "ToggleOutputClearCommand", "ToggleOutputClearCommand") })
+            {
+                bool clear = name == "Clear";
+                await Do(Send, 4000);
+                Alert(120);
+                await Idle(500);
+                seen = await Do(() => Run(on));
+                Log("A133", $"NOTE {name} under a message (as before a133): {Seen(seen[^1].Pixels)}");
+                if (clear) Back($"{name} under a message", seen, show1, own1);
+                else { Under($"{name} under a message"); A133(A128Black(seen[^1].Pixels) > 0.99, $"{name} under a message: black {A128Black(seen[^1].Pixels):P1}"); Keyboard($"{name} under a message", seen); }
+                seen = await Do(Send, 1500);
+                Log("A133", $"NOTE a message sent under {name} (as before a133): {Seen(seen[^1].Pixels)}; status \"{_vm.StatusText}\"");
+                A133(clear ? SamePicture(seen[^1].Pixels, show1) : seen.All(s => A128Black(s.Pixels) > 0.99), $"a message sent under {name}: {(clear ? "the show stays" : "the screen stays black")}");
+                seen = await Do(() => Run(off), 4000);
+                Log("A133", $"NOTE {name} taken off with a message (as before a133): {Seen(seen[^1].Pixels)}; message {view.LyricsAlertVisibility}, alert {view.MessageAlert?.Text}");
+                Message($"{name} taken off with a message", seen, own1);
+                _vm.Session.SetAudienceAlert(false, null);
+                Back($"the message under {name} gone", await Do(() => Run("ClearLiveMessageCommand")), show1, own1);
+            }
+
+            // g: another row while an alert is up.
+            Alert(120);
+            await Select(deck2);
+            seen = await A133Watch(screen, async () => { Run("GoLiveCommand"); await Shown(deck2); }, 1000);
+            Under("deck to deck under an alert");
+            var under = seen[^1].Pixels;
+            Keyboard("deck to deck under an alert", seen);
+            seen = await Do(() => _vm.Session.SetAudienceAlert(false, null));
+            Over("deck to deck under an alert, then stopped");
+            var next2 = seen[^1].Pixels;
+            var nextOwn = await A133Own(() => A128Read(screen));
+            A133(!SamePicture(next2, show1) && A128Changed(under, nextOwn) is > 0.005 and < 0.3, $"deck to deck under an alert: the next deck's slide and the alert were seen ({A128Changed(under, nextOwn):P1} of its picture was the alert)");
+            Alert(120);
+            await Idle(800);
+            await Select(song);
+            seen = await Do(() => Run("GoLiveCommand"), 3000);
+            A133(A133Show() is null && A133TopmostShows() == 0 && A128Changed(seen[^1].Pixels, songSeen) < 0.3 && Green(seen[^1].Pixels) > 0.5 && seen[^1].Pixels.Any(IsLetter),
+                $"deck to song under an alert: the song and the alert are seen ({A128Changed(seen[^1].Pixels, songSeen):P1} differs from the song alone), show {A133Show()}, topmost show windows {A133TopmostShows()}");
+            Keyboard("deck to song under an alert", seen);
+            _vm.Session.SetAudienceAlert(false, null);
+            await Select(deck);
+            await Exec("GoLiveCommand", null, 500);
+            await Shown(deck);
+            Over("the first deck again, no alert");
             // A notice is a live item of its own.
             _vm.PublishNotice("a133 notice");
             await Idle(1500);

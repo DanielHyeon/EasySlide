@@ -201,6 +201,9 @@ internal static partial class Program
         ["a129"] = A129Phase,
         ["a130"] = A130Phase,
         ["a133"] = A133Phase,
+        ["a133close"] = A133ClosePhase, // (last: the app is closed during a show)
+        ["a133kill"] = A133KillPhase, // (alone: it ends this process)
+        ["a133after"] = A133AfterPhase, // (alone: the next run, with -KeepState)
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
@@ -408,6 +411,7 @@ internal static partial class Program
             Log("INFO", "main window still visible after Close (pending save path)");
             await Idle(4000);
         }
+        if (phases.Contains("a133close")) AfterA133Close();
         if (phases.Contains("onair")) AfterOnAirClose();
         if (phases.Contains("licence")) AfterLicenceClose();
     }
