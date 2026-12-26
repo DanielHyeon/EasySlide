@@ -115,6 +115,9 @@ public sealed record LiveSessionSnapshot(
     public double BodyFontScale { get; init; } = 1;
     public bool ShrinkBody { get; init; }
     public bool ShrinkBody2 { get; init; }
+    // The item's own transitions (FormatData 72 and 73, by name); null or unknown to this app = the list's (a127).
+    public string? ItemTransitionName { get; init; }
+    public string? SlideTransitionName { get; init; }
 
     public static LiveSessionSnapshot Off { get; } = new(
         LiveState.Off,
@@ -208,18 +211,22 @@ public sealed class LiveSessionService : ILiveSessionService
         var format = Library.SongFormatData.Parse(item.FormatData);
         string body = ComputeBodyText(item), body2 = ComputeBodyText2(item);
         bool hasChords = LiveItemKindMatcher.IsSong(item.Kind) && (item.ProjectedTextPage ?? item.LyricsWithChords)?.Contains('»') == true;
-        LiveSessionSnapshot.StageText? StageContent(string displayed, Func<LiveQueueItem,string> project)
+        LiveSessionSnapshot.StageText? StageContent(string displayed, Func<LiveQueueItem,string> project, LiveSessionSnapshot.StageText? shown)
         {
             if (!hasChords || displayed.Length == 0) return null;
             string other = project(item with { ShowNotations = !item.ShowNotations });
             string withChords = item.ShowNotations ? displayed : other;
             string plain = item.ShowNotations ? other : displayed;
+            // The same text keeps its object: its lines are an array, which would make two equal snapshots differ.
+            if (shown?.Lyrics == plain && shown.WithChords == withChords) return shown;
             return withChords != plain ? new(plain, withChords, FindNotationLines(withChords, plain)) : null;
         }
         bool chorus = ComputeCurrentPageIsChorus(item);
+        // Axicultuss ignores a deck's transitions; what a file holds for a kind the panel cannot set was chosen by nobody (a127).
+        bool ownTransitions = LiveItemKindMatcher.IsPerItemFormattable(item);
         bool twoLanguageSong = LiveItemKindMatcher.IsSong(item.Kind) && body2.Length > 0;
-        var stage1 = StageContent(body, ComputeBodyText);
-        var stage2 = StageContent(body2, ComputeBodyText2);
+        var stage1 = StageContent(body, ComputeBodyText, previous.StageRegion1);
+        var stage2 = StageContent(body2, ComputeBodyText2, previous.StageRegion2);
         return new LiveSessionSnapshot(
             state,
             item.Title,
@@ -281,7 +288,8 @@ public sealed class LiveSessionService : ILiveSessionService
             // 항목 식별자 — 출력 VM 의 "항목 전환 vs 슬라이드 전환" 판별 근거(같은 곡 안 절 이동은 같은 Id 로 재송출됨).
             MessageAlert: previous.MessageAlert,
             ParentalAlert: previous.ParentalAlert,
-            ItemDisplay: item.UseIndividualFormatting ? Library.ItemDisplayFormat.Read(item.FormatData) : null,
+            // (a first transition choice switches the own format on; without a look of its own the screen stays the same, a127)
+            ItemDisplay: item.UseIndividualFormatting && Library.ItemDisplayFormat.Read(item.FormatData) is { } look && look != Library.ItemDisplayFormat.Empty ? look : null,
             CurrentItemId: item.Id,
             IsExternalTextPage: LiveItemKindMatcher.IsExternalTextFileItem(item),
             OverrideVerticalAlignment: format?.VerticalAlignment,
@@ -296,6 +304,8 @@ public sealed class LiveSessionService : ILiveSessionService
             NotationLines = item.ShowNotations ? stage1?.ChordLines ?? [] : [],
             NotationLines2 = item.ShowNotations ? stage2?.ChordLines ?? [] : [],
             BodyFontScale = item.ProjectedFontScale,
+            ItemTransitionName = ownTransitions ? format?.ItemTransitionName : null,
+            SlideTransitionName = ownTransitions ? format?.SlideTransitionName : null,
             // Region 1 of a two-language song is cut into screens by measurement only with Auto Text Overflow on
             // (MainViewModel.GetSongPages); without it, a region too high for its room is drawn smaller, not clipped.
             // a066: a page cut by measurement too: GDI+ may have found room that WPF's wrapping needs a line more for.
@@ -357,7 +367,7 @@ public sealed class LiveSessionService : ILiveSessionService
         {
             return item.ProjectedTextPage ?? TextOrTitle(
                 LyricsDisplayFormatter.GetVersePage(LyricsDisplayFormatter.EmptyBlankLines(item.Lyrics), item.LyricsPageIndex, item.Sequence),
-                item.Title);
+                item.TitleAsWords);
         }
 
         // 공지(InfoScreen)는 자유 텍스트라 가사 작성 마커([광고]·»·빈줄 등)를 해석하면 안 된다 —
@@ -365,7 +375,7 @@ public sealed class LiveSessionService : ILiveSessionService
         if (LiveItemKindMatcher.IsNotice(item.Kind))
         {
             // A notice row's screen (MainViewModel.ProjectLyricsPage pages it as FrmMain does); a notice sent at once is whole.
-            return item.ProjectedTextPage ?? TextOrTitle(item.Lyrics, item.Title);
+            return item.ProjectedTextPage ?? TextOrTitle(item.Lyrics, item.TitleAsWords);
         }
 
         // 성경 본문은 가사 코드 마커(») 규약을 쓰지 않는다 — 코드 전처리(ExpandNotations)를 건너뛰고,
@@ -376,7 +386,7 @@ public sealed class LiveSessionService : ILiveSessionService
             // for both versions when there are two. Without one (no page layout) the page is a verse.
             return TextOrTitle(item.ProjectedTextPage is { } page
                 ? Data.SongPageLayout.SplitRegions(page).Region1
-                : ComputeBibleBody(item.Lyrics, item.LyricsPageIndex, region2: false), item.Title);
+                : ComputeBibleBody(item.Lyrics, item.LyricsPageIndex, region2: false), item.TitleAsWords);
         }
 
         // "코드 표시" on 이면 가사 위에 코드 줄을 끼운 전처리 가사를, off 면 원시 가사 그대로(무회귀)를 쓴다.

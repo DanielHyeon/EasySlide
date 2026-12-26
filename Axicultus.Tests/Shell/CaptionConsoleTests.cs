@@ -246,7 +246,7 @@ public sealed partial class CaptionConsoleTests
         typeof(CaptionConsole).GetMethod("Changed", flags)!.Invoke(console, null);
         await (Task)typeof(CaptionConsole).GetMethod("SaveAsync", flags)!.Invoke(console, null)!;
         var store = (CaptionRecoveryStore)typeof(CaptionConsole).GetField("_store", flags)!.GetValue(console)!;
-        Assert.Equal("shape:TextBox 3", store.Read((string)typeof(CaptionConsole).GetField("_plan", flags)!.GetValue(console)!)!.Box);
+        Assert.Equal("shape:TextBox 3", store.Read((string)typeof(CaptionConsole).GetField("_plan", flags)!.GetValue(console)!, console.HostApp.Recovery!.Folder)!.Box);
         // On a slide without the chosen box the operator picks the whole text: that is the choice now.
         console.Settings.Boxes.SelectedItem = console.Settings.Boxes.Items.Cast<CaptionBox>().Single(box => box.Key == CaptionDeck.AllTextKey);
         Assert.Equal(CaptionDeck.AllTextKey, session.BoxKey);
@@ -1497,7 +1497,7 @@ public sealed partial class CaptionConsoleTests
             if (expectedSavedDraft != null)
             {
                 store.Dispose(); // Flush the last queued recovery write.
-                Assert.Equal(expectedSavedDraft, store.Read(main.CurrentWorshipListName)!.Draft);
+                Assert.Equal(expectedSavedDraft, store.Read(main.CurrentWorshipListName, main.WorkingFolder)!.Draft);
             }
         }
         finally { directory.Delete(true); }

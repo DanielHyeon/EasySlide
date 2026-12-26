@@ -9,4 +9,5 @@
   <data name="ItemText" xml:space="preserve"><value>내용</value></data>
   <data name="Ok" xml:space="preserve"><value>확인</value></data>
   <data name="Cancel" xml:space="preserve"><value>취소</value></data>
+  <data name="DiscardPrompt" xml:space="preserve"><value>현재 변경 내용이 저장되지 않았습니다. 버리고 닫으시겠습니까?</value></data>
 </root>

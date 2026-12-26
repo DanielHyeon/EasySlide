@@ -277,8 +277,7 @@ public partial class SettingsWindow : Window
     private async void Confirm_Click(object sender, RoutedEventArgs e)
     {
         // Enter on a text field can invoke the default button before LostFocus.
-        if (Keyboard.FocusedElement is TextBox text)
-            text.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        TakeTypedText(Keyboard.FocusedElement);
         if (FindInvalidEditor(this) is FrameworkElement invalid)
         {
             invalid.BringIntoView(); invalid.Focus(); return;
@@ -307,5 +306,13 @@ public partial class SettingsWindow : Window
             MessageBox.Show(this, ex.Message, UiText.Get("SettingsWindow", "SaveOptions"));
         }
         finally { _saving = false; IsEnabled = true; }
+    }
+
+    internal static void TakeTypedText(IInputElement? focused)
+    {
+        if (focused is not TextBox text) return;
+        text.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        // The field of a list one can type in (a font name): the setting is bound to the list, not to the field.
+        (text.TemplatedParent as ComboBox)?.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
     }
 }

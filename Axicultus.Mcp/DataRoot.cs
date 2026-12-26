@@ -93,8 +93,8 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
 
     /// <summary>The WPF app's working folder as its SettingsService gives it: General.WorkingFolder of its settings file;
     /// while that is not saved or is the default (Axicultus under Documents) and the folder on the drive (C:\Axicultus, or
-    /// C:\EasiSlides) is there, that one (ApplyLegacyWorkingFolderFallback; compared as its PathsEqual: full paths, case
-    /// ignored, nothing trimmed off the end). Without a settings file the app has not started yet: its first start takes
+    /// C:\EasiSlides) is there, that one, unless the saved default holds a song database
+    /// (ApplyLegacyWorkingFolderFallback; compared as its PathsEqual: full paths, case ignored, nothing trimmed off the end). Without a settings file the app has not started yet: its first start takes
     /// over an earlier profile's file (WpfProfileUpgrade) or the working folder Axicultuss saved, when that folder is there
     /// (<paramref name="winFormsRoot"/>; LegacySettingsBootstrap), so which folder it will use is not known: refused.</summary>
     internal static string WpfWorkingFolder(string settingsFile, string documents, string drive, string? winFormsRoot = null)
@@ -119,7 +119,7 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
         }
         saved = string.IsNullOrWhiteSpace(saved) ? usual : saved.Trim();
         bool isUsual = System.IO.Path.GetFullPath(saved).Equals(System.IO.Path.GetFullPath(usual), StringComparison.OrdinalIgnoreCase);
-        return Directory.Exists(onDrive) && isUsual ? onDrive : saved;
+        return isUsual && ProductStorage.DriveFolderReplacesDefault(usual, onDrive, File.Exists(settingsFile)) ? onDrive : saved;
     }
 
     /// <summary>A string of the WPF app's settings file (plain values under a section); null when it is not there.</summary>
@@ -317,6 +317,16 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
         catch (JsonException ex) { throw new McpException($"The settings file {SettingsFile} is not valid JSON: {ex.Message}"); }
     }
 
+    /// <summary>Whether the server offers design_draft and design_apply: only where service-prep.json has designTools as JSON
+    /// true. No file, one that cannot be read and any other value ("true", 1) mean off. Read once, when the server starts;
+    /// apart from <see cref="ReadSettings"/>, so a mistyped value never stops the other tools.</summary>
+    public bool DesignToolsOn()
+    {
+        try { return File.Exists(SettingsFile) && JsonSerializer.Deserialize<DesignSwitch>(ReadJson(SettingsFile), McpSettings.Options)?.DesignTools is { ValueKind: JsonValueKind.True }; }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private sealed record DesignSwitch(JsonElement? DesignTools);
 }
 
 /// <summary>Admin\Mcp\service-prep.json (names case-insensitive): the hymn folder (<see cref="Library.HymnFolderName"/>, searched by number

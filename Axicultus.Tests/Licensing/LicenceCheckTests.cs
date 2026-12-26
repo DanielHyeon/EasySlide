@@ -1166,6 +1166,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     [InlineData(false)] // another server gives back a recorded registration
     public async Task ARenewalOfTheOtherProgramJustBeforeARegistrationIsWrittenIsSeen(bool honest)
     {
+        _store = new LicenceStore(_folder.Path) { LockWait = TimeSpan.FromMinutes(1) };
         Keeps();
         long renewed = Issued + 10 * Day;
         string renewal = LicenceOf(renewed, renewed + 21 * Day);

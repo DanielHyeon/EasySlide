@@ -63,6 +63,8 @@ internal static partial class Program
         }
         finally
         {
+            // Its own rows again: a format setting changed with other rows under the list's name saves those as the list (a120).
+            if (_vm.CurrentWorshipListName is { Length: > 0 } name) await _vm.LoadWorshipListAsync(name);
             for (int i = 0; i < keys.Length; i++) settings.Set(keys[i], before[i]);
             settings.Set(AxicultusSettingKeys.LyricsMonitorTitleHeadingFirstScreenOnly, firstOnlyBefore);
             settings.Set(AxicultusSettingKeys.LyricsMonitorRegionDisplay, regionsBefore);

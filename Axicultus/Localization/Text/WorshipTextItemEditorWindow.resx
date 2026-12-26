@@ -9,4 +9,5 @@
   <data name="ItemText" xml:space="preserve"><value>Text</value></data>
   <data name="Ok" xml:space="preserve"><value>OK</value></data>
   <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="DiscardPrompt" xml:space="preserve"><value>The current changes are not saved. Close and lose them?</value></data>
 </root>

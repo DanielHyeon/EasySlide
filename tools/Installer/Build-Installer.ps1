@@ -191,6 +191,8 @@ foreach ($need in 'backgrounds', 'service-prep.json') { if (-not (Test-Path -Lit
 # (ocrFolder, scoreBackgroundFolder and homrFolder may): a PC set up with the other exe alone has no such folder.
 $ownPath = [regex]::Match([IO.File]::ReadAllText((Join-Path $mcpFrom 'service-prep.json')), '[A-Za-z]:(\\\\|/)(Axicultuss?|EasiSlides)\b', 'IgnoreCase')
 if ($ownPath.Success) { throw "$mcpFrom\service-prep.json names a folder under $($ownPath.Value -replace '\\\\', '\'), which is this PC's own: a new PC would be sent to a folder it does not have. Take that setting out (the server finds the apps' own folders without it) and build again" }
+# (a122) The design tools are off on every PC until their review is done: this PC's own switch must not travel with the file.
+if ([IO.File]::ReadAllText((Join-Path $mcpFrom 'service-prep.json')) -match '"designTools"(?!\s*:\s*false\b)') { throw "$mcpFrom\service-prep.json has the setting designTools: a new PC would get the design tools switched on. Take that setting out and build again" }
 robocopy (Join-Path $mcpFrom 'backgrounds') (Join-Path $pkg 'mcpdata\backgrounds') /E /XF *.log *.part /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "copy of $mcpFrom\backgrounds failed (robocopy $LASTEXITCODE)" }
 Copy-Item -LiteralPath (Join-Path $mcpFrom 'service-prep.json') -Destination (Join-Path $pkg 'mcpdata')

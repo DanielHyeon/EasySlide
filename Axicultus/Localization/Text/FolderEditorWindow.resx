@@ -24,4 +24,5 @@
   <data name="NameRequired" xml:space="preserve"><value>Enter a folder name.</value></data>
   <data name="NameTaken" xml:space="preserve"><value>A folder with this name already exists. Enter another name.</value></data>
   <data name="NoFreeFolder" xml:space="preserve"><value>There is no room for a new folder: there can be up to 40 folders. Set a folder with no songs to 'not in use' and try again.</value></data>
+  <data name="SaveChangesPrompt" xml:space="preserve"><value>Do you wish to save the changes you have made to {0}?</value></data>
 </root>

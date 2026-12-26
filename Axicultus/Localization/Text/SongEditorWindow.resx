@@ -128,4 +128,5 @@
   <data name="StatusNotations" xml:space="preserve"><value>Chord notation</value></data>
   <data name="PlainLyrics" xml:space="preserve"><value>Plain lyrics</value></data>
   <data name="NoLyrics" xml:space="preserve"><value>No lyrics</value></data>
+  <data name="SaveChangesPrompt" xml:space="preserve"><value>Do you wish to save the changes you have made to {0}?</value></data>
 </root>

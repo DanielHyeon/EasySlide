@@ -628,6 +628,36 @@ public sealed class WorshipListDropLineTests
         Raise(panel, DragDrop.DropEvent, File("x.mp4"), 30);
     });
 
+    // a125: the press selects the row, which then takes its file's text; the drag must carry a row of the list.
+    [Fact]
+    public void ARowWhoseTextFileChangedIsDroppedWhereTheLineIs() => StaHelper.RunOnSta(() =>
+    {
+        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".txt");
+        System.IO.File.WriteAllText(file, "new");
+        using var sut = MainViewModelTests.CreateSut(seedSampleQueue: false);
+        sut.LoadQueue("ABC".Select(t => new LiveQueueItem(t.ToString(), t.ToString(), LiveItemKinds.Notice) { ContentPath = t == 'B' ? file : null, Lyrics = "old" }));
+        var panel = Shown(sut);
+        using var window = MessageOnlyParent(panel, 500);
+        try
+        {
+            panel.PressAt(new Point(20, Rows(panel)[1].Top + 5));
+            ((ListViewItem)panel.QueueList.ItemContainerGenerator.ContainerFromIndex(1)).RaiseEvent(
+                new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+            Mouse.Capture(null);
+            Pump();
+            panel.UpdateLayout();
+            panel.QueueList.SelectedIndex.Should().Be(1);
+            sut.Queue[1].Lyrics.Should().Be("new");
+
+            var data = panel.BeginRowDrag();
+            double y = Rows(panel)[2].Top + 0.75 * Rows(panel)[2].Height;
+            Raise(panel, DragDrop.DragOverEvent, data, y);
+            Raise(panel, DragDrop.DropEvent, data, y);
+            Order(sut).Should().Be("ACB");
+        }
+        finally { System.IO.File.Delete(file); }
+    });
+
     private const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrst";
 
     private static HwndSource MessageOnlyParent(WorshipListPanel panel, double height, int x = 0, int y = 0)
@@ -655,8 +685,11 @@ public sealed class WorshipListDropLineTests
     }
 
     // The press as the window delivers it: the list's preview handler, then the row takes the focus and the selection.
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetKeyboardState(byte[] keys);
+
     private static DataObject Press(WorshipListPanel panel, int index, double y)
     {
+        SetKeyboardState(new byte[256]); // (this thread's view: the user may hold the real button, which would start a drag here)
         panel.PressAt(new Point(20, y));
         var row = (ListViewItem)panel.QueueList.ItemContainerGenerator.ContainerFromIndex(index);
         row.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });

@@ -107,6 +107,7 @@ internal static partial class Program
     private static readonly Dictionary<object, long> FirstSeen = new();
     private static int _holdMs = 1300;
     private static string _dialogPolicy = "cancel";
+    private static int _dialogs; // message boxes seen so far
     private const string IsolatedMarker = ".axicultus-isolated";
     private static string _work = "";
     private static int _panelWidth; // a118: the item settings panel's saved width the run starts with (0: the default)
@@ -185,6 +186,12 @@ internal static partial class Program
         ["a086b"] = A086Kept,
         ["a117"] = A117Phase,
         ["a118"] = A118Phase,
+        ["a120set"] = A120Set,
+        ["a120kept"] = A120Kept, // (the next run, with -KeepState)
+        ["a121"] = A121Phase,
+        ["a124"] = A124Phase,
+        ["a124ppt"] = A124PowerPointPhase,
+        ["a127"] = A127Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
@@ -435,6 +442,7 @@ internal static partial class Program
             if (!FirstSeen.TryGetValue(h, out var seen))
             {
                 FirstSeen[h] = now;
+                lock (Gate) _dialogs++;
                 var parts = new List<string>();
                 EnumChildWindows(h, (c, _) =>
                 {
@@ -450,7 +458,7 @@ internal static partial class Program
             }
             if (now - seen < 700) return true;
             FirstSeen.Remove(h);
-            int[] order = _dialogPolicy == "yes" ? [6, 1, 7, 2] : [2, 7, 1, 6];
+            int[] order = _dialogPolicy switch { "yes" => [6, 1, 7, 2], "no" => [7, 2, 1, 6], _ => [2, 7, 1, 6] };
             foreach (var id in order)
             {
                 if (GetDlgItem(h, id) != IntPtr.Zero)

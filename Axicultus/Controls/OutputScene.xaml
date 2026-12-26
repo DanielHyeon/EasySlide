@@ -76,18 +76,6 @@
                    Visibility="{Binding BackgroundImageVisibility}"
                    IsHitTestVisible="False" />
 
-        <Border Grid.Row="0"
-                MinHeight="36"
-                Background="{Binding LyricsAlertBackgroundBrush}"
-                Visibility="{Binding LyricsAlertVisibility}">
-            <TextBlock Text="{Binding LyricsAlertText}"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       Style="{StaticResource Type.Caption.Style}"
-                       FontSize="{DynamicResource Type.Output.Caption.FontSize}" FontFamily="{StaticResource Font.Output}"
-                       Foreground="{Binding LyricsAlertForegroundBrush}" />
-        </Border>
-
         <!-- The back layer of a two-layer transition (the old frame); shown by the code-behind for the concave shapes only. -->
         <Image Grid.Row="1"
                x:Name="PreviousLayer"
@@ -101,7 +89,8 @@
             <!-- The live content picture (a PowerPoint slide's thumbnail) at Scene.ContentPlacement; clipped to its row during a transition. -->
             <Viewbox Visibility="{Binding ContentVisibility}" IsHitTestVisible="False" Stretch="Uniform">
                 <Canvas Width="{Binding Scene.Viewport.Width}" Height="{Binding Scene.Viewport.Height}" ClipToBounds="True">
-                    <Image Source="{Binding ContentImageSource}"
+                    <Image x:Name="ContentPicture"
+                           Source="{Binding ContentImageSource}"
                            Canvas.Left="{Binding ContentLeft}"
                            Canvas.Top="{Binding ContentTop}"
                            Width="{Binding ContentWidth}"
@@ -436,6 +425,26 @@
                                             Style="{StaticResource PanelOutlinedTextStyle}" />
             </Border>
         </Grid>
+
+        <!-- A Fade: the old picture (background and content) over the new one, getting transparent (a124, OutputWindow). Under the
+             alert row, the status band, the caption and the black. -->
+        <Decorator Grid.Row="0"
+                   Grid.RowSpan="3"
+                   x:Name="FadeLayer"
+                   Visibility="Collapsed"
+                   IsHitTestVisible="False" />
+
+        <Border Grid.Row="0"
+                MinHeight="36"
+                Background="{Binding LyricsAlertBackgroundBrush}"
+                Visibility="{Binding LyricsAlertVisibility}">
+            <TextBlock Text="{Binding LyricsAlertText}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Style="{StaticResource Type.Caption.Style}"
+                       FontSize="{DynamicResource Type.Output.Caption.FontSize}" FontFamily="{StaticResource Font.Output}"
+                       Foreground="{Binding LyricsAlertForegroundBrush}" />
+        </Border>
 
         <Grid Grid.Row="2" x:Name="CameraPanelHost">
         <Grid MinHeight="{Binding PanelBandHeight}" TextElement.FontFamily="{Binding PanelFontFamily}"

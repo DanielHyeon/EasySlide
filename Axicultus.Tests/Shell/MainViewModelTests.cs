@@ -2090,28 +2090,28 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task UpdateSelectedTextQueueItem_ReplacesBibleContent_AndRepublishesLive()
+    public async Task UpdateSelectedTextQueueItem_ReplacesTypedText_AndRepublishesLive()
     {
         var sut = CreateSut(seedSampleQueue: false);
-        var bible = new LiveQueueItem("bible:gen1", "창세기 1:1", LiveItemKinds.Bible)
+        var typed = new LiveQueueItem("text:gen1", "창세기 1:1", LiveItemKinds.Notice)
         {
             Lyrics = "태초에 하나님이 천지를 창조하시니라",
         };
-        sut.LoadQueue([bible]);
-        sut.SelectedItem = bible;
+        sut.LoadQueue([typed]);
+        sut.SelectedItem = typed;
         await sut.GoLiveCommand.ExecuteAsync(null);
         sut.Session.Current.CurrentItemBodyText.Should().Be("태초에 하나님이 천지를 창조하시니라");
 
         var changed = sut.UpdateSelectedTextQueueItem("창세기 1:1-2", "땅이 혼돈하고 공허하며");
 
         changed.Should().BeTrue();
-        sut.Queue[0].Should().NotBeSameAs(bible, "LiveQueueItem is immutable, so the selected row should be replaced");
+        sut.Queue[0].Should().NotBeSameAs(typed, "LiveQueueItem is immutable, so the selected row should be replaced");
         sut.SelectedItem.Should().BeSameAs(sut.Queue[0]);
         sut.SelectedItem!.Title.Should().Be("창세기 1:1-2");
         sut.SelectedItem.Lyrics.Should().Be("땅이 혼돈하고 공허하며");
         sut.PreviewLyricsText.Should().Be("땅이 혼돈하고 공허하며");
         sut.OutputItem.Should().BeSameAs(sut.Queue[0], "prepared/live Output item should track the edited row");
-        sut.Session.Current.CurrentItemBodyText.Should().Be("땅이 혼돈하고 공허하며", "editing the live Bible row should refresh Output immediately");
+        sut.Session.Current.CurrentItemBodyText.Should().Be("땅이 혼돈하고 공허하며", "editing the live row should refresh Output immediately");
         sut.StatusText.Should().Contain("예배 순서 항목 갱신");
     }
 
@@ -2522,7 +2522,7 @@ public partial class MainViewModelTests
         await sut.LoadWorshipListAsync("Order");
         sut.CurrentSessionNotes.Should().Be("edited");
         sut.SessionNotesEditor.SetNotes("Order", "").Should().BeTrue();
-        await sut.SaveWorshipListAsync("Copy");
+        await sut.SaveWorshipListAsync("Copy", _ => true);
         await sut.LoadWorshipListAsync("Copy");
         sut.CurrentSessionNotes.Should().BeEmpty();
         await sut.OpenLegacySessionAsync("Copy", xml, importCopy: true);
@@ -4250,15 +4250,17 @@ public partial class MainViewModelTests
     public void AddTextFileItem_UsesFileNameTitleAndParagraphPages()
     {
         var sut = CreateSut(seedSampleQueue: false);
+        // No such file: a picked row reads its file (a125), and a test must not read a real one.
+        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "★★★사도신경★★★.txt");
 
         var item = sut.AddTextFileItem(
-            @"D:\예배자료\주일예배\★★★사도신경★★★.txt",
+            file,
             "신앙 고백\n(사도신경)\n\n나는 전능하신\n아버지 하나님,\n천지의 창조주를\n믿습니다.");
 
         item.Should().NotBeNull();
         item!.Title.Should().Be("★★★사도신경★★★.txt");
         item.Kind.Should().Be(LiveItemKinds.Notice, "목록 분류는 기존 텍스트/공지 계열을 유지한다");
-        item.ContentPath.Should().Be(@"D:\예배자료\주일예배\★★★사도신경★★★.txt");
+        item.ContentPath.Should().Be(file);
         sut.LyricsPageCount.Should().Be(2, "외부 .txt는 WinForms T 항목처럼 빈 줄 기준 단락 단위로 선택되어야 한다");
         sut.PreviewLyricsPages.Select(page => page.BodyText).Should().Equal(
             "신앙 고백\n(사도신경)",
@@ -8253,6 +8255,7 @@ public partial class MainViewModelTests
         sut.ActiveSlideTransitionKind.Should().Be(LyricsTransitionKind.WipeUp, "인스펙터 표시도 동기화");
 
         // 다른 경로(설정 직접 변경)도 RefreshActiveAppearance 로 따라간다.
+        settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionName, "Zoom Out"); // the name decides (a124)
         settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionKind, LyricsTransitionKind.ZoomOut);
         sut.ActiveSlideTransitionKind.Should().Be(LyricsTransitionKind.ZoomOut);
     }
@@ -8788,6 +8791,20 @@ public partial class MainViewModelTests
 
         sut.StatusText.Should().Contain("찾을 수 없");
         sut.AppearanceTemplateNames.Should().NotContain("사라질것", "적용 실패 시 목록 새로고침");
+    }
+
+    [Fact]
+    public async Task DeleteAppearanceTemplate_WhenTheFileCannotBeDeleted_SaysSoAndKeepsTheTemplate()
+    {
+        var store = new InMemoryAppearanceTemplateStore { DeleteFailure = new IOException("in use") };
+        var sut = CreateSut(appearanceTemplates: store);
+        sut.NewAppearanceTemplateName = "주일";
+        await sut.SaveAppearanceTemplateCommand.ExecuteAsync(null);
+
+        sut.DeleteAppearanceTemplateCommand.Execute(null);
+
+        sut.StatusText.Should().Be("in use");
+        sut.AppearanceTemplateNames.Should().Contain("주일");
     }
 
     [Fact]
@@ -14511,7 +14528,13 @@ public partial class MainViewModelTests
 
         public IReadOnlyList<string> ListNames() => _store.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToArray();
 
-        public void Delete(string name) => _store.Remove(name.Trim());
+        public Exception? DeleteFailure { get; init; }
+
+        public void Delete(string name)
+        {
+            if (DeleteFailure is not null) throw DeleteFailure;
+            _store.Remove(name.Trim());
+        }
     }
 
     // 렌더 실패만 내는 스텁(대부분 테스트는 PPT 렌더 성공이 필요 없음 — 실패 시 타이틀 송출 경로).
