@@ -606,13 +606,16 @@ public sealed class OutputTransitionTests : IDisposable
         Assert.True(screen.Opacity < 1);
     });
 
-    // The app's own commands. The clip is unloaded before the next item is sent, and under it lies the item's title in large
-    // letters, which the audience has never seen.
+    // The app's own commands. A clip that plays is unloaded before the next item is sent; one that is paused or stopped is set
+    // aside, which hides it (a128). What lay under it the audience has never seen.
     [Theory]
-    [InlineData(false, "Fade")]
-    [InlineData(true, "Fade")]
-    [InlineData(false, "Cross")]
-    public void AfterAVideoItsItemsTitleIsNotTheOldPicture_AndTheChangeAfterThatKeepsTheOldFrame(bool paused, string item) => OnScreen(2000, screen =>
+    [InlineData("playing", "Fade")]
+    [InlineData("paused", "Fade")]
+    [InlineData("stopped", "Fade")]
+    [InlineData("playing", "Cross")]
+    [InlineData("paused", "Cross")]
+    [InlineData("stopped", "Cross")]
+    public void AfterAVideoItsItemsTitleIsNotTheOldPicture_AndTheChangeAfterThatKeepsTheOldFrame(string state, string item) => OnScreen(2000, screen =>
     {
         System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var bridge = new AttachableMediaPlaybackBackend();
@@ -635,19 +638,33 @@ public sealed class OutputTransitionTests : IDisposable
         var player = (MediaElement)screen.Part<Border>("MediaHost").Child;
         for (int i = 0; i < 100 && !player.HasVideo; i++) Screen.Wait(50);
         Assert.True(player.HasVideo, "the clip runs");
-        if (paused) playback.Pause();
+        if (state == "paused") playback.Pause(); else if (state == "stopped") playback.Stop();
         screen.WaitForTheEnd();
-        bool unloadedFirst = false;
-        screen.Output.SceneChanging += (_, _) => unloadedFirst |= player.Source is null;
+        var host = screen.Part<Border>("MediaHost");
+        Assert.Equal(Visibility.Visible, host.Visibility);
+        // (unloaded, the selected row's clip is loaded again at once, and hidden: it is not looked at by the player's source)
+        bool unloaded = false, unloadedFirst = false;
+        playback.PlaybackChanged += (_, e) => unloaded |= e.Snapshot.State == MediaPlaybackState.Empty;
+        screen.Output.SceneChanging += (_, _) => unloadedFirst |= unloaded;
         shell.NextOutputItemCommand.Execute(null);
         Assert.Equal("next", session.Current.CurrentItemTitle);
-        Assert.True(unloadedFirst);
+        Assert.Equal(state == "playing", unloadedFirst);
+        Assert.Equal(Visibility.Hidden, host.Visibility);
         Assert.True(screen.OldFrameIsEmpty);
 
         // The clip has gone: what is on the screen now is the next change's old frame again.
         screen.WaitForTheEnd();
         screen.Output.ApplySession(Slide("deck", Screen.Red));
         Assert.False(screen.OldFrameIsEmpty);
+
+        // Back on the clip's row: the old frame is what was on the screen last.
+        screen.WaitForTheEnd();
+        shell.PreviousOutputItemCommand.Execute(null);
+        Assert.Equal("v", session.Current.CurrentItemId);
+        Assert.Equal(Visibility.Visible, host.Visibility);
+        Assert.False(screen.OldFrameIsEmpty);
+        var old = screen.Pixel(3, 3);
+        Assert.True(old is { R: > 150, G: < 90, B: < 60 }, $"{old}");
     }, item: item);
 
     // From a slide to a clip the slide is what was on the screen; a sound without a picture hides no slide.

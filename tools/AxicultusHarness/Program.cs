@@ -191,6 +191,7 @@ internal static partial class Program
         ["a121"] = A121Phase,
         ["a124"] = A124Phase,
         ["a124ppt"] = A124PowerPointPhase,
+        ["a124clip"] = A124ClipPhase,
         ["a127"] = A127Phase,
         ["a128"] = A128Phase,
         ["a128f"] = A128FailPhase,
