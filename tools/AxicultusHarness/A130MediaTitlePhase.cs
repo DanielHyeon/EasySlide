@@ -95,7 +95,7 @@ internal static partial class Program
         // (the first reading is the screen before the step)
         long stood = Enumerable.Range(1, Math.Max(0, seen.Count - 2)).Where(i => seen[i].Letters > 0).Sum(i => seen[i + 1].At - seen[i].At);
         string all = string.Join(" | ", names.Select(n => n.Length == 0 ? "none" : n));
-        Log("A130", $"NOTE {what}: letters in the middle {stood} of {seen[^1].At} ms ({seen.Count} readings, at the end {seen[^1].Letters} points); names: {all}; media {_vm.Media.State} {_vm.Media.MediaType}, live {_vm.Session.Current.State} {_vm.Session.Current.CurrentItemKind}, output {(OutputWin() is null ? "closed" : "open")}");
+        Log("A130", $"NOTE {what}: letters in the middle {stood} of {seen[^1].At} ms ({seen.Count} readings, before {seen[0].Letters}, at the end {seen[^1].Letters} points); names: {all}; media {_vm.Media.State} {_vm.Media.MediaType}, live {_vm.Session.Current.State} {_vm.Session.Current.CurrentItemKind}, output {(OutputWin() is null ? "closed" : "open")}");
         using var small = new Bitmap(columns, rows);
         for (int i = 0; i < columns * rows; i++) small.SetPixel(i % columns, i / columns, Color.FromArgb(unchecked((int)0xFF000000) | pixels[i]));
         small.Save(Path.Combine(Directory.CreateDirectory(Path.Combine(_logDirectory, "a130")).FullName, string.Join('_', what.Split(Path.GetInvalidFileNameChars())) + ".png"));
@@ -149,8 +149,8 @@ internal static partial class Program
             {
                 string with = panel ? "(panel) " : "(no panel) ";
                 settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, panel);
-                // Live before each row: a row without a word, so that no letter is left over.
-                var empty = Row("esw:T:a130-empty", "a130 empty", LiveItemKinds.Notice, "");
+                // Live before each row: a row of a file that is gone, so that no letter is left over (a typed row's title is its words).
+                var empty = Row("esw:T:a130-empty", "a130 empty", LiveItemKinds.Notice, "", gone + "a130 empty.txt");
                 _vm.LoadQueue([empty, .. media.Select(m => m.Row), .. others.Select(o => o.Row)]);
                 _vm.SelectedItem = _vm.Queue[0];
                 await Settle(500);
