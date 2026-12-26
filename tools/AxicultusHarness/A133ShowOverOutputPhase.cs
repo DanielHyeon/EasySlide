@@ -418,14 +418,15 @@ internal static partial class Program
             A133(topmost < 400, $"the output moved to the operator's monitor during a deck: a topmost show window was last seen at {topmost} ms of 2500 ({count} readings); {A133State()}");
             Log("A133", $"NOTE there: status \"{_vm.StatusText}\"; the audience's monitor differs {A128Changed(A128Read(screen), before):P1} from before; its windows, top first: {WindowsOver(screen)}; the operator's monitor: {WindowsOver(System.Windows.Forms.Screen.FromHandle(operatorWindow).Bounds)}");
             nint moved = A133Show()!.Handle;
+            A133(A133IsOver(operatorWindow, moved), "there the operator window is over the show");
             // Windows moves the windows of a display that is gone to one that is left; here the show is moved there by hand.
             var there = A128Place(output);
             Axicultus.Interop.DesktopPixels.Place(moved, there.Left, there.Top, there.Width, there.Height);
             (topmost, count) = await Topmost(1500);
-            A133(topmost < 0 && A133IsOver(A133Output(), moved), $"the show moved there too: it lies under the output window and is not topmost ({count} readings); {A133State()}");
+            A133(topmost < 0 && A133IsOver(A133Output(), moved) && A133IsOver(operatorWindow, moved), $"the show moved there too: it lies under the output window and the operator window and is not topmost ({count} readings); {A133State()}");
             _vm.SelectedOutputDisplay = away;
             (topmost, count) = await Topmost(1500);
-            A133(topmost < 400 && A133IsOver(A133Output(), operatorWindow), $"only the output is back: the show on the operator's monitor is not raised, last topmost at {topmost} ms; status \"{_vm.StatusText}\"; {A133State()}");
+            A133(topmost < 400 && A133IsOver(A133Output(), operatorWindow) && A133IsOver(operatorWindow, moved), $"only the output is back: the show on the operator's monitor is not raised and lies under the operator window ({A133IsOver(operatorWindow, moved)}), last topmost at {topmost} ms; status \"{_vm.StatusText}\"; {A133State()}");
             Axicultus.Interop.DesktopPixels.Place(moved, screen.Left, screen.Top, screen.Width, screen.Height);
             await Idle(1500);
             Over("the show is back on the output's monitor too");
@@ -488,7 +489,7 @@ internal static partial class Program
             await Exec("GoLiveCommand", null, 500);
             await Shown(deck2);
             A133(A133Show() is { Handle: not 0, Topmost: false } single && !OfficeLib.PowerPoint.IsTopMostWindow(single.Handle) && !OfficeLib.PowerPoint.IsTopMostWindow(A133Output()),
-                $"output on the operator's monitor: nothing is topmost; {A133State()}");
+                $"output on the operator's monitor: nothing is topmost; the show over the operator window {A133IsOver(A133Show()?.Handle ?? 0, operatorWindow)}; {A133State()}");
             await Exec("StopLiveCommand", null, 3000);
             if (OutputWin() is not null && _vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1500);
         }
