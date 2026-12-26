@@ -52,15 +52,16 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 - The live video fails while another clip waits: the page's play and restart buttons play the one that waits.
 - While only the order may be sent (licence, days of grace), a previewed file from outside the order never waits; the selected row's clip does.
 - The live row's media options, changed while its video is not played or stopped, apply when the row is selected again (every edit does that); the file is not opened again, the picture and the place stay. While it plays or is paused they do not, as on main.
-- The clip that waits when the show ends, also a file from the media tab, is loaded then.
+- The clip that waits when the show ends, also a file from the media tab, is loaded then, if the sent video was not played or was stopped (paused and set aside: see the known case below).
 - While it is paused or plays on its live row, the page and its play button stay the live video's, as on main. Once it is set aside, the clip that is selected waits and the page is that one's; back on its row the page is its own again.
 - Let go: another media row goes live or another clip is played; another media row or file is selected or previewed while it is set aside (also by F11 when the next row is one); the page's stop button while it is set aside paused; its row is not in the list (removed, another list opened, or it was sent from outside the list) and another item is live; the end of the show (also by closing the output window). Without a show a closed window changes nothing, as on main. After the show the selected row is loaded as on main.
 - A video that was played and is set aside keeps its file open until it is let go: nobody can write over the file meanwhile. There is no timer.
 - A sound file and a camera are as on main and as a129 fixed them.
 - A clip played over a live row without being sent stands still when it is paused there, as on main, and is unloaded when another row goes live. A notice does not take it down, as on main: it lies over the notice until it is stopped. Known, not changed; a question for the user.
+- The sent video is paused and set aside, a file from the media tab waits, and the show ends: the file is forgotten and the selected row's clip is loaded. The end of the show stops the paused video first, which unloads it and clears the clip that waits. No loss against main, where a paused video kept the player and the file was never taken up. Known, not changed.
 - A video that plays goes on over a notice, and over an item whose own media is the same file, as on main. Paused there it stands still, and Space goes on: from the moment the other item is live it is no longer its row's (`SettleSentVideo`).
 - Paused in the output monitor's own player and sent or refreshed, the live video is loaded anew in the output window, as on main: only that takes the player's window down.
-- Reviewed twice (bcdb8fd1: J1 to J8; 59cad0bb: K1 to K6); the fixes of the second review are not reviewed yet. Only the named test classes of the changed part were run. The whole suite was not run.
+- Reviewed three times (bcdb8fd1: J1 to J8; 59cad0bb: K1 to K6; 481de490: MERGE with two LOW findings, closed by the known case above and a test of the media page's bindings). Only the named test classes of the changed part were run. The whole suite was not run.
 - Harness: phase `a128j` (song and deck, H.264 and AVI, paused and stopped), `a128p`, `a128f` path `paused`.
 
 ## Join with a124 (done)

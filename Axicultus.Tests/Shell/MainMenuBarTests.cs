@@ -2339,6 +2339,22 @@ public class MainMenuBarTests
     public void MediaControls_BindStateDrivenSymbols(string binding)
         => Xaml.Should().Contain(binding, $"{binding} 상태 구동 아이콘 바인딩이 있어야 함");
 
+    // a128: the media page is about the clip that waits; the members without "Page" are the live video's.
+    [Theory]
+    [InlineData("Text=\"{Binding Media.PageStatusText}\"")]
+    [InlineData("Text=\"{Binding Media.PageSource}\"")]
+    [InlineData("Text=\"{Binding Media.PagePositionText, Mode=OneWay}\"")]
+    [InlineData("Text=\"{Binding Media.PageDurationText, Mode=OneWay}\"")]
+    [InlineData("Command=\"{Binding Media.PagePlayCommand}\"")]
+    [InlineData("Command=\"{Binding Media.PageRestartCommand}\"")]
+    [InlineData("Command=\"{Binding Media.PageStopCommand}\"")]
+    [InlineData("Command=\"{Binding Media.PageToggleMuteCommand}\"")]
+    [InlineData("Command=\"{Binding Media.PageToggleRepeatCommand}\"")]
+    [InlineData("IsChecked=\"{Binding Media.PageIsMuted, Mode=OneWay}\"")]
+    [InlineData("IsChecked=\"{Binding Media.PageIsRepeatEnabled, Mode=OneWay}\"")]
+    public void MediaPage_IsBoundToItsOwnMembers(string binding)
+        => Xaml.Should().Contain(binding);
+
     [Theory]
     // 아이콘 버튼은 스크린리더가 읽을 한국어 접근성 이름이 반드시 남아 있어야 한다(아이콘만 버튼의 전제).
     [InlineData("되감기")]
