@@ -56,6 +56,28 @@ public class MediaPlaybackServiceTests
     }
 
     [Fact]
+    public void AStoppedLiveClip_IsLoadedForTheOutputMonitorsPlayer_AndNotAgainForItsOwn()
+    {
+        var backend = new FakeMediaPlaybackBackend();
+        var playback = new MediaPlaybackService(backend);
+        playback.Load(DefaultRequest());
+        playback.MarkSent("row");
+        playback.Play();
+        playback.Stop();
+        backend.Commands.Clear();
+
+        playback.Load(DefaultRequest());
+        playback.Load(DefaultRequest()); // (it is still a stopped clip: the second time is as the first)
+        Assert.DoesNotContain(backend.Commands, command => command.StartsWith("Load"));
+        Assert.Equal(MediaPlaybackState.Stopped, playback.Current.State);
+
+        playback.Play();
+        playback.Stop();
+        playback.Load(DefaultRequest() with { PlayerDisplay = Axicultus.Wpf.Shell.OutputDisplay.PrimaryFallback });
+        Assert.Contains(backend.Commands, command => command.StartsWith("Load"));
+    }
+
+    [Fact]
     public void StandaloneFile_EndOfNonRepeatingClipReleasesTheAudiencePlayer()
     {
         using var playback = new MediaPlaybackService(new FakeMediaPlaybackBackend());

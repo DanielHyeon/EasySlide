@@ -55,6 +55,9 @@ public class DirectShowVideoTests
             backend.Load(clip);
             Assert.False(backend.TryFileFallback(clip with { Source = "previous.avi" }, TimeSpan.Zero, out _));
             Assert.True(backend.TryFileFallback(clip, TimeSpan.Zero, out string? error), error);
+            backend.SetSeen(false);
+            backend.SetSeen(true);
+            Assert.Null(element.Source); // (a128: the element does not take the file back)
             var graph = Assert.IsType<DirectShowVideo>(backend.FileGraph);
             var elapsed = Stopwatch.StartNew();
             var clock = graph.ReadClock();

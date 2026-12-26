@@ -7599,6 +7599,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (Media.State == MediaPlaybackState.Stopped && IsShowRunning && _output.Current.IsOpen
                 && Media.HasFilePlayback && !Media.HasSoundFile && !IsLiveItemsOwnClip) Media.Unload();
             else LoadSelectedMediaAgain();
+            if (Media.State == MediaPlaybackState.Playing && OutputItem is { } live) MarkSentMedia(live);
             // Whichever button or key started it: a sound file shows nothing else of itself.
             if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile)
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));
@@ -7621,11 +7622,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Media that plays is not replaced by a list selection (ApplySelectedItemContentAsync). Once it is stopped
     // outside a show, the transport belongs to the selected row again; in a show it stays with the live item.
     // a116: output media leaves nothing loaded when it ends, so the selected row is loaded then, in a show too, and the
-    // preview's play button works at once. Not a video while the audience window is open: its first picture would show there.
+    // preview's play button works at once. (a128: the audience does not see it, so a video too while their window is open.)
     private void LoadSelectedMediaAgain()
     {
         if (SelectedItem is not { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path } row) return;
-        if ((Media.State == MediaPlaybackState.Empty && (!_output.Current.IsOpen || InferMediaType(path) == "Audio"))
+        if (Media.State == MediaPlaybackState.Empty
             || (Media.State == MediaPlaybackState.Stopped && !IsShowRunning && !string.Equals(Media.Source, path, StringComparison.OrdinalIgnoreCase)))
             Media.Load(GetItemMediaRequest(row, path));
     }
@@ -7990,6 +7991,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LiveTransposeSemitones = 0;
         FollowLiveItemMedia(projection);
         _session.UpdateHiddenContent(ResolveLiveProjection(projection, OutputPowerPoint), monitorName);
+        MarkSentMedia(projection);
         _telemetry.Record(commandId, succeeded: true, $"{prepared.Title} (hidden)");
         return true;
     }
@@ -8904,6 +8906,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         FollowLiveItemMedia(projection);
         _session.GoLive(ResolveLiveProjection(projection, OutputPowerPoint), display.Name);
+        MarkSentMedia(projection);
         return StartPowerPointSlideShowForLiveAsync(projection, GetPowerPointOutputMonitorName(display));
     }
 
@@ -8924,6 +8927,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Media.Load(GetItemMediaRequest(projection, path));
         else
             Media.Unload();
+    }
+
+    // a128: the clip in the output window is this media row's own, and the row was sent or its clip played: the window shows it
+    // from now on, as long as the row is live. (OutputWindow.UpdateClipShown)
+    private void MarkSentMedia(LiveQueueItem live)
+    {
+        if (IsMediaItem(live) && IsOutputMediaOf(live)) Media.MarkSent(live.Id);
     }
 
     // True when the media in the output window is the one this item plays (its file, its assigned media or

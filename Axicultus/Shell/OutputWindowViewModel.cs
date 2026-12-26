@@ -1043,6 +1043,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     internal OutputWindowState Output => _output;
 
+    internal string LiveItemId => _session.CurrentItemId;
+
     // a075: the output window's size in DIP (its placement's pixels at its display's scale). The main window's pictures
     // and the next slides' thumbnails lay the scene out at this size, so their lines break as the output's do.
     // shortcut: a windowed output's frame is not taken off; upgrade if a windowed output must match too.
