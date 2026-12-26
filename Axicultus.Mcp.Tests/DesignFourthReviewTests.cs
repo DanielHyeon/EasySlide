@@ -378,7 +378,7 @@ public sealed partial class DesignTests
             foreach (var (from, draft) in new[] { (plain, letters), (none, letters), (letters, plain), (letters, none) })
             {
                 string message = Refusal(from, draft);
-                Assert.True(message.Contains(where is "layout" ? "산소망 예배" : $"[bullet \"{sign}\" at ", StringComparison.Ordinal) && message.Contains(Rule, StringComparison.Ordinal), $"{where} {sign}: {message}");
+                Assert.True(message.Contains(where is "layout" ? "산소망 예배" : $"[bullet \"{sign}\" (U+", StringComparison.Ordinal) && message.Contains(Rule, StringComparison.Ordinal), $"{where} {sign}: {message}");
             }
             Assert.Empty(Told(letters, DesignDecks.Redesigned(letters)));
         }
@@ -400,9 +400,9 @@ public sealed partial class DesignTests
         foreach (var (font, sign) in new[] { ("Wingdings", "ü"), ("Wingdings", "Ø"), ("Wingdings", "q"), ("Wingdings", "§"), ("WINGDINGS", "v"), ("Wingdings 2", "P"), ("Wingdings 3", "a"), ("Webdings", "a") })
         {
             byte[] round = Bulleted(where, Round), none = Bulleted(where, "<a:buNone/>"), gallery = Bulleted(where, In(font, sign));
-            string named = $"'{sign} ({(font == "WINGDINGS" ? "Wingdings" : font)})'";
-            string Line(string was, string now) => $"] bullets changed: 1{there}, to or from a sign of a symbol font (text \"{text}\": {was} before, {now} now)";
-            foreach (var (from, draft, line) in new[] { (round, gallery, Line("'•'", named)), (gallery, round, Line(named, "'•'")), (none, gallery, Line("none", named)), (gallery, none, Line(named, "none")) })
+            string named = $"'{sign} (U+{(int)sign[0]:X4}, {(font == "WINGDINGS" ? "Wingdings" : font)})'";
+            string Line(string was, string now) => $"] bullets changed: 1{there} (text \"{text}\": {was} before, {now} now)";
+            foreach (var (from, draft, line) in new[] { (round, gallery, Line("'• (U+2022)'", named)), (gallery, round, Line(named, "'• (U+2022)'")), (none, gallery, Line("none", named)), (gallery, none, Line(named, "none")) })
                 Assert.All(Told(from, draft).DefaultIfEmpty(""), one => Assert.EndsWith(line, one));
             Assert.Empty(Told(gallery, DesignDecks.Redesigned(gallery)));
         }
@@ -412,9 +412,9 @@ public sealed partial class DesignTests
     public void EveryChangedSymbolBulletCounts()
     {
         byte[] Three(string bullet) => HiddenDrafts.InTree(original, HiddenDrafts.Sp(71, "첫째", 1_800_000, after: HiddenDrafts.Line("둘째") + HiddenDrafts.Line("셋째")).Replace("<a:p>", $"<a:p>{RuledDrafts.Sign(bullet)}"));
-        Assert.Contains("bullets changed: 3, ", Assert.Single(Told(Three(Round), Three(In("Wingdings")))));
-        Assert.Contains("'ü (Wingdings)' before, 'ü (Webdings)' now", Assert.Single(Told(Three(In("Wingdings")), Three(In("Webdings")))));
-        Assert.Contains("'§ (Wingdings)' before, '§' now", Assert.Single(Told(Three(In("Wingdings", "§")), Three(In("Arial", "§")))));
+        Assert.Contains("bullets changed: 3 ", Assert.Single(Told(Three(Round), Three(In("Wingdings")))));
+        Assert.Contains("'ü (U+00FC, Wingdings)' before, 'ü (U+00FC, Webdings)' now", Assert.Single(Told(Three(In("Wingdings")), Three(In("Webdings")))));
+        Assert.Contains("'§ (U+00A7, Wingdings)' before, '§ (U+00A7)' now", Assert.Single(Told(Three(In("Wingdings", "§")), Three(In("Arial", "§")))));
     }
 
     // Only the name of the font says it: in any other font the audience reads the letter.
@@ -431,7 +431,7 @@ public sealed partial class DesignTests
     {
         byte[] letter = Bulleted("slide", In(font, "o", more)), sign = Bulleted("slide", In("Wingdings", "o"));
         foreach (var (from, draft) in new[] { (Bulleted("slide", Round), letter), (letter, Bulleted("slide", Round)), (sign, letter), (letter, sign) })
-            Assert.Contains("[bullet \"o\"", Refusal(from, draft));
+            Assert.Contains(font == "Symbol" ? "[bullet U+F06F of Symbol in line 1]" : "[bullet \"o\" (U+006F) in line 1]", Refusal(from, draft));
     }
 
     [Theory]
@@ -442,7 +442,7 @@ public sealed partial class DesignTests
         foreach (string where in new[] { "slide", "table", "notes", "layout", "list style" })
         {
             string message = Refusal(Bulleted(where, In("Wingdings")), Bulleted(where, font + "<a:buChar char=\"ü\"/>"));
-            Assert.Contains(where == "layout" ? "산소망 예배" : "none in the deck, [bullet \"ü\" at 0] in the draft", message);
+            Assert.Contains(where == "layout" ? "산소망 예배" : "none in the deck, [bullet \"ü\" (U+00FC) in line 1] in the draft", message);
         }
     }
 
@@ -453,17 +453,17 @@ public sealed partial class DesignTests
         const string font = "<a:lvl1pPr><a:buFont typeface=\"Wingdings\"/></a:lvl1pPr>", main = "xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"";
         static string Box(string bullet, string level, string style, string holder) => HiddenDrafts.Sp(71, "첫째", 1_800_000).Replace("<a:p>", $"<a:p><a:pPr{level}>{bullet}</a:pPr>").Replace("<a:lstStyle/>", $"<a:lstStyle>{style}</a:lstStyle>").Replace("<p:nvPr/>", $"<p:nvPr>{holder}</p:nvPr>");
         const string body = "<p:ph type=\"body\" idx=\"1\"/>", bare = "<a:buChar char=\"ü\"/>";
-        byte[] Deck(string bullet, string from, string holder = body, string level = "", string layoutHolder = body) => DesignDecks.Edit(HiddenDrafts.InTree(original, Box(bullet, level, from == "shape" ? font : "", holder)), d =>
+        byte[] Deck(string bullet, string from, string holder = body, string level = "") => DesignDecks.Edit(HiddenDrafts.InTree(original, Box(bullet, level, from == "shape" ? font : "", holder)), d =>
         {
-            P.Shape Holder(string style) => new(DesignDecks.Rooted(Box("", "", style, layoutHolder)));
-            if (layoutHolder.Length > 0) d.Slide(3).SlideLayoutPart!.SlideLayout!.CommonSlideData!.ShapeTree!.Append(Holder(from == "layout" ? font : ""));
+            P.Shape Holder(string style) => new(DesignDecks.Rooted(Box("", "", style, body)));
+            d.Slide(3).SlideLayoutPart!.SlideLayout!.CommonSlideData!.ShapeTree!.Append(Holder(from == "layout" ? font : ""));
             d.Master().CommonSlideData!.ShapeTree!.Append(Holder(from == "master" ? font : ""));
             if (from == "body") (d.Master().TextStyles ??= new()).BodyStyle = new P.BodyStyle($"<p:bodyStyle {main}>{font}</p:bodyStyle>");
             if (from == "other") (d.Master().TextStyles ??= new()).OtherStyle = new P.OtherStyle($"<p:otherStyle {main}>{font}</p:otherStyle>");
             if (from == "default") d.PresentationPart!.Presentation!.DefaultTextStyle = new P.DefaultTextStyle($"<p:defaultTextStyle {main}>{font}</p:defaultTextStyle>");
         });
-        void Sign(string from, string holder = body) => Assert.Contains("'•' before, 'ü (Wingdings)' now", Assert.Single(Told(Deck(Round, from, holder), Deck(bare, from, holder))));
-        void Word(string from, string holder = body, string level = "", string layoutHolder = body, string own = "") => Assert.Contains("[bullet \"ü\" at 0] in the draft", Refusal(Deck("<a:buNone/>", from, holder, level, layoutHolder), Deck(own + bare, from, holder, level, layoutHolder)));
+        void Sign(string from, string holder = body) => Assert.Contains("'• (U+2022)' before, 'ü (U+00FC, Wingdings)' now", Assert.Single(Told(Deck(Round, from, holder), Deck(bare, from, holder))));
+        void Word(string from, string holder = body, string level = "", string own = "") => Assert.Contains("[bullet \"ü\" (U+00FC) in line 1] in the draft", Refusal(Deck("<a:buNone/>", from, holder, level), Deck(own + bare, from, holder, level)));
         foreach (string from in new[] { "shape", "layout", "master", "body" })
         {
             Sign(from);
@@ -471,14 +471,9 @@ public sealed partial class DesignTests
             Word(from, own: "<a:buFontTx/>");      // the paragraph says otherwise
             Word(from, own: "<a:buFont typeface=\"Arial\"/>");
         }
-        Sign("shape", "");
-        foreach (string from in new[] { "layout", "master", "body", "other", "default" }) Word(from, "");  // a text box takes none of the placeholders'; the default is not judged
-        foreach (string from in new[] { "other", "default" }) Word(from);
-        foreach (string from in new[] { "layout", "master", "body" })
-        {
-            Word(from, layoutHolder: "<p:ph type=\"title\" idx=\"1\"/>"); // its layout has another placeholder, or none, under this number
-            Word(from, layoutHolder: "<p:ph type=\"body\" idx=\"2\"/>");
-        }
+        foreach (string from in new[] { "shape", "default" }) Sign(from, "");
+        foreach (string from in new[] { "layout", "master", "body", "other" }) Word(from, "");  // a text box takes none of the placeholders'
+        foreach (string from in new[] { "other", "default" }) Word(from); // (every carrier with every source: ABulletComesFromWherePowerPointTakesIt)
     }
 
     // In a chart and a SmartArt no bullet changes, and no font that makes a sign of a letter or a letter of a sign.
@@ -490,20 +485,19 @@ public sealed partial class DesignTests
         byte[] sign = Bulleted(where, In("Wingdings"));
         foreach (byte[] other in new[] { Bulleted(where, Round), Bulleted(where, "<a:buNone/>"), Bulleted(where, In("Arial")), Bulleted(where, In("Webdings")) })
         {
-            Assert.Contains("[bullet \"ü\" in Wingdings at ", Refusal(sign, other));
-            Assert.Contains("[bullet \"ü\" in Wingdings at ", Refusal(other, sign));
+            Assert.Contains("[bullet U+F0FC of Wingdings in line ", Refusal(sign, other));
+            Assert.Contains("[bullet U+F0FC of Wingdings in line ", Refusal(other, sign));
         }
         Assert.Empty(Told(sign, DesignDecks.Redesigned(sign)));
     }
 
-    // Signs, numbers and pictures: told on a slide, content in a chart.
+    // Signs and pictures: told on a slide, content in a chart.
     [Theory]
     [InlineData("<a:buChar char=\"•\"/>", "<a:buChar char=\"■\"/>")]
-    [InlineData("<a:buChar char=\"•\"/>", "<a:buAutoNum type=\"arabicPeriod\"/>")]
     [InlineData("<a:buChar char=\"•\"/>", "<a:buNone/>")]
     public void ABulletOfSignsIsToldOnASlideAndStaysInAChart(string old, string now)
     {
-        Assert.Contains("[3] bullet or number '•': ", Assert.Single(Told(Bulleted("slide", old), Bulleted("slide", now))));
+        Assert.Contains("[3] bullet or number '• (U+2022)': ", Assert.Single(Told(Bulleted("slide", old), Bulleted("slide", now))));
         Assert.Contains("the content of a chart changed", Refusal(Bulleted("chart", old), Bulleted("chart", now)));
         Assert.Contains("the content of a chart changed", Refusal(Bulleted("chart", now), Bulleted("chart", old)));
         Assert.Equal([ChartLook], Told(Bulleted("chart", old), HiddenDrafts.InChart(Bulleted("chart", old), x => x.Replace("marL=\"2000000\"", "marL=\"900000\""))));
@@ -513,12 +507,12 @@ public sealed partial class DesignTests
     public void AnotherLevelOfANumberedLineInAChartIsContent()
     {
         byte[] With(string level) => HiddenDrafts.InChart(HiddenDrafts.Chart(original), x => x.Replace("<a:p><a:r>", $"<a:p><a:pPr{level}><a:buAutoNum type=\"arabicPeriod\"/></a:pPr><a:r>"));
-        Assert.Contains("the content of a chart changed", Refusal(With(""), With(" lvl=\"1\"")));
+        Assert.Contains(OtherNumbers, Refusal(With(""), With(" lvl=\"1\"")));
         Assert.Equal([ChartLook], Told(With(""), With(" lvl=\"0\"")));
 
         // and where the bullets stand in the list style: the paragraph's level, or that it has none
         byte[] Listed(string paragraph) => HiddenDrafts.InChart(HiddenDrafts.Chart(original), x => new Regex("<a:bodyPr ?/><a:p><a:r>").Replace(x, $"<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:buAutoNum type=\"arabicPeriod\"/></a:lvl1pPr><a:lvl2pPr><a:buChar char=\"•\"/></a:lvl2pPr></a:lstStyle><a:p>{paragraph}<a:r>", 1));
-        foreach (string other in new[] { "<a:pPr lvl=\"1\"/>", "<a:pPr><a:buNone/></a:pPr>" }) Assert.Contains("the content of a chart changed", Refusal(Listed(""), Listed(other)));
+        foreach (string other in new[] { "<a:pPr lvl=\"1\"/>", "<a:pPr><a:buNone/></a:pPr>" }) Assert.Contains(OtherNumbers, Refusal(Listed(""), Listed(other)));
         Assert.Equal([ChartLook], Told(Listed(""), Listed("<a:pPr algn=\"l\"/>")));
     }
 
@@ -716,7 +710,7 @@ public partial class DesignPowerPointTests
         string In(string font, string sign) => $"<a:buFont typeface=\"{font}\"/><a:buChar char=\"{sign}\"/>";
         byte[] round = Deck(_ => In("Arial", "•")), gallery = Deck(sign => In("Wingdings", sign)), numbered = Deck(sign => In("Wingdings", sign).Replace("/><", " panose=\"020B0604020202020204\" pitchFamily=\"34\" charset=\"0\"/><")),
             letters = Deck(sign => In("Arial", sign)), marked = Deck(sign => In("Arial", sign).Replace("/><", " pitchFamily=\"2\" charset=\"2\"/><"));
-        Assert.Contains("bullets changed: 7, ", Compared(round, gallery));
+        Assert.Contains("bullets changed: 7 ", Compared(round, gallery));
         foreach (byte[] draft in new[] { letters, marked })
         {
             Assert.Contains("A new design keeps every word as it is", Compared(round, draft));

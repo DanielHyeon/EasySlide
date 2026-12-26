@@ -50,7 +50,7 @@ public static partial class DesignDraft
     private static bool IsBullet(XElement e) => e.Name.NamespaceName == Drawing && Bullets.Contains(e.Name.LocalName);
 
     // A copy without comments, blanks between elements and what counts as look; runs that are split otherwise are one, as everywhere. Of a text body that has a bullet
-    // or a number its bullets, numbers and levels stay. (Made anew and in one go: taking a node out of an XElement goes through all before it.)
+    // or a number its bullets, their fonts, numbers and levels stay. (Made anew and in one go: taking a node out of an XElement goes through all before it.)
     private static XElement Kept(XElement from, Func<XElement, bool> look, bool bullets = false)
     {
         stop.ThrowIfCancellationRequested();
@@ -83,7 +83,7 @@ public static partial class DesignDraft
 
     private static XElement? OnlyBullets(XElement look)
     {
-        var inside = look.Elements().Select(e => IsBullet(e) || e.Name == XName.Get("buNone", Drawing) ? new XElement(e) : OnlyBullets(e)).OfType<XElement>().ToList();
+        var inside = look.Elements().Select(e => IsBullet(e) || e.Name.NamespaceName == Drawing && e.Name.LocalName is "buNone" or "buFont" or "buFontTx" ? new XElement(e) : OnlyBullets(e)).OfType<XElement>().ToList();
         var level = look.Attribute("lvl") is { Value: not "0" } lvl ? new XAttribute(lvl) : null;
         return inside.Count == 0 && level is null ? null : new XElement(look.Name, level, inside);
     }

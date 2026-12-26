@@ -148,9 +148,9 @@ public sealed partial class DesignTests
 
     private static readonly Dictionary<string, (string Reason, Action<PresentationDocument>? Before, Action<PresentationDocument> Change)> OtherWords = new()
     {
-        ["field"] = ("Slide 3: text box 1", null, d => DesignTricks.Field(d)), // [W01]
-        ["fieldOther"] = ("Slide 3: text box 1", d => DesignTricks.Field(d), d => d.Tree(3).Descendants<A.Field>().Single().Type = "datetime1"),
-        ["fieldGone"] = ("Slide 3: text box 1", d => DesignTricks.Field(d), d =>
+        ["field"] = ("Slide 3: the words of text box 1", null, d => DesignTricks.Field(d)), // [W01]
+        ["fieldOther"] = ("Slide 3: the words of text box 1", d => DesignTricks.Field(d), d => d.Tree(3).Descendants<A.Field>().Single().Type = "datetime1"),
+        ["fieldGone"] = ("Slide 3: the words of text box 1", d => DesignTricks.Field(d), d =>
         {
             var field = d.Tree(3).Descendants<A.Field>().Single();
             field.InsertAfterSelf(new A.Run(new A.Text(field.Text!.Text)));
@@ -195,7 +195,10 @@ public sealed partial class DesignTests
             chart.AddNewPart<ChartDrawingPart>("rIdShapes").UserShapes = new("""<c:userShapes xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:cdr="http://schemas.openxmlformats.org/drawingml/2006/chartDrawing"><cdr:relSizeAnchor><cdr:from><cdr:x>0</cdr:x><cdr:y>0</cdr:y></cdr:from><cdr:to><cdr:x>1</cdr:x><cdr:y>1</cdr:y></cdr:to><cdr:sp><cdr:nvSpPr><cdr:cNvPr id="2" name="글"/><cdr:cNvSpPr txBox="1"/></cdr:nvSpPr><cdr:spPr/><cdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>목표</a:t></a:r></a:p></cdr:txBody></cdr:sp></cdr:relSizeAnchor></c:userShapes>""");
             chart.ChartSpace!.Append(new DocumentFormat.OpenXml.Drawing.Charts.UserShapesReference { Id = "rIdShapes" });
         }, d => d.Slide(3).ChartParts.Single().ChartDrawingPart!.UserShapes!.Descendants<A.Text>().Single().Text = "다른 목표"),
-        ["startAt"] = ("Slide 3: a number starts at 5 in the draft and at 1 in the deck", Numbered, d => d.Tree(3).Descendants<A.AutoNumberedBullet>().Single().StartAt = 5), // [W18]
+        ["startAt"] = ("[line 1: 1. (arabicPeriod), level 1] in the deck, [line 1: 5. (arabicPeriod), level 1] in the draft", Numbered, d => d.Tree(3).Descendants<A.AutoNumberedBullet>().Single().StartAt = 5), // [W18]
+        ["numberGone"] = ("[line 1: 1. (arabicPeriod), level 1] in the deck, none in the draft", Numbered, d => d.Tree(3).Descendants<A.AutoNumberedBullet>().Single().Remove()), // [mutation 33]
+        ["numberNew"] = ("none in the deck, [line 1: 1. (arabicPeriod), level 1] in the draft", null, Numbered),
+        ["numberLevel"] = ("[line 1: 1. (arabicPeriod), level 2] in the draft", Numbered, d => d.Tree(3).Descendants<A.ParagraphProperties>().Single().Level = 1),
         ["firstSlideNumber"] = ("The first slide number is 10 in the draft and 1 in the deck", null, d => d.PresentationPart!.Presentation!.FirstSlideNum = 10), // [W19]
         ["extension"] = (Strange, null, d => // [W17]
         {
@@ -435,9 +438,7 @@ public sealed partial class DesignTests
         ["linkSlide"] = ("[3] link to slide 1 ppaction://hlinksldjump: gone", d => SlideLink(d, 1), d => SlideLink(d, 2)), // [mutation 32]
         ["commentGone"] = ("[1] review comments: gone", Comments, d => d.Slide(1).SlideCommentsPart!.CommentList!.LastChild!.Remove()),
         ["commentsEmptied"] = ("[1] review comments: gone", Comments, d => d.Slide(1).SlideCommentsPart!.CommentList!.RemoveAllChildren()), // [L08]
-        ["bulletInherited"] = ("[3] bullet or number '•': gone", BodyPlaceholder, NoMasterBullets), // [L09]
-        ["numberGone"] = ("[3] bullet or number '1. (arabicPeriod)': gone", Numbered, d => d.Tree(3).Descendants<A.AutoNumberedBullet>().Single().Remove()), // [mutation 33]
-        ["numberNew"] = ("[3] bullet or number '1. (arabicPeriod)': new", null, Numbered),
+        ["bulletInherited"] = ("[3] bullet or number '• (U+2022)': gone", BodyPlaceholder, NoMasterBullets), // [L09]
         ["slideHiddenInWords"] = ("[3] the slide is hidden now", null, d => d.Slide(3).Slide!.SetAttribute(new OpenXmlAttribute("show", "", "false"))), // [mutation 22]
         // The limits of "covered" and "outside" [mutations 25, 28-30]
         ["styledPanel"] = ("[3] text \"맺음\": may be covered", null, d =>

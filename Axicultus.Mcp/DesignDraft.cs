@@ -80,6 +80,7 @@ public static partial class DesignDraft
             throw new McpException("The draft has the deck's slides in another order. A new design keeps the order.");
         if (after.FirstNumber != before.FirstNumber)
             throw new McpException($"The first slide number is {after.FirstNumber} in the draft and {before.FirstNumber} in the deck. {Rule}");
+        CheckDefaultStyle(before, after);
         var numbers = new List<List<string>>();
         var compared = new HashSet<(Uri?, Uri?)>(); // layouts and masters, which many slides share
         for (int i = 0; i < before.Slides.Count; i++)
@@ -92,7 +93,7 @@ public static partial class DesignDraft
             CheckWords($"The notes of slide {i + 1}", Words(before, old.NotesSlidePart, old.NotesSlidePart?.NotesSlide), Words(after, now.NotesSlidePart, now.NotesSlidePart?.NotesSlide));
             var shown = SharedWords(before, old);
             if (SharedWords(after, now).FirstOrDefault(w => !shown.Remove(w)) is { } added)
-                throw new McpException($"Slide {i + 1}: the layout or master shows text the deck does not show there: \"{Part(added.Text, 0)}\". {InPowerPoint}{Rule}");
+                throw new McpException($"Slide {i + 1}: the layout or master shows text the deck does not show there: \"{Part(added.Text, 0)}\". When the deck has this text there, its fields (the type, or the lang of a date) or its bullets, numbers and levels differ, those of an empty line too. {InPowerPoint}{Rule}");
             foreach (var (what, first, second) in pairs)
             {
                 string where = what.Length == 0 ? $"Slide {i + 1}" : $"The {what} of slide {i + 1}";
@@ -100,8 +101,9 @@ public static partial class DesignDraft
                 CheckPlaces(where, before, first, after, second);
                 CheckCharts(where, before, first, after, second);
                 CheckSmartArts(where, before, first, after, second);
+                CheckUnreadStyles(where[..1].ToLowerInvariant() + where[1..], what, before, first, after, second);
             }
-            numbers.Add(Numbers(i + 1, before, old, was, after, now, @is));
+            numbers.Add(Numbers(before, old, was, after, now, @is));
         }
         var faults = Faults(after.Document).Except(Faults(before.Document)).ToList();
         if (faults.Count > 0)
@@ -503,17 +505,31 @@ public static partial class DesignDraft
     // formula's text. Of a chart its values and labels too (v; pt in a newer chart), each as a line; not the empty paragraph that only holds the format of an axis' letters (txPr).
     private static IEnumerable<(string Text, OpenXmlElement Element, OpenXmlElement Paragraph)> Letters(OpenXmlElement body, bool everyForm = false)
     {
-        static bool Value(OpenXmlElement e) => e.LocalName == "v" || e.LocalName == "pt" && e.NamespaceUri == NewerChart;
-        static bool Format(OpenXmlElement p) => p.Parent?.LocalName == "txPr" && !p.Descendants().Any(e => e.LocalName is "t" or "br");
         bool first = true;
-        foreach (var paragraph in body.Descendants().Where(e => (e.LocalName == "p" && e.NamespaceUri == Drawing && !Format(e) || Value(e)) && (everyForm || !PptxReader.Skipped(e))))
+        foreach (var paragraph in Paragraphs(body, everyForm))
         {
             if (!first) yield return ("\n", paragraph, paragraph);
             first = false;
-            if (Value(paragraph)) yield return (paragraph.InnerText, paragraph, paragraph);
-            else foreach (var e in paragraph.Descendants().Where(e => e.LocalName is "t" or "br" && (everyForm || !PptxReader.Skipped(e))))
-                yield return (e.LocalName == "br" ? "\v" : e.InnerText, e, paragraph);
+            if (paragraph.LocalName != "p") yield return (paragraph.InnerText, paragraph, paragraph);
+            else foreach (var e in paragraph.Descendants().Where(e => (e.LocalName is "br" or "fld" || e.LocalName == "t" && e.Parent?.LocalName != "fld") && (everyForm || !PptxReader.Skipped(e))))
+                yield return (e.LocalName switch { "br" => "\v", "fld" => OfField(e), _ => e.InnerText }, e, paragraph);
         }
+    }
+
+    // Measured (a122): PowerPoint writes the number of the slide itself, whatever letters the file holds for it, or none. For a date it does so too, but not always: the
+    // third date in a paragraph was drawn with the letters of the file. Of any other field it draws the letters. (The notes, a chart and a SmartArt were not measured.)
+    private static string OfField(OpenXmlElement field) => Attribute(field, "type") == "slidenum" && field.Ancestors().Last() is P.Slide or P.SlideLayout or P.SlideMaster
+        ? "[slidenum]" : string.Concat(field.ChildElements.Where(e => e.LocalName == "t").Select(t => t.InnerText));
+
+    // Its kind; of a date the language too, which chooses how it is written (measured: the field's own only, nothing inherited).
+    private static string KindOf(OpenXmlElement field) => Attribute(field, "type") is { } type && type.StartsWith("datetime", StringComparison.Ordinal)
+        ? $"{type} {(RunProperties(field) is { } own ? Attribute(own, "lang") : null) ?? "in no language"}" : Attribute(field, "type") ?? "";
+
+    private static IEnumerable<OpenXmlElement> Paragraphs(OpenXmlElement body, bool everyForm)
+    {
+        static bool Value(OpenXmlElement e) => e.LocalName == "v" || e.LocalName == "pt" && e.NamespaceUri == NewerChart;
+        static bool Format(OpenXmlElement p) => p.Parent?.LocalName == "txPr" && !p.Descendants().Any(e => e.LocalName is "t" or "br");
+        return body.Descendants().Where(e => (e.LocalName == "p" && e.NamespaceUri == Drawing && !Format(e) || Value(e)) && (everyForm || !PptxReader.Skipped(e)));
     }
 
     // The text of one body, as PowerPoint shows it.
@@ -528,29 +544,17 @@ public static partial class DesignDraft
         {
             if (text.Length > 0) text.Append('\n');
             var whole = deck.Of(body);
-            var root = body.Ancestors().LastOrDefault() ?? body;
-            var slide = (root as P.Slide)?.SlidePart;
-            OpenXmlElement? marked = null, styled = null;
-            List<OpenXmlElement?> styles = [], fonts = [];
-            foreach (var (letters, element, paragraph) in Letters(body, everyForm: true))
+            foreach (var (letters, element, _) in Letters(body, everyForm: true))
             {
                 stop.ThrowIfCancellationRequested();
-                // A bullet of letters is read like a word; one of a symbol font is a sign, and only in a chart or SmartArt it stays with its font.
-                if (paragraph != marked && paragraph is A.Paragraph && element != paragraph && (letters.Trim('\v').Length > 0 || element.Parent is A.Field))
-                {
-                    marked = paragraph;
-                    if (paragraph.Parent != styled) fonts = FontStyles(slide, styled = paragraph.Parent!, styles = Styles(deck, slide, styled));
-                    if (Bullet(paragraph, styles) is A.CharacterBullet { Char.Value: { } sign } && sign.EnumerateRunes().Any(r => Rune.IsLetter(r) || Rune.IsNumber(r))
-                        && SymbolFont(paragraph, fonts) is var font && (font is null or "Symbol" || root.NamespaceUri != Presentation))
-                        fields.Append(CultureInfo.InvariantCulture, $"[bullet \"{sign}\"{(font is null ? "" : $" in {font}")} at {text.Length}]");
-                }
                 var seen = deck.Of(element);
                 string here = (seen.Hidden && !whole.Hidden ? "[hidden]" : "") + seen.Around[whole.Around.Length..];
                 if (here != last) around.Append(CultureInfo.InvariantCulture, $"{(here.Length > 0 ? here : "[nothing]")} from {text.Length}");
                 last = here;
-                if (element.Parent is { LocalName: "fld" } field) fields.Append(CultureInfo.InvariantCulture, $"[{Attribute(field, "type")} at {text.Length}, {letters.Length}]");
+                if (element.LocalName == "fld") fields.Append(CultureInfo.InvariantCulture, $"[{KindOf(element)} at {text.Length}, {letters.Length}]");
                 text.Append(letters);
             }
+            fields.Append(BulletWords(deck, body));
         }
         return (text.ToString(), fields.ToString(), around.ToString());
     }
@@ -629,9 +633,15 @@ public static partial class DesignDraft
     {
         string start = $"{where}: {what} (\"{Part(was.Text, 0)}\")";
         static string Said(string marks) => marks.Length > 0 ? marks : "none";
-        if (was.Fields != now.Fields && (was.Fields + now.Fields).Contains("[bullet ", StringComparison.Ordinal))
-            return new($"{start} holds the same letters, but not the same bullets of letters or digits (or fields): {Said(was.Fields)} in the deck, {Said(now.Fields)} in the draft. " +
-                       $"The audience reads such a bullet as a word; for a new bullet take a sign (•, –, ■) or one of Wingdings, Wingdings 2, Wingdings 3 or Webdings, with that font named in the paragraph. {how}{Rule}");
+        // (only the first few that differ: a list may have many lines)
+        static string Differ(string marks, string other) => Split(marks).Except(Split(other)).ToList() is { Count: > 0 } all ? string.Concat(all.Take(3)) + (all.Count > 3 ? $" and {all.Count - 3} more" : "") : "none";
+        static string[] Split(string marks) => marks.Split("][").Select((m, i) => (i == 0 ? "" : "[") + m).Where(m => m.Length > 0).Select(m => m.EndsWith(']') ? m : m + "]").ToArray();
+        if (was.Fields != now.Fields && (was.Fields + now.Fields).Contains(Numbered, StringComparison.Ordinal))
+            return new($"{start} holds the same letters, but not the same numbers, bullets and levels: {Differ(was.Fields, now.Fields)} in the deck, {Differ(now.Fields, was.Fields)} in the draft. " +
+                       $"In a text with an automatic number the bullet and level of every paragraph stay, of an empty one too: PowerPoint counts it, or starts anew after it. {how}{Rule}");
+        if (was.Fields != now.Fields && (was.Fields + now.Fields).Contains(Lettered, StringComparison.Ordinal))
+            return new($"{start} holds the same letters, but not the same bullets of letters or digits (or fields): {Differ(was.Fields, now.Fields)} in the deck, {Differ(now.Fields, was.Fields)} in the draft. " +
+                       $"The audience reads such a bullet as a word; for a new bullet take a sign (•, –, ■) or one of Wingdings, Wingdings 2, Wingdings 3 or Webdings that shows no number or letter, with that font named in the paragraph. {how}{Rule}");
         if (was.Fields != now.Fields)
             return new($"{start} holds the same letters, but not the same fields (slide number, date): " +
                        $"{Said(was.Fields)} in the deck, {Said(now.Fields)} in the draft. PowerPoint writes its own text into a field. {how}{Rule}");
@@ -693,40 +703,18 @@ public static partial class DesignDraft
         return styles;
     }
 
-    private static int Level(OpenXmlElement paragraph) => (paragraph as A.Paragraph)?.ParagraphProperties?.Level?.Value ?? 0;
-
-    // The nearest of them that says: the run or paragraph itself first.
-    private static T? Nearest<T>(OpenXmlElement? own, OpenXmlElement paragraph, List<OpenXmlElement?> styles, bool ofRuns, Func<OpenXmlElement, T?> read)
+    // The nearest of them that says: the run itself first.
+    private static T? Nearest<T>(OpenXmlElement? own, OpenXmlElement paragraph, List<OpenXmlElement?> styles, Func<OpenXmlElement, T?> read)
     {
-        string level = $"lvl{Level(paragraph) + 1}pPr";
-        var levels = styles.Select(s => s?.ChildElements.FirstOrDefault(e => e.LocalName == level)).Prepend((paragraph as A.Paragraph)?.ParagraphProperties);
-        return levels.Select(l => ofRuns ? l?.GetFirstChild<A.DefaultRunProperties>() : l).Prepend(own).Select(e => e is null ? default : read(e)).FirstOrDefault(v => v is not null);
+        return Levels(paragraph, styles).Select(l => (OpenXmlElement?)l.GetFirstChild<A.DefaultRunProperties>()).Prepend(own).Select(e => e is null ? default : read(e)).FirstOrDefault(v => v is not null);
     }
-
-    // The bullet or number a paragraph has, its own or from its styles.
-    private static OpenXmlElement? Bullet(OpenXmlElement paragraph, List<OpenXmlElement?> styles) =>
-        Nearest(null, paragraph, styles, ofRuns: false, p => p.ChildElements.FirstOrDefault(e => e.LocalName is "buNone" or "buChar" or "buAutoNum" or "buBlip"));
-
-    // Measured in PowerPoint (a122): in these fonts a bullet is drawn as a sign whatever character it is, by the name of the font alone (not its charset, panose or pitchFamily), and
-    // never in another font. But in Symbol the letters are Greek ones and the digits are digits, so there a letter is a word all the same.
-    private static readonly HashSet<string> SymbolFonts = new(StringComparer.OrdinalIgnoreCase) { "Wingdings", "Wingdings 2", "Wingdings 3", "Webdings", "Symbol" };
-
-    // The symbol font a paragraph's bullet is drawn in; null for any other font, and when it is not certain which.
-    private static string? SymbolFont(OpenXmlElement paragraph, List<OpenXmlElement?> fonts) =>
-        Nearest(null, paragraph, fonts, ofRuns: false, p => p.ChildElements.FirstOrDefault(e => e.LocalName is "buFont" or "buFontTx")) is A.BulletFont { Typeface.Value: { } face }
-        && SymbolFonts.TryGetValue(face, out string? font) ? font : null;
-
-    // Of a body's styles those a bullet's font certainly comes from (measured): the shape's own; on a slide, of a placeholder its layout has under the same number and type, the layout's and the master's too.
-    private static List<OpenXmlElement?> FontStyles(SlidePart? slide, OpenXmlElement body, List<OpenXmlElement?> styles) =>
-        body.Parent is P.Shape shape && PlaceholderOf(shape) is { } placeholder && PptxReader.FindPlaceholder(slide?.SlideLayoutPart?.SlideLayout?.CommonSlideData, placeholder, matchIndex: true) is { } layout
-        && PlaceholderOf(layout) is { } its && (its.Index?.Value ?? 0, its.Type?.InnerText) == (placeholder.Index?.Value ?? 0, placeholder.Type?.InnerText) ? styles[..^1] : styles[..1];
 
     private static P.PlaceholderShape? PlaceholderOf(P.Shape shape) => shape.NonVisualShapeProperties?.ApplicationNonVisualDrawingProperties?.GetFirstChild<P.PlaceholderShape>();
 
     private static string? Attribute(OpenXmlElement element, string name) => element.GetAttributes().FirstOrDefault(a => a.LocalName == name && a.NamespaceUri.Length == 0).Value;
 
     // Bullets and numbers, and letters struck through or shown in capitals: compared character by character, as the words are the same.
-    private static List<string> Numbers(int slide, Deck before, SlidePart old, List<Word> was, Deck after, SlidePart now, List<Word> @is)
+    private static List<string> Numbers(Deck before, SlidePart old, List<Word> was, Deck after, SlidePart now, List<Word> @is)
     {
         var told = new List<string>();
         var signs = new List<(string Text, Mark? Was, Mark? Now)>();
@@ -743,58 +731,46 @@ public static partial class DesignDraft
             Flag(l => l.Capital, "shown in capitals", "not shown in capitals any more");
             foreach (var (x, y) in a.Marks.Zip(b.Marks).Where(p => p.First != p.Second))
             {
-                if (x is { Start: { } from } && y is { Start: { } to } && from != to)
-                    throw new McpException($"Slide {slide}: a number starts at {to} in the draft and at {from} in the deck ({text}). {Rule}");
                 if (x?.Symbol == true || y?.Symbol == true) signs.Add((first.Text, x, y));
-                else told.Add(y is null ? $"bullet or number '{x!.Said}': gone from a paragraph" : x is null ? $"bullet or number '{y.Said}': new, the paragraph had none" : $"bullet or number '{x.Said}': '{y.Said}' now, or on another level");
+                else told.Add(y is null ? $"bullet or number '{x!.Said}': gone from a paragraph" : x is null ? $"bullet or number '{y.Said}': new, the paragraph had none" : $"bullet or number '{x.Said}': '{y.Said}' now");
             }
         }
         Signs("", signs);
-        // (nothing else tells of these bullets; their words are the same, and of a layout or master they may stand in another order)
+        // (nothing else tells of these; their words are the same, and of a layout or master they may stand in another order)
         foreach (var (what, one, other) in Pairs(old, now).Where(p => p.What.Length > 0))
-            Signs($" in the {what}", Marks(before, one, what).Zip(Marks(after, other, what), (a, b) => (a.Text, a.Mark, b.Mark)).Where(p => p.Item2 != p.Item3 && (p.Item2?.Symbol == true || p.Item3?.Symbol == true)));
+            Signs($" in the {what}", Marks(before, one, what).Zip(Marks(after, other, what), (a, b) => (a.Text, a.Mark, b.Mark)).Where(p => p.Item2 != p.Item3));
         return [.. told.Distinct()];
 
         void Signs(string there, IEnumerable<(string Text, Mark? Was, Mark? Now)> changed)
         {
             if (changed.ToList() is { Count: > 0 and var n } all)
-                told.Add($"bullets changed: {n}{there}, to or from a sign of a symbol font (text \"{Part(all[0].Text, 0)}\": {Said(all[0].Was)} before, {Said(all[0].Now)} now)");
+                told.Add($"bullets changed: {n}{there} (text \"{Part(all[0].Text, 0)}\": {Said(all[0].Was)} before, {Said(all[0].Now)} now)");
             static string Said(Mark? mark) => mark is null ? "none" : $"'{mark.Said}'";
         }
 
         static IEnumerable<(string Text, Mark? Mark)> Marks(Deck deck, OpenXmlPart? part, string what) => Words(deck, part, part?.RootElement, what == "notes" ? null : OfNoPlaceholder)
-            .Where(w => w.Body is not null).OrderBy(w => w.Text, StringComparer.Ordinal).SelectMany(w => Shown(deck, null, w.Body!).Marks.Select(m => (w.Text, m)));
+            .Where(w => w.Body is not null).OrderBy(w => w.Text, StringComparer.Ordinal).SelectMany(w => AllMarks(deck, w.Body!).Select(m => (w.Text, m)));
     }
 
-    // Symbol: a sign of a symbol font.
-    private sealed record Mark(string Said, int? Start, int Level, bool Symbol = false);
     private readonly record struct Letter(bool Struck, bool Capital);
 
-    // Marks: of each paragraph with a character in it, its bullet or number (null for none).
+    private static List<Mark?> AllMarks(Deck deck, OpenXmlElement body) => [.. Bulleted(deck, body).SelectMany(text => text.Select(p => p.Mark))];
+
+    // Marks: of each paragraph, also of an empty one, its bullet or number (null for none).
     private static (List<Mark?> Marks, List<Letter> Letters) Shown(Deck deck, SlidePart? slide, OpenXmlElement body)
     {
         var styles = Styles(deck, slide, body);
-        var fonts = FontStyles(slide, body, styles);
-        var (marks, letters) = (new List<Mark?>(), new List<Letter>());
-        foreach (var paragraph in Letters(body, everyForm: true).Where(l => l.Text.Trim('\n', '\v').Length > 0).Select(l => l.Paragraph).Distinct())
-            marks.Add(Bullet(paragraph, styles) switch
-            {
-                A.CharacterBullet mark when SymbolFont(paragraph, fonts) is { } font => new($"{mark.Char?.Value} ({font})", null, 0, Symbol: true),
-                A.CharacterBullet mark => new(mark.Char?.Value ?? "", null, 0),
-                A.AutoNumberedBullet number => new($"{number.StartAt?.Value ?? 1}. ({number.Type?.InnerText})", number.StartAt?.Value ?? 1, Level(paragraph)),
-                A.PictureBullet => new("a picture", null, 0),
-                _ => null
-            });
+        var letters = new List<Letter>();
         foreach (var (text, element, paragraph) in Letters(body, everyForm: true))
         {
-            string? Of(string name) => Nearest(RunProperties(element), paragraph, styles, ofRuns: true, e => Attribute(e, name));
+            string? Of(string name) => Nearest(RunProperties(element), paragraph, styles, e => Attribute(e, name));
             var (struck, capital) = (Of("strike") is "sngStrike" or "dblStrike", Of("cap") is "all" or "small");
             letters.AddRange(text.Select(c => new Letter(struck && !char.IsWhiteSpace(c), capital && char.IsLower(c))));
         }
-        return (marks, letters);
+        return (AllMarks(deck, body), letters);
     }
 
-    private static OpenXmlElement? RunProperties(OpenXmlElement text) => text.Parent?.ChildElements.FirstOrDefault(e => e.LocalName == "rPr");
+    private static OpenXmlElement? RunProperties(OpenXmlElement text) => (text.LocalName == "fld" ? text : text.Parent)?.ChildElements.FirstOrDefault(e => e.LocalName == "rPr");
 
     // Letters nobody reads from their seat, though they are there: the file says it of a run.
     private static IEnumerable<string> LetterFlaws(Deck deck, SlidePart slide, OpenXmlElement body)
@@ -803,9 +779,9 @@ public static partial class DesignDraft
         double scale = body.ChildElements.FirstOrDefault(e => e.LocalName == "bodyPr")?.GetFirstChild<A.NormalAutoFit>()?.FontScale?.Value / 100_000.0 ?? 1;
         foreach (var (text, element, paragraph) in Letters(body).Where(l => l.Text.Trim().Length > 0))
         {
-            double size = Nearest(RunProperties(element), paragraph, styles, ofRuns: true, e => int.TryParse(Attribute(e, "sz"), out int sz) ? sz : (int?)null) ?? 1800;
+            double size = Nearest(RunProperties(element), paragraph, styles, e => int.TryParse(Attribute(e, "sz"), out int sz) ? sz : (int?)null) ?? 1800;
             if (size * scale < 800) yield return string.Create(CultureInfo.InvariantCulture, $"text \"{Part(text, 0)}\": very small letters ({size * scale / 100:0.#} pt)");
-            if (Nearest(RunProperties(element), paragraph, styles, ofRuns: true, e => e.ChildElements.FirstOrDefault(IsFill)) is { } fill && (fill.LocalName == "noFill" || Clear(fill)))
+            if (Nearest(RunProperties(element), paragraph, styles, e => e.ChildElements.FirstOrDefault(IsFill)) is { } fill && (fill.LocalName == "noFill" || Clear(fill)))
                 yield return $"text \"{Part(text, 0)}\": letters one can see through";
         }
     }

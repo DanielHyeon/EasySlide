@@ -305,7 +305,7 @@ public sealed partial class DesignTests
         {
             var run = DesignDecks.Run(d.Slide(3), 2);
             run.Text!.Text = "가가";
-            var field = new A.Field(new A.Text("가")) { Id = "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}", Type = "slidenum" };
+            var field = new A.Field(new A.Text("가")) { Id = "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}", Type = "footer" }; // (one whose letters are words)
             if (last) run.InsertAfterSelf(field); else run.InsertBeforeSelf(field);
         });
         Assert.Contains("not the same fields", Refusal(With(original, last: false), With(original, last: true)));
@@ -447,7 +447,6 @@ public sealed partial class DesignTests
         ["layoutTransition"] = ("[1] transition of the layout or master (and its timing): new", null, d => d.Layout().Append(new P.Transition(DesignDecks.Transition))),
         ["masterTransition"] = ("[3] transition of the layout or master (and its timing): new", null, d => d.Master().Append(new P.Transition(DesignDecks.Transition))),
         // [mutations 7, 10, 12]
-        ["numberLevel"] = ("[3] bullet or number '1. (arabicPeriod)': '1. (arabicPeriod)' now, or on another level", Numbered, d => d.Tree(3).Descendants<A.ParagraphProperties>().Single().Level = 1),
         ["1ptByIndex"] = ("[3] text \"맺음\": very small letters (1 pt)", d =>
         {
             Placeholder(d, d.Layout().CommonSlideData!);
