@@ -210,13 +210,16 @@ internal static partial class Program
                 if (_vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1500);
 
                 // Nothing live, the output closed: the send opens the window ("OUTPUT READY" may stand for a frame, as in a129).
-                _vm.SelectedItem = _vm.Queue[1];
-                await Idle(600);
-                var (ready, named) = await A130Look(with + "video, from nothing live", screen, () => Do("GoLiveCommand"), 2500);
-                A130(ready <= 90 && !named.Contains("middle \"a130"), $"{with}video, from nothing live: no name in the middle of the audience's screen ({ready} ms; {named})");
-                _vm.Media.Unload();
-                await Exec("StopLiveCommand", null, 1500);
-                if (_vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1500);
+                var (ok, figures) = await A129Short(with + "video, from nothing live", async () =>
+                {
+                    var (ready, named) = await A130Look(with + "video, from nothing live", screen, () => Do("GoLiveCommand"), 2500);
+                    A130(!named.Contains("middle \"a130"), $"{with}video, from nothing live: the output has no name in its middle ({named})");
+                    _vm.Media.Unload();
+                    await Exec("StopLiveCommand", null, 1500);
+                    if (_vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1500);
+                    return (ready, $"letters {ready} ms");
+                }, () => { _vm.SelectedItem = _vm.Queue[1]; return Idle(600); });
+                A130(ok, $"{with}video, from nothing live: no large letters in the middle of the audience's screen ({figures})");
             }
         }
         finally

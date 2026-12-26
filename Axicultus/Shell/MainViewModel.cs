@@ -8910,11 +8910,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // FrmLaunchShow.LoadItem: the media player follows the live item, also while the output is black, cleared or
     // hidden. Selecting another row no longer replaces media that is playing or paused
     // (ApplySelectedItemContentAsync), so a new live item does it here: its own clip is loaded, and any other
-    // item takes the old clip (also audio only) down. A stopped one too: its still picture would lie over the item (a129).
+    // item takes the old clip (also audio only) down. A stopped clip too: its still picture would lie over the item (a129).
+    // A stopped sound covers nothing: it stays, for Ctrl+M (a116).
     private void FollowLiveItemMedia(LiveQueueItem projection)
     {
         if (Media.PlayerDisplay is null
-            && (Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused or MediaPlaybackState.Stopped)
+            && (!(Media.IsPlayingOrPaused || (Media.State == MediaPlaybackState.Stopped && !Media.HasSoundFile))
                 || Media.MediaType == "Live Camera" || IsOutputMediaOf(projection)))
         {
             return;

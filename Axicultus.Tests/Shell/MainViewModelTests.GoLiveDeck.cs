@@ -319,7 +319,8 @@ public partial class MainViewModelTests
             outputPowerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()));
         sut.LoadQueue([DeckRow(path)]);
         await PreviewReady(sut, path);
-        if (preparationWindow) sut.OpenOutputCommand.Execute(null);
+        if (command == "NextItem") await SongLiveBefore(sut); // (before the file goes: the output's opening reads the preview again)
+        else if (preparationWindow) sut.OpenOutputCommand.Execute(null);
         await PreviewReady(sut, path);
         var shown = Pictures(sut);
         File.Delete(path);
@@ -328,7 +329,7 @@ public partial class MainViewModelTests
 
         shown.Should().NotBeEmpty().And.OnlyContain(picture => picture == null);
         Drawn(sut.Session.Current).Should().BeEmpty();
-        sut.PowerPoint.State.Should().Be(PowerPointPreviewState.Failed, "the operator is told in the preview");
+        (command == "NextItem" ? sut.OutputPowerPoint : sut.PowerPoint).State.Should().Be(PowerPointPreviewState.Failed, "the operator is told where the deck was read");
     }
 
     private sealed class FileDeckRender : IPowerPointRenderService
@@ -358,16 +359,20 @@ public partial class MainViewModelTests
         _ => sut.WorshipListDoubleClickCommand.ExecuteAsync(null),
     };
 
-    // From a live song to the deck after it.
-    private static async Task NextItem(MainViewModel sut)
+    // A live song before the deck, with the deck selected.
+    private static async Task SongLiveBefore(MainViewModel sut)
     {
         var deck = sut.Queue[0];
         sut.Queue.Insert(0, new LiveQueueItem("song", "Song", LiveItemKinds.Song) { Lyrics = "words" });
         sut.SelectedItem = sut.Queue[0];
         await sut.GoLiveCommand.ExecuteAsync(null);
         sut.SelectedItem = deck;
+    }
+
+    private static async Task NextItem(MainViewModel sut)
+    {
         await sut.NextOutputItemCommand.ExecuteAsync(null);
-        await Until(() => sut.Session.Current.PptPath == deck.ContentPath);
+        await Until(() => sut.Session.Current.PptPath == sut.Queue[1].ContentPath);
     }
 
     // The output's opening draws a saved deck again at the slide picked in it, one being drawn is let finish, and its closing
@@ -410,28 +415,96 @@ public partial class MainViewModelTests
     [InlineData(LiveItemKinds.PowerPoint, false)]
     [InlineData(LiveItemKinds.Song, true)]
     [InlineData(LiveItemKinds.Song, false)]
-    public async Task GoLive_AfterAStoppedClip_TakesTheClipDown(string kind, bool closeOutput)
+    public async Task GoLive_AfterAStoppedClip_TheClipIsNotInTheAudiencesWindow(string kind, bool closeOutput)
     {
         using var folder = TempSettingsFolder.Create();
-        string deck = Path.Combine(folder.Root, "deck.pptx"), clip = Path.Combine(folder.Root, "clip.mp4");
-        File.WriteAllText(deck, "deck");
-        File.WriteAllText(clip, "clip");
-        var (sut, _) = DeckSut(new LiveQueueItem("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = clip },
-            kind == LiveItemKinds.Song ? new LiveQueueItem("song", "Song", kind) { Lyrics = "words" } : DeckRow(deck));
-        using var _s = sut;
-        sut.SelectedItem = sut.Queue[0];
+        var (rig, next) = StoppedMediaRig(folder, kind);
+        using var sut = rig.Vm;
+        string file = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(file, "clip");
+        var clip = new LiveQueueItem("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file };
+        sut.LoadQueue([clip, next]);
+        sut.SelectedItem = clip;
         sut.CopyPreviewToOutputCommand.Execute(null);
-        sut.SelectedItem = sut.Queue[1];
-        if (kind != LiveItemKinds.Song) await PreviewReady(sut, deck);
+        sut.SelectedItem = next;
         sut.PlayOutputMediaCommand.Execute(null);
-        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Window.Sounding.Should().BeTrue();
         sut.Media.StopCommand.Execute(null);
-        sut.Media.State.Should().Be(MediaPlaybackState.Stopped);
+        rig.Window.Holds.Should().BeTrue("its still picture is seen");
         if (closeOutput) await sut.CloseOutputCommand.ExecuteAsync(null);
 
         await sut.GoLiveCommand.ExecuteAsync(null);
 
-        sut.Media.State.Should().Be(MediaPlaybackState.Empty);
+        rig.Output.Current.IsOpen.Should().BeTrue();
+        rig.Window.Holds.Should().BeFalse("it would lie over the live item");
+    }
+
+    // A clip that was never played is no left-over: the row the operator is on can still be played after the show's next step.
+    [Fact]
+    public async Task NextItem_WhileAnUnplayedClipIsSelected_LeavesItReadyToPlay()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (rig, next) = StoppedMediaRig(folder, LiveItemKinds.Song);
+        using var sut = rig.Vm;
+        string file = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(file, "clip");
+        var clip = new LiveQueueItem("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file };
+        sut.LoadQueue([rig.Song, next, clip]);
+        sut.SelectedItem = rig.Song;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.SelectedItem = clip;
+
+        await sut.NextOutputItemCommand.ExecuteAsync(null);
+
+        sut.Session.Current.CurrentItemId.Should().Be(next.Id);
+        sut.SelectedItem.Should().Be(clip);
+        sut.Media.PlayPauseCommand.Execute(null);
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
+    }
+
+    private static (SoundRig Rig, LiveQueueItem Next) StoppedMediaRig(TempSettingsFolder folder, string kind)
+    {
+        string deck = Path.Combine(folder.Root, "deck.pptx");
+        File.WriteAllText(deck, "deck");
+        return (CreateSoundRig(folder, new HeldPowerPointShow()),
+            kind == LiveItemKinds.Song ? new LiveQueueItem("next", "Next", kind) { Lyrics = "words" } : DeckRow(deck));
+    }
+
+    // A stopped sound covers nothing: it is kept when another item goes live, and Ctrl+M plays it again (a116).
+    [Theory]
+    [InlineData(LiveItemKinds.Song, "GoLive")]
+    [InlineData(LiveItemKinds.Song, "NextItem")]
+    [InlineData(LiveItemKinds.Song, "Black")]
+    [InlineData(LiveItemKinds.Song, "Hide")]
+    [InlineData(LiveItemKinds.Song, "NewShow")]
+    [InlineData(LiveItemKinds.PowerPoint, "GoLive")]
+    [InlineData(LiveItemKinds.PowerPoint, "NextItem")]
+    [InlineData(LiveItemKinds.PowerPoint, "NewShow")]
+    public async Task StoppedSound_AfterTheNextItemWentLive_CtrlMPlaysItAgain(string kind, string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (rig, next) = StoppedMediaRig(folder, kind);
+        using var sut = rig.Vm;
+        sut.LoadQueue([rig.Song, next, rig.Mp3]);
+        sut.SelectedItem = rig.Song;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.SelectedItem = rig.Mp3;
+        sut.Media.PlayPauseCommand.Execute(null);
+        sut.SelectedItem = next;
+        rig.Window.Sounding.Should().BeTrue("it plays on beside the show");
+        rig.Keys.TryInvoke(MainCommandIds.SoundStop).Should().BeTrue();
+        rig.Window.Sounding.Should().BeFalse();
+
+        if (how == "Black") await sut.ToggleOutputBlackCommand.ExecuteAsync(null);
+        if (how == "Hide") await sut.HideOutputCommand.ExecuteAsync(null);
+        if (how == "NewShow") await sut.StopLiveCommand.ExecuteAsync(null);
+        if (how is "NextItem" or "Black" or "Hide") await sut.NextOutputItemCommand.ExecuteAsync(null);
+        else await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.Session.Current.CurrentItemId.Should().Be(next.Id);
+
+        rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeTrue("Ctrl+M is the sound's");
+        rig.Window.Sounding.Should().BeTrue();
+        sut.Media.Source.Should().Be(rig.Mp3.ContentPath);
     }
 
     // The clip of the live row itself stays, stopped: it can be played again.
