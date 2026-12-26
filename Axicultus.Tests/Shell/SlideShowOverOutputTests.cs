@@ -150,12 +150,13 @@ public sealed class SlideShowOverOutputTests
     [Fact]
     public void TheShow_FollowsWhatIsLive_AndNeverCoversThePlayer() => StaHelper.RunOnSta(() =>
     {
-        Window output = At("output"), show = At("show"), player = At("player");
+        Window output = At("output"), show = At("show"), player = At("player"), shell = At("operator"), gone = At("gone");
+        shell.Topmost = false;
         var session = new OfficePptSession(() => throw new InvalidOperationException());
         using var slides = new OfficePowerPointSlideShowControl(() => session);
         try
         {
-            nint show_ = Show(show), output_ = Show(output), player_ = Show(player);
+            nint operator_ = Show(shell), show_ = Show(show), output_ = Show(output), player_ = Show(player);
             // (the control makes its session at the first call)
             slides.StartAsync(new(Deck, 1, PowerPointSlideShowTarget.Output), "").ContinueWith(done => _ = done.Exception);
             Pump(() => session.Audience != null);
@@ -195,6 +196,8 @@ public sealed class SlideShowOverOutputTests
             Pump(() => !OfficeLib.PowerPoint.IsTopMostWindow(show_));
             OfficeLib.PowerPoint.IsTopMostWindow(show_).Should().BeFalse("null: not topmost");
             DesktopWindowPlacement.IsOver(output_, show_).Should().BeTrue("on the same monitor the output window is seen");
+            Pump(() => DesktopWindowPlacement.IsOver(operator_, show_));
+            DesktopWindowPlacement.IsOver(operator_, show_).Should().BeTrue("the show does not cover the operator window when the output goes back alone");
             session.OrderOutputShowAsync().ContinueWith(done => _ = done.Exception);
             Settle();
             OfficeLib.PowerPoint.IsTopMostWindow(show_).Should().BeFalse("a poll does not raise it again");
@@ -222,6 +225,14 @@ public sealed class SlideShowOverOutputTests
             session.OrderOutputShowAsync().ContinueWith(done => _ = done.Exception);
             Settle();
             slides.OutputShowError.Should().Be("not found");
+            // A show that was ended in PowerPoint: its window is gone, and that is no fault of the order.
+            nint gone_ = Show(gone);
+            gone.Close();
+            shown.SetValue(session, new OfficePptSession.OutputShow(Deck, gone_, null, true));
+            session.OrderOutputShowAsync().ContinueWith(done => _ = done.Exception);
+            Settle();
+            slides.OutputShowError.Should().BeNull("the window is gone");
+
             shown.SetValue(session, new OfficePptSession.OutputShow(Deck, show_, null, true));
             slides.OrderOutput(new(output_, Deck, PlayerOver: false));
             Pump(() => slides.OutputShowError == null && DesktopWindowPlacement.IsOver(show_, output_));
@@ -233,7 +244,7 @@ public sealed class SlideShowOverOutputTests
         }
         finally
         {
-            foreach (var window in new[] { player, output, show }) window.Close();
+            foreach (var window in new[] { player, output, show, shell, gone }) window.Close();
         }
     });
 

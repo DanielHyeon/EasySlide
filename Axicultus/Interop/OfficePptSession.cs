@@ -772,8 +772,6 @@ public sealed partial class OfficePptSession : IDisposable
 
     internal Task OrderOutputShowAsync() => RunLimitedAsync(() => { OrderOutputShow(); return true; }, PptCall.Blackout);
 
-    private nint _outputWindow; // the last one that was told
-
     // On the audience's own monitor the show and the output window are both topmost: this puts the show over the
     // output window, or takes it down when something else is to be seen there. Without such an output window (it is closed,
     // or was moved to the operator's monitor) the show is not topmost: it could cover the operator window.
@@ -785,20 +783,21 @@ public sealed partial class OfficePptSession : IDisposable
         Rendering.PowerPointAudience? audience;
         do
         {
+            // The show was ended in PowerPoint: there is nothing to order.
+            if (!Axicultus.Interop.DesktopWindows.GetWindowRect(show.Handle, out _)) { OutputShowError = null; return; }
             audience = Audience?.Invoke();
             string? error = null;
             try
             {
                 bool here = audience != null && Platform.DesktopWindowPlacement.OnSameMonitor(show.Handle, audience.Window);
-                if (audience != null) _outputWindow = audience.Window;
                 if (!here)
                 {
-                    if (OfficeLib.PowerPoint.IsTopMostWindow(show.Handle)) Platform.DesktopWindowPlacement.PutUnder(show.Handle, _outputWindow);
+                    if (OfficeLib.PowerPoint.IsTopMostWindow(show.Handle)) Platform.DesktopWindowPlacement.Lower(show.Handle);
                     if (audience?.Shows(show.Path) == true) error = "the slide show is not on the output monitor";
                 }
                 else if (Platform.DesktopWindowPlacement.IsOver(show.Handle, audience!.Window) is var over && !audience.Shows(show.Path))
                 {
-                    if (over) Platform.DesktopWindowPlacement.SetTopmost(show.Handle, false);
+                    if (over) Platform.DesktopWindowPlacement.Lower(show.Handle);
                 }
                 else if (!over && !audience.PlayerOver)
                 {
