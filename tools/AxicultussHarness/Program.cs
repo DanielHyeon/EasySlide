@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "a086wide" or "a121" or "a121kept" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead" or "licence")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "a086wide" or "a121" or "a121kept" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead" or "licence" or "a134")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, a086wide, a121, a121kept, editopen, editeddeck, onair, onairkill, slidesahead, licence)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, a086wide, a121, a121kept, editopen, editeddeck, onair, onairkill, slidesahead, licence, a134)");
             return 5;
         }
         if (phases.Contains("a086wide") && phases.Length > 1)
@@ -117,6 +117,11 @@ internal static partial class Program
         if (phases.Contains("a121kept") && phases.Length > 1)
         {
             Log("ABORT", "the phase a121kept runs alone: the item settings panel starts narrow in the whole run");
+            return 5;
+        }
+        if (phases.Contains("a134") && phases.Length > 1)
+        {
+            Log("ABORT", "the phase a134 runs alone: it measures the first show of the process");
             return 5;
         }
         _phases = phases;
@@ -195,6 +200,7 @@ internal static partial class Program
         if (_phases.Contains("a077kept")) RegUtil.SaveRegValue("settings", "SlidesRowShown", 1); // (as a close with the row on saves it)
         if (_phases.Contains("a079kept")) RegUtil.SaveRegValue("settings", "LivePictureShown", 0); // (as a close with the picture hidden saves it)
         _a077RowBefore = RegUtil.GetRegValue("settings", "SlidesRowShown", -1);
+        if (_phases.Contains("a134")) A134Seed();
         var form = new FrmMain();
         if (form.IsDisposed || Field<bool>(form, "InitFormLoad"))
         {
@@ -233,6 +239,7 @@ internal static partial class Program
             // Whatever fails here, the form is closed (no 120 s hang with input dropped and no closing work).
             try
             {
+                if (_phases.Contains("a134")) await A134Early(form);
                 // Idle at least SmokeIdleMs, and until the start-up PowerPoint attaches (Gf.InitAppData, on a worker thread)
                 // are done or SmokeAttachMs passed: closing while one is still starting PowerPoint would leave it running.
                 var shown = Stopwatch.StartNew();
@@ -266,6 +273,7 @@ internal static partial class Program
                 if (_phases.Contains("slidesahead")) await SlidesAheadPhase(form);
                 if (_phases.Contains("editeddeck")) await EditedDeckPhase(form);
                 if (_phases.Contains("onair")) await OnAirPhase(form);
+                if (_phases.Contains("a134")) await A134Phase(form);
                 if (_phases.Contains("licence")) await LicencePhase(form);
                 if (_phases.Contains("onairkill")) await OnAirKillPhase(form); // (last: it ends this process)
             }

@@ -200,6 +200,7 @@ internal static partial class Program
         ["a128ppt"] = A128PowerPointPhase,
         ["a129"] = A129Phase,
         ["a130"] = A130Phase,
+        ["a134"] = A134Phase, // (alone: it measures the first show of the process)
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
@@ -385,6 +386,7 @@ internal static partial class Program
         var probe = new TextBlock { DataContext = new object() };
         probe.SetBinding(TextBlock.TextProperty, "HarnessProbeMissingProperty");
 
+        if (phases.Contains("a134")) await A134Early();
         await Idle(6000);
         Summary("after-startup");
         // The caption tab strip is there from the app's start (no menu), over the output column, the live tab shown.
