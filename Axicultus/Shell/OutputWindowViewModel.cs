@@ -1043,6 +1043,11 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     internal OutputWindowState Output => _output;
 
+    /// <summary>a133: the live deck whose own slide show the audience sees, else null. A message or an alert is drawn by the
+    /// output window, over the slide's picture: while one is up the show waits under that window.</summary>
+    internal string? NativeDeckPath => MainViewModel.ShowsNativeDeck(_session) && !Scene.ShowsLiveLyricsAlertMessage && !Scene.ShowsLiveReferenceAlert
+        && !IsUp(MessageAlert) && !IsUp(ParentalAlert) ? _session.PptPath : null;
+    private static bool IsUp(OutputAlert? alert) => alert is not null && !(alert.ExpiresAt <= DateTimeOffset.UtcNow);
     internal string LiveItemId => _session.CurrentItemId;
 
     // a075: the output window's size in DIP (its placement's pixels at its display's scale). The main window's pictures

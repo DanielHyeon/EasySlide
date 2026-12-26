@@ -28,7 +28,7 @@ internal static partial class Program
 
     private static void A124(bool pass, string what) => Log("A124", (pass ? "PASS " : "FAIL ") + what);
 
-    private sealed record ScreenLine(long At, Color[] Pixels, string Window);
+    private sealed record ScreenLine(long At, Color[] Pixels, string Window, nint Handle);
 
     // One row of pixels at half the height of the output's screen; or, for a real slide, a column at a third of its width,
     // which crosses every line of a song (the row can lie between two lines, where all slides look the same).
@@ -39,8 +39,9 @@ internal static partial class Program
         using var line = column ? new Bitmap(1, screen.Height) : new Bitmap(screen.Width, 1);
         using (var graphics = Graphics.FromImage(line)) graphics.CopyFromScreen(screen.Left + (column ? screen.Width / 3 : 0), screen.Top + (column ? 0 : screen.Height / 2), 0, 0, line.Size);
         var kind = new StringBuilder(100);
-        GetClassName(WindowFromPoint(new System.Drawing.Point(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2)), kind, kind.Capacity);
-        return new ScreenLine(at, [.. Enumerable.Range(0, Math.Max(line.Width, line.Height) / step).Select(i => i * step + step / 2).Select(i => column ? line.GetPixel(0, i) : line.GetPixel(i, 0))], kind.ToString().Split('[')[0]);
+        var front = WindowFromPoint(new System.Drawing.Point(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2));
+        GetClassName(front, kind, kind.Capacity);
+        return new ScreenLine(at, [.. Enumerable.Range(0, Math.Max(line.Width, line.Height) / step).Select(i => i * step + step / 2).Select(i => column ? line.GetPixel(0, i) : line.GetPixel(i, 0))], kind.ToString().Split('[')[0], front);
     }
 
     // The screen from just before the change until ms after it. The change runs on the UI thread, the reading beside it.
@@ -270,9 +271,16 @@ internal static partial class Program
             var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(output).Handle).Bounds;
             int seen = 0;
             // A reading is "outside" where a pixel is darker or brighter than in both the picture before and the one after.
-            async Task Look(string what, string command, int ms, object? parameter = null)
+            // own: from one show to the next the output window is seen for a moment (a133: no old slide and no bare background there).
+            // It draws the same slides itself, less sharp than PowerPoint and above the panel, so its two pictures are read as
+            // references too. A reading counts by them only while the output window is the first window on the screen, or was at the
+            // reading before: the window is asked after the pixels are copied, and the desktop is drawn a frame later.
+            async Task Look(string what, string command, int ms, object? parameter = null, bool own = false)
             {
                 Ctx(with + what);
+                async Task<Color[]> Own() => await A133Own(() => ReadScreenLine(screen, Stopwatch.StartNew(), column: true).Pixels);
+                var ownFirst = own ? await Own() : [];
+                nint outputWindow = A133Output();
                 var taken = new List<string>();
                 void Take(object? sender, EventArgs e) => taken.Add((output.Scene.FindName("FadeLayer") as System.Windows.Controls.Decorator)?.Child?.GetType().Name ?? "none");
                 var view = (OutputWindowViewModel)output.DataContext;
@@ -280,8 +288,10 @@ internal static partial class Program
                 var lines = await WatchScreen(screen, ms, async () => await Exec(command, parameter, 100), column: true);
                 view.SceneChanged -= Take;
                 var (first, last) = (lines[0].Pixels, lines[^1].Pixels);
+                var ownLast = own ? await Own() : [];
                 static bool Out(byte v, byte a, byte b) => v < Math.Min(a, b) - 24 || v > Math.Max(a, b) + 24;
-                double Outside(ScreenLine l) => l.Pixels.Where((p, i) => Out(p.R, first[i].R, last[i].R) || Out(p.G, first[i].G, last[i].G) || Out(p.B, first[i].B, last[i].B)).Count() / (double)first.Length;
+                static double Beside(ScreenLine l, Color[] first, Color[] last) => l.Pixels.Where((p, i) => Out(p.R, first[i].R, last[i].R) || Out(p.G, first[i].G, last[i].G) || Out(p.B, first[i].B, last[i].B)).Count() / (double)first.Length;
+                double Outside(ScreenLine l) => own && (l.Handle == outputWindow || lines[Math.Max(0, lines.IndexOf(l) - 1)].Handle == outputWindow) ? Math.Min(Beside(l, first, last), Beside(l, ownFirst, ownLast)) : Beside(l, first, last);
                 var windows = new List<string>();
                 string frames = string.Join(" ", taken.Distinct());
                 foreach (var line in lines) if (windows.Count == 0 || !windows[^1].EndsWith(line.Window, StringComparison.Ordinal)) windows.Add($"{line.At}:{line.Window}");
@@ -291,6 +301,7 @@ internal static partial class Program
                     string.Join(" ", lines.Where(l => Outside(l) > 0.02).Select(l => $"{l.At}:{Outside(l):P0}").DefaultIfEmpty("none")));
                 // (the start fades from the screen before the show; every later change goes from one slide to another)
                 if (changed > 0.01) seen++;
+                if (own) Log("A124", $"NOTE {what}: {lines.Count(l => Beside(l, first, last) > 0.02)} readings are outside the shows' two pictures; {lines.Count(l => Outside(l) > 0.02)} of them outside the output window's own two as well");
                 if (command != "GoLiveCommand") A124(lines.All(l => Outside(l) <= 0.02), $"{what}: the screen shows the slide before, the one after, or their mix");
             }
             _vm.SelectedItem = _vm.Queue[0];
@@ -298,7 +309,7 @@ internal static partial class Program
             await Look("the first deck starts", "GoLiveCommand", 9000);
             for (var i = 0; i < 3; i++) await Look($"next slide {i + 1}", "NextOutputSlideCommand", 2500);
             await Look("a slide picked", "GoToOutputSlideCommand", 2500, 1);
-            await Look("the next deck", "NextOutputItemCommand", 9000);
+            await Look("the next deck", "NextOutputItemCommand", 9000, own: true);
             await Look("next slide in it", "NextOutputSlideCommand", 2500);
             A124(seen >= 5, $"{seen} of 7 changes are seen in the pixels that are read");
         }

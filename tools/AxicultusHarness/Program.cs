@@ -200,6 +200,10 @@ internal static partial class Program
         ["a128ppt"] = A128PowerPointPhase,
         ["a129"] = A129Phase,
         ["a130"] = A130Phase,
+        ["a133"] = A133Phase,
+        ["a133close"] = A133ClosePhase, // (last: the app is closed during a show)
+        ["a133kill"] = A133KillPhase, // (alone: it ends this process)
+        ["a133after"] = A133AfterPhase, // (alone: the next run, with -KeepState)
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
@@ -296,6 +300,7 @@ internal static partial class Program
             {
                 _ctx = "shutdown";
                 try { (sp as IDisposable)?.Dispose(); } catch (Exception ex) { Log("DISPOSE", ex.ToString()); }
+                if (phases.Contains("a133close")) AfterA133Close();
                 Log("DONE", string.Join("; ", Seen.Where(p => p.Value > 1).Select(p => $"{p.Value}x {Trim(p.Key, 110)}")));
                 app.Shutdown();
             }

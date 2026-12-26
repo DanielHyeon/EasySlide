@@ -223,6 +223,15 @@ namespace OfficeLib
 				SlideShowRaiseError = "the slide show is not on the output monitor (" + where + ")";
 				return;
 			}
+			SlideShowRaiseError = RaiseSlideShowWindow(handle);
+		}
+
+		/// <summary>
+		/// Makes a slide show window topmost without activating it, and keeps it for LowerRaisedSlideShowWindows.
+		/// Returns null, or why it is not raised.
+		/// </summary>
+		public static string RaiseSlideShowWindow(IntPtr handle)
+		{
 			const uint flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
 			bool ok = true;
 			if (!IsTopMost(handle))
@@ -242,21 +251,19 @@ namespace OfficeLib
 			if (!ok)
 			{
 				int code = Marshal.GetLastWin32Error();
-				SlideShowRaiseError = "SetWindowPos failed with Win32 error " + code + " (" + new System.ComponentModel.Win32Exception(code).Message + ")";
-				return;
+				return "SetWindowPos failed with Win32 error " + code + " (" + new System.ComponentModel.Win32Exception(code).Message + ")";
 			}
 			if (!IsTopMost(handle))
 			{
-				SlideShowRaiseError = "the slide show window did not become topmost";
-				return;
+				return "the slide show window did not become topmost";
 			}
-			SlideShowRaiseError = null;
 			GetWindowThreadProcessId(handle, out uint processId);
 			lock (raisedSlideShowWindowsLock)
 			{
 				raisedSlideShowWindows.RemoveAll(w => w.Handle == handle || !IsSameWindow(w.Handle, w.ProcessId));
 				raisedSlideShowWindows.Add((handle, processId));
 			}
+			return null;
 		}
 
 		/// <summary>

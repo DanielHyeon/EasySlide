@@ -169,6 +169,7 @@
   <data name="OutputMediaFolderSearchFailed" xml:space="preserve"><value>송출 미디어 폴더 검색 실패: {0}</value></data>
   <data name="SlideShowStopFailed" xml:space="preserve"><value>PowerPoint 슬라이드 쇼 종료 실패: {0}</value></data>
   <data name="SlideShowStartFailed" xml:space="preserve"><value>PowerPoint 슬라이드 쇼 시작 실패: {0}</value></data>
+  <data name="SlideShowBehindOutput" xml:space="preserve"><value>PowerPoint 슬라이드 쇼가 출력 창 뒤에 있어 회중에게 정지된 슬라이드 그림이 보입니다: {0}</value></data>
   <data name="NoNextOutputSlide" xml:space="preserve"><value>송출할 다음 슬라이드/절이 없습니다.</value></data>
   <data name="SlideAdvanceFailed" xml:space="preserve"><value>PowerPoint 슬라이드 진행 실패: {0}</value></data>
   <data name="OutputSlideHiddenReady" xml:space="preserve"><value>송출 슬라이드 {0}/{1} 숨김 준비</value></data>

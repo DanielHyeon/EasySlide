@@ -491,7 +491,7 @@
                    Fill="Black"
                    IsHitTestVisible="False"
                    Visibility="{Binding BlackoutOverlayVisibility}" />
-        <controls:AlertOverlayPanel Grid.Row="1" IsHitTestVisible="False">
+        <controls:AlertOverlayPanel x:Name="AlertBanners" Grid.Row="1" IsHitTestVisible="False">
             <controls:OutputAlertBanner Alert="{Binding MessageAlert}" Appearance="{Binding Options.Message}" />
             <controls:OutputAlertBanner Alert="{Binding ParentalAlert}" Appearance="{Binding Options.Parental}" />
         </controls:AlertOverlayPanel>
