@@ -89,6 +89,14 @@ internal static partial class Program
             string Row(IEnumerable<(long At, int[] Shot)> seen, Func<int[], double> value) => string.Join(" ", seen.Select(s => $"{s.At}:{value(s.Shot):0.00}"));
 
             foreach (string kind in new[] { "Fade", "Cross" })
+            {
+                // No clip yet: how the old frame looks. (Behind a Cross it is a copy of the pixels, a little softer than the words.)
+                Transition(kind);
+                var plain = await Watch("NextOutputItemCommand");
+                double soft = plain.Max(s => Outside(s.Shot, one, two)) + 0.001;
+                // The old frame stands there after the change has begun. (A Fade lets it go, a Cross keeps it to the end.)
+                int Kept(List<(long At, int[] Shot)> seen) => seen.Count(s => s.At > 200 && Strength(s.Shot) > 0.05);
+                A124(Kept(plain) >= 2 && soft < 0.006, $"a124clip {kind}, before any clip: the old words stand there in {Kept(plain)} readings, most outside both {soft - 0.001:P2}");
                 foreach (string state in new[] { "playing", "paused", "stopped" })
                 {
                     string with = $"a124clip {kind}, {state}: ";
@@ -115,19 +123,21 @@ internal static partial class Program
                     FromTheClip("clip to song", await Watch("NextOutputItemCommand"));
 
                     var next = await Watch("NextOutputItemCommand");
-                    int mixed = next.Count(s => Strength(s.Shot) is > 0.05 and < 0.95);
-                    A124(_vm.Session.Current.CurrentItemId == second.Id && mixed >= 2 && next.Max(s => Outside(s.Shot, one, two)) <= 0.001 && A128Changed(next[^1].Shot, two) <= 0.001,
-                        $"{with}song to song: the old words go in {mixed} readings, most outside both {next.Max(s => Outside(s.Shot, one, two)):P2}: {Row(next, Strength)}");
+                    A124(_vm.Session.Current.CurrentItemId == second.Id && Kept(next) >= 2 && next.Max(s => Outside(s.Shot, one, two)) <= soft && !next.Any(s => s.Shot.Any(IsClip)) && A128Changed(next[^1].Shot, two) <= 0.001,
+                        $"{with}song to song: the old words stand there in {Kept(next)} readings, no point of the clip, most outside both {next.Max(s => Outside(s.Shot, one, two)):P2}: {Row(next, Strength)}");
 
                     await Exec("PreviousOutputItemCommand", null, Ms + 900);
                     var back = await Watch("PreviousOutputItemCommand");
                     if (state == "playing") { Log("A124", $"NOTE {with}back on the clip (loaded anew): black {Row(back, A128Black)}, clip {Row(back, s => s.Count(IsClip) / (double)s.Length)}"); continue; }
                     double off = back.Max(s => Outside(s.Shot, one, held));
                     int fading = back.Count(s => A128Changed(s.Shot, one) > 0.01 && A128Changed(s.Shot, held) > 0.01);
-                    A124(_vm.Session.Current.CurrentItemId == video.Id && fading >= 2 && off <= 0.001 && A128Changed(back[^1].Shot, held) <= 0.001,
+                    A124(_vm.Session.Current.CurrentItemId == video.Id && fading >= 2 && off <= soft && A128Changed(back[^1].Shot, held) <= 0.001,
                         $"{with}back on the clip: from the song to the held picture in {fading} readings, most outside both {off:P2}; clip {Row(back, s => s.Count(IsClip) / (double)s.Length)}");
                     FromTheClip("the clip shown again, to the song", await Watch("NextOutputItemCommand"));
                 }
+                Transition("None");
+                await Send(first);
+            }
         }
         finally
         {
