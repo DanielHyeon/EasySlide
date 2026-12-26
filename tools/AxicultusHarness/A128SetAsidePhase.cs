@@ -89,8 +89,10 @@ internal static partial class Program
                         }
                         void NoTitle(string what)
                         {
-                            int points = A128Read(screen).Count(A128Yellow);
+                            var now = A128Read(screen); // (nor here: the taskbar has yellow buttons)
+                            int points = now[..(now.Length * 19 / 20)].Count(A128Yellow);
                             A128(points == 0, $"{with}{what}: no title in the picture ({points} yellow points)");
+                            if (points > 0) A128Picture(screen, "a128j " + string.Join('_', (with + what).Split(Path.GetInvalidFileNameChars())));
                         }
                         async Task<(int[] Shot, double At)> Held()
                         {
@@ -175,7 +177,9 @@ internal static partial class Program
 
                             // Paused in the output monitor's own player and sent again: that player's window is down for the next item (J1).
                             await Send(video);
-                            await Exec("PlaySelectedWorshipMediaOnOutputCommand", null, 1500);
+                            _vm.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+                            foreach (System.Windows.Window player in System.Windows.Application.Current.Windows) if (player.Title == "Axicultus Media Output") Keep.Add(player);
+                            await Task.Delay(1500);
                             _vm.Media.PlayPauseCommand.Execute(null);
                             await Task.Delay(300);
                             A128(PlayerSeen() && Clip() && _vm.Media.State == MediaPlaybackState.Paused, $"{with}paused in the output monitor's player: its window {(PlayerSeen() ? "is seen" : "is not seen")}, {_vm.Media.State}");
@@ -196,6 +200,7 @@ internal static partial class Program
                             await Task.Delay(700);
                             A128(over && Clip() && _vm.Media.State == MediaPlaybackState.Paused && _vm.IsVideoOnScreen, $"{with}playing over a notice: the clip's picture {(over ? "stands" : "does not stand")} there, paused {(Clip() ? "still there" : "gone")}, {_vm.Media.State}");
                             await GoesOn("paused over a notice", element.Position.TotalSeconds);
+                            _vm.Media.StopCommand.Execute(null);
 
                             // Another video selected while it stands still, and the output on the next item: play is the selected one's (J3).
                             await Held();
