@@ -15,14 +15,25 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private bool _disposed;
 
     [ObservableProperty] private MediaPlaybackState _state = MediaPlaybackState.Empty;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(FileSource))] private string _source = string.Empty;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FileSource), nameof(PageSource))] private string _source = string.Empty;
     /// <summary>The file's path for the media page. Empty for a camera: its source is an inner token ("&lt;&lt;Capture&gt;&gt;1").</summary>
-    public string FileSource => Source.StartsWith("<<", StringComparison.Ordinal) ? string.Empty : Source;
+    public string FileSource => FileOf(Source);
+    private static string FileOf(string source) => source.StartsWith("<<", StringComparison.Ordinal) ? string.Empty : source;
+    /// <summary>a128: the clip of the selected row, while the live row's video that stands still keeps the player. The media page is
+    /// about this clip then, and its play button loads it. Its length is not known before that.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageSource), nameof(PageStatusText), nameof(PagePositionText), nameof(PageDurationText))]
+    [NotifyCanExecuteChangedFor(nameof(FastForwardCommand), nameof(FastReverseCommand))]
+    private MediaPlaybackRequest? _waiting;
+    public string PageSource => Waiting is { } clip ? FileOf(clip.Source) : FileSource;
+    public string PageStatusText => Waiting is null ? StatusText : UiText.Get(nameof(MediaPlaybackViewModel), nameof(MediaPlaybackState.Ready));
+    public string PagePositionText => Waiting is null ? PositionText : FormatTime(TimeSpan.Zero);
+    public string PageDurationText => Waiting is null ? DurationText : FormatTime(TimeSpan.Zero);
     [ObservableProperty] private string _mediaType = string.Empty;
     [ObservableProperty] private TimeSpan _position = TimeSpan.Zero;
     [ObservableProperty] private TimeSpan _duration = TimeSpan.Zero;
-    [ObservableProperty] private string _positionText = "00:00";
-    [ObservableProperty] private string _durationText = "00:00";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PagePositionText))] private string _positionText = "00:00";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageDurationText))] private string _durationText = "00:00";
     [ObservableProperty] private int _volume = 50;
     [ObservableProperty] private int _balance;
     [ObservableProperty] private bool _isMuted;
@@ -44,8 +55,10 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
         PlayPauseCommand = new RelayCommand(PlayPause, CanUsePlaybackControls);
         StopCommand = new RelayCommand(_playback.Stop, CanUsePlaybackControls);
         RestartCommand = new RelayCommand(Restart, CanUsePlaybackControls);
-        FastForwardCommand = new RelayCommand(() => _playback.Seek(Position + DefaultSeekIncrement), CanUsePlaybackControls);
-        FastReverseCommand = new RelayCommand(() => _playback.Seek(Position - DefaultSeekIncrement), CanUsePlaybackControls);
+        PagePlayCommand = new RelayCommand(() => { if (!PlayWaiting()) PlayPause(); }, CanUsePlaybackControls);
+        PageRestartCommand = new RelayCommand(() => { if (!PlayWaiting()) Restart(); }, CanUsePlaybackControls);
+        FastForwardCommand = new RelayCommand(() => _playback.Seek(Position + DefaultSeekIncrement), CanSeek);
+        FastReverseCommand = new RelayCommand(() => _playback.Seek(Position - DefaultSeekIncrement), CanSeek);
         ToggleMuteCommand = new RelayCommand(() => _playback.SetMuted(!IsMuted), CanUsePlaybackControls);
         ToggleRepeatCommand = new RelayCommand(() => _playback.SetRepeatEnabled(!IsRepeatEnabled), CanUsePlaybackControls);
 
@@ -79,6 +92,9 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
 
     /// <summary>처음부터 다시 재생(미디어 화면의 버튼). 위치를 0으로 되감고 재생한다.</summary>
     public IRelayCommand RestartCommand { get; }
+    // (the media page's own play and restart: they play the clip that waits)
+    public IRelayCommand PagePlayCommand { get; }
+    public IRelayCommand PageRestartCommand { get; }
     public IRelayCommand FastForwardCommand { get; }
     public IRelayCommand FastReverseCommand { get; }
     public IRelayCommand ToggleMuteCommand { get; }
@@ -133,6 +149,16 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
         Play();
     }
 
+    private bool PlayWaiting()
+    {
+        if (Waiting is not { } clip) return false;
+        Load(clip);
+        if (CanUsePlaybackControls()) Play();
+        return true;
+    }
+
+    private bool CanSeek() => Waiting is null && CanUsePlaybackControls();
+
     private bool CanUsePlaybackControls()
         => State is MediaPlaybackState.Ready
             or MediaPlaybackState.Playing
@@ -141,6 +167,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
 
     private void ApplySnapshot(MediaPlaybackSnapshot snapshot)
     {
+        if (snapshot.State == MediaPlaybackState.Playing || snapshot.Source != Source) Waiting = null;
         State = snapshot.State;
         // A listener of State may load the next media at once (the selected row's): that is shown, not this older state.
         if (snapshot != _playback.Current) return;
@@ -165,6 +192,8 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private void NotifyCommandStates()
     {
         PlayPauseCommand.NotifyCanExecuteChanged();
+        PagePlayCommand.NotifyCanExecuteChanged();
+        PageRestartCommand.NotifyCanExecuteChanged();
         StopCommand.NotifyCanExecuteChanged();
         RestartCommand.NotifyCanExecuteChanged();
         FastForwardCommand.NotifyCanExecuteChanged();

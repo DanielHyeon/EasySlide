@@ -472,6 +472,33 @@ public partial class MainViewModelTests
         sut.Media.Source.Should().Be(file);
     }
 
+    // A selection leaves a video that stands still on the screen (a128); the sound that is selected is still Ctrl+M's.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CtrlM_PlaysTheSelectedSound_WhileTheLiveVideoStandsStill(bool played)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        using var sut = rig.Vm;
+        string file = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(file, "clip");
+        sut.LoadQueue([new("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file }, rig.Mp3, rig.Song]);
+        sut.SelectedItem = sut.Queue[0];
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        if (played) { sut.Media.PlayPauseCommand.Execute(null); sut.Media.StopCommand.Execute(null); }
+        rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeFalse("a video is not the sound keys'");
+
+        sut.SelectedItem = rig.Mp3;
+        rig.Window.Sounding.Should().BeFalse();
+        rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeTrue();
+
+        rig.Window.Sounding.Should().BeTrue();
+        sut.Media.Source.Should().Be(rig.Mp3.ContentPath);
+        rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeTrue();
+        rig.Window.Sounding.Should().BeFalse("it is paused");
+    }
+
     // a116's rows "a show, no video" hold while a paused video is set aside.
     [Fact]
     public async Task APausedVideoSetAside_LeavesTheKeysToTheLiveSong()

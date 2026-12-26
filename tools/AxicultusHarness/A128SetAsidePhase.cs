@@ -33,7 +33,8 @@ internal static partial class Program
         string file = Path.Combine(Directory.CreateDirectory(Path.Combine(_work, "a128j")).FullName, "a128 deck" + Path.GetExtension(source));
         File.Copy(source, file, overwrite: true);
         File.SetAttributes(file, FileAttributes.Normal);
-        string h264 = Path.Combine(AppContext.BaseDirectory, "Media", "a128 h264.mp4"), avi = A128Media().Clip;
+        string h264 = Path.Combine(AppContext.BaseDirectory, "Media", "a128 h264.mp4");
+        var (avi, other2, _) = A128Media();
         using var settings = new A124Settings();
         settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, false);
         settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, false);
@@ -48,8 +49,8 @@ internal static partial class Program
             foreach (var (name, clip) in new[] { ("h264", h264), ("avi", avi) })
             {
                 _vm.LoadQueue([new("a128:s", "a128 song", LiveItemKinds.Song) { Lyrics = "[1]\none\ntwo" }, A128Row("a128 video name", clip),
-                    new("a128:d", "a128 deck", LiveItemKinds.PowerPoint) { ContentPath = file }]);
-                var (song, video, deck) = (_vm.Queue[0], _vm.Queue[1], _vm.Queue[2]);
+                    new("a128:d", "a128 deck", LiveItemKinds.PowerPoint) { ContentPath = file }, A128Row("a128 other video", other2)]);
+                var (song, video, deck, video2) = (_vm.Queue[0], _vm.Queue[1], _vm.Queue[2], _vm.Queue[3]);
                 async Task Select(LiveQueueItem row)
                 {
                     _vm.SelectedItem = row;
@@ -127,24 +128,45 @@ internal static partial class Program
 
                         // The user's plain sequence.
                         var held = await Held();
-                        if (paused)
-                        {
-                            await Select(other);
-                            Back("another row selected", held);
-                        }
+                        await Select(video2);
+                        Back("another video selected", held);
+                        await Select(other);
+                        Back("another row selected", held);
                         await Send(other);
                         Alone("plain, sent");
                         await A128Same(screen, $"{with}plain, the video row selected", () => { _vm.SelectedItem = video; return Task.CompletedTask; }, 2500, fails: other != deck);
                         Alone("plain, the video row selected");
                         await Send(video);
                         NoTitle("plain, the video row live again");
-                        if (paused)
-                        {
-                            Back("plain, back on the video", held);
-                            await GoesOn("plain", held.At);
-                        }
-                        else Log("A128", $"NOTE {with}plain, back on the video: {Off(held.Shot, A128Read(screen)):P1} differs from the still picture, black {A128Black(A128Read(screen)):P0}, media {_vm.Media.State}");
+                        Back("plain, back on the video", held);
+                        await GoesOn("plain", held.At);
                         _vm.Media.StopCommand.Execute(null);
+
+                        // The same over a third row: two rows sent from the list.
+                        held = await Held();
+                        await Send(other);
+                        Alone("third row, the first sent");
+                        await Send(other == song ? deck : song);
+                        await Select(video);
+                        await Send(video);
+                        Back("third row, back on the video", held);
+                        NoTitle("third row, back on the video");
+                        await GoesOn("third row", held.At);
+                        _vm.Media.StopCommand.Execute(null);
+
+                        // Another video selected and played with the page's button while the live one stands still.
+                        if (!paused && other == song)
+                        {
+                            held = await Held();
+                            await Select(video2);
+                            Back("another video selected before its play", held);
+                            _vm.Media.PagePlayCommand.Execute(null);
+                            await Task.Delay(1800);
+                            A128(_vm.Media.State == MediaPlaybackState.Playing && _vm.Media.Source == other2 && A128Black(A128Read(screen)) < 0.001 && element.Position > TimeSpan.FromSeconds(1),
+                                $"{with}the selected video plays: {_vm.Media.State} {Path.GetFileName(_vm.Media.Source)} at {element.Position.TotalSeconds:F2} s, black {A128Black(A128Read(screen)):P0}");
+                            _vm.Media.StopCommand.Execute(null);
+                            await Task.Delay(300);
+                        }
 
                         // The output's own keys: there and back; for the song on through the deck too.
                         held = await Held();
@@ -168,16 +190,16 @@ internal static partial class Program
                             await Arrived(video);
                             Back("keys, song, video, deck, video", held);
                         }
-                        if (paused) await GoesOn("keys", held.At);
+                        await GoesOn("keys", held.At);
                         _vm.Media.StopCommand.Execute(null);
 
-                        // Set aside and then another row than the video is selected: the clip is let go, and the live row stays as it is.
+                        // Set aside and then another video is selected: it takes the player, and the live row stays as it is.
                         held = await Held();
                         await Exec(there, null, 300);
                         await Arrived(other);
                         await Select(video);
-                        await Select(other == song ? deck : song);
-                        Alone("another row selected while set aside");
+                        await Select(video2);
+                        Alone("another video selected while set aside");
                         await Send(video);
                         NoTitle("let go, the video row live again");
                         Log("A128", $"NOTE {with}let go, back on the video: {Off(held.Shot, A128Read(screen)):P1} differs from the held picture, black {A128Black(A128Read(screen)):P0}, media {_vm.Media.State} at {element.Position.TotalSeconds:F2} s");

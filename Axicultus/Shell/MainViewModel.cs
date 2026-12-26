@@ -4887,7 +4887,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool VideoToClose() => IsVideoOnScreen && Media.IsPlayingOrPaused;
         bool ShowToEnd() => IsShowRunning || _nativeShowMayExist;
         bool SoundToStop() => Media.HasSoundFile && Media.IsPlayingOrPaused;
-        registry.Bind(MainCommandIds.SoundPlayPause, () => Media.PlayPauseCommand.Execute(null), () => Media.HasSoundFile);
+        registry.Bind(MainCommandIds.SoundPlayPause, () => Media.PagePlayCommand.Execute(null), () => Media.HasSoundFile || Media.Waiting is { MediaType: "Audio" });
         registry.Bind(MainCommandIds.SoundStop, () => Media.StopCommand.Execute(null), SoundToStop);
         registry.Bind(MainCommandIds.OutputSpace, () =>
         {
@@ -6188,8 +6188,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         // fire-and-forget(OnSelectedItemChanged)로 호출되므로 예외가 새면 unobserved 가 된다.
         // 안전 불변식을 호출 메서드 안에서 봉인.
-        // (a clip that stood on its own live row at the selection stays, also when the row was sent before its deck was drawn)
-        bool pausedOnScreen = Media.State == MediaPlaybackState.Paused && !IsPausedClipSetAside;
         try
         {
             if (await LoadWordTextAsync(item).ConfigureAwait(true) is { } loaded && !ReferenceEquals(loaded, item)) return;
@@ -6211,25 +6209,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             if (Media.IsOutputPlayerVisible) return;
-            // FrmMain drives its media player from the live item, never from the list selection: media or a
-            // camera that is playing or paused stays on screen when another row is selected.
-            if (Media.IsPlayingOrPaused && (pausedOnScreen || !IsPausedClipSetAside)) return;
-            if (item is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } mediaPath })
-            {
-                Media.Load(GetItemMediaRequest(item, mediaPath));
-            }
-            else
-            {
-                // 다른 종류 항목으로 넘어가면 직전 미디어를 완전히 내린다 — PPT.Clear 와 대칭.
-                // Stop(정지 후 첫 프레임 잔류)이 아니라 Unload 라야 출력 창에서 영상이 사라지고
-                // 그 아래 가사/타이틀이 다시 보인다(출력 패리티). 이미 비어 있으면 내부에서 무시.
-                Media.Unload();
-            }
+            LoadSelectedMedia(item is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } mediaPath } ? GetItemMediaRequest(item, mediaPath) : null);
         }
         catch (Exception ex)
         {
             StatusText = UiText.Format("MainViewModel", "ItemContentLoadFailed", ex.Message);
         }
+    }
+
+    // selected: the clip of the row or file that is selected; null for one that has none.
+    private void LoadSelectedMedia(MediaPlaybackRequest? selected)
+    {
+        // a128: a selection alone never takes a video from the row it was sent for, whether that row is live or comes back later.
+        // There is one player: only while the video is set aside does another clip that is selected get it (its length is read).
+        bool sentVideoStays = IsShowRunning && Media.HasSentVideo && (selected is null || !Media.IsSetAside(_session.Current.CurrentItemId));
+        Media.Waiting = sentVideoStays && !Media.IsPlayingOrPaused && !string.Equals(selected?.Source, Media.Source, StringComparison.OrdinalIgnoreCase) ? selected : null;
+        // FrmMain drives its media player from the live item, never from the list selection: media or a
+        // camera that is playing or paused stays on screen when another row is selected.
+        if (sentVideoStays || (Media.IsPlayingOrPaused && !IsPausedClipSetAside)) return;
+        if (selected is not null) Media.Load(selected);
+        // 다른 종류 항목으로 넘어가면 직전 미디어를 완전히 내린다 — PPT.Clear 와 대칭.
+        // Stop(정지 후 첫 프레임 잔류)이 아니라 Unload 라야 출력 창에서 영상이 사라지고
+        // 그 아래 가사/타이틀이 다시 보인다(출력 패리티). 이미 비어 있으면 내부에서 무시.
+        else Media.Unload();
     }
 
     private bool CanPlaySelectedWorshipMedia()
@@ -10914,10 +10916,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var item = CreateExternalFileItem(filePath, LiveItemKinds.Media);
         SetSourcePreview(item);
         // (while only the order may be sent, the player holds no other clip: it would play in the audience window)
-        if (!OnlyOrderAllowed && Media.PlayerDisplay is null && (!Media.IsPlayingOrPaused || IsPausedClipSetAside))
-        {
-            Media.Load(GetItemMediaRequest(item, filePath));
-        }
+        if (!OnlyOrderAllowed && Media.PlayerDisplay is null) LoadSelectedMedia(GetItemMediaRequest(item, filePath));
     }
 
     private void SetSourcePreview(LiveQueueItem item)

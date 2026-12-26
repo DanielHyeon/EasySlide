@@ -77,6 +77,20 @@ public class MediaPlaybackServiceTests
         Assert.Contains(backend.Commands, command => command.StartsWith("Load"));
     }
 
+    // The output window hides what is set aside: a sound has nothing to hide, and a paused camera stays as it was.
+    [Theory]
+    [InlineData("Video", MediaSourceKind.File, true)]
+    [InlineData("Audio", MediaSourceKind.File, false)]
+    [InlineData("Live Camera", MediaSourceKind.CaptureDevice, false)]
+    public void OnlyAVideoFile_IsSetAside(string type, MediaSourceKind kind, bool aside)
+    {
+        var playback = new MediaPlaybackService(new FakeMediaPlaybackBackend());
+        playback.Load(DefaultRequest() with { MediaType = type, SourceKind = kind });
+        playback.MarkSent("row");
+        Assert.Equal(aside, playback.Current.IsSetAside("another row"));
+        Assert.False(playback.Current.IsSetAside("row"));
+    }
+
     [Theory]
     [InlineData("Video", true, true)]
     [InlineData("Video", false, false)]

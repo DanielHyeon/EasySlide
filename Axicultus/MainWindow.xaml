@@ -3833,10 +3833,10 @@
                                         </Grid.RowDefinitions>
 
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Media.StatusText}"
+                                            <TextBlock Text="{Binding Media.PageStatusText}"
                                                        Style="{StaticResource Type.Title3.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Primary}" />
-                                            <TextBlock Text="{Binding Media.FileSource}"
+                                            <TextBlock Text="{Binding Media.PageSource}"
                                                        TextTrimming="CharacterEllipsis"
                                                        Style="{StaticResource Type.Caption.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Tertiary}"
@@ -3848,9 +3848,9 @@
                                                    HorizontalAlignment="Center"
                                                    Style="{StaticResource Type.BodyLarge.Style}"
                                                    Foreground="{DynamicResource Brush.Text.Secondary}">
-                                            <Run Text="{Binding Media.PositionText, Mode=OneWay}" />
+                                            <Run Text="{Binding Media.PagePositionText, Mode=OneWay}" />
                                             <Run Text=" / " />
-                                            <Run Text="{Binding Media.DurationText, Mode=OneWay}" />
+                                            <Run Text="{Binding Media.PageDurationText, Mode=OneWay}" />
                                         </TextBlock>
 
                                         <!-- a116: a wrap panel, so that no button is cut when the pane is narrow -->
@@ -3867,14 +3867,14 @@
                                                     AutomationProperties.Name="되감기">
                                                 <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRewind}" />
                                             </Button>
-                                            <Button Command="{Binding Media.PlayPauseCommand}"
+                                            <Button Command="{Binding Media.PagePlayCommand}"
                                                     Style="{StaticResource EsButton.Primary}"
                                                     Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.PlayPauseTip}"
                                                     AutomationProperties.Name="재생/일시정지">
                                                 <ui:SymbolIcon Symbol="{Binding Media.PlayPauseSymbol}" />
                                             </Button>
-                                            <Button Command="{Binding Media.RestartCommand}"
+                                            <Button Command="{Binding Media.PageRestartCommand}"
                                                     Style="{StaticResource EsButton.Secondary}"
                                                     Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.RestartTip}"
