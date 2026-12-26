@@ -9504,9 +9504,11 @@ public partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task StandaloneMedia_HandsOutputToAnExplicitShowOrPowerPointPublish(bool copyToOutput)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task StandaloneMedia_HandsOutputToAnExplicitShowOrPowerPointPublish(bool copyToOutput, bool paused)
     {
         using var folder = TempSettingsFolder.Create();
         string file = Path.Combine(folder.Root, "opening.avi");
@@ -9530,6 +9532,7 @@ public partial class MainViewModelTests
 
         sut.SelectedItem = clip;
         sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        if (paused) sut.Media.PlayPauseCommand.Execute(null);
         sut.SelectedItem = slides;
         sut.Media.IsOutputPlayerVisible.Should().BeTrue();
         if (copyToOutput)

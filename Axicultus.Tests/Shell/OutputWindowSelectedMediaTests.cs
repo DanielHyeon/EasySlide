@@ -846,6 +846,41 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         if (kept) s.ClipIsSeen.Should().BeTrue();
     });
 
+    // Only a video that stands still waits for its row.
+    [Theory]
+    [InlineData("a video that plays")]
+    [InlineData("a sound that is paused")]
+    public void OtherMedia_IsNotSetAside(string what) => Run(s =>
+    {
+        s.Vm.LoadQueue([s.Song, s.Clip, s.Song2, s.Mp3]);
+        s.GoLive(what == "a video that plays" ? s.Clip : s.Mp3);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        if (what == "a sound that is paused") s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.IsPlayingOrPaused.Should().BeTrue();
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+
+        s.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
+    public void AClipSetAside_GivesThePlayerToAFileThatIsPreviewed() => Run(s =>
+    {
+        s.Vm.LoadQueue([s.Song, s.Clip]);
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.PreviewMediaSource(s.Clip2.ContentPath!);
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath, "it stands on the screen");
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.Vm.PreviewMediaSource(s.Clip2.ContentPath!);
+
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
     [Fact]
     public void AClipSetAside_ThatIsPlayedOverTheLiveSong_GoesOnFromItsPlace_AndIsThatMomentsClipThen() => Run(s =>
     {
@@ -856,7 +891,9 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
 
         s.Vm.Media.PlayPauseCommand.Execute(null);
         s.ClipIsSeen.Should().BeTrue();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         Until(() => player.Position > place).Should().BeTrue();
+        watch.Elapsed.Should().BeLessThan(place, "it does not start again");
         player.Position.Should().BeLessThan(place + TimeSpan.FromSeconds(1));
         s.Vm.Media.PlayPauseCommand.Execute(null);
         s.ClipIsSeen.Should().BeTrue("a video that is paused stands still where it is");
@@ -945,8 +982,11 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Vm.SelectedItem = s.Clip;
         if (plays)
         {
+            // (HasVideo is true a moment before the event, and the window looks at the frame after the event)
+            bool open = false;
+            s.Window.Scene.OutputMediaElement.MediaOpened += (_, _) => open = true;
             s.Vm.Media.PlayPauseCommand.Execute(null);
-            Until(() => s.Window.Scene.OutputMediaElement.HasVideo).Should().BeTrue("the clip is open");
+            Until(() => open && s.Window.Scene.OutputMediaElement.HasVideo).Should().BeTrue("the clip is open");
         }
         Frame();
         Frame();

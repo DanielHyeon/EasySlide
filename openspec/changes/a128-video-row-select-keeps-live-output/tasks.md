@@ -51,6 +51,7 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 - Only for a stopped clip: selecting any other row while its own row is live lets it go at once, as on main. A paused one stays.
 - A sound file and a camera are as on main and as a129 fixed them.
 - A clip played over a live row without being sent stands still when it is paused there, as on main, and is unloaded when another row goes live.
+- The joined net change is not reviewed yet; the whole suite was not run on it.
 - Harness: phase `a128j` (song and deck, H.264 and AVI, paused and stopped), `a128p`, `a128f` path `paused`.
 
 ## Join with a124 (done)
