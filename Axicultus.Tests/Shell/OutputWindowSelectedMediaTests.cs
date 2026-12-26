@@ -1599,6 +1599,19 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Playback.Current.IsMuted.Should().BeFalse();
     });
 
+    [Fact]
+    public void AnotherFilePutInTheLiveRow_Waits() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Queue[1] = s.Clip with { ContentPath = s.Clip2.ContentPath };
+        s.Vm.SelectedItem = s.Vm.Queue[1];
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+    });
+
     private static LiveQueueItem Muted(LiveQueueItem row) => row with { UseIndividualFormatting = true, FormatData = new ItemMediaOptions(Flags: 1 | 4).ApplyTo("") };
 
     // A file shown from the media tab during the show was forgotten when the show ended.
