@@ -75,6 +75,21 @@ public sealed class SlideShowOverOutputTests
         After(DeckLive with { PptSlideNumber = 2 }).Should().Be(Deck);
         slides.Orders.Should().HaveCount(orders, "a slide step changes nothing in the order");
 
+        // A message or an alert is drawn by this window.
+        After(DeckLive with { LyricsAlertMessage = "car 1234" }).Should().BeNull("a live message is up");
+        After(DeckLive with { LyricsAlertMessage = "car 1234", PptSlideNumber = 2 }).Should().BeNull("it stays up over the next slide");
+        After(DeckLive).Should().Be(Deck, "the message is gone");
+        After(DeckLive with { IsReferenceAlertVisible = true, ReferenceAlertText = "Psalm 23" }).Should().BeNull("a reference alert is up");
+        After(DeckLive).Should().Be(Deck);
+        var alert = new OutputAlert("child 7", false, false, false);
+        After(DeckLive with { MessageAlert = alert }).Should().BeNull("a message alert is up");
+        After(DeckLive with { ParentalAlert = alert with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1) } }).Should().BeNull("a parental alert is up");
+        After(DeckLive with { MessageAlert = alert with { ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1) } }).Should().Be(Deck, "its time is over");
+        After(DeckLive with { State = LiveState.Hidden, IsBlackout = true, LyricsAlertMessage = "car 1234" }).Should().BeNull("black hides both");
+        After(DeckLive with { State = LiveState.Hidden, IsCleared = true, LyricsAlertMessage = "car 1234" }).Should().Be(Deck, "clear shows no message");
+
+        After(DeckLive with { State = LiveState.Hidden, IsCleared = true, MessageAlert = alert }).Should().Be(Deck, "clear shows no alert");
+
         window.Topmost = false; // the output area is on the operator's monitor
         After(DeckLive with { CurrentItemTitle = "x", State = LiveState.Hidden }).Should().BeNull();
         slides.Orders[^1].Should().BeNull();
@@ -83,6 +98,33 @@ public sealed class SlideShowOverOutputTests
         After(DeckLive).Should().Be(Deck);
         window.Close();
         slides.Orders[^1].Should().BeNull("the window is gone");
+    });
+
+    // A banner goes by its own clock; the session and the scene do not change then.
+    [Fact]
+    public void AnAlertThatRunsOut_BringsTheShowBack() => StaHelper.RunOnSta(() =>
+    {
+        var slides = new Slides();
+        using var bridge = new AttachableMediaPlaybackBackend();
+        using var playback = new MediaPlaybackService(bridge);
+        using var scene = new OutputWindowViewModel();
+        var window = new OutputWindow { Topmost = true };
+        window.AttachMedia(bridge, playback, slides: slides);
+        window.Bind(scene);
+        var host = At("host"); // (the banner's clock runs in a window that is shown)
+        try
+        {
+            typeof(OutputWindow).GetField("_shown", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(window, true);
+            var picture = window.Content;
+            (window.Content, host.Content, host.DataContext) = (null, picture, scene);
+            Show(host);
+            scene.ApplySession(DeckLive with { ParentalAlert = new OutputAlert("child 7", false, false, false, DateTimeOffset.UtcNow.AddSeconds(1)) });
+            Pump();
+            slides.Orders[^1]!.Deck.Should().BeNull("the alert is up");
+            Pump(() => slides.Orders[^1]?.Deck == Deck);
+            slides.Orders[^1]!.Deck.Should().Be(Deck);
+        }
+        finally { host.Close(); }
     });
 
     private static Window At(string title) => new()

@@ -74,6 +74,8 @@ public partial class OutputWindow : Window, IOutputSurface
     {
         InitializeComponent();
         Loaded += (_, _) => UpdateScreenPower();
+        // (a banner goes by its own clock, without a new scene: the show comes back then, a133)
+        foreach (UIElement banner in Scene.AlertBanners.Children) banner.IsVisibleChanged += (_, _) => OrderSlideShow();
     }
 
     // The parts of the shared scene (a075) the window animates and plays media in.
@@ -125,7 +127,7 @@ public partial class OutputWindow : Window, IOutputSurface
     private bool _clipShown;
 
     // a133: on a monitor of its own this window is topmost and PowerPoint's show has to be over it while a deck is live;
-    // black, another item, a clip or the camera are seen in this window. After the new scene is drawn, not before it.
+    // black, another item, a clip, the camera or a message for the audience are seen in this window. After the new scene is drawn, not before it.
     private void OrderSlideShow(bool placed = false) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
     {
         if (!_shown || _slides is null) return;
