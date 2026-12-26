@@ -63,6 +63,9 @@ public sealed record MediaPlaybackSnapshot(
     internal string? CameraDevicePath { get; init; }
     /// <summary>a128: the live item this media was sent or played for; null while it is only loaded.</summary>
     internal string? SentFor { get; init; }
+    internal bool IsVideoFile => SourceKind == MediaSourceKind.File && MediaType != "Audio";
+    /// <summary>a video that was sent or played for its own row while another row is live: paused, it is hidden and waits for its row.</summary>
+    internal bool IsSetAside(string liveItemId) => IsVideoFile && SentFor is { } row && liveItemId.Length > 0 && row != liveItemId;
 
     public static MediaPlaybackSnapshot Empty { get; } = new(
         MediaPlaybackState.Empty,
@@ -92,7 +95,7 @@ public interface IMediaPlaybackService
     MediaPlaybackSnapshot Current { get; }
 
     void Load(MediaPlaybackRequest request);
-    void MarkSent(string liveItemId);
+    void MarkSent(string? liveItemId);
     void LoadFromMediaDirectory(string fileName, TimeSpan duration, string mediaType);
     void LoadLiveCamera(TimeSpan duration, bool isWidescreen = true, string? outputDisplayId = null);
     void Play();
@@ -162,16 +165,16 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
                 // (the same file loaded again, by a refresh or its other row, stays its live row's)
                 SentFor = string.Equals(effectiveRequest.Source, Current.Source, StringComparison.OrdinalIgnoreCase) ? Current.SentFor : null };
 
-        // a128: a stopped clip of the live row keeps its still picture: the file is not opened again.
-        if (snapshot.SentFor != null && Current.State == MediaPlaybackState.Stopped && snapshot.PlayerDisplay == null)
+        // a128: a sent clip that is stopped or paused keeps its picture and its place: the file is not opened again.
+        if (snapshot is { SentFor: not null, IsVideoFile: true, PlayerDisplay: null } && Current.State is MediaPlaybackState.Stopped or MediaPlaybackState.Paused)
         {
-            ApplySettings(snapshot with { State = MediaPlaybackState.Stopped, Duration = Current.Duration });
+            ApplySettings(snapshot with { State = Current.State, Position = Current.Position, Duration = Current.Duration });
             return;
         }
         TryUpdate(snapshot, () => _backend.Load(snapshot));
     }
 
-    public void MarkSent(string liveItemId) => Update(Current with { SentFor = liveItemId });
+    public void MarkSent(string? liveItemId) => Update(Current with { SentFor = liveItemId });
 
     internal void ReportFilePosition(string source, TimeSpan position, TimeSpan duration)
     {

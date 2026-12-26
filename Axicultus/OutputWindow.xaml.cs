@@ -118,13 +118,15 @@ public partial class OutputWindow : Window, IOutputSurface
     }
 
     // a128: a selected media row is the player's, and a player with an open file covers the scene with black. The clip
-    // is visible only (a) while it plays or is paused, or (b) while the row it was sent or played for is the live item.
+    // is visible only (a) while it plays, or is paused and no other row went live, or (b) while the row it was sent or
+    // played for is the live item. Set aside, it stays open: its picture is there again when its row comes back.
     private void UpdateClipShown()
     {
         if (_playback?.Current is not { } media) return;
+        string live = _viewModel?.LiveItemId ?? string.Empty;
         // (a sound file has no picture)
-        bool shown = media.MediaType != "Audio" && (media.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused
-            || (media.SentFor is { } row && row == _viewModel?.LiveItemId));
+        bool shown = media.MediaType != "Audio" && (media.State == MediaPlaybackState.Playing
+            || (media.State == MediaPlaybackState.Paused && !media.IsSetAside(live)) || (media.SentFor is { } row && row == live));
         Scene.MediaHost.Visibility = OutputCameraImage.Visibility = shown ? Visibility.Visible : Visibility.Hidden;
         _backend?.SetSeen(shown);
     }

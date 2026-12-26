@@ -59,6 +59,9 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     /// <summary>a116: a sound file is loaded (it plays with no picture, in whatever backend).</summary>
     internal bool HasSoundFile => HasFilePlayback && _playback.Current.MediaType == "Audio";
     internal bool IsPlayingOrPaused => _playback.Current.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused;
+    /// <summary>a128: a video that was sent or played for its own row.</summary>
+    internal bool HasSentVideo => HasFilePlayback && _playback.Current is { IsVideoFile: true, SentFor: not null };
+    internal bool IsSetAside(string liveItemId) => HasFilePlayback && _playback.Current.IsSetAside(liveItemId);
     /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in.</summary>
     internal event EventHandler? PlayRefused;
     internal bool HasFilePlayback => _playback.Current.SourceKind != MediaSourceKind.CaptureDevice && CanUsePlaybackControls();
@@ -85,7 +88,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
 
     public void Load(MediaPlaybackRequest request) => _playback.Load(request);
 
-    internal void MarkSent(string liveItemId) => _playback.MarkSent(liveItemId);
+    internal void MarkSent(string? liveItemId) => _playback.MarkSent(liveItemId);
 
     /// <summary>미디어를 완전히 내린다(출력 창에서 영상 제거 → 가사 복귀). 다른 종류 항목으로 전환 시 호출.</summary>
     public void Unload() => _playback.Unload();

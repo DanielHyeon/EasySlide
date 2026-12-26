@@ -165,7 +165,12 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
 
     public void Play()
     {
-        if (!_seen && _file != null) OpenFile();
+        if (!_seen && _file != null)
+        {
+            var place = _element.Position; // (a paused clip goes on from there)
+            OpenFile();
+            _element.Position = place;
+        }
         _played = true;
         if (_directShow != null) _directShow.Play(); else _element.Play();
     }

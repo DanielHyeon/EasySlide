@@ -77,6 +77,28 @@ public class MediaPlaybackServiceTests
         Assert.Contains(backend.Commands, command => command.StartsWith("Load"));
     }
 
+    [Theory]
+    [InlineData("Video", true, true)]
+    [InlineData("Video", false, false)]
+    [InlineData("Audio", true, false)]
+    public void APausedFileLoadedAgain_KeepsItsPlace_OnlyAsASentVideo(string type, bool sent, bool kept)
+    {
+        var backend = new FakeMediaPlaybackBackend();
+        var playback = new MediaPlaybackService(backend);
+        playback.Load(DefaultRequest() with { MediaType = type });
+        if (sent) playback.MarkSent("row");
+        playback.Play();
+        playback.Pause();
+        playback.Seek(TimeSpan.FromSeconds(7));
+        backend.Commands.Clear();
+
+        playback.Load(DefaultRequest() with { MediaType = type });
+
+        Assert.Equal(!kept, backend.Commands.Exists(command => command.StartsWith("Load")));
+        Assert.Equal(kept ? MediaPlaybackState.Paused : MediaPlaybackState.Ready, playback.Current.State);
+        Assert.Equal(TimeSpan.FromSeconds(kept ? 7 : 0), playback.Current.Position);
+    }
+
     [Fact]
     public void StandaloneFile_EndOfNonRepeatingClipReleasesTheAudiencePlayer()
     {

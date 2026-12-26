@@ -1556,7 +1556,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     internal bool IsVideoOnScreen => Media.IsOutputPlayerOverSlides
         || (_output.Current.IsOpen && _session.Current.PptPath is null && !IsOutputBlackActive && !IsOutputHideActive
-            && Media.HasFilePlayback && !Media.HasSoundFile && (Media.IsPlayingOrPaused || IsLiveItemsOwnClip));
+            && Media.HasFilePlayback && !Media.HasSoundFile && ((Media.IsPlayingOrPaused && !IsPausedClipSetAside) || IsLiveItemsOwnClip));
+
+    // a128: another row went live while the clip was paused. It is hidden and silent until its row is live again, and until then
+    // it is treated as a stopped one.
+    private bool IsPausedClipSetAside => Media.State == MediaPlaybackState.Paused && Media.IsSetAside(_session.Current.CurrentItemId);
 
     // a116: the keys Space, Enter, S and M typed in one of our own windows.
     internal bool TryHandleMediaKey(System.Windows.Input.Key key, bool hasModifiers, bool isTextInputFocused, bool isButtonFocused)
@@ -6184,6 +6188,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         // fire-and-forget(OnSelectedItemChanged)로 호출되므로 예외가 새면 unobserved 가 된다.
         // 안전 불변식을 호출 메서드 안에서 봉인.
+        // (a clip that stood on its own live row at the selection stays, also when the row was sent before its deck was drawn)
+        bool pausedOnScreen = Media.State == MediaPlaybackState.Paused && !IsPausedClipSetAside;
         try
         {
             if (await LoadWordTextAsync(item).ConfigureAwait(true) is { } loaded && !ReferenceEquals(loaded, item)) return;
@@ -6207,7 +6213,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (Media.IsOutputPlayerVisible) return;
             // FrmMain drives its media player from the live item, never from the list selection: media or a
             // camera that is playing or paused stays on screen when another row is selected.
-            if (Media.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused) return;
+            if (Media.IsPlayingOrPaused && (pausedOnScreen || !IsPausedClipSetAside)) return;
             if (item is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } mediaPath })
             {
                 Media.Load(GetItemMediaRequest(item, mediaPath));
@@ -7601,6 +7607,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 && Media.HasFilePlayback && !Media.HasSoundFile && !IsLiveItemsOwnClip) Media.Unload();
             else LoadSelectedMediaAgain();
             if (Media.State == MediaPlaybackState.Playing && OutputItem is { } live) MarkSentMedia(live);
+            // (played over another live row it is that moment's clip, not its own row's: paused then, it stands there)
+            if (Media.State == MediaPlaybackState.Playing && Media.IsSetAside(_session.Current.CurrentItemId)) Media.MarkSent(null);
             // Whichever button or key started it: a sound file shows nothing else of itself.
             if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile)
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));
@@ -8913,8 +8921,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // FrmLaunchShow.LoadItem: the media player follows the live item, also while the output is black, cleared or
     // hidden. Selecting another row no longer replaces media that is playing or paused
     // (ApplySelectedItemContentAsync), so a new live item does it here: its own clip is loaded, and any other
-    // item takes the old clip (also audio only) down. A stopped clip too: its still picture would lie over the item (a129).
-    // A stopped sound covers nothing: it stays, for Ctrl+M (a116).
+    // item takes the old clip (also audio only) down. A video that was sent and is stopped or paused is only set aside: the
+    // output window hides it, and its picture is there again when its row comes back (a128). There is one player, so a media
+    // row takes it. A stopped sound covers nothing: it stays, for Ctrl+M (a116).
     private void FollowLiveItemMedia(LiveQueueItem projection)
     {
         if (Media.PlayerDisplay is null
@@ -8926,7 +8935,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (projection is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path })
             Media.Load(GetItemMediaRequest(projection, path));
-        else
+        else if (Media.PlayerDisplay is not null || Media.State == MediaPlaybackState.Playing || !Media.HasSentVideo)
             Media.Unload();
     }
 
@@ -10905,7 +10914,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var item = CreateExternalFileItem(filePath, LiveItemKinds.Media);
         SetSourcePreview(item);
         // (while only the order may be sent, the player holds no other clip: it would play in the audience window)
-        if (!OnlyOrderAllowed && Media.PlayerDisplay is null && Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused))
+        if (!OnlyOrderAllowed && Media.PlayerDisplay is null && (!Media.IsPlayingOrPaused || IsPausedClipSetAside))
         {
             Media.Load(GetItemMediaRequest(item, filePath));
         }

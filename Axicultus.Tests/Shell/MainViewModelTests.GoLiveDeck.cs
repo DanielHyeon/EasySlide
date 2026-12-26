@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
+using Axicultus.Wpf.Input;
 using System.Windows.Media;
 using Axicultus.Wpf.Controls;
 using Axicultus.Wpf.Media;
@@ -436,7 +437,70 @@ public partial class MainViewModelTests
         await sut.GoLiveCommand.ExecuteAsync(null);
 
         rig.Output.Current.IsOpen.Should().BeTrue();
-        rig.Window.Holds.Should().BeFalse("it would lie over the live item");
+        // (it may still be loaded, hidden: what a real window shows is held by OutputWindowSelectedMediaTests,
+        // AStoppedClipOfTheOutputPanel_DoesNotCoverTheRowThatStartsTheShow)
+        sut.IsVideoOnScreen.Should().BeFalse("it would lie over the live item");
+        rig.Window.Sounding.Should().BeFalse();
+    }
+
+    // The deck of a selected row is drawn slowly: the row went live before, so the paused clip was set aside meanwhile.
+    [Fact]
+    public async Task ARowSentBeforeItsDeckWasDrawn_LeavesThePausedClipSetAside()
+    {
+        using var folder = TempSettingsFolder.Create();
+        string deck = Path.Combine(folder.Root, "deck.pptx"), file = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(deck, "deck");
+        File.WriteAllText(file, "clip");
+        var render = new HeldDeckRender();
+        using var sut = CreateSut(seedSampleQueue: false, playback: new MediaPlaybackService(), powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()));
+        sut.LoadQueue([new("clip", "clip", LiveItemKinds.Media) { ContentPath = file }, DeckRow(deck), new("song", "Song", LiveItemKinds.Song) { Lyrics = "one" }]);
+        sut.SelectedItem = sut.Queue[0];
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.Media.PlayPauseCommand.Execute(null);
+        sut.Media.PlayPauseCommand.Execute(null);
+        sut.Media.State.Should().Be(MediaPlaybackState.Paused);
+
+        render.Held = new TaskCompletionSource();
+        var loading = sut.ApplySelectedItemContentAsync(sut.Queue[1]);
+        await sut.NextOutputItemCommand.ExecuteAsync(null);
+        sut.Session.Current.CurrentItemId.Should().NotBe("clip");
+        loading.IsCompleted.Should().BeFalse();
+        render.Held.SetResult();
+        await loading;
+
+        sut.Media.State.Should().Be(MediaPlaybackState.Paused);
+        sut.Media.Source.Should().Be(file);
+    }
+
+    // a116's rows "a show, no video" hold while a paused video is set aside.
+    [Fact]
+    public async Task APausedVideoSetAside_LeavesTheKeysToTheLiveSong()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        using var sut = rig.Vm;
+        string file = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(file, "clip");
+        sut.LoadQueue([rig.Song, new("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file }]);
+        sut.SelectedItem = sut.Queue[1];
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.Media.PlayPauseCommand.Execute(null);
+        PressMediaKey(rig, System.Windows.Input.Key.Space).Should().BeTrue();
+        sut.Media.State.Should().Be(MediaPlaybackState.Paused);
+
+        await sut.PreviousOutputItemCommand.ExecuteAsync(null);
+        sut.IsVideoOnScreen.Should().BeFalse();
+        rig.Window.Sounding.Should().BeFalse();
+        foreach (var key in new[] { System.Windows.Input.Key.Space, System.Windows.Input.Key.Enter, System.Windows.Input.Key.S, System.Windows.Input.Key.M }) PressMediaKey(rig, key).Should().BeFalse($"{key} is the show's");
+        int page = sut.Session.Current.CurrentLyricsPageIndex;
+        rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
+        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(page + 1, "Space is the next page");
+        sut.Media.State.Should().Be(MediaPlaybackState.Paused);
+
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        await Task.Yield();
+        sut.IsShowRunning.Should().BeFalse("Esc ends the show at its first press");
+        rig.Window.Sounding.Should().BeFalse();
     }
 
     // A clip that was never played is no left-over: the row the operator is on can still be played after the show's next step.
