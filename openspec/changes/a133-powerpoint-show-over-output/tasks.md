@@ -1,0 +1,13 @@
+# a133 tasks
+
+- [ ] 1.1 Measure first, in the full app on the isolated copy (WPF harness, lock held, the harness's second monitor): send a PowerPoint row and read the window order and the topmost flag of PowerPoint's show window (`screenClass`) and of the app's output window, right after the send, after a slide step, after 15 s. Prove or disprove the cause in the proposal: is `topmost` passed as true, is one `HWND_TOPMOST` ignored, does the window go down again later. Write the readings here.
+- [ ] 1.2 On a separate audience monitor the output's PowerPoint show window lies over the app's output window. The raise is checked afterwards; a raise that failed is told to the operator. Use the way that `OfficeLib\PowerPoint.Windows.cs` already has. Tests seen failing first where a test can reach it.
+- [ ] 1.3 The show window stays on top while the deck is live: after a slide step, after the output window is placed or shown again, after a saved deck is read again (`OfficePptSession.LiveReload`), after a video over the slides ends.
+- [ ] 1.4 The raise never takes the keyboard focus from the operator window.
+- [ ] 1.5 Output area on the operator's own monitor (one monitor, `OutputAsSingle`): as before, the show window is not made topmost.
+- [ ] 1.6 Unchanged, each checked on the audience's screen: Black and Hide black the show; Clear leaves it; a row that is no deck closes the show and the output window's picture is seen with no old slide and no bare background between; until the show is up the output window's slide picture (a129) fills the place; a video row and a video over the slides are seen over the show (rules of a128 to a131); after the show ends and after the app exits no topmost PowerPoint window is left.
+- [ ] 1.7 List what the show window now covers on a deck row (title panel, notice, reference alert, "show next item", captions, anything else the output window draws) and what Axicultuss shows in the same cases. No overlay window is built in this change. A finding that touches safety (Black does not black, a notice that must be seen) stops the work and goes to the manager.
+- [ ] 2.1 Tests of the changed part only (name the classes); Debug and Release 0 errors. The whole suite is not run.
+- [ ] 2.2 WPF harness on an isolated copy (lock held): a new phase that reads the window order for 1.2 to 1.6; `a129`, `a124ppt`, `a128ppt`, `liveview` compared with the base's lines (main a168eb58). A line that changes because PowerPoint's show is now what is seen is written down with its reason, not silenced.
+- [ ] 2.3 One independent review of the net change.
+- [ ] 2.4 Try by hand on the real second screen: a deck with animations and a slide transition, Black, Clear, a song after the deck, a video row after the deck.
