@@ -54,7 +54,7 @@ Tests that open a file of the church carry `[Trait("Category", "RealChurchFiles"
 - [x] 4.1 `design_draft` (draft folder, before/after pictures, report of what may be lost) and `design_apply` (old deck kept beside, backup, refused when the deck changed).
 - [x] 4.2 Recipe key `redesignFiles`; a file name with `설교` is always refused; equal words before and after.
 - [x] 4.3 Recipe text for special services: one sample slide first, then every deck, then approval.
-- [ ] 4.4 Adversarial review of WP4 (two rounds, both fixed), then one review of the whole change (fixed). Then a third review (narrow, FIX FIRST) and its fixes (4.6), a fourth (FIX FIRST, a closed list) and its fixes (4.7). A fifth (narrow, FIX FIRST, bullets and numbers only) and its fixes (4.8). Open: a look at 4.8.
+- [ ] 4.4 Adversarial review of WP4 (two rounds, both fixed), then one review of the whole change (fixed). Then a third review (narrow, FIX FIRST) and its fixes (4.6), a fourth (FIX FIRST, a closed list) and its fixes (4.7). A fifth (narrow, FIX FIRST, bullets and numbers only) and its fixes (4.8, 4.9). A sixth (narrow): MERGE, words only (4.10). Open: merging it, and when the tools are switched on.
 - [x] 4.5 Second review: blocks of `mc:AlternateContent`, `mc:Ignorable` and unknown elements stay as the deck has them; one reading of fields for boxes, SmartArts and charts; rings of parts and endless nesting refused in words; more ways of not being seen told.
 - [x] 4.6 Third review: one invariant in place of a check for each form.
   - Contract: a word or field that differs, or a word whose visibility class changes, is refused; what can cover or replace words in the picture is told, never proven; the drawn pictures are the proof, and the operator approves them.
