@@ -644,6 +644,49 @@ public sealed class BothAppsListTests : IDisposable
         Assert.Single(server.Reader.ServiceListGet(Name).OtherApp.OnlyInOtherApp!);
     }
 
+    // An info screen and a Word document are files as well.
+    [Theory]
+    [InlineData("I1", @"C:\글\Screen.esi")]
+    [InlineData("W1", @"C:\글\Words.docx")]
+    public void AnInfoScreenOrWordFileInOtherLettersIsTheSameRow(string itemId, string file)
+    {
+        var own = new ServiceListEntry(itemId, file.ToUpperInvariant(), "", "47=40>");
+        Lists([new(itemId, file, "", "")], [own, Deck(_a)]);
+        var server = Serve();
+        var view = server.Reader.ServiceListGet(Name);
+        Assert.Empty(view.OtherApp.OnlyInThisList!);
+        server.Tools.ServiceListSave(Name, view.Stamp, [new(Keep: 0)], otherStamp: view.OtherApp.Stamp);
+        Assert.Equal([own], Rows(File_(DataRoot.Wpf)));
+    }
+
+    // Neither list has playback flags: each app's own way with widescreen goes into its list (Axicultus on, Axicultuss off).
+    [Theory]
+    [InlineData(DataRoot.WinForms, "54=1>", "54=5>")]
+    [InlineData(DataRoot.Wpf, "54=5>", "54=1>")]
+    public void AMutedRowIsWidescreenAsEachAppPlaysIt(string app, string here, string there)
+    {
+        string clip = _folder.File(@"자료\영상.mp4", "x"), other = app == DataRoot.Wpf ? DataRoot.WinForms : DataRoot.Wpf;
+        Lists([Deck(_a)], [Deck(_a)], app);
+        var server = Serve(app);
+        var view = server.Reader.ServiceListGet(Name);
+        server.Tools.ServiceListSave(Name, view.Stamp, [new(Kind: "media", Path: clip, Mute: true)], otherStamp: view.OtherApp.Stamp);
+        Assert.Equal((here, there), (Rows(File_(app))[0].FormatData, Rows(File_(other))[0].FormatData));
+    }
+
+    // An option switches the row's format on, so the look that was switched off there is not used any more: told.
+    [Fact]
+    public void AnOptionLaidOnARowWhoseFormatIsSwitchedOffIsTold()
+    {
+        string clip = _folder.File(@"자료\영상.mp4", "x");
+        Lists([Deck(_a)], [new("M1", clip, "", "") { DisabledFormatData = "47=40>52=20>" }]);
+        var server = Serve();
+        var view = server.Reader.ServiceListGet(Name);
+        var saved = server.Tools.ServiceListSave(Name, view.Stamp, [New(_a), new(Kind: "media", Path: clip, Mute: true)], otherStamp: view.OtherApp.Stamp);
+        Assert.Contains("Row 1: ", saved.OtherApp.Note);
+        var row = Rows(File_(DataRoot.Wpf))[1];
+        Assert.Equal(("54=5>", "47=40>52=20>"), (row.FormatData, row.DisabledFormatData));
+    }
+
     [Fact]
     public void AFolderOfAnEarlierInstallIsNotTakenForAnAppThatNeverStarted()
     {
@@ -736,6 +779,36 @@ public sealed class BothAppsListTests : IDisposable
 
         server.Jobs.BeforeReplace = null;
         Assert.Equal([File_(DataRoot.WinForms)], server.Tools.BackupRestore(saved.Job!).Restored);
+    }
+
+    // The job cannot be put right either: the answer still comes, and a restore names the list and keeps its newer version.
+    [Fact]
+    public void AnEntryThatCannotBeTakenOutOfTheJobDoesNotLoseTheAnswer()
+    {
+        Lists([Deck(_a)], [Deck(_b)]);
+        var server = Serve();
+        FileStream? held = null, manifest = null;
+        server.Jobs.BeforeReplace = path =>
+        {
+            if (path != File_(DataRoot.Wpf)) return;
+            held = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            manifest = new(Directory.GetFiles(server.Jobs.BackupFolder, "manifest.json", SearchOption.AllDirectories).Single(), FileMode.Open, FileAccess.Read, FileShare.Read);
+        };
+        var view = server.Reader.ServiceListGet(Name);
+        var saved = server.Tools.ServiceListSave(Name, view.Stamp, [New(_c)], otherStamp: view.OtherApp.Stamp);
+        held!.Dispose();
+        manifest!.Dispose();
+        server.Jobs.BeforeReplace = null;
+        Assert.False(saved.OtherApp.Saved);
+        Assert.Equal([Deck(_c)], Rows(File_(DataRoot.WinForms)));
+
+        new ServiceListDocument(2, "x", null, null, [Deck(_b), Deck(_a)]).Save(File_(DataRoot.Wpf));
+        string newer = Bytes.Sha(File_(DataRoot.Wpf));
+        var restored = server.Tools.BackupRestore(saved.Job!);
+        Assert.Contains("Changed after job", restored.Note);
+        Assert.Contains(File_(DataRoot.Wpf), restored.Note);
+        Assert.Contains(newer, Directory.GetFiles(server.Jobs.BackupFolder, "*.json", SearchOption.AllDirectories).Select(Bytes.Sha));
+        Assert.Equal([Deck(_a)], Rows(File_(DataRoot.WinForms)));
     }
 
     // The other app's server wrote the list while this one waited for it: looked at again before anything is written.

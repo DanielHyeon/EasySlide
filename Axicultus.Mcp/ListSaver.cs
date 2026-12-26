@@ -113,6 +113,8 @@ public static class ListSaver
                 try
                 {
                     otherResult = otherResult with { Note = CheckKept(other.Bytes!, there, updatedOther.ToJson(), untouched) };
+                    if (taken.Where(k => there.Items[k.From] is { FormatData: "", DisabledFormatData: not null } && otherItems[k.To].FormatData != "").Select(k => k.To).ToList() is { Count: > 0 } on)
+                        otherResult = otherResult with { Note = $"{otherResult.Note} Row {string.Join(", ", on)}: its own format was switched off in {other.App}; the media option given switches it on, and {other.App} does not use the switched-off look any more.".TrimStart() };
                     JobStore.RefuseHeldOpen(other.Path!);
                 }
                 catch (McpException ex) { throw new McpException($"The list '{name}' of {other.App} ({other.Path}): {ex.Message} Nothing was saved in either app.", ex); }
@@ -192,7 +194,7 @@ public static class ListSaver
     /// in no file (its title is only their first line). Not the format: each app's list has its own for a row.</summary>
     internal static bool SameItem(ServiceListEntry a, ServiceListEntry b) =>
         (a.ItemId, a.Folder, a.Text?.Replace("\r\n", "\n")) == (b.ItemId, b.Folder, b.Text?.Replace("\r\n", "\n")) &&
-        a.Title.Equals(b.Title, a.Text is null && KindOf(a) is LegacyListItemKind.PowerPoint or LegacyListItemKind.TextFile or LegacyListItemKind.Media
+        a.Title.Equals(b.Title, a.Text is null && KindOf(a) is LegacyListItemKind.PowerPoint or LegacyListItemKind.TextFile or LegacyListItemKind.Media or LegacyListItemKind.InfoScreen or LegacyListItemKind.WordDocument
             ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     private static LegacyListItemKind KindOf(ServiceListEntry row) => LegacyListReference.Parse(row.ItemId, row.Title).Kind;
