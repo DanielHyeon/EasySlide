@@ -63,30 +63,33 @@ internal static partial class Program
             return r < 14 && g < 14 && b < 14 ? "black" : g < 80 && Math.Max(r, b) > 170 ? r > 170 && b > 170 ? "magenta" : r > 170 ? "red" : "blue" : "scene";
         }
         static bool Clip(string colour) => colour is "magenta" or "red" or "blue";
-        if (path is "kept" or "hidden")
+        if (path is "kept" or "hidden" or "paused")
         {
             _vm.SelectedItem = video;
             await Settle(700);
             await Exec("GoLiveCommand", null, 1500);
             _vm.Media.PlayPauseCommand.Execute(null);
             await Task.Delay(2500);
-            _vm.Media.StopCommand.Execute(null);
+            if (path == "paused") _vm.Media.PlayPauseCommand.Execute(null); else _vm.Media.StopCommand.Execute(null);
             await Task.Delay(500);
         }
+        var service = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<IMediaPlaybackService>(_sp);
+        int wrongPlace = 0;
         int failed = 0, late = 0, still = 0, noStill = 0, covered = 0;
         List<long> pictures = [], moves = [], clocks = [], blacks = [];
         for (int i = 0; i < plays; i++)
         {
-            if (path is "kept" or "hidden")
+            var at = element.Position; var pausedShot = A128Read(screen);
+            if (path is "kept" or "hidden" or "paused")
             {
                 await Exec("PreviousOutputItemCommand", null, 600);
                 var now = A128Read(screen);
-                if (_vm.Session.Current.CurrentItemId != song.Id || A128Changed(songLive, now) > 0.001) { covered++; Log("A128", $"{path} {i}: {A128Changed(songLive, now):P1} differs from the song, black {A128Black(now):P0}"); }
-                if (path == "kept")
+                if (_vm.Session.Current.CurrentItemId != song.Id || A128Changed(songLive, now) > 0.001) { covered++; if (covered < 4) A128Picture(screen, $"a128 {path} covered {i} {Environment.TickCount64}"); Log("A128", $"{path} {i}: {A128Changed(songLive, now):P1} differs from the song{A128Where(screen, songLive, now)}, black {A128Black(now):P0}"); }
+                if (path is "kept" or "paused")
                 {
                     await Exec("NextOutputItemCommand", null, 600);
                     string back = Colour(A128Read(spot)[0]);
-                    if (!Clip(back)) { noStill++; if (noStill < 4) Log("A128", $"kept {i}: {back}, not the still picture, media {_vm.Media.State}"); }
+                    if (path == "paused" ? A128Changed(pausedShot, A128Read(screen)) > 0.001 || element.Position != at || _vm.Media.State != MediaPlaybackState.Paused : !Clip(back)) { noStill++; if (noStill < 4) Log("A128", $"kept {i}: {back}, not the still picture, {A128Changed(pausedShot, A128Read(screen)):P1}{A128Where(screen, pausedShot, A128Read(screen))}, at {at} then {element.Position}, media {_vm.Media.State}"); }
                 }
             }
             else
@@ -98,7 +101,7 @@ internal static partial class Program
                 await Task.Delay(700);
                 if (path == "sent") await Exec("GoLiveCommand", null, 700);
             }
-            if (i == 0) A128(_vm.Media.Duration > TimeSpan.Zero && _vm.Media.State is MediaPlaybackState.Ready or MediaPlaybackState.Stopped, $"{path}, {clip}: length {_vm.Media.DurationText}, {_vm.Media.State}, live '{_vm.Session.Current.CurrentItemTitle}'");
+            if (i == 0) A128(_vm.Media.Duration > TimeSpan.Zero && _vm.Media.State is MediaPlaybackState.Ready or MediaPlaybackState.Stopped or MediaPlaybackState.Paused, $"{path}, {clip}: length {_vm.Media.DurationText}, {_vm.Media.State}, live '{_vm.Session.Current.CurrentItemTitle}'");
 
             var seen = new List<(string Colour, long At)>();
             bool stop = false;
@@ -115,9 +118,11 @@ internal static partial class Program
             _vm.Media.PlayPauseCommand.Execute(null);
             while (watch.ElapsedMilliseconds < limit)
             {
-                if (clock < 0 && element.Position > TimeSpan.Zero) clock = watch.ElapsedMilliseconds;
+                if (clock < 0 && element.Position > (path == "paused" ? at : TimeSpan.Zero)) clock = watch.ElapsedMilliseconds;
                 await Task.Delay(2);
             }
+            double went = (element.Position - at).TotalSeconds, took = watch.Elapsed.TotalSeconds;
+            if (path == "paused" && Math.Abs(went - took) > 0.25) { wrongPlace++; Log("A128", $"paused {i}: from {at}, {took:F2} s later at {element.Position}"); }
             Volatile.Write(ref stop, true);
             await reader;
             int first = seen.FindIndex(s => Clip(s.Colour)), dark = seen.FindIndex(s => s.Colour == "black");
@@ -128,11 +133,18 @@ internal static partial class Program
             else if (picture > 1300) { late++; Log("A128", "late picture: " + line); }
             else if (second < 0) { still++; Log("A128", "no movement: " + line); }
             else if (i < 2 || dark >= 0 && dark < first && path == "selected" && picture - seen[dark].At > 500 && blacks.Count(b => b > 500) < 3) Log("A128", line);
+            if (path == "paused" && seen.Any(s => s.Colour is "black" or "scene")) Log("A128", "not the clip: " + line);
             pictures.Add(picture);
             if (second >= 0) moves.Add(seen[second].At);
             if (clock >= 0) clocks.Add(clock);
             blacks.Add(dark < 0 || first >= 0 && dark > first ? 0 : picture - seen[dark].At);
-            _vm.Media.StopCommand.Execute(null);
+            if (path == "paused")
+            {
+                if (element.Position > TimeSpan.FromSeconds(3)) { service.Seek(TimeSpan.FromSeconds(0.6)); await Task.Delay(400); }
+                _vm.Media.PlayPauseCommand.Execute(null);
+                await Task.Delay(300);
+            }
+            else _vm.Media.StopCommand.Execute(null);
             await Task.Delay(200);
             if (path == "hidden") // (stopped over the song it was taken down: the next play needs one on its own row again)
             {
@@ -147,6 +159,7 @@ internal static partial class Program
         static string Of(List<long> all) => all.Count == 0 ? "-" : $"{all.Order().ElementAt(all.Count / 2)} ({all.Min()}-{all.Max()})";
         A128(failed + late == 0, $"{path}, {clip}, {plays} plays: {failed} did not play, {late} with a picture later than 1.3 s; median ms (least-most): picture {Of(pictures)}, movement {Of(moves)}, clock {Of(clocks)}, black before the picture {Of(blacks)}");
         Log("A128", $"NOTE {path}, {clip}: picture but no movement within {limit} ms: {still} of {plays}; black for more than 500 ms: {blacks.Count(b => b > 500)}");
-        if (path is "kept" or "hidden") A128(covered + noStill == 0, $"{path}, {clip}: the song covered or black while the clip was hidden: {covered} of {plays}; without the still picture when it came back: {noStill}");
+        if (path == "paused") Log("A128", $"NOTE paused: did not go on from its place: {wrongPlace}");
+        if (path is "kept" or "hidden" or "paused") A128(covered + noStill == 0, $"{path}, {clip}: the song covered or black while the clip was hidden: {covered} of {plays}; without the still picture when it came back: {noStill}");
     }
 }

@@ -37,7 +37,7 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 - The file is not held open after the selection: if it goes away before play, play fails (main still plays).
 - An H.264 clip that is only selected and then played: its first picture stands still for about 1 s before it moves (main: black for that second).
 - Its start against main (two runs a tree in the review): H.264 movement 0.06 s later, AVI picture 0.07 to 0.08 s later, AVI movement 0.065 s later. Accepted by the user on 2026-12-26. A clip whose row was sent before play starts as on main, with main's black second too.
-- A paused clip of the live row, the output on another row and back: black, and it plays from the start (main: the background, and no media to play). The user decided that it is kept like a stopped clip; that is built at the join with a129.
+- A paused clip of the live row, the output on another row and back: its frame shows again and it goes on from there (main: the background, and no media to play).
 
 ## After the re-review of 82057b27 (2026-12-26)
 - Finding D: `SetSeen` closed a stopped clip when the output left its row, and an opened, unplayed player is black. A clip played since it was opened (`_played`) is not closed any more. Played while it is hidden, it is opened again.
@@ -45,7 +45,15 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 - Found on the way: a second refresh made the still picture black, because the first one left the clip `Ready`. It stays `Stopped` now.
 - Joined with a131 as it is, D's steps give black again: `FollowLiveItemMedia` unloads the stopped clip there, and the selected row is loaded anew. Take a128's condition (without `Stopped`): the rule of `UpdateClipShown` already keeps a stopped clip off another row (`AStoppedClipOfTheOutputPanel_DoesNotCoverTheRowThatStartsTheShow`).
 
-## Join with a124
+## Joined with a131 (2026-12-26, branch `feat/a128-a131-join`)
+- A sent video that is stopped or paused is SET ASIDE while another row is live: hidden, silent, kept loaded (`MediaPlaybackSnapshot.IsSetAside`, `OutputWindow.UpdateClipShown`, `FollowLiveItemMedia`). `IsVideoOnScreen` is false then, so the key table of a116 gives the rows without a video. `MediaKeys.cs` is untouched.
+- Let go, stopped and paused alike, once set aside: another row than the video is selected; another video or sound row goes live; F11 (it selects the next row); the selected deck is drawn again after its file was saved.
+- Only for a stopped clip: selecting any other row while its own row is live lets it go at once, as on main. A paused one stays.
+- A sound file and a camera are as on main and as a129 fixed them.
+- A clip played over a live row without being sent stands still when it is paused there, as on main, and is unloaded when another row goes live.
+- Harness: phase `a128j` (song and deck, H.264 and AVI, paused and stopped), `a128p`, `a128f` path `paused`.
+
+## Join with a124 (done)
 - Conflicts: `Axicultus/OutputWindow.xaml.cs` (`MediaChanged`, `OnSceneChanging`) and `tools/AxicultusHarness/Program.cs` (the phase list: keep both).
 - `MediaChanged`: `UpdateClipShown(); UpdateCameraPanel(); LookAtNextFrame();`. `OnSceneChanging`: take a124's (`KeepOldScreen`); the condition of a128 there goes, and with it the field `_clipShown` can become a local.
 - `AttachMedia` keeps the backend in `_backend`; `UpdateClipShown` ends with `_backend?.SetSeen(_clipShown)`. `FilePlaybackEvents.Opened` ends with `_backend.FileOpened()`.

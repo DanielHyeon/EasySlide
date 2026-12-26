@@ -195,6 +195,7 @@ internal static partial class Program
         ["a128"] = A128Phase,
         ["a128f"] = A128FailPhase,
         ["a128p"] = A128PausePhase,
+        ["a128j"] = A128SetAsidePhase,
         ["a128ppt"] = A128PowerPointPhase,
         ["a129"] = A129Phase,
         ["a130"] = A130Phase,

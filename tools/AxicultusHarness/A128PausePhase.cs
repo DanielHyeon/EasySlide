@@ -115,19 +115,11 @@ internal static partial class Program
 
         paused = await PauseInTheLaterColour(0);
         if (!sent) { _vm.Media.StopCommand.Execute(null); await Task.Delay(500); return; }
-        void Now(string what)
-        {
-            var now = A128Read(screen);
-            var colours = now.GroupBy(Colour).OrderByDescending(g => g.Count()).Take(2).Select(g => $"{g.Key} {g.Count() / (double)now.Length:P0}");
-            Log("A128", $"NOTE {with}{what}: live '{_vm.Session.Current.CurrentItemTitle}', {A128Changed(songLive, now):P1} differs from the song, {A128Changed(paused, now):P1} from the paused picture; {string.Join(", ", colours)}; media {_vm.Media.State}, at {element.Position.TotalSeconds:F2} s");
-        }
+        double left = element.Position.TotalSeconds;
         await Exec("PreviousOutputItemCommand", null, 1500);
-        Now("paused, output previous");
+        A128(A128Changed(songLive, A128Read(screen)) <= 0.001 && _vm.Media.State == MediaPlaybackState.Paused, $"{with}paused, output previous: {A128Changed(songLive, A128Read(screen)):P1} differs from the song, media {_vm.Media.State}");
         await Exec("NextOutputItemCommand", null, 1500);
-        Now("paused, output previous and next");
-        _vm.Media.PlayPauseCommand.Execute(null);
-        await Task.Delay(1500);
-        Now("and played");
+        A128(A128Changed(paused, A128Read(screen)) <= 0.001 && element.Position.TotalSeconds == left, $"{with}and next: {A128Changed(paused, A128Read(screen)):P1} differs from the paused picture, at {element.Position.TotalSeconds:F2} s (left at {left:F2} s)");
         _vm.Media.StopCommand.Execute(null);
         await Task.Delay(500);
     }
