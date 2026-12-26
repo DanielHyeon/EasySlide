@@ -400,6 +400,32 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.ClipIsSeen.Should().BeFalse();
     });
 
+    // (the case of a129: the clip's row in the output panel, no show yet; a deck or a song starts the show)
+    [Theory]
+    [InlineData(LiveItemKinds.PowerPoint, false)]
+    [InlineData(LiveItemKinds.PowerPoint, true)]
+    [InlineData(LiveItemKinds.Song, false)]
+    [InlineData(LiveItemKinds.Song, true)]
+    public void AStoppedClipOfTheOutputPanel_DoesNotCoverTheRowThatStartsTheShow(string kind, bool closeOutput) => Run(s =>
+    {
+        string deck = Path.Combine(_folder.FullName, "deck.pptx");
+        File.WriteAllText(deck, "deck");
+        s.Vm.LoadQueue([s.Clip, kind == LiveItemKinds.Song ? s.Song : new LiveQueueItem("deck", "Deck", kind) { ContentPath = deck }]);
+        s.Vm.SelectedItem = s.Vm.Queue[0];
+        s.Vm.CopyPreviewToOutputCommand.Execute(null);
+        s.Vm.SelectedItem = s.Vm.Queue[1];
+        s.Vm.PlayOutputMediaCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.Vm.Media.StopCommand.Execute(null);
+        if (closeOutput) s.Vm.CloseOutputCommand.Execute(null);
+
+        s.Vm.GoLiveCommand.Execute(null);
+
+        s.Session.Current.CurrentItemId.Should().Be(s.Vm.Queue[1].Id);
+        s.ClipIsSeen.Should().BeFalse();
+        s.Window.Scene.MediaHost.Visibility.Should().Be(Visibility.Hidden);
+    });
+
     [Fact]
     public void AClipThatPlaysAndIsSentThen_KeepsItsStillPicture() => Run(s =>
     {
