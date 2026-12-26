@@ -14,58 +14,23 @@ namespace Harness;
 
 internal static partial class Program
 {
-    // a128: does a clip that was only selected play each time? A song is live; the clip (H.264, 1080p, a very quiet tone) is
-    // selected and played 120 times. A player that was loaded and hidden failed in 2 to 4 of 120, never in a short run.
-    // A128_CLIP: another clip; one that changes its colour shows when the picture moves too.
+    // a128: does a clip play each time, and when is it seen? A player that was loaded and hidden failed in 2 to 4 of 120 plays,
+    // never in a short run. A128_RUN: "path:clip:plays" with commas between; clip is h264 (it changes its colour each 250 ms) or avi.
+    //   selected  a song is live, the clip's row is only selected and played
+    //   sent      the clip's row goes live, then it is played
+    //   kept      its live row's clip was played and stopped, the output moves to the song and back, it is played again
+    //   hidden    the same, but played while the song is live
     private static async Task A128FailPhase()
     {
         Ctx("a128f");
         var queue = _vm.Queue.ToList();
-        int failed = 0, noPicture = 0;
-        var seen = new List<long>();
-        var moves = new List<long>();
         try
         {
-            _vm.LoadQueue([new("a128:s", "a128 song", LiveItemKinds.Song) { Lyrics = "[1]\none\ntwo" },
-                A128Row("video", Environment.GetEnvironmentVariable("A128_CLIP") is { Length: > 0 } own ? own : Path.Combine(AppContext.BaseDirectory, "Media", "a128 h264.mp4"))]);
-            var (song, video) = (_vm.Queue[0], _vm.Queue[1]);
-            _vm.SelectedItem = song;
-            await Settle(800);
-            await Exec("GoLiveCommand", null, 2500);
-            if (OutputWin() is not OutputWindow output) { A128(false, "no output window"); return; }
-            var screen = A128Place(output);
-            var spot = new Rectangle(screen.Left + screen.Width / 4, screen.Top + screen.Height / 4, 8, 8);
-            for (int i = 0; i < 120; i++)
+            foreach (string run in (Environment.GetEnvironmentVariable("A128_RUN") is { Length: > 0 } own ? own : "selected:h264:120").Split(','))
             {
-                _vm.SelectedItem = song;
-                await Task.Delay(300);
-                _vm.SelectedItem = video;
-                await Task.Delay(700);
-                if (i == 0) A128(_vm.Media.Duration > TimeSpan.Zero && _vm.Media.State == MediaPlaybackState.Ready, $"the length of the selected clip: {_vm.Media.DurationText}, {_vm.Media.State}");
-                long picture = -1, moved = -1;
-                int first = 0;
-                var watch = Stopwatch.StartNew();
-                _vm.Media.PlayPauseCommand.Execute(null);
-                while (watch.ElapsedMilliseconds < 1300 || (picture < 0 && watch.ElapsedMilliseconds < 5000 && _vm.Media.State == MediaPlaybackState.Playing))
-                {
-                    int p = A128Read(spot)[0];
-                    int r = p >> 16, g = p >> 8 & 255, b = p & 255;
-                    bool coloured = Math.Max(r, b) > 170 && g < 70;
-                    if (picture < 0 && coloured) (picture, first) = (watch.ElapsedMilliseconds, p);
-                    else if (picture >= 0 && moved < 0 && coloured && Math.Abs(r - (first >> 16)) > 100) moved = watch.ElapsedMilliseconds;
-                    await Task.Delay(3);
-                }
-                if (picture >= 0) seen.Add(picture);
-                if (moved >= 0) moves.Add(moved);
-                if (_vm.Media.State != MediaPlaybackState.Playing) { failed++; Log("A128", $"play {i}: {_vm.Media.State}, picture after {picture} ms, '{_vm.Media.StatusText}'"); }
-                else if (picture is < 0 or > 1300) { noPicture++; Log("A128", $"play {i}: plays, picture after {picture} ms (-1: not in 5 s)"); }
-                _vm.Media.StopCommand.Execute(null);
-                await Task.Delay(200);
-                Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
+                var parts = run.Split(':');
+                await A128Plays(parts[0], parts[1], int.Parse(parts[2]));
             }
-            seen.Sort();
-            moves.Sort();
-            A128(failed + noPicture == 0, $"120 plays of a selected clip: {failed} did not play, {noPicture} with a picture later than 1.3 s; picture after {seen.ElementAtOrDefault(seen.Count / 2)} ms (median; {seen.FirstOrDefault()} to {seen.LastOrDefault()}, {seen.Count(t => t < 400)} of {seen.Count} under 400 ms){(moves.Count > 0 ? $"; it moves after {moves[moves.Count / 2]} ms (median of {moves.Count}; {moves[0]} to {moves[^1]})" : "")}");
         }
         finally
         {
@@ -76,5 +41,112 @@ internal static partial class Program
             _vm.LoadQueue(queue);
             await Settle(500);
         }
+    }
+
+    private static async Task A128Plays(string path, string clip, int plays)
+    {
+        const int limit = 1700;
+        string file = clip == "avi" ? A128Media().Clip : Path.Combine(AppContext.BaseDirectory, "Media", "a128 h264.mp4");
+        _vm.LoadQueue([new("a128:s", "a128 song", LiveItemKinds.Song) { Lyrics = "[1]\none\ntwo" }, A128Row("video", file)]);
+        var (song, video) = (_vm.Queue[0], _vm.Queue[1]);
+        _vm.SelectedItem = song;
+        await Settle(800);
+        await Exec("GoLiveCommand", null, 2500);
+        if (OutputWin() is not OutputWindow output) { A128(false, "no output window"); return; }
+        var screen = A128Place(output);
+        var spot = new Rectangle(screen.Left + screen.Width / 4, screen.Top + screen.Height / 4, 8, 8);
+        var element = output.Scene.OutputMediaElement;
+        var songLive = A128Read(screen);
+        static string Colour(int p)
+        {
+            int r = p >> 16, g = p >> 8 & 255, b = p & 255;
+            return r < 14 && g < 14 && b < 14 ? "black" : g < 80 && Math.Max(r, b) > 170 ? r > 170 && b > 170 ? "magenta" : r > 170 ? "red" : "blue" : "scene";
+        }
+        static bool Clip(string colour) => colour is "magenta" or "red" or "blue";
+        if (path is "kept" or "hidden")
+        {
+            _vm.SelectedItem = video;
+            await Settle(700);
+            await Exec("GoLiveCommand", null, 1500);
+            _vm.Media.PlayPauseCommand.Execute(null);
+            await Task.Delay(2500);
+            _vm.Media.StopCommand.Execute(null);
+            await Task.Delay(500);
+        }
+        int failed = 0, late = 0, still = 0, noStill = 0, covered = 0;
+        List<long> pictures = [], moves = [], clocks = [], blacks = [];
+        for (int i = 0; i < plays; i++)
+        {
+            if (path is "kept" or "hidden")
+            {
+                await Exec("PreviousOutputItemCommand", null, 600);
+                var now = A128Read(screen);
+                if (_vm.Session.Current.CurrentItemId != song.Id || A128Changed(songLive, now) > 0.001) { covered++; Log("A128", $"{path} {i}: {A128Changed(songLive, now):P1} differs from the song, black {A128Black(now):P0}"); }
+                if (path == "kept")
+                {
+                    await Exec("NextOutputItemCommand", null, 600);
+                    string back = Colour(A128Read(spot)[0]);
+                    if (!Clip(back)) { noStill++; if (noStill < 4) Log("A128", $"kept {i}: {back}, not the still picture, media {_vm.Media.State}"); }
+                }
+            }
+            else
+            {
+                _vm.SelectedItem = song;
+                await Task.Delay(300);
+                if (path == "sent") await Exec("GoLiveCommand", null, 500);
+                _vm.SelectedItem = video;
+                await Task.Delay(700);
+                if (path == "sent") await Exec("GoLiveCommand", null, 700);
+            }
+            if (i == 0) A128(_vm.Media.Duration > TimeSpan.Zero && _vm.Media.State is MediaPlaybackState.Ready or MediaPlaybackState.Stopped, $"{path}, {clip}: length {_vm.Media.DurationText}, {_vm.Media.State}, live '{_vm.Session.Current.CurrentItemTitle}'");
+
+            var seen = new List<(string Colour, long At)>();
+            bool stop = false;
+            long clock = -1;
+            var watch = Stopwatch.StartNew();
+            var reader = Task.Run(() =>
+            {
+                while (!Volatile.Read(ref stop))
+                {
+                    string c = Colour(A128Read(spot)[0]);
+                    if (seen.Count == 0 || seen[^1].Colour != c) seen.Add((c, watch.ElapsedMilliseconds));
+                }
+            });
+            _vm.Media.PlayPauseCommand.Execute(null);
+            while (watch.ElapsedMilliseconds < limit)
+            {
+                if (clock < 0 && element.Position > TimeSpan.Zero) clock = watch.ElapsedMilliseconds;
+                await Task.Delay(2);
+            }
+            Volatile.Write(ref stop, true);
+            await reader;
+            int first = seen.FindIndex(s => Clip(s.Colour)), dark = seen.FindIndex(s => s.Colour == "black");
+            int second = first < 0 ? -1 : seen.FindIndex(first + 1, s => Clip(s.Colour) && s.Colour != seen[first].Colour);
+            long picture = first < 0 ? limit : seen[first].At;
+            string line = $"{path} {clip} {i}: {string.Join(" ", seen.Take(8).Select(s => $"{s.Colour}@{s.At}"))}, clock {clock}, {_vm.Media.State} {_vm.Media.StatusText}";
+            if (_vm.Media.State != MediaPlaybackState.Playing) { failed++; Log("A128", "did not play: " + line); }
+            else if (picture > 1300) { late++; Log("A128", "late picture: " + line); }
+            else if (second < 0) { still++; Log("A128", "no movement: " + line); }
+            else if (i < 2 || dark >= 0 && dark < first && path == "selected" && picture - seen[dark].At > 500 && blacks.Count(b => b > 500) < 3) Log("A128", line);
+            pictures.Add(picture);
+            if (second >= 0) moves.Add(seen[second].At);
+            if (clock >= 0) clocks.Add(clock);
+            blacks.Add(dark < 0 || first >= 0 && dark > first ? 0 : picture - seen[dark].At);
+            _vm.Media.StopCommand.Execute(null);
+            await Task.Delay(200);
+            if (path == "hidden") // (stopped over the song it was taken down: the next play needs one on its own row again)
+            {
+                await Exec("NextOutputItemCommand", null, 500);
+                _vm.Media.PlayPauseCommand.Execute(null);
+                await Task.Delay(800);
+                _vm.Media.StopCommand.Execute(null);
+                await Task.Delay(200);
+            }
+            Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
+        }
+        static string Of(List<long> all) => all.Count == 0 ? "-" : $"{all.Order().ElementAt(all.Count / 2)} ({all.Min()}-{all.Max()})";
+        A128(failed + late == 0, $"{path}, {clip}, {plays} plays: {failed} did not play, {late} with a picture later than 1.3 s; median ms (least-most): picture {Of(pictures)}, movement {Of(moves)}, clock {Of(clocks)}, black before the picture {Of(blacks)}");
+        Log("A128", $"NOTE {path}, {clip}: picture but no movement within {limit} ms: {still} of {plays}; black for more than 500 ms: {blacks.Count(b => b > 500)}");
+        if (path is "kept" or "hidden") A128(covered + noStill == 0, $"{path}, {clip}: the song covered or black while the clip was hidden: {covered} of {plays}; without the still picture when it came back: {noStill}");
     }
 }

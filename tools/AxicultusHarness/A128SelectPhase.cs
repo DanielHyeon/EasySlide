@@ -272,10 +272,29 @@ internal static partial class Program
             A128(A128Changed(title, A128Read(screen)) > 0.5, $"{with}the clip stopped on its own live row: its still picture stands, black {A128Black(A128Read(screen)):P0}");
             var still = A128Read(screen);
             await Exec("RefreshOutputCommand", null, 1500);
-            A128(A128Changed(still, A128Read(screen)) <= 0.001, $"{with}the output refreshed: the still picture stands, {A128Changed(still, A128Read(screen)):P1} differs, media {_vm.Media.State}");
+            await Exec("RefreshOutputCommand", null, 1500);
+            A128(A128Changed(still, A128Read(screen)) <= 0.001, $"{with}the output refreshed twice: the still picture stands, {A128Changed(still, A128Read(screen)):P1} differs, media {_vm.Media.State}");
             await Exec("PreviousOutputItemCommand", null, 2500);
             A128(_vm.SelectedItem == video && _vm.Session.Current.CurrentItemId == song.Id && A128Changed(songLive, A128Read(screen)) <= 0.001,
                 $"{with}the output moved to '{_vm.Session.Current.CurrentItemTitle}' with its own key, '{_vm.SelectedItem?.Title}' selected: {A128Changed(songLive, A128Read(screen)):P1} differs from the song, media {_vm.Media.State}");
+
+            // The clip is open and hidden now: it covers nothing when the scene changes. Then the output comes back to it.
+            _vm.Session.SetLyricsAlertMessage("1234");
+            await Settle(1200);
+            double over = A128Black(A128Read(screen));
+            _vm.Session.SetLyricsAlertMessage("");
+            await Settle(1200);
+            foreach (string command in new[] { "ToggleOutputBlackCommand", "ToggleOutputClearCommand" })
+            {
+                await Exec(command, null, 1200);
+                await Exec(command, null, 1500);
+            }
+            await Exec("RefreshOutputCommand", null, 1500);
+            var bare = A128Read(screen);
+            A128(over < 0.5 && A128Changed(songLive, bare) <= 0.001, $"{with}the stopped clip hidden, a message ({over:P0} black under it), Black, Clear and refresh: {A128Changed(songLive, bare):P1} differs from the song, media {_vm.Media.State}");
+            await Exec("NextOutputItemCommand", null, 1500);
+            var returned = A128Read(screen);
+            A128(_vm.Session.Current.CurrentItemId == video.Id && A128Changed(still, returned) <= 0.001, $"{with}the output moved back to '{_vm.Session.Current.CurrentItemTitle}': {A128Changed(still, returned):P1} differs from the still picture, black {A128Black(returned):P0}, media {_vm.Media.State}");
 
             // The clip's own row goes live, not played, then stopped after playing: what another selection does.
             _vm.SelectedItem = song;
