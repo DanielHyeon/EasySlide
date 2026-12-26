@@ -90,6 +90,7 @@ public partial class OutputWindow : Window, IOutputSurface
     /// (실제 미디어 백엔드 트랙 2단계). DI 팩토리가 창 생성 시 호출. 창이 닫히면 OnClosed 에서 분리.
     /// </summary>
     private FilePlaybackEvents? _fileEvents;
+    private WpfMediaElementPlaybackBackend? _backend;
     private MediaPlaybackService? _playback;
 
     public void AttachMedia(AttachableMediaPlaybackBackend bridge, MediaPlaybackService? playback = null, CameraOwnership? ownership = null)
@@ -98,7 +99,7 @@ public partial class OutputWindow : Window, IOutputSurface
         _playback = playback;
         _playback?.PlaybackChanged += MediaChanged;
         OutputMediaElement.MediaOpened += (_, _) => LookAtNextFrame();
-        var backend = new WpfMediaElementPlaybackBackend(OutputMediaElement, OutputCameraImage, ownership);
+        var backend = _backend = new WpfMediaElementPlaybackBackend(OutputMediaElement, OutputCameraImage, ownership);
         if (playback != null) _fileEvents = new FilePlaybackEvents(OutputMediaElement, backend, playback, standalone: false);
         try { bridge.Attach(backend); }
         catch (Exception ex) when (playback is not null)
@@ -106,12 +107,28 @@ public partial class OutputWindow : Window, IOutputSurface
             bridge.Unload();
             playback.ReportBackendFailure(ex);
         }
+        UpdateClipShown();
     }
 
     private void MediaChanged(object? sender, MediaPlaybackChangedEventArgs args)
     {
+        UpdateClipShown();
         UpdateCameraPanel();
         LookAtNextFrame();
+    }
+
+    // a128: a selected media row is the player's, and a player with an open file covers the scene with black. The clip
+    // is visible only (a) while it plays, or is paused and no other row went live, or (b) while the row it was sent or
+    // played for is the live item. Set aside, it stays open: its picture is there again when its row comes back.
+    private void UpdateClipShown()
+    {
+        if (_playback?.Current is not { } media) return;
+        string live = _viewModel?.LiveItemId ?? string.Empty;
+        // (a sound file has no picture)
+        bool shown = media.MediaType != "Audio" && (media.State == MediaPlaybackState.Playing
+            || (media.State == MediaPlaybackState.Paused && !media.IsSetAside(live)) || (media.SentFor is { } row && row == live));
+        Scene.MediaHost.Visibility = OutputCameraImage.Visibility = shown ? Visibility.Visible : Visibility.Hidden;
+        _backend?.SetSeen(shown);
     }
 
     private void UpdateCameraPanel()
@@ -218,7 +235,8 @@ public partial class OutputWindow : Window, IOutputSurface
         System.Windows.Media.CompositionTarget.Rendering -= FrameDrawn;
         _looking = _changeNotDrawn = false;
         // HasVideo stays true for a while after the clip was unloaded, and no other frame is looked at.
-        _mediaWasDrawn = OutputMediaElement is { HasVideo: true, Source: not null } || OutputCameraImage.Source is not null;
+        _mediaWasDrawn = Scene.MediaHost.Visibility == Visibility.Visible
+            && (OutputMediaElement is { HasVideo: true, Source: not null } || OutputCameraImage.Source is not null);
     }
 
     private void OnSceneChanging(object? sender, SceneChangingEventArgs e)
@@ -331,6 +349,7 @@ public partial class OutputWindow : Window, IOutputSurface
     // 잡아 항등(이동0·배율1·각0)으로 애니메이션한다 → Fade/Slide/Zoom/Spin/Flip 을 한 경로로 처리.
     private void OnSceneChanged(object? sender, EventArgs e)
     {
+        UpdateClipShown();
         if (_viewModel is null)
         {
             return;

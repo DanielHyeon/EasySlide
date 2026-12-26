@@ -3833,10 +3833,10 @@
                                         </Grid.RowDefinitions>
 
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Media.StatusText}"
+                                            <TextBlock Text="{Binding Media.PageStatusText}"
                                                        Style="{StaticResource Type.Title3.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Primary}" />
-                                            <TextBlock Text="{Binding Media.FileSource}"
+                                            <TextBlock Text="{Binding Media.PageSource}"
                                                        TextTrimming="CharacterEllipsis"
                                                        Style="{StaticResource Type.Caption.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Tertiary}"
@@ -3848,9 +3848,9 @@
                                                    HorizontalAlignment="Center"
                                                    Style="{StaticResource Type.BodyLarge.Style}"
                                                    Foreground="{DynamicResource Brush.Text.Secondary}">
-                                            <Run Text="{Binding Media.PositionText, Mode=OneWay}" />
+                                            <Run Text="{Binding Media.PagePositionText, Mode=OneWay}" />
                                             <Run Text=" / " />
-                                            <Run Text="{Binding Media.DurationText, Mode=OneWay}" />
+                                            <Run Text="{Binding Media.PageDurationText, Mode=OneWay}" />
                                         </TextBlock>
 
                                         <!-- a116: a wrap panel, so that no button is cut when the pane is narrow -->
@@ -3867,21 +3867,21 @@
                                                     AutomationProperties.Name="되감기">
                                                 <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRewind}" />
                                             </Button>
-                                            <Button Command="{Binding Media.PlayPauseCommand}"
+                                            <Button Command="{Binding Media.PagePlayCommand}"
                                                     Style="{StaticResource EsButton.Primary}"
                                                     Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.PlayPauseTip}"
                                                     AutomationProperties.Name="재생/일시정지">
                                                 <ui:SymbolIcon Symbol="{Binding Media.PlayPauseSymbol}" />
                                             </Button>
-                                            <Button Command="{Binding Media.RestartCommand}"
+                                            <Button Command="{Binding Media.PageRestartCommand}"
                                                     Style="{StaticResource EsButton.Secondary}"
                                                     Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.RestartTip}"
                                                     AutomationProperties.Name="처음부터 다시 재생">
                                                 <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRestart}" />
                                             </Button>
-                                            <Button Command="{Binding Media.StopCommand}"
+                                            <Button Command="{Binding Media.PageStopCommand}"
                                                     Style="{StaticResource EsButton.Secondary}"
                                                     Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.StopTip}"
@@ -3897,20 +3897,20 @@
                                             </Button>
                                             <!-- 토글 2종(음소거·반복)은 켜짐/꺼짐 상태가 한눈에 보여야 하므로 아이콘 + 글자 라벨 + 토글 배경.
                                                  음소거 아이콘은 상태 구동(MuteSymbol) — 음소거면 ×스피커, 아니면 소리나는 스피커로 현재 상태를 정직하게 표시. -->
-                                            <ToggleButton IsChecked="{Binding Media.IsMuted, Mode=OneWay}"
-                                                          Command="{Binding Media.ToggleMuteCommand}"
+                                            <ToggleButton IsChecked="{Binding Media.PageIsMuted, Mode=OneWay}"
+                                                          Command="{Binding Media.PageToggleMuteCommand}"
                                                           MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                                           Padding="10,0"
                                                           Margin="0,0,8,8"
                                                           ToolTip="{loc:Text MainWindow.MuteTip}"
                                                           AutomationProperties.Name="음소거 토글">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <ui:SymbolIcon Symbol="{Binding Media.MuteSymbol}" Margin="0,0,6,0" />
+                                                    <ui:SymbolIcon Symbol="{Binding Media.PageMuteSymbol}" Margin="0,0,6,0" />
                                                     <TextBlock Text="{loc:Text MainWindow.Mute}" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </ToggleButton>
-                                            <ToggleButton IsChecked="{Binding Media.IsRepeatEnabled, Mode=OneWay}"
-                                                          Command="{Binding Media.ToggleRepeatCommand}"
+                                            <ToggleButton IsChecked="{Binding Media.PageIsRepeatEnabled, Mode=OneWay}"
+                                                          Command="{Binding Media.PageToggleRepeatCommand}"
                                                           MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                                           Padding="10,0"
                                                           Margin="0,0,0,8"

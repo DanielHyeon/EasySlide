@@ -1253,6 +1253,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _session.SessionChanged += (_, e) =>
         {
+            SettleSentVideo();
             ApplyLiveSnapshot(e.Snapshot);
             SyncOnAirMark();
         };
@@ -1270,6 +1271,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsQueueEmpty = Queue.Count == 0;
             // A replacing load clears first and then adds; it checks once at its end.
             if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove) EndShowIfQueueEmpty();
+            if (!_replacingQueue) SettleSentVideo();
             OnPropertyChanged(nameof(CanAddWorshipListSongsToUsages));
             OnPropertyChanged(nameof(NextStripHeading));
             // 큐가 비거나 차면 "전체 비우기" 가능 여부가 바뀌므로 명령 활성 상태를 갱신(생성 도중엔 명령이 아직 null 일 수 있어 가드).
@@ -1556,7 +1558,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     internal bool IsVideoOnScreen => Media.IsOutputPlayerOverSlides
         || (_output.Current.IsOpen && _session.Current.PptPath is null && !IsOutputBlackActive && !IsOutputHideActive
-            && Media.HasFilePlayback && !Media.HasSoundFile && (Media.IsPlayingOrPaused || IsLiveItemsOwnClip));
+            && Media.HasFilePlayback && !Media.HasSoundFile && ((Media.IsPlayingOrPaused && !IsClipSetAside) || IsLiveItemsOwnClip));
+
+    // a128: another item went live while the sent video stood still. It is hidden and silent until its row is live again. (One
+    // that plays is never set aside: SettleSentVideo.)
+    private bool IsClipSetAside => Media.IsSetAside(_session.Current.CurrentItemId);
 
     // a116: the keys Space, Enter, S and M typed in one of our own windows.
     internal bool TryHandleMediaKey(System.Windows.Input.Key key, bool hasModifiers, bool isTextInputFocused, bool isButtonFocused)
@@ -2024,6 +2030,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         EndShowIfQueueEmpty();
+        SettleSentVideo();
         FollowOutputRowIntoLoadedList();
         StatusText = Queue.Count == 0 ? UiText.Get("MainViewModel", "NothingToShow") : UiText.Format("MainViewModel", "ItemsLoaded", Queue.Count);
         RefreshPowerPointLimitState(updateStatus: true);
@@ -4883,7 +4890,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool VideoToClose() => IsVideoOnScreen && Media.IsPlayingOrPaused;
         bool ShowToEnd() => IsShowRunning || _nativeShowMayExist;
         bool SoundToStop() => Media.HasSoundFile && Media.IsPlayingOrPaused;
-        registry.Bind(MainCommandIds.SoundPlayPause, () => Media.PlayPauseCommand.Execute(null), () => Media.HasSoundFile);
+        registry.Bind(MainCommandIds.SoundPlayPause, () => Media.PagePlayCommand.Execute(null), () => Media.HasSoundFile || Media.Waiting is { MediaType: "Audio" });
         registry.Bind(MainCommandIds.SoundStop, () => Media.StopCommand.Execute(null), SoundToStop);
         registry.Bind(MainCommandIds.OutputSpace, () =>
         {
@@ -6205,25 +6212,55 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             if (Media.IsOutputPlayerVisible) return;
-            // FrmMain drives its media player from the live item, never from the list selection: media or a
-            // camera that is playing or paused stays on screen when another row is selected.
-            if (Media.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused) return;
-            if (item is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } mediaPath })
-            {
-                Media.Load(GetItemMediaRequest(item, mediaPath));
-            }
-            else
-            {
-                // 다른 종류 항목으로 넘어가면 직전 미디어를 완전히 내린다 — PPT.Clear 와 대칭.
-                // Stop(정지 후 첫 프레임 잔류)이 아니라 Unload 라야 출력 창에서 영상이 사라지고
-                // 그 아래 가사/타이틀이 다시 보인다(출력 패리티). 이미 비어 있으면 내부에서 무시.
-                Media.Unload();
-            }
+            LoadSelectedMedia(ClipOf(item));
         }
         catch (Exception ex)
         {
             StatusText = UiText.Format("MainViewModel", "ItemContentLoadFailed", ex.Message);
         }
+    }
+
+    private MediaPlaybackRequest? ClipOf(LiveQueueItem? item)
+        => item is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path } ? GetItemMediaRequest(item, path) : null;
+
+    private MediaPlaybackRequest? UnlessLoaded(MediaPlaybackRequest? clip)
+        => string.Equals(clip?.Source, Media.Source, StringComparison.OrdinalIgnoreCase) ? null : clip;
+
+    // a128: another item is live, or the list changed: what that means for the video that was sent.
+    private void SettleSentVideo()
+    {
+        if (Media.State == MediaPlaybackState.Playing)
+        {
+            // (it plays on over another live item: it is that moment's clip, not its own row's. Paused then, it stands there)
+            if (IsClipSetAside) Media.MarkSent(null);
+        }
+        else if (!IsClipSetAside)
+        {
+            if (Media.State == MediaPlaybackState.Paused) Media.Waiting = null; // (back on its row: the page is its own again)
+        }
+        // It waits for its row. When the list does not have that row (any more), it is let go, and its file with it.
+        else if (!Queue.Any(row => row.Id == Media.SentFor)) Media.Unload();
+        // (while only the order may be sent, a file from outside it is no clip to play: PreviewMediaSource)
+        else Media.Waiting ??= UnlessLoaded(ClipOf(OnlyOrderAllowed ? SelectedItem : PreviewItem));
+    }
+
+    // selected: the clip of the row or file that is selected; null for one that has none.
+    private void LoadSelectedMedia(MediaPlaybackRequest? selected)
+    {
+        // a128: a selection alone never takes a video from the row it was sent for, whether that row is live or comes back later.
+        // There is one player: only while the video is set aside does another clip that is selected get it (its length is read).
+        // (The live row's own clip is loaded again, for the row's media options: the picture and the place stay.)
+        bool ownClip = selected is not null && UnlessLoaded(selected) is null && PreviewItem?.Id == Media.SentFor;
+        bool sentVideoStays = IsShowRunning && Media.HasSentVideo && !ownClip && (selected is null || !IsClipSetAside);
+        Media.Waiting = Media.IsPlayingOrPaused ? null : UnlessLoaded(selected); // (loaded below, it waits no more)
+        // FrmMain drives its media player from the live item, never from the list selection: media or a
+        // camera that is playing or paused stays on screen when another row is selected.
+        if (sentVideoStays || (Media.IsPlayingOrPaused && !IsClipSetAside)) return;
+        if (selected is not null) Media.Load(selected);
+        // 다른 종류 항목으로 넘어가면 직전 미디어를 완전히 내린다 — PPT.Clear 와 대칭.
+        // Stop(정지 후 첫 프레임 잔류)이 아니라 Unload 라야 출력 창에서 영상이 사라지고
+        // 그 아래 가사/타이틀이 다시 보인다(출력 패리티). 이미 비어 있으면 내부에서 무시.
+        else Media.Unload();
     }
 
     private bool CanPlaySelectedWorshipMedia()
@@ -6819,19 +6856,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ = EndShowAsync();
         }
 
-        // 출력 창이 열리면 현재 선택된 PPT 를 그 해상도로 다시 렌더한다 — 항목을 먼저 고르고
-        // 출력을 나중에 여는 흐름에서도 송출이 선명하도록(직전 렌더가 미리보기 크기로 남는 문제 해소).
-        // 닫힘은 송출하지 않으므로 갱신 불필요(IsOpen 가드). 같은 해상도 갱신은 렌더 캐시가 흡수.
-        // (트리거는 Open + MoveTo(OnSelectedOutputDisplayChanged) — 둘 다 IsOpen 가드로 안전. MoveTo 시 새 모니터 해상도로 PPT 재렌더.)
-        // 가드는 본문과 동일하게 정규값 Kind 로 매치한다(ApplySelectedItemContentAsync 가 정규값만
-        // 렌더하고 그 외는 PowerPoint.Clear 하므로, 별칭 항목까지 재실행하면 미리보기가 비워짐).
-        if (_output.Current.IsOpen && SelectedItem is { Kind: LiveItemKinds.PowerPoint })
-        {
-            // (a079: at the slide picked in the preview: a send that opens the output went out at the first one)
-            int? picked = PowerPoint.SlideBeingDrawn(SelectedItem.ContentPath)
-                ?? (PowerPoint.SlideNumber > 0 && string.Equals(PowerPoint.LoadedContentPath, SelectedItem.ContentPath, StringComparison.OrdinalIgnoreCase) ? PowerPoint.SlideNumber : null);
-            _ = ApplySelectedItemContentAsync(SelectedItem, picked);
-        }
+        // The output opens or moves: a preview deck that is not drawn, or was saved since, is drawn again. One that is drawn
+        // stays: a send opens the window just before it takes the preview's picture, and a new draw left the audience
+        // without the slide until PowerPoint's own show was up (a129).
+        // (The canonical kind only, as in ApplySelectedItemContentAsync, which clears the preview for any other.)
+        if (_output.Current.IsOpen) RedrawOutdatedPreviewDeck();
+    }
+
+    // The preview's deck is not drawn, or its file was saved or taken away since: it is drawn again, at the slide picked in it
+    // (a079). Until that is done its old picture goes out nowhere (AtPreviewSlide, PrepareOutputPowerPointForPublish).
+    private void RedrawOutdatedPreviewDeck()
+    {
+        if (PreviewItem is not { Kind: LiveItemKinds.PowerPoint, ContentPath: { Length: > 0 } path } deck || PowerPoint.SlideBeingDrawn(path) != null
+            || (PreviewDeckRead && !DeckChangedOnDisk(PowerPoint, path))) return;
+        _ = ApplySelectedItemContentAsync(deck, PreviewDeckRead ? PowerPoint.SlideNumber : null);
     }
 
     // PPT 슬라이드 렌더 크기 결정 — 출력 창 상태와 무관하게 WinForms dump 크기를 유지한다.
@@ -7599,6 +7637,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (Media.State == MediaPlaybackState.Stopped && IsShowRunning && _output.Current.IsOpen
                 && Media.HasFilePlayback && !Media.HasSoundFile && !IsLiveItemsOwnClip) Media.Unload();
             else LoadSelectedMediaAgain();
+            if (Media.State == MediaPlaybackState.Playing && OutputItem is { } live) MarkSentMedia(live);
+            if (Media.State == MediaPlaybackState.Playing) SettleSentVideo();
             // Whichever button or key started it: a sound file shows nothing else of itself.
             if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile)
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));
@@ -7621,11 +7661,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Media that plays is not replaced by a list selection (ApplySelectedItemContentAsync). Once it is stopped
     // outside a show, the transport belongs to the selected row again; in a show it stays with the live item.
     // a116: output media leaves nothing loaded when it ends, so the selected row is loaded then, in a show too, and the
-    // preview's play button works at once. Not a video while the audience window is open: its first picture would show there.
+    // preview's play button works at once. (a128: the audience does not see it, so a video too while their window is open.)
     private void LoadSelectedMediaAgain()
     {
         if (SelectedItem is not { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path } row) return;
-        if ((Media.State == MediaPlaybackState.Empty && (!_output.Current.IsOpen || InferMediaType(path) == "Audio"))
+        if (Media.State == MediaPlaybackState.Empty
             || (Media.State == MediaPlaybackState.Stopped && !IsShowRunning && !string.Equals(Media.Source, path, StringComparison.OrdinalIgnoreCase)))
             Media.Load(GetItemMediaRequest(row, path));
     }
@@ -7637,6 +7677,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (Media.IsOutputPlayerVisible) Media.Unload();
         else if (Media is { HasFilePlayback: true, IsPlayingOrPaused: true }) Media.StopCommand.Execute(null);
+    }
+
+    // a128: after the show no row is waited for: the sent video is let go. The clip that waited for the player, the selected row's or
+    // a file from the media tab, gets it; without one the selected row is loaded as before the show.
+    private void LetSentVideoGo()
+    {
+        if (!Media.HasSentVideo) Media.MarkSent(null);
+        else if (Media.Waiting is { } next) Media.Load(next);
+        else Media.Unload();
     }
 
     /// <summary>확장자로 오디오/비디오를 추정(미디어 요청 MediaType).</summary>
@@ -7732,6 +7781,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 _session.Stop();
                 RestoreShowKeySettings();
+                LetSentVideoGo();
             }
         }
         finally { _endingShow = false; }
@@ -7880,12 +7930,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return Task.CompletedTask;
         }
 
-        if (!_output.Current.IsOpen)
-        {
-            OpenOutput();
-        }
-
-        PublishOutputItemAtPreviewPage(item, MainCommandIds.LiveGo);
+        PublishOutputItemAtPreviewPage(item, MainCommandIds.LiveGo); // (it opens the output)
         return Task.CompletedTask;
     }
 
@@ -7990,6 +8035,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LiveTransposeSemitones = 0;
         FollowLiveItemMedia(projection);
         _session.UpdateHiddenContent(ResolveLiveProjection(projection, OutputPowerPoint), monitorName);
+        MarkSentMedia(projection);
         _telemetry.Record(commandId, succeeded: true, $"{prepared.Title} (hidden)");
         return true;
     }
@@ -8027,6 +8073,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private LiveQueueItem PrepareOutputFromItem(LiveQueueItem item, bool starts, bool fromOrder)
     {
+        RedrawOutdatedPreviewDeck();
         var prepared = AtPreviewSlide(PrepareOutputFromSource(item), starts);
         _outputFromOrder = fromOrder;
         OutputItem = prepared;
@@ -8156,7 +8203,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             || OutputPowerPoint.State != Rendering.PowerPointPreviewState.Ready
             || !string.Equals(OutputPowerPoint.LoadedContentPath, path, StringComparison.OrdinalIgnoreCase)) return false;
 
-        if (OutputDeckChangedOnDisk(path))
+        if (DeckChangedOnDisk(OutputPowerPoint, path))
         {
             int show = _showGeneration;
             if (!await LoadOutputDeckNearAsync(path, OutputPowerPoint.SlideNumber, () => show == _showGeneration && IsOutputDeck(item)).ConfigureAwait(true))
@@ -8169,10 +8216,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private bool OutputDeckChangedOnDisk(string path)
+    private static bool DeckChangedOnDisk(Rendering.PowerPointPreviewViewModel shown, string path)
         => OfficeLib.SlideImageManifest.ReadSource(path) is { } source
-            ? !source.Matches(OutputPowerPoint.LoadedSourceVersion)
-            : OutputPowerPoint.LoadedSourceVersion is not null;
+            ? !source.Matches(shown.LoadedSourceVersion)
+            : shown.LoadedSourceVersion is not null;
 
     private bool IsOutputDeck(LiveQueueItem item)
         => OutputItem is { } output && output.Id == item.Id
@@ -8218,7 +8265,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (OutputItem is not { ContentPath: { Length: > 0 } path } item || !IsPowerPointItem(item)) return;
                 bool holdsDeck = OutputPowerPoint.State == Rendering.PowerPointPreviewState.Ready
                     && string.Equals(OutputPowerPoint.LoadedContentPath, path, StringComparison.OrdinalIgnoreCase);
-                if (!holdsDeck || OutputDeckChangedOnDisk(path))
+                if (!holdsDeck || DeckChangedOnDisk(OutputPowerPoint, path))
                 {
                     int slide = holdsDeck ? OutputPowerPoint.SlideNumber : item.SlideNumber;
                     if (!await LoadOutputDeckNearAsync(path, slide, () => show == _showGeneration && IsOutputDeck(item)).ConfigureAwait(true))
@@ -8305,6 +8352,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var powerPointStopError = await StopPowerPointSlideShowForLiveAsync().ConfigureAwait(true);
             _session.Stop();
             RestoreShowKeySettings();
+            LetSentVideoGo();
             if (_output.Current.IsOpen && !_output.Current.Placement.IsWindowed) _output.Close();
             SetLiveItemId(null);
             // The output panel keeps its item, so its deck's thumbnails and slide too (WinForms GoLive(false)).
@@ -8845,17 +8893,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (PowerPoint.State == Rendering.PowerPointPreviewState.Ready
-            && string.Equals(PowerPoint.LoadedContentPath, item.ContentPath, StringComparison.OrdinalIgnoreCase))
+        bool previewed = PowerPoint.State == Rendering.PowerPointPreviewState.Ready
+            && string.Equals(PowerPoint.LoadedContentPath, item.ContentPath, StringComparison.OrdinalIgnoreCase);
+        if (previewed && !DeckChangedOnDisk(PowerPoint, item.ContentPath))
         {
             OutputPowerPoint.CopyFrom(PowerPoint);
             EnsurePowerPointThumbnails(OutputPowerPoint, item.ContentPath);
             return;
         }
 
-        var slide = item.SlideNumber <= 0 ? 1 : item.SlideNumber;
+        // Saved since its preview was drawn: read again, at the slide the preview is at (or goes to).
+        var slide = PowerPoint.SlideBeingDrawn(item.ContentPath) ?? (previewed ? PowerPoint.SlideNumber : Math.Max(1, item.SlideNumber));
         var (width, height) = ResolvePptRenderSize();
-        await OutputPowerPoint.LoadAsync(item.ContentPath, slide, width, height).ConfigureAwait(true);
+        if (await OutputPowerPoint.LoadAsync(item.ContentPath, slide, width, height).ConfigureAwait(true) == Rendering.PowerPointLoadResult.Failed && slide > 1)
+            await OutputPowerPoint.LoadAsync(item.ContentPath, 1, width, height).ConfigureAwait(true); // (saved with fewer slides)
         if (OutputPowerPoint.State == Rendering.PowerPointPreviewState.Ready)
         {
             EnsurePowerPointThumbnails(OutputPowerPoint, item.ContentPath);
@@ -8904,17 +8955,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         FollowLiveItemMedia(projection);
         _session.GoLive(ResolveLiveProjection(projection, OutputPowerPoint), display.Name);
+        MarkSentMedia(projection);
         return StartPowerPointSlideShowForLiveAsync(projection, GetPowerPointOutputMonitorName(display));
     }
 
     // FrmLaunchShow.LoadItem: the media player follows the live item, also while the output is black, cleared or
     // hidden. Selecting another row no longer replaces media that is playing or paused
     // (ApplySelectedItemContentAsync), so a new live item does it here: its own clip is loaded, and any other
-    // item takes the old clip (also audio only) down.
+    // item takes the old clip (also audio only) down. A video that was sent and is stopped or paused is only set aside: the
+    // output window hides it, and its picture is there again when its row comes back (a128). There is one player, so a media
+    // row takes it. A stopped sound covers nothing: it stays, for Ctrl+M (a116).
     private void FollowLiveItemMedia(LiveQueueItem projection)
     {
         if (Media.PlayerDisplay is null
-            && (Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused)
+            && (!(Media.IsPlayingOrPaused || (Media.State == MediaPlaybackState.Stopped && !Media.HasSoundFile))
                 || Media.MediaType == "Live Camera" || IsOutputMediaOf(projection)))
         {
             return;
@@ -8922,8 +8976,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (projection is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path })
             Media.Load(GetItemMediaRequest(projection, path));
-        else
+        else if (Media.State == MediaPlaybackState.Playing || !Media.HasSentVideo)
             Media.Unload();
+    }
+
+    // a128: the clip in the output window is this media row's own, and the row was sent or its clip played: the window shows it
+    // from now on, as long as the row is live. (OutputWindow.UpdateClipShown)
+    private void MarkSentMedia(LiveQueueItem live)
+    {
+        if (IsMediaItem(live) && IsOutputMediaOf(live)) Media.MarkSent(live.Id);
     }
 
     // True when the media in the output window is the one this item plays (its file, its assigned media or
@@ -9412,6 +9473,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (RefuseWhileShowCloses() || RefuseDisabledOutput() || RefuseSend(item)) return;
         RereadTextRow(item);
         var display = EnsureLiveOutputDisplay();
+        RedrawOutdatedPreviewDeck(); // (the window was open already)
         _outputFromOrder = IsFromOrder(item);
         var prepared = PrepareOutputFromSource(item);
         prepared = AtPreviewSlide(prepared, starts: true);
@@ -10893,10 +10955,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var item = CreateExternalFileItem(filePath, LiveItemKinds.Media);
         SetSourcePreview(item);
         // (while only the order may be sent, the player holds no other clip: it would play in the audience window)
-        if (!OnlyOrderAllowed && Media.PlayerDisplay is null && Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused))
-        {
-            Media.Load(GetItemMediaRequest(item, filePath));
-        }
+        if (!OnlyOrderAllowed && Media.PlayerDisplay is null) LoadSelectedMedia(GetItemMediaRequest(item, filePath));
     }
 
     private void SetSourcePreview(LiveQueueItem item)

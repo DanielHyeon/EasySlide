@@ -1,0 +1,1665 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Axicultus.Wpf.Controls;
+using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Media;
+using Axicultus.Wpf.Settings;
+using Axicultus.Wpf.Shell;
+using FluentAssertions;
+using Xunit;
+
+namespace Axicultus.Wpf.Tests.Shell;
+
+// a128: a media row that is only selected is loaded for a fast start, and the audience's screen does not show it. The real
+// view model, playback service, bridge and output window (never shown); the files are placeholders and nothing is pumped, so
+// no player opens them.
+[Collection("WPF Application")]
+public sealed class OutputWindowSelectedMediaTests : IDisposable
+{
+    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("a128");
+
+    public void Dispose() => _folder.Delete(recursive: true);
+
+    private sealed class Screen : IDisposable
+    {
+        private readonly AttachableMediaPlaybackBackend _bridge = new();
+        public MediaPlaybackService Playback { get; }
+        public LiveSessionService Session { get; } = new();
+        public OutputWindowViewModel Scene { get; } = new();
+        public OutputWindow Window { get; private set; } = null!;
+        public MainViewModel Vm { get; }
+        public LiveQueueItem Song { get; } = new("song", "Song", LiveItemKinds.Song) { Lyrics = "one" };
+        public LiveQueueItem Song2 { get; } = new("song2", "Second", LiveItemKinds.Song) { Lyrics = "two" };
+        public LiveQueueItem Clip { get; }
+        public LiveQueueItem Clip2 { get; }
+        public LiveQueueItem ClipAgain { get; } // another row of the clip's file, its path written in capitals
+        public LiveQueueItem Mp3 { get; }
+
+        public Screen(string folder, bool attach = true)
+        {
+            LiveQueueItem Media(string name)
+            {
+                string file = Path.Combine(folder, name);
+                File.WriteAllText(file, "placeholder");
+                return new(name, name, LiveItemKinds.Media) { ContentPath = file };
+            }
+            (Clip, Clip2, Mp3) = (Media("clip.avi"), Media("clip2.avi"), Media("sound.mp3"));
+            ClipAgain = Clip with { Id = "again", Title = "again", ContentPath = Clip.ContentPath!.ToUpperInvariant() };
+            Playback = new MediaPlaybackService(_bridge);
+            Session.SessionChanged += (_, e) => Scene.ApplySession(e.Snapshot);
+            if (attach) Open();
+            Vm = MainViewModelTests.CreateSut(liveSession: Session, playback: Playback, seedSampleQueue: false);
+            Vm.LoadQueue([Song, Clip, Mp3, Clip2, Song2, ClipAgain]);
+            Vm.OpenOutputCommand.Execute(null);
+        }
+
+        public void Open()
+        {
+            Window = new OutputWindow(); // (in the order of the app: the factory, then OutputWindowHost)
+            Window.AttachMedia(_bridge, Playback);
+            Window.Bind(Scene);
+        }
+
+        public void GoLive(LiveQueueItem row)
+        {
+            Vm.SelectedItem = row;
+            Vm.GoLiveCommand.Execute(null);
+            Session.Current.CurrentItemId.Should().Be(row.Id);
+        }
+
+        // The media player (or the picture of its DirectShow way) lies over the content.
+        public bool ClipIsSeen => (Window.Scene.OutputMediaElement.Source is not null && Seen(Window.Scene.OutputMediaElement)) || (Window.Scene.OutputCameraImage.Source is not null && Seen(Window.Scene.OutputCameraImage));
+
+        private bool Seen(FrameworkElement part)
+        {
+            for (FrameworkElement? at = part; at is not null && at != Window; at = at.Parent as FrameworkElement)
+                if (at.Visibility != Visibility.Visible) return false;
+            return true;
+        }
+
+        public void Dispose()
+        {
+            Playback.Unload();
+            Window.Close();
+            Vm.Dispose();
+            Playback.Dispose();
+        }
+    }
+
+    private void Run(Action<Screen> test, bool attach = true) => StaHelper.RunOnSta(() =>
+    {
+        using var screen = new Screen(_folder.FullName, attach);
+        test(screen);
+    });
+
+    [Theory]
+    [InlineData("video")]
+    [InlineData("mp3")]
+    public void ARowOnlySelected_IsLoadedAndNotSeen(string kind) => Run(s =>
+    {
+        s.GoLive(s.Song);
+
+        s.Vm.SelectedItem = kind == "mp3" ? s.Mp3 : s.Clip;
+
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready, "the clip is ready for the play button");
+        s.Window.Scene.OutputMediaElement.Source.Should().NotBeNull();
+        s.ClipIsSeen.Should().BeFalse("the song stays on the audience's screen");
+    });
+
+    [Fact]
+    public void PlayingTheSelectedClip_ShowsItAtOnce() => Run(s =>
+    {
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        var loaded = s.Window.Scene.OutputMediaElement.Source;
+
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+
+        s.ClipIsSeen.Should().BeTrue();
+        s.Window.Scene.OutputMediaElement.Source.Should().BeSameAs(loaded, "it is the selected clip");
+    });
+
+    [Fact]
+    public void AClipSelectedAndLeftAgain_IsNeverSeen() => Run(s =>
+    {
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.SelectedItem = s.Clip2;
+        s.ClipIsSeen.Should().BeFalse();
+        s.Vm.SelectedItem = s.Song2;
+        s.ClipIsSeen.Should().BeFalse();
+        s.Window.Scene.OutputMediaElement.Source.Should().BeNull();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UnderBlackAndClear_AndAfterThem_TheSelectedClipIsNotSeen(bool black) => Run(s =>
+    {
+        s.GoLive(s.Song);
+        var command = black ? s.Vm.ToggleOutputBlackCommand : s.Vm.ToggleOutputClearCommand;
+        command.Execute(null);
+        s.Session.Current.State.Should().Be(LiveState.Hidden);
+
+        s.Vm.SelectedItem = s.Clip;
+        s.ClipIsSeen.Should().BeFalse();
+
+        command.Execute(null);
+        s.Session.Current.State.Should().Be(LiveState.Active);
+        s.ClipIsSeen.Should().BeFalse("the song comes back, not the clip");
+    });
+
+    [Fact]
+    public void TheNextLiveItem_IsNotCoveredByTheSelectedClip() => Run(s =>
+    {
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+
+        s.Session.GoLive(s.Song2, "Display 2");
+
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
+    public void WithNoShow_TheSelectedClipIsNotSeen() => Run(s =>
+    {
+        s.Vm.SelectedItem = s.Clip;
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
+    public void AWindowThatOpensAfterTheSelection_DoesNotShowTheClip() => Run(s =>
+    {
+        s.Vm.SelectedItem = s.Clip;
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+
+        s.Open();
+
+        s.Window.Scene.OutputMediaElement.Source.Should().NotBeNull();
+        s.ClipIsSeen.Should().BeFalse();
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+    }, attach: false);
+
+    [Fact]
+    public void ASelectedClipThatCannotBeOpened_IsNotSeen() => Run(s =>
+    {
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("no codec"));
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Failed);
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
+    public void AClipThatFailsWhilePlaying_GivesTheLiveItemBack() => Run(s =>
+    {
+        s.Session.GoLive(s.Song2 with { ContentPath = "words.txt" }, "Display 2");
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken"));
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
+    public void AFileThatOpensTheDirectShowWay_IsNotSeenBeforePlayEither() => Run(s =>
+    {
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        // DirectShowVideo puts its (black) picture there when the file opens, which is after the selection.
+        s.Window.Scene.OutputCameraImage.Source = Pixel();
+        s.ClipIsSeen.Should().BeFalse();
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AClipThatPlaysOrIsPaused_StaysWhenAnotherRowIsSelected(bool paused) => Run(s =>
+    {
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        if (paused) s.Vm.Media.PlayPauseCommand.Execute(null);
+        var loaded = s.Window.Scene.OutputMediaElement.Source;
+
+        foreach (var row in new[] { s.Clip2, s.Mp3, s.Song2 })
+        {
+            s.Vm.SelectedItem = row;
+            s.Playback.Current.State.Should().Be(paused ? MediaPlaybackState.Paused : MediaPlaybackState.Playing);
+            s.Window.Scene.OutputMediaElement.Source.Should().BeSameAs(loaded);
+            s.ClipIsSeen.Should().BeTrue();
+        }
+    });
+
+    [Fact]
+    public void AClipSentLive_IsOnTheScreenBeforePlay_AsBefore() => Run(s =>
+    {
+        s.GoLive(s.Song);
+        s.GoLive(s.Clip);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+        s.ClipIsSeen.Should().BeTrue("the row was sent: its player is on the screen, not its title");
+    });
+
+    // The live item is a media row itself, and what it left on the screen: nothing of another clip that is only selected.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASoundRowLive_ItsTitleIsNotCoveredByASelectedClip(bool played) => Run(s =>
+    {
+        s.GoLive(s.Mp3);
+        if (played)
+        {
+            s.Vm.Media.PlayPauseCommand.Execute(null);
+            s.Vm.Media.StopCommand.Execute(null);
+        }
+        s.Vm.SelectedItem = s.Clip;
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
+        s.ClipIsSeen.Should().BeFalse();
+        s.Vm.ToggleOutputBlackCommand.Execute(null);
+        s.Vm.ToggleOutputBlackCommand.Execute(null);
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
+    public void AClipLiveAndTakenDown_ANewSelectionDoesNotCoverItsTitle() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        TakeDown(s);
+        s.Vm.SelectedItem = s.Clip;
+        s.ClipIsSeen.Should().BeFalse("its own row is only selected again");
+        s.Vm.SelectedItem = s.Clip2;
+        s.ClipIsSeen.Should().BeFalse();
+
+        s.GoLive(s.Clip2);
+        s.ClipIsSeen.Should().BeTrue("now it is sent");
+    });
+
+    // The one player goes to another clip, played over the live row and stopped; that clip's row stays selected.
+    private static void TakeDown(Screen s)
+    {
+        s.Vm.SelectedItem = s.Clip2;
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.StopCommand.Execute(null);
+        s.ClipIsSeen.Should().BeFalse();
+    }
+
+    // The user, 2026-12-26: a row that is only selected takes nothing from the audience's screen, and a row that was left comes back.
+    [Theory]
+    [InlineData(MediaPlaybackState.Ready)]
+    [InlineData(MediaPlaybackState.Stopped)]
+    [InlineData(MediaPlaybackState.Paused)]
+    public void ASentVideo_StaysOnTheScreen_WhateverIsSelected(MediaPlaybackState state) => Run(s =>
+    {
+        string deck = Path.Combine(_folder.FullName, "deck.pptx");
+        File.WriteAllText(deck, "deck");
+        SendIn(s, state);
+        var open = s.Window.Scene.OutputMediaElement.Source;
+        void Stays(string what)
+        {
+            s.ClipIsSeen.Should().BeTrue(what);
+            s.Window.Scene.OutputMediaElement.Source.Should().BeSameAs(open, what);
+            s.Playback.Current.Source.Should().Be(s.Clip.ContentPath, what);
+            s.Playback.Current.State.Should().Be(state, what);
+        }
+
+        foreach (var row in new[] { s.Song2, new LiveQueueItem("deck", "Deck", LiveItemKinds.PowerPoint) { ContentPath = deck }, s.Clip2, s.Mp3, s.ClipAgain, s.Clip, null })
+        {
+            s.Vm.SelectedItem = row;
+            Stays(row?.Title ?? "nothing");
+        }
+        s.Vm.PreviewMediaSource(s.Clip2.ContentPath!);
+        Stays("a file of the media list");
+    });
+
+    private static void SendIn(Screen s, MediaPlaybackState state)
+    {
+        s.GoLive(s.Clip);
+        if (state == MediaPlaybackState.Stopped) PlayAndStop(s);
+        if (state == MediaPlaybackState.Paused) { s.Vm.Media.PlayPauseCommand.Execute(null); s.Vm.Media.PlayPauseCommand.Execute(null); }
+        s.Playback.Current.State.Should().Be(state);
+    }
+
+    // The media page is about the selected clip while the live one keeps the player, and its play button plays that one.
+    [Theory]
+    [InlineData(MediaPlaybackState.Ready, "video")]
+    [InlineData(MediaPlaybackState.Stopped, "video")]
+    [InlineData(MediaPlaybackState.Stopped, "video, from its start")]
+    [InlineData(MediaPlaybackState.Ready, "sound")]
+    [InlineData(MediaPlaybackState.Stopped, "sound")]
+    [InlineData(MediaPlaybackState.Stopped, "file of the media list")]
+    public void TheSelectedClip_IsPlayedByThePage_InPlaceOfTheLiveOneThatStandsStill(MediaPlaybackState state, string what) => Run(s =>
+    {
+        SendIn(s, state);
+        s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(9));
+        s.Vm.Media.PageDurationText.Should().Be("00:09");
+        var row = what == "sound" ? s.Mp3 : s.Clip2;
+        if (what == "file of the media list") s.Vm.PreviewMediaSource(row.ContentPath!); else s.Vm.SelectedItem = row;
+
+        s.Vm.Media.PageSource.Should().Be(row.ContentPath);
+        s.Vm.Media.PageStatusText.Should().Be(UiText.Get(nameof(MediaPlaybackViewModel), "Ready"));
+        (s.Vm.Media.PagePositionText, s.Vm.Media.PageDurationText).Should().Be(("00:00", "00:00"), "its length is not read yet");
+        s.Vm.Media.FastForwardCommand.CanExecute(null).Should().BeFalse("the live video's picture would move");
+        s.Vm.Media.FastReverseCommand.CanExecute(null).Should().BeFalse();
+
+        (what.EndsWith("start", StringComparison.Ordinal) ? s.Vm.Media.PageRestartCommand : s.Vm.Media.PagePlayCommand).Execute(null);
+
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.Playback.Current.Source.Should().Be(row.ContentPath);
+        s.Vm.Media.PageSource.Should().Be(row.ContentPath);
+        s.ClipIsSeen.Should().Be(what != "sound");
+        s.Vm.Media.FastForwardCommand.CanExecute(null).Should().BeTrue();
+    });
+
+    [Fact]
+    public void WhileAnotherClipIsSelected_SpaceIsTheLiveVideos() => Run(s =>
+    {
+        SendIn(s, MediaPlaybackState.Stopped);
+        s.Vm.SelectedItem = s.Clip2;
+        s.Vm.TryHandleMediaKey(System.Windows.Input.Key.Space, false, false, false).Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
+        s.Vm.Media.PageSource.Should().Be(s.Clip.ContentPath, "the page is about what plays");
+        s.Vm.Media.StopCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Vm.SelectedItem = s.Clip2;
+        s.Vm.SelectedItem = s.Song;
+        s.Vm.Media.PageSource.Should().Be(s.Clip.ContentPath, "a song has no clip");
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
+    });
+
+    // The everyday way: another row and back by the list, for a stopped video as for a paused one, also over a third row.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void AnotherRowSentFromTheListAndBack_TheFrameIsThereAgain(bool paused, bool third) => Run(s =>
+    {
+        RealClip(s);
+        s.Vm.LoadQueue([s.Song, s.Clip, s.Song2]);
+        var (player, place) = PlayAndPause(s);
+        if (!paused) { s.Vm.Media.StopCommand.Execute(null); Frame(); }
+        var open = player.Source;
+        var state = s.Playback.Current.State;
+        foreach (var other in third ? new[] { s.Song, s.Song2 } : new[] { s.Song })
+        {
+            s.Vm.SelectedItem = other;
+            s.Vm.GoLiveCommand.Execute(null);
+            Frame();
+            s.ClipIsSeen.Should().BeFalse();
+            s.Vm.IsVideoOnScreen.Should().BeFalse();
+        }
+
+        s.Vm.SelectedItem = s.Clip;
+        s.ClipIsSeen.Should().BeFalse();
+        s.Vm.GoLiveCommand.Execute(null);
+        Frame();
+        s.ClipIsSeen.Should().BeTrue();
+        player.Source.Should().BeSameAs(open, "a file opened again is black");
+        s.Playback.Current.State.Should().Be(state);
+        if (paused) player.Position.Should().Be(place);
+
+        s.Vm.TryHandleMediaKey(paused ? System.Windows.Input.Key.Space : System.Windows.Input.Key.Enter, false, false, false).Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        if (!paused) return;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Until(() => player.Position > place).Should().BeTrue();
+        watch.Elapsed.Should().BeLessThan(place, "it does not start again");
+    });
+
+    // Join review J8: the video and its mark went on after the show, and nothing would have come back for them.
+    [Theory]
+    [InlineData(MediaPlaybackState.Ready, "live", "end")]
+    [InlineData(MediaPlaybackState.Paused, "live", "end")]
+    [InlineData(MediaPlaybackState.Stopped, "song", "end")]
+    [InlineData(MediaPlaybackState.Paused, "song", "end")]
+    [InlineData(MediaPlaybackState.Stopped, "song", "close")]
+    [InlineData(MediaPlaybackState.Paused, "song", "close")]
+    [InlineData(MediaPlaybackState.Stopped, "failed", "end")]
+    public void AfterTheShow_TheSentVideoIsLetGo_AndASelectionLoadsAsBefore(MediaPlaybackState state, string at, string by) => Run(s =>
+    {
+        SendIn(s, state);
+        if (at == "song") s.GoLive(s.Song);
+        if (at == "failed") s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken"));
+
+        (by == "end" ? s.Vm.StopLiveCommand : s.Vm.CloseOutputCommand).Execute(null);
+        Until(() => !s.Vm.IsShowRunning).Should().BeTrue();
+
+        s.Playback.Current.SentFor.Should().BeNull();
+        if (at != "failed") s.Playback.Current.State.Should().Be(at == "song" ? MediaPlaybackState.Empty : MediaPlaybackState.Ready, "the selected row's own clip is loaded");
+        foreach (var clip in new[] { s.Clip2, s.Clip })
+        {
+            s.Vm.SelectedItem = clip;
+            s.Playback.Current.Source.Should().Be(clip.ContentPath);
+            s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+            s.Vm.Media.PageSource.Should().Be(clip.ContentPath);
+        }
+        s.Vm.SelectedItem = s.Song;
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Empty);
+    });
+
+    // J8: the row a video waits for is gone.
+    [Theory]
+    [InlineData("its row removed", false)]
+    [InlineData("another row removed", true)]
+    [InlineData("its row moved", true)]
+    [InlineData("a new list", false)]
+    [InlineData("the same list again", true)]
+    public void AClipSetAside_WaitsOnlyWhileItsRowIsInTheList(string change, bool waits) => Run(s =>
+    {
+        SendIn(s, MediaPlaybackState.Stopped);
+        s.GoLive(s.Song);
+        switch (change)
+        {
+            case "its row removed": s.Vm.Queue.Remove(s.Clip); break;
+            case "another row removed": s.Vm.Queue.Remove(s.Clip2); break;
+            case "its row moved": s.Vm.Queue.Move(1, 3); break;
+            case "a new list": s.Vm.LoadQueue([s.Song2]); break;
+            default: s.Vm.LoadQueue([s.Song, s.Clip]); break;
+        }
+        s.Vm.IsShowRunning.Should().BeTrue();
+        s.Playback.Current.State.Should().Be(waits ? MediaPlaybackState.Stopped : MediaPlaybackState.Empty);
+        s.Playback.Current.SentFor.Should().Be(waits ? s.Clip.Id : null);
+    });
+
+    [Theory]
+    [InlineData("its row removed")]
+    [InlineData("a new list")]
+    public void ALiveClipWhoseRowIsGone_StaysOnTheScreen_AndIsLetGoWithTheNextItem(string change) => Run(s =>
+    {
+        SendIn(s, MediaPlaybackState.Paused);
+        if (change == "a new list") s.Vm.LoadQueue([s.Song]); else s.Vm.Queue.Remove(s.Clip);
+        s.ClipIsSeen.Should().BeTrue("it is live");
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+        s.GoLive(s.Song);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Empty);
+    });
+
+    // Join review J2: paused over the item it plays on over, the video vanished, and Space did not bring it back.
+    [Theory]
+    [InlineData("a notice")]
+    [InlineData("a song of its file")]
+    public void AVideoThatPlaysOnOverAnotherLiveItem_StandsStillThere_WhenItIsPaused(string over) => Run(s =>
+    {
+        s.Vm.LoadQueue([s.Song with { ContentPath = s.Clip.ContentPath }, s.Clip]);
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        if (over == "a notice") s.Vm.PublishNotice("Please stand").Should().BeTrue();
+        else s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.Session.Current.CurrentItemId.Should().NotBe(s.Clip.Id);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+
+        foreach (var state in new[] { MediaPlaybackState.Paused, MediaPlaybackState.Playing })
+        {
+            s.Vm.IsVideoOnScreen.Should().BeTrue();
+            s.Vm.TryHandleMediaKey(System.Windows.Input.Key.Space, false, false, false).Should().BeTrue();
+            s.Playback.Current.State.Should().Be(state);
+            s.ClipIsSeen.Should().BeTrue();
+        }
+
+        if (over != "a notice") s.Vm.NextOutputItemCommand.Execute(null); else s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.PublishNotice("Again").Should().BeTrue();
+        s.ClipIsSeen.Should().BeFalse("back on its row it was its row's again, and a video that stands still is set aside");
+    });
+
+    // Join review J3: the page and its play button are the selected clip's, not those of the one that was set aside.
+    [Theory]
+    [InlineData(MediaPlaybackState.Ready, "row", "song")]
+    [InlineData(MediaPlaybackState.Stopped, "row", "song")]
+    [InlineData(MediaPlaybackState.Paused, "row", "song")]
+    [InlineData(MediaPlaybackState.Paused, "file", "song")]
+    [InlineData(MediaPlaybackState.Paused, "row", "notice")]
+    public void AClipSelectedBeforeTheLiveOneWasSetAside_IsPlayedByThePage(MediaPlaybackState state, string selected, string sent) => Run(s =>
+    {
+        SendIn(s, state);
+        bool asOnMain = state == MediaPlaybackState.Paused;
+        if (selected == "file") s.Vm.PreviewMediaSource(s.Clip2.ContentPath!); else s.Vm.SelectedItem = s.Clip2;
+        s.Vm.Media.PageSource.Should().Be(asOnMain ? s.Clip.ContentPath : s.Clip2.ContentPath);
+
+        for (int round = 0; round < 2; round++)
+        {
+            if (sent == "notice") s.Vm.PublishNotice("Please stand"); else s.Vm.PreviousOutputItemCommand.Execute(null);
+            s.ClipIsSeen.Should().BeFalse();
+            s.Playback.Current.Source.Should().Be(s.Clip.ContentPath, "it waits for its row until the other one is played");
+            s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+            s.Vm.Media.PageStatusText.Should().Be(UiText.Get(nameof(MediaPlaybackViewModel), "Ready"));
+            if (round == 1 || sent == "notice") break;
+            s.Vm.NextOutputItemCommand.Execute(null);
+            s.Session.Current.CurrentItemId.Should().Be(s.Clip.Id);
+            s.ClipIsSeen.Should().BeTrue();
+            s.Vm.Media.PageSource.Should().Be(asOnMain ? s.Clip.ContentPath : s.Clip2.ContentPath);
+        }
+
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+    });
+
+    [Fact]
+    public void ASongSelected_WhileAClipIsSetAside_NothingWaits() => Run(s =>
+    {
+        SendIn(s, MediaPlaybackState.Paused);
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.Vm.Media.Waiting.Should().BeNull("its own row is the selected one");
+        s.Vm.SelectedItem = s.Song2;
+        s.Vm.SendToOutputAndNextCommand.Execute(null);
+        s.Vm.Media.Waiting.Should().BeNull();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+    });
+
+    // The clip that waits is another one than the player's: its own rows never wait, and it does not once it is loaded.
+    [Fact]
+    public void TheLoadedClipItself_DoesNotWait() => Run(s =>
+    {
+        SendIn(s, MediaPlaybackState.Stopped);
+        s.Vm.SelectedItem = s.ClipAgain;
+        s.Vm.Media.Waiting.Should().BeNull();
+        s.Vm.SelectedItem = s.Clip2;
+        s.Vm.Media.Waiting.Should().NotBeNull();
+        s.Vm.GoLiveCommand.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.Waiting.Should().BeNull("it was sent");
+        s.Playback.ReportFilePosition(s.Clip2.ContentPath!, TimeSpan.Zero, TimeSpan.FromSeconds(9));
+        s.Vm.Media.PageDurationText.Should().Be("00:09");
+    });
+
+    // Played from the output panel with no show: a selection takes the player as before.
+    [Fact]
+    public void AClipStoppedWithNoShow_GivesThePlayerToTheNextSelection() => Run(s =>
+    {
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.CopyPreviewToOutputCommand.Execute(null);
+        s.Vm.PlayOutputMediaCommand.Execute(null);
+        s.Vm.Media.StopCommand.Execute(null);
+        s.Vm.IsShowRunning.Should().BeFalse();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
+        s.Vm.CloseOutputCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped, "no show ended");
+        s.Vm.SelectedItem = s.Clip2;
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.Waiting.Should().BeNull();
+    });
+
+    // The page's stop button is no way to keep it: a stopped clip over another live item is taken down (a116).
+    [Fact]
+    public void APausedClipSetAside_ThatIsStopped_IsLetGo() => Run(s =>
+    {
+        SendIn(s, MediaPlaybackState.Paused);
+        s.GoLive(s.Song);
+        s.Vm.Media.StopCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Empty);
+    });
+
+    // Main's way, kept: the play button is the paused live video's, whatever is selected.
+    [Fact]
+    public void APausedLiveClip_GoesOnByThePlayButton_WhenAnotherVideoIsSelected() => Run(s =>
+    {
+        SendIn(s, MediaPlaybackState.Paused);
+        s.Vm.SelectedItem = s.Clip2;
+        s.Vm.Media.PageSource.Should().Be(s.Clip.ContentPath);
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+    });
+
+    // The file of a video that waits for its row stays open: known, not a wish.
+    [Fact]
+    public void AVideoSetAside_HoldsItsFile_UntilItIsLetGo() => Run(s =>
+    {
+        RealClip(s);
+        s.Vm.LoadQueue([s.Song, s.Clip, s.Clip2]);
+        PlayAndPause(s);
+        s.GoLive(s.Song);
+        bool Replaced()
+        {
+            try { File.WriteAllBytes(s.Clip.ContentPath!, [1]); return true; }
+            catch (IOException) { return false; }
+        }
+        Replaced().Should().BeFalse();
+        s.Vm.SelectedItem = s.Clip2;
+        Until(Replaced).Should().BeTrue();
+    });
+
+    // Review finding 1: the live clip was taken down, and its row, or another row of its file, is only selected again.
+    [Theory]
+    [InlineData("black", false)]
+    [InlineData("clear", false)]
+    [InlineData("refresh", false)]
+    [InlineData("refresh command", false)]
+    [InlineData("lyrics alert", false)]
+    [InlineData("reference alert", false)]
+    [InlineData("output move", false)]
+    [InlineData("black", true)]
+    [InlineData("lyrics alert", true)]
+    public void AClipTakenDownAndOnlySelectedAgain_StaysHiddenAtEverySceneChange(string change, bool otherRow) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        if (!otherRow) PlayAndStop(s);
+        TakeDown(s);
+        s.Vm.SelectedItem = otherRow ? s.ClipAgain : s.Clip;
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+        s.ClipIsSeen.Should().BeFalse();
+        var seen = new List<bool>();
+        s.Scene.SceneChanged += (_, _) => seen.Add(s.ClipIsSeen);
+        switch (change)
+        {
+            case "black": s.Vm.ToggleOutputBlackCommand.Execute(null); s.Vm.ToggleOutputBlackCommand.Execute(null); break;
+            case "clear": s.Vm.ToggleOutputClearCommand.Execute(null); s.Vm.ToggleOutputClearCommand.Execute(null); break;
+            case "refresh": s.Session.Refresh(); break;
+            case "refresh command": s.Vm.RefreshOutputCommand.Execute(null); break;
+            case "lyrics alert": s.Session.SetLyricsAlertMessage("car 1234"); break;
+            case "reference alert": s.Session.SetReferenceAlert(true, "x"); break;
+            case "output move": s.Scene.ApplyOutput(s.Scene.Output); break;
+        }
+        seen.Should().NotBeEmpty().And.NotContain(true);
+        s.ClipIsSeen.Should().BeFalse();
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    [Fact]
+    public void TheLiveRowSentAgainAfterItWasTakenDown_ShowsItsClip() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        TakeDown(s);
+        s.Vm.SelectedItem = s.Clip;
+        s.ClipIsSeen.Should().BeFalse();
+        s.GoLive(s.Clip);
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    [Fact]
+    public void TheLiveRowSentAgainUnderBlackAfterItWasTakenDown_ShowsItsClip() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        TakeDown(s);
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.ToggleOutputBlackCommand.Execute(null);
+        s.Vm.CopyPreviewToOutputCommand.Execute(null);
+        s.Vm.ToggleOutputBlackCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    [Fact]
+    public void TheLiveRowPlayedAgainAfterItWasTakenDown_KeepsItsStillPicture() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        TakeDown(s);
+        s.Vm.SelectedItem = s.Clip;
+        PlayAndStop(s);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    // Review finding 2: the output moves on with its own keys, and the clip's row stays selected.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOutputMovesToAnotherItem_TheClipThatStoppedOrNeverPlayedGoes(bool played) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        if (played) PlayAndStop(s);
+        s.ClipIsSeen.Should().BeTrue();
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.Session.Current.CurrentItemId.Should().Be(s.Song.Id);
+        s.Vm.SelectedItem.Should().Be(s.Clip);
+        s.ClipIsSeen.Should().BeFalse("the song is live");
+
+        s.Vm.NextOutputItemCommand.Execute(null);
+        s.Session.Current.CurrentItemId.Should().Be(s.Clip.Id);
+        s.ClipIsSeen.Should().BeTrue("its row is live again");
+
+        s.Vm.NextOutputItemCommand.Execute(null);
+        s.Session.Current.CurrentItemId.Should().Be(s.Mp3.Id);
+        s.ClipIsSeen.Should().BeFalse("the sound row's title stands there");
+    });
+
+    [Fact]
+    public void AClipTriedAndStoppedWithNoShow_DoesNotCoverTheSongSentThen() => Run(s =>
+    {
+        s.Vm.SelectedItem = s.Clip;
+        PlayAndStop(s);
+        s.Session.GoLive(s.Song2, "Display 2");
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    // (the case of a129: the clip's row in the output panel, no show yet; a deck or a song starts the show)
+    [Theory]
+    [InlineData(LiveItemKinds.PowerPoint, false)]
+    [InlineData(LiveItemKinds.PowerPoint, true)]
+    [InlineData(LiveItemKinds.Song, false)]
+    [InlineData(LiveItemKinds.Song, true)]
+    public void AStoppedClipOfTheOutputPanel_DoesNotCoverTheRowThatStartsTheShow(string kind, bool closeOutput) => Run(s =>
+    {
+        string deck = Path.Combine(_folder.FullName, "deck.pptx");
+        File.WriteAllText(deck, "deck");
+        s.Vm.LoadQueue([s.Clip, kind == LiveItemKinds.Song ? s.Song : new LiveQueueItem("deck", "Deck", kind) { ContentPath = deck }]);
+        s.Vm.SelectedItem = s.Vm.Queue[0];
+        s.Vm.CopyPreviewToOutputCommand.Execute(null);
+        s.Vm.SelectedItem = s.Vm.Queue[1];
+        s.Vm.PlayOutputMediaCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.Vm.Media.StopCommand.Execute(null);
+        if (closeOutput) s.Vm.CloseOutputCommand.Execute(null);
+
+        s.Vm.GoLiveCommand.Execute(null);
+
+        s.Session.Current.CurrentItemId.Should().Be(s.Vm.Queue[1].Id);
+        s.ClipIsSeen.Should().BeFalse();
+        s.Window.Scene.MediaHost.Visibility.Should().Be(Visibility.Hidden);
+    });
+
+    [Fact]
+    public void AClipThatPlaysAndIsSentThen_KeepsItsStillPicture() => Run(s =>
+    {
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.GoLive(s.Clip);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.Vm.Media.StopCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    [Fact]
+    public void AnotherRowOfTheLiveClipsFile_ChangesNothingWhenSelected_AndShowsItWhenSent() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.SelectedItem = s.ClipAgain;
+        s.ClipIsSeen.Should().BeTrue("the same file is loaded again");
+        s.GoLive(s.ClipAgain);
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    // Review finding 4: a sound row is live, its title is the picture.
+    [Fact]
+    public void ASoundRowLive_AFailedClipDoesNotCoverItsTitle() => Run(s =>
+    {
+        s.GoLive(s.Mp3);
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken"));
+        s.ClipIsSeen.Should().BeFalse();
+        s.Vm.SelectedItem = s.Clip2;
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
+    public void ASoundFileThatOpensTheDirectShowWay_HasNoPictureOverItsTitle() => Run(s =>
+    {
+        s.GoLive(s.Mp3);
+        s.Window.Scene.OutputCameraImage.Source = Pixel();
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
+    public void ASongThatNamesTheClipsFile_IsNotCoveredByIt() => Run(s =>
+    {
+        s.Vm.LoadQueue([s.Clip, s.Song with { ContentPath = s.Clip.ContentPath }]);
+        s.GoLive(s.Clip);
+        s.Vm.NextOutputItemCommand.Execute(null);
+        s.Session.Current.CurrentItemId.Should().Be(s.Song.Id);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+        s.ClipIsSeen.Should().BeFalse("its words are live");
+    });
+
+    [Fact]
+    public void AHiddenClipKeepsItsRoom() => Run(s =>
+    {
+        s.Vm.SelectedItem = s.Clip;
+        (s.Window.Scene.MediaHost.Visibility, s.Window.Scene.OutputCameraImage.Visibility).Should().Be((Visibility.Hidden, Visibility.Hidden),
+            "a collapsed player would be laid out only when play is pressed");
+    });
+
+    private static void PlayAndStop(Screen s)
+    {
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.StopCommand.Execute(null);
+    }
+
+    [Fact]
+    public void AClipLiveAndStopped_StaysOnTheScreen() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.StopCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    [Fact]
+    public void StopOnASelectedClipThatNeverPlayed_DoesNotShowIt() => Run(s =>
+    {
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.Media.StopCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
+        s.ClipIsSeen.Should().BeFalse();
+
+        s.GoLive(s.Clip);
+        s.ClipIsSeen.Should().BeTrue("now it is sent");
+    });
+
+    [Fact]
+    public void AWindowThatOpensOnALiveClip_ShowsIt() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Open();
+        s.ClipIsSeen.Should().BeFalse("the window has no scene yet");
+        s.Session.Refresh();
+        s.ClipIsSeen.Should().BeTrue();
+    }, attach: false);
+
+    // Second review, finding A: a loaded player that nobody sees sometimes failed at its first play. It holds no file.
+    [Fact]
+    public void ASelectedClip_IsOpenOnlyUntilItsLengthIsRead_AndPlaysFromTheChosenPlace() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        var player = s.Window.Scene.OutputMediaElement;
+        Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue("the media page shows the clip's length");
+
+        player.Source.Should().BeNull();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+        s.Vm.Media.Duration.Should().Be(TimeSpan.FromSeconds(5));
+
+        s.Playback.Seek(TimeSpan.FromSeconds(3));
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+        Until(() => player.Position > TimeSpan.FromSeconds(3)).Should().BeTrue();
+        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(4.9));
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+    });
+
+    [Fact]
+    public void ASelectedClipWhoseLengthIsRead_IsOpenedAgainWhenItsRowIsSent() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        var player = s.Window.Scene.OutputMediaElement;
+        Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
+        player.Source.Should().BeNull();
+        int opened = 0;
+        player.MediaOpened += (_, _) => opened++;
+
+        s.GoLive(s.Clip);
+
+        Until(() => opened > 0).Should().BeTrue("a sent row shows its player, as before");
+        s.ClipIsSeen.Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+    });
+
+    [Fact]
+    public void AClipPlayedBeforeItsLengthIsRead_PlaysOn() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        var player = s.Window.Scene.OutputMediaElement;
+        Until(() => player.Position > TimeSpan.FromSeconds(1)).Should().BeTrue();
+        s.ClipIsSeen.Should().BeTrue();
+        s.Vm.Media.Duration.Should().Be(TimeSpan.FromSeconds(5));
+
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        player.Position.Should().BeGreaterThan(TimeSpan.FromSeconds(1), "after a pause it goes on, it is not opened again");
+        player.HasVideo.Should().BeTrue();
+    });
+
+    [Fact]
+    public void ASoundFileThatIsOnlySelected_StaysOpen() => Run(s =>
+    {
+        RealClip(s);
+        string file = Path.Combine(_folder.FullName, "silence.wav");
+        using (var b = new BinaryWriter(File.Create(file)))
+        {
+            b.Write("RIFF"u8); b.Write(36 + 16000); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write((short)1);
+            b.Write(8000); b.Write(16000); b.Write((short)2); b.Write((short)16); b.Write("data"u8); b.Write(16000); b.Write(new byte[16000]);
+        }
+        s.Vm.LoadQueue([s.Song, s.Mp3 with { ContentPath = file }]);
+        s.GoLive(s.Vm.Queue[0]);
+        s.Vm.PreviewMediaSource(s.Clip.ContentPath!); // (a video was in the player before)
+        s.Vm.SelectedItem = s.Vm.Queue[1];
+        s.Playback.Current.MediaType.Should().Be("Audio");
+        Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
+        s.Window.Scene.OutputMediaElement.Source.Should().NotBeNull("it covers nothing and starts at once");
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => s.Window.Scene.OutputMediaElement.Position > TimeSpan.Zero).Should().BeTrue();
+    });
+
+    // Third review, finding D: a stopped clip was closed when the output moved away, and was black when it came back.
+    [Fact]
+    public void AStoppedClipTheOutputMovedAwayFrom_StaysOpen_SoItsStillPictureComesBack() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Clip);
+        var player = s.Window.Scene.OutputMediaElement;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > TimeSpan.FromSeconds(1)).Should().BeTrue();
+        s.Vm.Media.StopCommand.Execute(null);
+        int changes = 0;
+        var source = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(MediaElement.SourceProperty, typeof(MediaElement));
+        void Count(object? sender, EventArgs e) => changes++;
+        source.AddValueChanged(player, Count);
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.ClipIsSeen.Should().BeFalse("the song is live");
+        s.Vm.NextOutputItemCommand.Execute(null);
+        source.RemoveValueChanged(player, Count);
+
+        s.Session.Current.CurrentItemId.Should().Be(s.Clip.Id);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
+        changes.Should().Be(0, "a file opened again is black until it plays");
+        player.Source.Should().NotBeNull();
+
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > TimeSpan.Zero).Should().BeTrue();
+        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(1), "it starts from the beginning");
+    });
+
+    [Fact]
+    public void AClipStoppedBeforeItsFileWasOpen_IsClosedWhileItIsHidden_AndOpensAgain() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Clip);
+        var player = s.Window.Scene.OutputMediaElement;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.StopCommand.Execute(null);
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
+        player.Source.Should().BeNull("it has no still picture to keep");
+
+        s.Vm.NextOutputItemCommand.Execute(null);
+        player.Source.Should().NotBeNull();
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    // Join review J5: paused and set aside before its file was open, it was closed, and came back black while the state said paused.
+    [Fact]
+    public void AClipPausedBeforeItsFileWasOpen_StaysOpenWhileItIsSetAside() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Clip);
+        var player = s.Window.Scene.OutputMediaElement;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        var open = player.Source;
+        Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
+        player.Source.Should().NotBeNull().And.BeSameAs(open);
+
+        s.Vm.NextOutputItemCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > TimeSpan.Zero).Should().BeTrue();
+    });
+
+    [Fact]
+    public void AClipSentAndNotPlayed_IsClosedWhenTheOutputMovesAway_AlsoAfterAnotherWasPlayed() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Clip);
+        PlayAndStop(s);
+        TakeDown(s);
+        s.GoLive(s.Clip);
+        Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
+        s.Window.Scene.OutputMediaElement.Source.Should().NotBeNull();
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.Window.Scene.OutputMediaElement.Source.Should().BeNull("it was not played since it was opened");
+    });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void AStoppedClipTheOutputMovedAwayFrom_PlaysFromItsPlace(int seconds) => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Clip);
+        var player = s.Window.Scene.OutputMediaElement;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > TimeSpan.FromSeconds(1)).Should().BeTrue();
+        s.Playback.Seek(TimeSpan.FromSeconds(2));
+        s.Vm.Media.StopCommand.Execute(null);
+        player.Source.Should().NotBeNull("its still picture stands");
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        if (seconds > 0) s.Playback.Seek(TimeSpan.FromSeconds(seconds));
+        int opened = 0;
+        player.MediaOpened += (_, _) => opened++;
+
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => opened > 0 && player.Position > TimeSpan.FromSeconds(seconds)).Should().BeTrue("a hidden player does not play: the file is opened again");
+        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(seconds + 1.5));
+    });
+
+    // Second review, finding B: the still picture of the live row's stopped clip stays when its file is loaded again.
+    [Theory]
+    [InlineData("twin row")]
+    [InlineData("refresh")]
+    [InlineData("refresh twice")]
+    public void AStoppedLiveClipLoadedAgain_KeepsItsStillPicture(string again) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        PlayAndStop(s);
+        var open = s.Window.Scene.OutputMediaElement.Source;
+        s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.Zero, TimeSpan.FromSeconds(9));
+        int emptied = 0;
+        var source = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(MediaElement.SourceProperty, typeof(MediaElement));
+        void Count(object? sender, EventArgs e) => emptied++;
+        source.AddValueChanged(s.Window.Scene.OutputMediaElement, Count);
+
+        switch (again)
+        {
+            case "twin row": s.Vm.SelectedItem = s.ClipAgain; break;
+            case "refresh": s.Vm.RefreshOutputCommand.Execute(null); break;
+            case "refresh twice": s.Vm.RefreshOutputCommand.Execute(null); s.Vm.RefreshOutputCommand.Execute(null); break;
+        }
+        source.RemoveValueChanged(s.Window.Scene.OutputMediaElement, Count);
+
+        emptied.Should().Be(0, "a file opened again is black until it plays");
+        s.Window.Scene.OutputMediaElement.Source.Should().BeSameAs(open);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Vm.Media.Duration.Should().Be(TimeSpan.FromSeconds(9));
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+    });
+
+    [Fact]
+    public void ALiveClipThatFailed_IsOpenedAgainByARefresh() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken"));
+        int changes = 0;
+        var source = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(MediaElement.SourceProperty, typeof(MediaElement));
+        void Count(object? sender, EventArgs e) => changes++;
+        source.AddValueChanged(s.Window.Scene.OutputMediaElement, Count);
+        s.Vm.RefreshOutputCommand.Execute(null);
+        source.RemoveValueChanged(s.Window.Scene.OutputMediaElement, Count);
+        changes.Should().BeGreaterThan(0);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+    });
+
+    // Second review, finding C: a clip tried over the song and stopped was gone, and its row sent then had none.
+    [Fact]
+    public void AClipTriedOverTheSongAndStopped_IsReadyAgain_AndItsRowCanBeSent() => Run(s =>
+    {
+        s.GoLive(s.Song);
+        s.Vm.SelectedItem = s.Clip;
+        PlayAndStop(s);
+        s.ClipIsSeen.Should().BeFalse("the song is live");
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
+
+        s.GoLive(s.Clip);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+    });
+
+    // The rule for a paused video (the user, 2026-12-26): it stands still on its live row, is set aside while another row is live,
+    // and goes on from its place when the output comes back.
+    [Theory]
+    [InlineData("keys")]
+    [InlineData("rows")]
+    [InlineData("a deck's row")]
+    public void APausedClip_IsSetAsideWhileAnotherRowIsLive_AndGoesOnFromItsPlace(string by) => Run(s =>
+    {
+        RealClip(s);
+        string file = Path.Combine(_folder.FullName, "deck.pptx");
+        File.WriteAllText(file, "deck");
+        var other = by == "a deck's row" ? new LiveQueueItem("deck", "Deck", LiveItemKinds.PowerPoint) { ContentPath = file } : s.Song;
+        s.Vm.LoadQueue([other, s.Clip]);
+        var (player, place) = PlayAndPause(s);
+        int changes = 0;
+        var source = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(MediaElement.SourceProperty, typeof(MediaElement));
+        void Count(object? sender, EventArgs e) => changes++;
+        source.AddValueChanged(player, Count);
+        s.Vm.IsVideoOnScreen.Should().BeTrue();
+
+        if (by == "keys") s.Vm.PreviousOutputItemCommand.Execute(null);
+        else
+        {
+            s.Vm.SelectedItem = other;
+            s.ClipIsSeen.Should().BeTrue("a row that is only selected leaves it on the screen");
+            s.Vm.GoLiveCommand.Execute(null);
+        }
+        Frame();
+        s.Session.Current.CurrentItemId.Should().Be(other.Id);
+        s.ClipIsSeen.Should().BeFalse();
+        s.Vm.IsVideoOnScreen.Should().BeFalse("the keys are the live row's");
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+
+        if (by == "keys") s.Vm.NextOutputItemCommand.Execute(null);
+        else s.GoLive(s.Clip);
+        Frame();
+        source.RemoveValueChanged(player, Count);
+        s.Session.Current.CurrentItemId.Should().Be(s.Clip.Id);
+        s.ClipIsSeen.Should().BeTrue();
+        changes.Should().Be(0, "a file opened again is black until it plays");
+        player.Position.Should().Be(place);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+
+        s.Vm.TryHandleMediaKey(System.Windows.Input.Key.Space, false, false, false).Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        Until(() => player.Position > place).Should().BeTrue();
+        player.Position.Should().BeLessThan(place + TimeSpan.FromSeconds(1));
+    });
+
+    // Paused and stopped alike, whatever happens while the clip is set aside.
+    [Theory]
+    [InlineData(true, "other rows sent", true)]
+    [InlineData(false, "other rows sent", true)]
+    [InlineData(true, "a song selected", true)]
+    [InlineData(false, "a song selected", true)]
+    [InlineData(true, "F11", true)]
+    [InlineData(false, "F11", true)]
+    [InlineData(true, "F11 before a video row", false)]
+    [InlineData(false, "F11 before a video row", false)]
+    [InlineData(true, "a deck saved since its preview", true)]
+    [InlineData(false, "a deck saved since its preview", true)]
+    [InlineData(true, "a sound selected", false)]
+    [InlineData(false, "a sound selected", false)]
+    [InlineData(true, "another video selected", false)]
+    [InlineData(false, "another video selected", false)]
+    [InlineData(true, "a sound row sent", false)]
+    [InlineData(false, "a sound row sent", false)]
+    public void AClipSetAside_IsKeptOrDropped(bool paused, string by, bool kept) => Run(s =>
+    {
+        string file = Path.Combine(_folder.FullName, "deck.pptx");
+        File.WriteAllText(file, "deck");
+        var deck = new LiveQueueItem("deck", "Deck", LiveItemKinds.PowerPoint) { ContentPath = file };
+        s.Vm.LoadQueue(by == "F11 before a video row" ? [s.Song2, s.Clip, s.Song, s.Clip2] : [s.Song2, s.Song, s.Clip, s.Mp3, s.Clip2, deck]);
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        if (paused) s.Vm.Media.PlayPauseCommand.Execute(null); else s.Vm.Media.StopCommand.Execute(null);
+        var state = s.Playback.Current.State;
+        var open = s.Window.Scene.OutputMediaElement.Source;
+        var output = (Back: s.Vm.PreviousOutputItemCommand, On: s.Vm.NextOutputItemCommand);
+        if (by == "a sound row sent") (output.Back, output.On) = (output.On, output.Back);
+        output.Back.Execute(null);
+        s.ClipIsSeen.Should().BeFalse();
+
+        switch (by)
+        {
+            case "other rows sent": output.Back.Execute(null); s.ClipIsSeen.Should().BeFalse(); output.On.Execute(null); break;
+            case "a song selected": s.Vm.SelectedItem = s.Song2; break;
+            case "a sound selected": s.Vm.SelectedItem = s.Mp3; break;
+            case "F11":
+            case "F11 before a video row":
+                s.Vm.SelectedItem = by == "F11" ? s.Song2 : s.Song;
+                s.Vm.SendToOutputAndNextCommand.Execute(null);
+                s.Vm.SelectedItem!.Id.Should().Be(by == "F11" ? s.Song.Id : s.Clip2.Id);
+                if (by == "F11") output.On.Execute(null); else output.On = output.Back;
+                break;
+            case "a deck saved since its preview":
+                s.Vm.SelectedItem = deck;
+                int drawn = 0;
+                s.Vm.PowerPoint.PropertyChanged += (_, e) => { if (e.PropertyName == "State") drawn++; };
+                File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
+                s.Vm.GoLiveCommand.Execute(null);
+                drawn.Should().BePositive("the deck is drawn again");
+                s.Session.Current.CurrentItemId.Should().Be(deck.Id);
+                s.GoLive(s.Song);
+                break;
+            case "another video selected": s.Vm.SelectedItem = s.Clip2; break;
+            default: s.Playback.Current.Source.Should().Be(s.Mp3.ContentPath, "its own sound is ready to play"); break;
+        }
+        s.ClipIsSeen.Should().BeFalse();
+        output.On.Execute(null);
+
+        s.Session.Current.CurrentItemId.Should().Be(s.Clip.Id);
+        (s.Playback.Current.State == state && ReferenceEquals(s.Window.Scene.OutputMediaElement.Source, open)).Should().Be(kept);
+        if (kept) s.ClipIsSeen.Should().BeTrue();
+    });
+
+    // Only a video that stands still waits for its row.
+    [Theory]
+    [InlineData("a video that plays")]
+    [InlineData("a sound that is paused")]
+    public void OtherMedia_IsNotSetAside(string what) => Run(s =>
+    {
+        s.Vm.LoadQueue([s.Song, s.Clip, s.Song2, s.Mp3]);
+        s.GoLive(what == "a video that plays" ? s.Clip : s.Mp3);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        if (what == "a sound that is paused") s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.IsPlayingOrPaused.Should().BeTrue();
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+
+        s.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    // The keys follow the screen: what plays is seen, whatever the session shows.
+    [Fact]
+    public void AVideoThatPlays_IsSeenAndHasTheKeys_AlsoWhenTheSessionHasMovedOn() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Session.GoLive(s.Song, "Display 2");
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Vm.IsVideoOnScreen.Should().BeTrue();
+    });
+
+    [Fact]
+    public void AClipSetAside_GivesThePlayerToAFileThatIsPreviewed() => Run(s =>
+    {
+        s.Vm.LoadQueue([s.Song, s.Clip]);
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.PreviewMediaSource(s.Clip2.ContentPath!);
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath, "it stands on the screen");
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.Vm.PreviewMediaSource(s.Clip2.ContentPath!);
+
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Fact]
+    public void AClipSetAside_ThatIsPlayedOverTheLiveSong_GoesOnFromItsPlace_AndIsThatMomentsClipThen() => Run(s =>
+    {
+        RealClip(s);
+        var (player, place) = PlayAndPause(s);
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.ClipIsSeen.Should().BeFalse();
+
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Until(() => player.Position > place).Should().BeTrue();
+        watch.Elapsed.Should().BeLessThan(place, "it does not start again");
+        player.Position.Should().BeLessThan(place + TimeSpan.FromSeconds(1));
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.ClipIsSeen.Should().BeTrue("a video that is paused stands still where it is");
+
+        s.GoLive(s.Song2);
+        s.ClipIsSeen.Should().BeFalse();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Empty);
+    });
+
+    [Theory]
+    [InlineData("refresh")]
+    [InlineData("black")]
+    [InlineData("clear")]
+    public void APausedLiveClip_StandsStillThrough(string what) => Run(s =>
+    {
+        RealClip(s);
+        var (player, place) = PlayAndPause(s);
+        var open = player.Source;
+        var command = what == "refresh" ? s.Vm.RefreshOutputCommand : what == "black" ? s.Vm.ToggleOutputBlackCommand : s.Vm.ToggleOutputClearCommand;
+        command.Execute(null);
+        command.Execute(null);
+
+        player.Source.Should().BeSameAs(open);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+        s.Playback.Current.Position.Should().BeGreaterThan(TimeSpan.Zero);
+        player.Position.Should().Be(place);
+    });
+
+    [Fact]
+    public void APausedClipWithNoShow_StandsStill_AndANoticeThenIsNotCovered() => Run(s =>
+    {
+        s.Vm.SelectedItem = s.Clip;
+        s.Vm.CopyPreviewToOutputCommand.Execute(null);
+        s.Vm.PlayOutputMediaCommand.Execute(null);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+        s.ClipIsSeen.Should().BeTrue();
+
+        s.Session.GoLive(new LiveQueueItem(LiveItemKinds.NoticeLiveId, "Notice", LiveItemKinds.Notice) { Lyrics = "words" }, "Display 2");
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    private static (MediaElement Player, TimeSpan Place) PlayAndPause(Screen s)
+    {
+        s.GoLive(s.Clip);
+        var player = s.Window.Scene.OutputMediaElement;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > TimeSpan.FromSeconds(1.2)).Should().BeTrue();
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        for (var end = DateTime.UtcNow.AddMilliseconds(400); DateTime.UtcNow < end;) Frame(); // (the player's place settles)
+        s.ClipIsSeen.Should().BeTrue();
+        Until(() => s.Playback.Current.Position == player.Position).Should().BeTrue("the app's clock reads the place");
+        return (player, player.Position);
+    }
+
+    private static void RealClip(Screen s)
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        var root = (FrameworkElement)s.Window.Content;
+        root.Measure(new Size(640, 360));
+        root.Arrange(new Rect(0, 0, 640, 360));
+        File.WriteAllBytes(s.Clip.ContentPath!, WhiteClip(320, 176, 150));
+    }
+
+    private static bool Until(Func<bool> done)
+    {
+        for (var end = DateTime.UtcNow.AddSeconds(10); !done() && DateTime.UtcNow < end;)
+        {
+            Frame();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background); // (the app's clock, which frames alone keep waiting)
+        }
+        return done();
+    }
+
+    // (a real clip that runs, and frames let through: a124 knows from the frames what was on the screen)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACrossTransition_KeepsTheOldPicture_UnlessAClipIsOnTheScreen(bool plays) => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Song);
+        s.Scene.ContentTransitionKind = LyricsTransitionKind.Cross;
+        s.Scene.ContentFadeDuration = TimeSpan.FromSeconds(1);
+        s.Vm.SelectedItem = s.Clip;
+        if (plays)
+        {
+            // (HasVideo is true a moment before the event, and the window looks at the frame after the event)
+            bool open = false;
+            s.Window.Scene.OutputMediaElement.MediaOpened += (_, _) => open = true;
+            s.Vm.Media.PlayPauseCommand.Execute(null);
+            Until(() => open && s.Window.Scene.OutputMediaElement.HasVideo).Should().BeTrue("the clip is open");
+        }
+        Frame();
+        Frame();
+
+        s.Session.GoLive(s.Song2, "Display 2");
+
+        (s.Window.Scene.PreviousLayer.Source is not null).Should().Be(!plays);
+    });
+
+    private static void Frame()
+    {
+        var frame = new DispatcherFrame();
+        void Drawn(object? sender, EventArgs e) => frame.Continue = false;
+        CompositionTarget.Rendering += Drawn;
+        Dispatcher.PushFrame(frame);
+        CompositionTarget.Rendering -= Drawn;
+    }
+
+    // An uncompressed AVI: every Windows plays it.
+    private static byte[] WhiteClip(int w, int h, int n)
+    {
+        int size = w * h * 3;
+        using var file = new MemoryStream();
+        using var b = new BinaryWriter(file);
+        void Text(string text) => b.Write(System.Text.Encoding.ASCII.GetBytes(text));
+        void Numbers(params int[] numbers) { foreach (int number in numbers) b.Write(number); }
+        int movi = 4 + n * (8 + size), hdrl = 4 + 8 + 56 + 8 + 4 + 8 + 56 + 8 + 40;
+        Text("RIFF"); Numbers(4 + 8 + hdrl + 8 + movi + 8 + 16 * n); Text("AVI LIST"); Numbers(hdrl);
+        Text("hdrlavih"); Numbers(56, 33333, size * 30, 0, 0x10, n, 0, 1, size, w, h, 0, 0, 0, 0);
+        Text("LIST"); Numbers(4 + 8 + 56 + 8 + 40); Text("strlstrh"); Numbers(56); Text("vidsDIB "); Numbers(0, 0, 0, 1, 30, 0, n, size, -1, size, 0, w | h << 16);
+        Text("strf"); Numbers(40, 40, w, h, 1 | 24 << 16, 0, size, 0, 0, 0, 0);
+        Text("LIST"); Numbers(movi); Text("movi");
+        var white = new byte[size];
+        Array.Fill(white, (byte)255);
+        for (int i = 0; i < n; i++) { Text("00db"); Numbers(size); b.Write(white); }
+        Text("idx1"); Numbers(16 * n);
+        for (int i = 0; i < n; i++) { Text("00db"); Numbers(0x10, 4 + i * (8 + size), size); }
+        b.Flush();
+        return file.ToArray();
+    }
+
+    private static BitmapSource Pixel() => BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgr24, null, new byte[4], 4);
+
+    // Second join review. The media page is drawn from change notices only: what a control shows is what it last read when told.
+    private static void ThroughAShow(Screen s, Action<string> afterEach)
+    {
+        void Step(string name, Action act) { act(); afterEach(name); }
+        Step("sent", () => s.GoLive(s.Clip));
+        Step("muted", () => s.Vm.Media.ToggleMuteCommand.Execute(null));
+        Step("repeated", () => s.Vm.Media.ToggleRepeatCommand.Execute(null));
+        Step("playing", () => s.Vm.Media.PlayPauseCommand.Execute(null));
+        Step("its place", () => s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(9)));
+        Step("paused", () => s.Vm.Media.PlayPauseCommand.Execute(null));
+        Step("stopped", () => s.Vm.Media.StopCommand.Execute(null));
+        Step("moved", () => s.Playback.Seek(TimeSpan.FromSeconds(2)));
+        Step("another waits", () => s.Vm.SelectedItem = s.Clip2);
+        Step("the live row selected", () => s.Vm.SelectedItem = s.Clip);
+        Step("another waits again", () => s.Vm.SelectedItem = s.Clip2);
+        Step("the live clip failed", () => s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken")));
+        Step("the other played", () => s.Vm.Media.PagePlayCommand.Execute(null));
+        Step("taken down, and loaded for its row", () => s.Vm.Media.Unload());
+    }
+
+    [Theory]
+    [InlineData("PageSource")]
+    [InlineData("PageStatusText")]
+    [InlineData("PagePositionText")]
+    [InlineData("PageDurationText")]
+    [InlineData("PageIsMuted")]
+    [InlineData("PageMuteSymbol")]
+    [InlineData("PageIsRepeatEnabled")]
+    public void WhatTheMediaPageShows_FollowsThePlayer(string name) => Run(s =>
+    {
+        var property = typeof(MediaPlaybackViewModel).GetProperty(name)!;
+        object? shown = property.GetValue(s.Vm.Media);
+        s.Vm.Media.PropertyChanged += (_, e) => { if (e.PropertyName == name) shown = property.GetValue(s.Vm.Media); };
+        var values = new HashSet<object?>();
+        ThroughAShow(s, step =>
+        {
+            values.Add(shown);
+            shown.Should().Be(property.GetValue(s.Vm.Media), step);
+        });
+        values.Count.Should().BeGreaterThan(1);
+    });
+
+    [Theory]
+    [InlineData("PagePlayCommand")]
+    [InlineData("PageRestartCommand")]
+    [InlineData("PageStopCommand")]
+    [InlineData("FastForwardCommand")]
+    [InlineData("FastReverseCommand")]
+    [InlineData("PageToggleMuteCommand")]
+    [InlineData("PageToggleRepeatCommand")]
+    public void TheMediaPagesButtons_FollowThePlayer(string name) => Run(s =>
+    {
+        var button = (System.Windows.Input.ICommand)typeof(MediaPlaybackViewModel).GetProperty(name)!.GetValue(s.Vm.Media)!;
+        bool on = button.CanExecute(null);
+        on.Should().BeFalse("nothing is loaded");
+        button.CanExecuteChanged += (_, _) => on = button.CanExecute(null);
+        bool plays = name is "PagePlayCommand" or "PageRestartCommand";
+        ThroughAShow(s, step =>
+        {
+            on.Should().Be(button.CanExecute(null), step);
+            on.Should().Be(plays || !(step.StartsWith("another", StringComparison.Ordinal) || step == "the live clip failed"), step);
+        });
+    });
+
+    // The page's switches and its stop button changed the live video while the page named another clip.
+    [Fact]
+    public void WhileAClipWaits_ThePageLeavesTheLiveVideoAlone_AndTheKeysAreThatVideos() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.StopCommand.Execute(null);
+        s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
+        s.Vm.Media.PageIsMuted.Should().BeTrue();
+        s.Vm.SelectedItem = s.Clip2;
+
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.PageIsMuted.Should().BeNull("it is not the waiting clip's");
+        s.Vm.Media.PageIsRepeatEnabled.Should().BeNull();
+        s.Vm.Media.PageMuteSymbol.Should().Be(Axicultus.Wpf.Theme.EsIcons.MediaUnmute);
+        s.Vm.Media.PageToggleMuteCommand.CanExecute(null).Should().BeFalse();
+        s.Vm.Media.PageToggleRepeatCommand.CanExecute(null).Should().BeFalse();
+        s.Vm.Media.PageStopCommand.CanExecute(null).Should().BeFalse();
+
+        s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
+        s.Playback.Current.IsMuted.Should().BeFalse("M is the live video's key");
+
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.PageToggleMuteCommand.Execute(null);
+        s.Vm.Media.PageToggleRepeatCommand.Execute(null);
+        s.Playback.Current.Should().Match<MediaPlaybackSnapshot>(now => now.IsMuted && now.IsRepeatEnabled);
+        (s.Vm.Media.PageIsMuted, s.Vm.Media.PageIsRepeatEnabled).Should().Be((true, true));
+        s.Vm.Media.PageStopCommand.Execute(null);
+        s.Playback.Current.State.Should().NotBe(MediaPlaybackState.Playing);
+    });
+
+    // A clip set aside in its pause was put back to its start by the page's stop button.
+    [Fact]
+    public void WhileAClipWaits_ThePageDoesNotStopTheVideoSetAside() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.SelectedItem = s.Clip2;
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+        s.Vm.Media.PageStopCommand.CanExecute(null).Should().BeFalse();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLiveVideoFailsWhileAnotherClipWaits_ThePagePlaysTheOther(bool restart) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.SelectedItem = s.Clip2;
+        s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken"));
+
+        s.Vm.Media.PageStatusText.Should().Be(UiText.Get(nameof(MediaPlaybackViewModel), "Ready"));
+        var button = restart ? s.Vm.Media.PageRestartCommand : s.Vm.Media.PagePlayCommand;
+        button.CanExecute(null).Should().BeTrue("the page says that the clip is ready");
+        button.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+    });
+
+    // The live row's media options, changed while its video stands on the screen, are used when it is played next.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLiveRowsOptionsChanged_HoldAtTheNextPlay_AndThePictureStays(bool played) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        if (played) PlayAndStop(s);
+        s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.Zero, TimeSpan.FromSeconds(9));
+        if (played) s.Playback.Seek(TimeSpan.FromSeconds(3));
+        var (state, place, open) = (s.Playback.Current.State, s.Playback.Current.Position, s.Window.Scene.OutputMediaElement.Source);
+        int changes = 0;
+        var source = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(MediaElement.SourceProperty, typeof(MediaElement));
+        void Count(object? sender, EventArgs e) => changes++;
+        source.AddValueChanged(s.Window.Scene.OutputMediaElement, Count);
+
+        s.Vm.Queue[1] = Muted(s.Clip);
+        s.Vm.SelectedItem = s.Vm.Queue[1];
+        source.RemoveValueChanged(s.Window.Scene.OutputMediaElement, Count);
+
+        changes.Should().Be(0, "a file opened again is black until it plays");
+        s.Window.Scene.OutputMediaElement.Source.Should().NotBeNull().And.BeSameAs(open);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Playback.Current.State.Should().Be(state);
+        s.Playback.Current.Position.Should().Be(place).And.Be(TimeSpan.FromSeconds(played ? 3 : 0));
+        s.Playback.Current.Duration.Should().Be(TimeSpan.FromSeconds(9));
+        s.Vm.Media.PageIsMuted.Should().BeTrue();
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.IsMuted.Should().BeTrue();
+        s.Window.Scene.OutputMediaElement.IsMuted.Should().BeTrue();
+    });
+
+    [Fact]
+    public void AnotherRowOfTheLiveClipsFile_DoesNotGiveItItsOptions() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Queue[5] = Muted(s.ClipAgain);
+        s.Vm.SelectedItem = s.Vm.Queue[5];
+        s.Playback.Current.SentFor.Should().Be(s.Clip.Id);
+        s.Playback.Current.IsMuted.Should().BeFalse();
+    });
+
+    [Fact]
+    public void AnotherFilePutInTheLiveRow_Waits() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Queue[1] = s.Clip with { ContentPath = s.Clip2.ContentPath };
+        s.Vm.SelectedItem = s.Vm.Queue[1];
+        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.PagePlayCommand.Execute(null);
+        s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+    });
+
+    private static LiveQueueItem Muted(LiveQueueItem row) => row with { UseIndividualFormatting = true, FormatData = new ItemMediaOptions(Flags: 1 | 4).ApplyTo("") };
+
+    // A file shown from the media tab during the show was forgotten when the show ended.
+    [Theory]
+    [InlineData("show ended", true)]
+    [InlineData("output closed", true)]
+    [InlineData("show ended", false)]
+    public void TheClipThatWaits_IsLoadedAfterTheShow(string how, bool previewed) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        if (previewed) s.Vm.PreviewMediaSource(s.Clip2.ContentPath!); else s.Vm.SelectedItem = s.Clip2;
+        (how == "show ended" ? s.Vm.StopLiveCommand : s.Vm.CloseOutputCommand).Execute(null);
+
+        s.Vm.IsShowRunning.Should().BeFalse();
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        s.Playback.Current.Should().Match<MediaPlaybackSnapshot>(now => now.State == MediaPlaybackState.Ready && now.SentFor == null && now.Source == s.Clip2.ContentPath);
+        s.ClipIsSeen.Should().BeFalse();
+    });
+
+    [Theory]
+    [InlineData("row removed")]
+    [InlineData("list replaced")]
+    public void AClipWhoseRowIsGone_DoesNotWait(string how) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.SelectedItem = s.Clip2;
+        s.Vm.Media.Waiting.Should().NotBeNull();
+        if (how == "row removed") s.Vm.RemoveSelectedItemCommand.Execute(null); else s.Vm.LoadQueue([s.Song]);
+        (s.Vm.Media.Waiting?.Source).Should().NotBe(s.Clip2.ContentPath);
+        s.Vm.Media.PageSource.Should().NotBe(s.Clip2.ContentPath);
+    });
+
+    // As before a128: a live video that has come to its end is stopped at its start, and the keys play it again.
+    [Theory]
+    [InlineData(System.Windows.Input.Key.Space)]
+    [InlineData(System.Windows.Input.Key.Enter)]
+    public void ALiveVideoThatCameToItsEnd_IsPlayedAgainByTheKeys(System.Windows.Input.Key key) => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(9));
+        s.Playback.ReportFileEnded(s.Clip.ContentPath!);
+
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
+        s.Playback.Current.Position.Should().Be(TimeSpan.Zero);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Vm.TryHandleMediaKey(key, false, false, false).Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        s.Session.Current.CurrentItemId.Should().Be(s.Clip.Id);
+    });
+}

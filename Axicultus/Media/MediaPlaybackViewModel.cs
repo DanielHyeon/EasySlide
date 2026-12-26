@@ -15,26 +15,44 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private bool _disposed;
 
     [ObservableProperty] private MediaPlaybackState _state = MediaPlaybackState.Empty;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(FileSource))] private string _source = string.Empty;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FileSource), nameof(PageSource))] private string _source = string.Empty;
     /// <summary>The file's path for the media page. Empty for a camera: its source is an inner token ("&lt;&lt;Capture&gt;&gt;1").</summary>
-    public string FileSource => Source.StartsWith("<<", StringComparison.Ordinal) ? string.Empty : Source;
+    public string FileSource => FileOf(Source);
+    private static string FileOf(string source) => source.StartsWith("<<", StringComparison.Ordinal) ? string.Empty : source;
+    /// <summary>a128: the clip of the selected row, while the live row's video that stands still keeps the player. The media page is
+    /// about this clip then, and its play button loads it. The same while that video is set aside. Its length is not known before that.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageSource), nameof(PageStatusText), nameof(PagePositionText), nameof(PageDurationText))]
+    [NotifyPropertyChangedFor(nameof(PageIsMuted), nameof(PageMuteSymbol), nameof(PageIsRepeatEnabled))]
+    [NotifyCanExecuteChangedFor(nameof(PagePlayCommand), nameof(PageRestartCommand), nameof(PageStopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(FastForwardCommand), nameof(FastReverseCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PageToggleMuteCommand), nameof(PageToggleRepeatCommand))]
+    private MediaPlaybackRequest? _waiting;
+    public string PageSource => Waiting is { } clip ? FileOf(clip.Source) : FileSource;
+    public string PageStatusText => Waiting is null ? StatusText : UiText.Get(nameof(MediaPlaybackViewModel), nameof(MediaPlaybackState.Ready));
+    public string PagePositionText => Waiting is null ? PositionText : FormatTime(TimeSpan.Zero);
+    public string PageDurationText => Waiting is null ? DurationText : FormatTime(TimeSpan.Zero);
+    // (null, neither on nor off: the loaded clip's switches are not those of the clip that waits)
+    public bool? PageIsMuted => Waiting is null ? IsMuted : null;
+    public bool? PageIsRepeatEnabled => Waiting is null ? IsRepeatEnabled : null;
+    public SymbolRegular PageMuteSymbol => Waiting is null ? MuteSymbol : EsIcons.MediaUnmute;
     [ObservableProperty] private string _mediaType = string.Empty;
     [ObservableProperty] private TimeSpan _position = TimeSpan.Zero;
     [ObservableProperty] private TimeSpan _duration = TimeSpan.Zero;
-    [ObservableProperty] private string _positionText = "00:00";
-    [ObservableProperty] private string _durationText = "00:00";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PagePositionText))] private string _positionText = "00:00";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageDurationText))] private string _durationText = "00:00";
     [ObservableProperty] private int _volume = 50;
     [ObservableProperty] private int _balance;
-    [ObservableProperty] private bool _isMuted;
-    [ObservableProperty] private bool _isRepeatEnabled;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageIsMuted))] private bool _isMuted;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageIsRepeatEnabled))] private bool _isRepeatEnabled;
     [ObservableProperty] private bool _isWidescreen = true;
-    [ObservableProperty] private string _statusText = UiText.Get(nameof(MediaPlaybackViewModel), "NoMedia");
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageStatusText))] private string _statusText = UiText.Get(nameof(MediaPlaybackViewModel), "NoMedia");
     // 재생/일시정지 텍스트("Play"/"Pause"). 버튼은 이제 아이콘(PlayPauseSymbol)을 쓰지만, 자동화·툴팁·향후 용도를 위해 유지.
     [ObservableProperty] private string _playPauseLabel = "Play";
     // 재생/일시정지 버튼의 Fluent 아이콘 — 재생 중이면 일시정지 아이콘, 아니면 재생 아이콘(레이블과 짝).
     [ObservableProperty] private SymbolRegular _playPauseSymbol = EsIcons.MediaPlay;
     // 음소거 토글의 Fluent 아이콘 — 음소거면 ×표시 스피커, 아니면 소리나는 스피커(현재 상태를 정직하게).
-    [ObservableProperty] private SymbolRegular _muteSymbol = EsIcons.MediaUnmute;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageMuteSymbol))] private SymbolRegular _muteSymbol = EsIcons.MediaUnmute;
 
     public MediaPlaybackViewModel(IMediaPlaybackService playback)
     {
@@ -44,10 +62,15 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
         PlayPauseCommand = new RelayCommand(PlayPause, CanUsePlaybackControls);
         StopCommand = new RelayCommand(_playback.Stop, CanUsePlaybackControls);
         RestartCommand = new RelayCommand(Restart, CanUsePlaybackControls);
-        FastForwardCommand = new RelayCommand(() => _playback.Seek(Position + DefaultSeekIncrement), CanUsePlaybackControls);
-        FastReverseCommand = new RelayCommand(() => _playback.Seek(Position - DefaultSeekIncrement), CanUsePlaybackControls);
+        PagePlayCommand = new RelayCommand(() => { if (!PlayWaiting()) PlayPause(); }, CanPlayPage);
+        PageRestartCommand = new RelayCommand(() => { if (!PlayWaiting()) Restart(); }, CanPlayPage);
+        PageStopCommand = new RelayCommand(_playback.Stop, IsPageTheLoadedClips);
+        FastForwardCommand = new RelayCommand(() => _playback.Seek(Position + DefaultSeekIncrement), IsPageTheLoadedClips);
+        FastReverseCommand = new RelayCommand(() => _playback.Seek(Position - DefaultSeekIncrement), IsPageTheLoadedClips);
         ToggleMuteCommand = new RelayCommand(() => _playback.SetMuted(!IsMuted), CanUsePlaybackControls);
         ToggleRepeatCommand = new RelayCommand(() => _playback.SetRepeatEnabled(!IsRepeatEnabled), CanUsePlaybackControls);
+        PageToggleMuteCommand = new RelayCommand(() => _playback.SetMuted(!IsMuted), IsPageTheLoadedClips);
+        PageToggleRepeatCommand = new RelayCommand(() => _playback.SetRepeatEnabled(!IsRepeatEnabled), IsPageTheLoadedClips);
 
         ApplySnapshot(_playback.Current);
     }
@@ -59,6 +82,10 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     /// <summary>a116: a sound file is loaded (it plays with no picture, in whatever backend).</summary>
     internal bool HasSoundFile => HasFilePlayback && _playback.Current.MediaType == "Audio";
     internal bool IsPlayingOrPaused => _playback.Current.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused;
+    /// <summary>a128: a video that was sent or played for its own row, in the output window.</summary>
+    internal bool HasSentVideo => HasFilePlayback && _playback.Current is { IsVideoFile: true, SentFor: not null, PlayerDisplay: null };
+    internal string? SentFor => _playback.Current.SentFor;
+    internal bool IsSetAside(string liveItemId) => HasFilePlayback && _playback.Current.IsSetAside(liveItemId);
     /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in.</summary>
     internal event EventHandler? PlayRefused;
     internal bool HasFilePlayback => _playback.Current.SourceKind != MediaSourceKind.CaptureDevice && CanUsePlaybackControls();
@@ -76,6 +103,13 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
 
     /// <summary>처음부터 다시 재생(미디어 화면의 버튼). 위치를 0으로 되감고 재생한다.</summary>
     public IRelayCommand RestartCommand { get; }
+    // The media page's own buttons. Play and restart play the clip that waits. The others are off while one waits: they
+    // would change the live row's video, which the page does not name. (The keys stay that video's.)
+    public IRelayCommand PagePlayCommand { get; }
+    public IRelayCommand PageRestartCommand { get; }
+    public IRelayCommand PageStopCommand { get; }
+    public IRelayCommand PageToggleMuteCommand { get; }
+    public IRelayCommand PageToggleRepeatCommand { get; }
     public IRelayCommand FastForwardCommand { get; }
     public IRelayCommand FastReverseCommand { get; }
     public IRelayCommand ToggleMuteCommand { get; }
@@ -84,6 +118,8 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public void LoadLiveCamera(string displayId) => _playback.LoadLiveCamera(TimeSpan.Zero, outputDisplayId: displayId);
 
     public void Load(MediaPlaybackRequest request) => _playback.Load(request);
+
+    internal void MarkSent(string? liveItemId) => _playback.MarkSent(liveItemId);
 
     /// <summary>미디어를 완전히 내린다(출력 창에서 영상 제거 → 가사 복귀). 다른 종류 항목으로 전환 시 호출.</summary>
     public void Unload() => _playback.Unload();
@@ -128,6 +164,18 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
         Play();
     }
 
+    private bool PlayWaiting()
+    {
+        if (Waiting is not { } clip) return false;
+        Load(clip);
+        if (CanUsePlaybackControls()) Play();
+        return true;
+    }
+
+    private bool CanPlayPage() => Waiting is not null || CanUsePlaybackControls();
+
+    private bool IsPageTheLoadedClips() => Waiting is null && CanUsePlaybackControls();
+
     private bool CanUsePlaybackControls()
         => State is MediaPlaybackState.Ready
             or MediaPlaybackState.Playing
@@ -136,6 +184,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
 
     private void ApplySnapshot(MediaPlaybackSnapshot snapshot)
     {
+        if (snapshot.State == MediaPlaybackState.Playing || snapshot.Source != Source) Waiting = null;
         State = snapshot.State;
         // A listener of State may load the next media at once (the selected row's): that is shown, not this older state.
         if (snapshot != _playback.Current) return;
@@ -160,6 +209,11 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private void NotifyCommandStates()
     {
         PlayPauseCommand.NotifyCanExecuteChanged();
+        PagePlayCommand.NotifyCanExecuteChanged();
+        PageRestartCommand.NotifyCanExecuteChanged();
+        PageStopCommand.NotifyCanExecuteChanged();
+        PageToggleMuteCommand.NotifyCanExecuteChanged();
+        PageToggleRepeatCommand.NotifyCanExecuteChanged();
         StopCommand.NotifyCanExecuteChanged();
         RestartCommand.NotifyCanExecuteChanged();
         FastForwardCommand.NotifyCanExecuteChanged();

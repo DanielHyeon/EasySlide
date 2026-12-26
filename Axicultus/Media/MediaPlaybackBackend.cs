@@ -67,6 +67,43 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
 
     private readonly CameraOwnership? _ownership = ownership;
 
+    // a128: a player that is loaded and not drawn failed in some 2 of 100 first plays on the second monitor. So a video nobody sees
+    // is open only until its length is read; sent or played, it is opened again. (The output window says what is seen.)
+    private Uri? _file; // the video, also while it is closed (a sound has no picture: it stays open)
+    private bool _seen = true;
+    private bool _played; // since it was opened: it has a still picture, so it stays open while it is hidden
+
+    internal void SetSeen(bool seen)
+    {
+        if (seen == _seen) return;
+        _seen = seen;
+        if (_file == null || _played) return;
+        if (!seen) { if (_element.NaturalDuration.HasTimeSpan) CloseFile(); return; }
+        OpenFile();
+        _element.Stop(); // (sent, not played: it opens now)
+    }
+
+    // paused: set aside before it was open, it waits with its first picture.
+    internal void FileOpened(bool paused)
+    {
+        if (!_seen && _file != null && !paused) CloseFile();
+    }
+
+    // A closed element opens its next file only when it is told to play or stop. Opened by Source alone and played then, 17 of 240
+    // plays failed or showed their picture later than 1.3 s. (It starts at the position the element was given meanwhile.)
+    private void OpenFile()
+    {
+        CloseFile();
+        _element.Source = _file;
+    }
+
+    private void CloseFile()
+    {
+        _played = false;
+        _element.Close();
+        _element.Source = null;
+    }
+
     // a116: plays a sound file in no window (a media element needs a window only for a picture), with its own clock.
     internal static WpfMediaElementPlaybackBackend CreateSoundOnly(MediaPlaybackService playback)
     {
@@ -92,7 +129,12 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
             catch { _ownership?.Release(this); throw; }
             ObserveCamera(_directShow);
         }
-        else _element.Source = CreateSourceUri(snapshot);
+        else
+        {
+            var file = CreateSourceUri(snapshot);
+            if (snapshot.MediaType != "Audio") _file = file;
+            _element.Source = file;
+        }
         ApplySettings(snapshot);
     }
 
@@ -106,8 +148,8 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         {
             var graph = new DirectShowVideo(_videoSurface, uri.LocalPath);
             _directShow = graph;
-            _element.Close();
-            _element.Source = null;
+            _file = null;
+            CloseFile();
             ApplySettings(snapshot);
             if (position > TimeSpan.Zero) graph.Seek(position);
             if (snapshot.State == MediaPlaybackState.Playing) graph.Play();
@@ -124,6 +166,13 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
 
     public void Play()
     {
+        if (!_seen && _file != null)
+        {
+            var place = _element.Position; // (a paused clip goes on from there)
+            OpenFile();
+            _element.Position = place;
+        }
+        _played = true;
         if (_directShow != null) _directShow.Play(); else _element.Play();
     }
 
@@ -157,6 +206,8 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         if (releaseCamera) _ownership?.Release(this);
         // 소스를 비우면 OutputWindow.xaml 의 트리거(Source==null → Collapsed)가 작동해
         // 출력 창에서 미디어가 사라지고 그 아래의 가사/타이틀이 다시 보인다.
+        _file = null;
+        _played = false;
         _element.Stop();
         _element.Source = null;
         _element.Position = TimeSpan.Zero;
