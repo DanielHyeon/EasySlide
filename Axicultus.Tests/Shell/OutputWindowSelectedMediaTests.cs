@@ -554,6 +554,11 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         Until(() => player.Position > TimeSpan.FromSeconds(1)).Should().BeTrue();
         s.ClipIsSeen.Should().BeTrue();
         s.Vm.Media.Duration.Should().Be(TimeSpan.FromSeconds(5));
+
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        player.Position.Should().BeGreaterThan(TimeSpan.FromSeconds(1), "after a pause it goes on, it is not opened again");
+        player.HasVideo.Should().BeTrue();
     });
 
     [Fact]
@@ -573,6 +578,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Playback.Current.MediaType.Should().Be("Audio");
         Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
         s.Window.Scene.OutputMediaElement.Source.Should().NotBeNull("it covers nothing and starts at once");
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => s.Window.Scene.OutputMediaElement.Position > TimeSpan.Zero).Should().BeTrue();
     });
 
     [Fact]
