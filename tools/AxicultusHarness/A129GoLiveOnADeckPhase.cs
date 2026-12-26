@@ -66,23 +66,25 @@ internal static partial class Program
 
     // Another picture than the one asked for is known by its pixels: the readings of the last look, and its last one.
     private static List<ScreenSeen> _a129Seen = [];
-    private static bool SamePicture(int[] a, int[] b) => a.Length == b.Length && a.Where((p, i) => Alike(p, b[i])).Count() > 0.97 * a.Length;
+    // Without the lowest twentieth: the taskbar now and then lies over the output there (a question of its own, noted by A129Look).
+    private static bool SamePicture(int[] a, int[] b) => a.Length == b.Length && a.Take(a.Length * 19 / 20).Where((p, i) => Alike(p, b[i])).Count() > 0.97 * (a.Length * 19 / 20);
     // How long the audience saw this picture during the last look (from its second reading: the first is the screen before it).
     private static long SeenFor(int[] picture) => Enumerable.Range(1, Math.Max(0, _a129Seen.Count - 2)).Where(i => SamePicture(_a129Seen[i].Pixels, picture)).Sum(i => _a129Seen[i + 1].At - _a129Seen[i].At);
 
     // The window's own opening may be read once ("OUTPUT READY" for a frame, the start of a Fade from it). One reading takes 55 to 65 ms,
     // so on a busy PC a flash shorter than that is now and then read twice. Such a step is done once more and fails when it is too long
     // again. Three readings are no accident: that fails at once (the libraries' 240 ms came once in a run of the app and never again).
+    // extra: a Fade of 250 ms still looks like the background for its first 40 ms (IsBackground lets a colour be 40 of 255 off).
     private const int Opening = 90, TooLong = 150;
-    private static async Task<(bool Ok, string Figures)> A129Short(string what, Func<Task<(long Worst, string Figures)>> look, Func<Task> before)
+    private static async Task<(bool Ok, string Figures)> A129Short(string what, Func<Task<(long Worst, string Figures)>> look, Func<Task> before, int extra = 0)
     {
         await before();
         var first = await look();
-        if (first.Worst is <= Opening or > TooLong) return (first.Worst <= Opening, first.Figures);
-        Log("A129", $"NOTE {what}: over {Opening} ms ({first.Figures}), tried once more");
+        if (first.Worst <= Opening + extra || first.Worst > TooLong + extra) return (first.Worst <= Opening + extra, first.Figures);
+        Log("A129", $"NOTE {what}: over {Opening + extra} ms ({first.Figures}), tried once more");
         await before();
         var second = await look();
-        return (second.Worst <= Opening, $"{first.Figures}; once more: {second.Figures}");
+        return (second.Worst <= Opening + extra, $"{first.Figures}; once more: {second.Figures}");
     }
 
     // command: what the operator does. pictureMade: the deck's preview is drawn, so its slide has to be the first picture.
@@ -145,7 +147,9 @@ internal static partial class Program
         long firstSlide = kinds.FirstOrDefault(k => k.Kind.StartsWith("slide", StringComparison.Ordinal)).At;
         long background = Sum(k => k.StartsWith("BACKGROUND", StringComparison.Ordinal)), letters = Sum(k => k.Contains("LETTERS", StringComparison.Ordinal));
         Log("A129", $"NOTE {what}: before: {before}; command back after {back} ms; session {string.Join(", ", sent)}; native show at {shown} ms; status \"{_vm.StatusText}\"");
-        Log("A129", $"NOTE {what}: windows over the output's screen, top first: {WindowsOver(screen)}");
+        string windows = WindowsOver(screen);
+        Log("A129", $"NOTE {what}: windows over the output's screen, top first: {windows}");
+        if (windows.StartsWith("Shell_", StringComparison.Ordinal)) Log("A129", $"NOTE {what}: KNOWN, not judged here: the taskbar lies over the lower edge of the output");
         Log("A129", $"NOTE {what}: {kinds.Count} readings: {string.Join(" ", line)}");
         Log("A129", $"NOTE {what}: slide first seen at {firstSlide} ms, background alone {background} ms, letters {letters} ms");
         if (Environment.GetEnvironmentVariable("A129_SHOTS") is { Length: > 0 } shots)
@@ -205,7 +209,7 @@ internal static partial class Program
         async Task Ready() { for (var i = 0; i < 150 && _vm.PowerPoint.State != PowerPointPreviewState.Ready; i++) await Idle(200); await Idle(500); }
         Task Do(string command) { Command(command)!.Execute(null); return Task.CompletedTask; }
         // before: the state the command is given in, made again for a second try. after: what must hold in every try.
-        async Task Case(string what, Rectangle screen, Func<Task> before, Func<Task> command, bool pictureMade, Action? after = null, int limit = 30000)
+        async Task Case(string what, Rectangle screen, Func<Task> before, Func<Task> command, bool pictureMade, Action? after = null, int limit = 30000, int extra = 0)
         {
             var (ok, figures) = await A129Short(what, async () =>
             {
@@ -213,7 +217,7 @@ internal static partial class Program
                 after?.Invoke();
                 await Stop();
                 return (Math.Max(letters, pictureMade ? background : 0), $"letters {letters} ms, background {background} ms");
-            }, before);
+            }, before, extra);
             A129(ok, $"{what}: no large letters{(pictureMade ? " and no background alone" : "")} before the slide ({figures})");
         }
         try
@@ -244,7 +248,7 @@ internal static partial class Program
                 await Case(with + "deck with pictures, double click on the row", screen, Ready, () => Do("WorshipListDoubleClickCommand"), pictureMade: true);
                 await Case(with + "deck with pictures, the output's own start (F9)", screen, Ready, () => Do("ToggleOutputLiveCommand"), pictureMade: true);
                 Transition("Fade");
-                await Case(with + "deck with pictures, Fade", screen, Ready, () => Do("GoLiveCommand"), pictureMade: true);
+                await Case(with + "deck with pictures, Fade", screen, Ready, () => Do("GoLiveCommand"), pictureMade: true, extra: 40);
                 Transition("None");
                 var slide = new int[0];
                 await Case(with + "the deck alone", screen, Ready, () => Do("GoLiveCommand"), pictureMade: true, () => slide = _a129Seen[^1].Pixels);
