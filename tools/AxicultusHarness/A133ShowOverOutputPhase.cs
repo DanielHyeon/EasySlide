@@ -268,6 +268,24 @@ internal static partial class Program
             await Exec("GoLiveCommand", null, 500);
             await Shown(deck2);
             Over("song to deck again");
+
+            // Until the next deck's show is up its slide is seen in the output window: not the old deck again, no bare background.
+            File.Copy(files[0], deck.ContentPath!, true); // (it holds the second deck since it was saved above)
+            File.SetLastWriteTimeUtc(deck.ContentPath!, DateTime.UtcNow);
+            foreach (var (next, panel) in new[] { (deck, false), (deck2, true) })
+            {
+                string what = "deck to deck" + (panel ? " (panel)" : "");
+                settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, panel);
+                await Select(next);
+                last = A128Read(screen);
+                seen = await A133Watch(screen, async () => { Command("GoLiveCommand")!.Execute(null); await Task.Delay(200); A128Picture(screen, "a133 " + what); await Shown(next); }, 1000);
+                came = seen.FindIndex(s => !SamePicture(s.Pixels, last));
+                bare = Longest(seen, p => Green(p) > 0.5);
+                A133(came >= 0 && !seen.Skip(came).Any(s => SamePicture(s.Pixels, last)) && bare <= 90, $"{what}: the old slide goes at {(came < 0 ? -1 : seen[came].At)} ms and does not come back, bare background {bare} ms");
+                A128Picture(screen, "a133 " + what + ", its show");
+                Over(what);
+                Keyboard(what, seen);
+            }
             var handle = A133Show()!.Handle;
             await Exec("StopLiveCommand", null, 3000);
             A133(!OfficeLib.PowerPoint.IsTopMostWindow(handle) && A133TopmostShows() == 0, $"the show ended: topmost PowerPoint show windows left {A133TopmostShows()}");
