@@ -1462,7 +1462,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         GapLogoVisibility = gapLogoVisible ? Visibility.Visible : Visibility.Collapsed;
         // 가사 본문이 송출 중이면(곡 라이브) 타이틀은 숨겨 본문만 보이게 한다.
         // A text or info screen without words shows its background alone (a120): its title is the file's name.
-        bool noWords = scene.Kind == OutputSceneKind.Live && LiveItemKindMatcher.IsNotice(_session.CurrentItemKind);
+        // So does a song (a131). Its title in the panel's corner is another text: the scene keeps the title.
+        bool noWords = scene.Kind == OutputSceneKind.Live
+            && (LiveItemKindMatcher.IsNotice(_session.CurrentItemKind) || LiveItemKindMatcher.IsSong(_session.CurrentItemKind));
         DisplayTitleVisibility = (gapLogoVisible || bodyShown || noWords) ? Visibility.Collapsed : panelOverlay;
     }
 

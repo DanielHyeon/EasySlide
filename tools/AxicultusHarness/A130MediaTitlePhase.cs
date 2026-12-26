@@ -20,8 +20,8 @@ namespace Harness;
 
 // a130: a live media row's title (its file's name) is not on the audience's screen, before it plays, while it plays, paused and
 // stopped. The pixels of the screen are read with a green background and magenta text, as in a129. The rows of the other kinds go
-// live too; what they show is a NOTE. The clip and the sound file are made here (the clip is blue, the sound silent). No camera
-// is opened: its row goes live and is not played. No PowerPoint and no Word is started. Results are [A130] PASS/FAIL lines.
+// live too; what they show is a NOTE, but a song without words must have no title in the middle (a131).
+// The clip and the sound file are made here (the clip is blue, the sound silent). No camera is opened: its row goes live and is not played. No PowerPoint and no Word is started. Results are [A130] PASS/FAIL lines.
 internal static partial class Program
 {
     private static void A130(bool pass, string what) => Log("A130", (pass ? "PASS " : "FAIL ") + what);
@@ -193,7 +193,10 @@ internal static partial class Program
                 {
                     _vm.SelectedItem = _vm.Queue.First(q => q.Id == row.Id);
                     await Idle(600);
-                    await A130Look($"{with}{kind}", screen, () => Do("GoLiveCommand"));
+                    var (letters, names) = await A130Look($"{with}{kind}", screen, () => Do("GoLiveCommand"));
+                    if (kind == "song without words") // (a131)
+                        A130(letters == 0 && names == $"corner \"{row.Title}\"" && _vm.LiveBar.CurrentItemTitle == row.Title,
+                            $"{with}{kind}: its title is in the panel's corner and the operator's bar, not in the middle ({letters} ms; {names})");
                     _vm.SelectedItem = _vm.Queue[0];
                     await Idle(300);
                     await Exec("GoLiveCommand", null, 800);
