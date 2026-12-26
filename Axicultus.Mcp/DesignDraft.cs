@@ -93,7 +93,7 @@ public static partial class DesignDraft
             CheckWords($"The notes of slide {i + 1}", Words(before, old.NotesSlidePart, old.NotesSlidePart?.NotesSlide), Words(after, now.NotesSlidePart, now.NotesSlidePart?.NotesSlide));
             var shown = SharedWords(before, old);
             if (SharedWords(after, now).FirstOrDefault(w => !shown.Remove(w)) is { } added)
-                throw new McpException($"Slide {i + 1}: the layout or master shows text the deck does not show there: \"{Part(added.Text, 0)}\". {InPowerPoint}{Rule}");
+                throw new McpException($"Slide {i + 1}: the layout or master shows text the deck does not show there: \"{Part(added.Text, 0)}\". When the deck has this text there, its fields (the type, or the lang of a date) or its bullets, numbers and levels differ, those of an empty line too. {InPowerPoint}{Rule}");
             foreach (var (what, first, second) in pairs)
             {
                 string where = what.Length == 0 ? $"Slide {i + 1}" : $"The {what} of slide {i + 1}";
