@@ -33,6 +33,17 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 - With the output open and no show, a clip that ends or is stopped gives way to the empty scene (main kept its last picture); a pause keeps the picture.
 - A live clip that is unplayed or stopped, and another clip is selected: the live row's title or background shows (main: black).
 - A clip stopped over a live song: the media page shows the selected clip as ready (main: no media until the row is selected again).
+- A clip that was played and stopped stays open while the output is on another row: its still picture is there again when the output comes back, and it plays from the start (main: the same picture, but it also covered the other row).
+- The file is not held open after the selection: if it goes away before play, play fails (main still plays).
+- An H.264 clip that is only selected and then played: its first picture stands still for about 1 s before it moves (main: black for that second).
+- Its start against main (two runs a tree in the review): H.264 movement 0.06 s later, AVI picture 0.07 to 0.08 s later, AVI movement 0.065 s later. Accepted by the user on 2026-12-26. A clip whose row was sent before play starts as on main, with main's black second too.
+- A paused clip of the live row, the output on another row and back: black, and it plays from the start (main: the background, and no media to play). The user decided that it is kept like a stopped clip; that is built at the join with a129.
+
+## After the re-review of 82057b27 (2026-12-26)
+- Finding D: `SetSeen` closed a stopped clip when the output left its row, and an opened, unplayed player is black. A clip played since it was opened (`_played`) is not closed any more. Played while it is hidden, it is opened again.
+- Kept open, hidden, shown again and played: 0 of 360 failed, none late, none without its still picture, the song never covered (phase `a128f`, path `kept`).
+- Found on the way: a second refresh made the still picture black, because the first one left the clip `Ready`. It stays `Stopped` now.
+- Joined with a131 as it is, D's steps give black again: `FollowLiveItemMedia` unloads the stopped clip there, and the selected row is loaded anew. Take a128's condition (without `Stopped`): the rule of `UpdateClipShown` already keeps a stopped clip off another row (`AStoppedClipOfTheOutputPanel_DoesNotCoverTheRowThatStartsTheShow`).
 
 ## Join with a124
 - Conflicts: `Axicultus/OutputWindow.xaml.cs` (`MediaChanged`, `OnSceneChanging`) and `tools/AxicultusHarness/Program.cs` (the phase list: keep both).
