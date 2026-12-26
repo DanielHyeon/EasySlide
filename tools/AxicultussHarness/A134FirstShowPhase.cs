@@ -1,7 +1,8 @@
 // The a134 phase (alone): how long the first Go Live of a process takes, and the next ones. Nothing is judged: [A134] NOTE lines.
 // A134_CASE names the run: decks=<n> the PowerPoint rows of the list (copies of the files in A134_DECKS), row=song|bible|deck|text|media
 // the row that is sent, early=1 the command at the window's first showing (no wait for the start-up's PowerPoint), steps=1 the
-// steps of the show's start called one by one before the first Go Live, times=<n> how many times the show is started.
+// steps of the show's start called one by one before the first Go Live (2, 3: the files opened without a window after, before them),
+// quiet=1 no reading of the screen, times=<n> how many times the show is started.
 // The list is the one open at the app's start, so no list of the copy (whose rows name real decks) is opened.
 // No OS input: the button's handler is called.
 using System;
@@ -121,7 +122,7 @@ internal static partial class Program
         var watch = new Stopwatch();
         var seen = new List<(long At, int[] Pixels)>();
         long visible = -1, slideShow = -1;
-        bool stop = false;
+        bool stop = false, quiet = A134Number("quiet", 0) == 1; // (quiet: the screen is not read: what the reading itself costs)
         using var shot = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb);
         seen.Add((0, A134Read(shot, area)));
         long load = -1, handle = -1, shown = -1, running = -1;
@@ -138,12 +139,12 @@ internal static partial class Program
             {
                 if (visible < 0 && show.IsHandleCreated && Native.IsWindowVisible(show.Handle)) visible = watch.ElapsedMilliseconds;
                 if (slideShow < 0 && A134SlideShowUp()) slideShow = watch.ElapsedMilliseconds;
-                Thread.Sleep(2);
+                Thread.Sleep(quiet ? 50 : 2);
             }
         });
         var pixels = Task.Run(() =>
         {
-            while (!Volatile.Read(ref stop))
+            while (!quiet && !Volatile.Read(ref stop))
             {
                 long now = watch.ElapsedMilliseconds;
                 seen.Add((now, A134Read(shot, area)));
@@ -189,6 +190,7 @@ internal static partial class Program
         Step("a134 steps");
         var lines = new List<string>();
         void Add(string name, Action action) => lines.Add($"{name} {Time(action):0}");
+        if (A134Number("steps", 0) == 3) { await A134Windowless(form, lines, Add); lines.Clear(); } // (first, in a fresh process: no file was opened before)
         Add("CopyPreviewToOutput", () => form.CopyPreviewToOutput());
         Add("SizeLaunchDisplay", () => DisplayInfo.SizeLaunchDisplay());
         Add("ValidateWorshipListItems", () => Call(form, "ValidateWorshipListItems", true));
@@ -206,7 +208,11 @@ internal static partial class Program
         Add("PreLoadPowerpointFiles with every file open", () => gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs));
         A134("STEPS " + string.Join("; ", lines));
         await Settle(500);
-        if (A134Number("steps", 0) != 2) return;
+        if (A134Number("steps", 0) == 2) await A134Windowless(form, lines, Add);
+    }
+
+    private static async Task A134Windowless(FrmMain form, List<string> lines, Action<string, Action> Add)
+    {
         // For a proposal: the same files opened as the live reload opens them, without a window, and closed again.
         lines.Clear();
         var open = typeof(OfficeLib.PowerPoint).GetMethod("OpenShowCopy", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
@@ -244,7 +250,7 @@ internal static partial class Program
                 {
                     await A134Select(form, A134Row());
                     await Settle(1500);
-                    if (n == 1 && A134Number("steps", 0) == 1) await A134Steps(form);
+                    if (n == 1 && A134Number("steps", 0) > 0) await A134Steps(form);
                     await A134Look(form, "go live " + n);
                 }
                 Step("a134 stop " + n);
