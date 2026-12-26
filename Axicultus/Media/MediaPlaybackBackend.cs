@@ -87,8 +87,8 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         if (!_seen && _file != null) CloseFile();
     }
 
-    // A closed element opens its next file only when it is told to play or stop. Opened by Source alone and played then, 8 of 120
-    // plays showed no picture or failed. (It starts at the position the element was given meanwhile.)
+    // A closed element opens its next file only when it is told to play or stop. Opened by Source alone and played then, 17 of 240
+    // plays failed or showed their picture later than 1.3 s. (It starts at the position the element was given meanwhile.)
     private void OpenFile()
     {
         CloseFile();
