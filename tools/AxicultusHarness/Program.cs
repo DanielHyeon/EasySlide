@@ -300,6 +300,7 @@ internal static partial class Program
             {
                 _ctx = "shutdown";
                 try { (sp as IDisposable)?.Dispose(); } catch (Exception ex) { Log("DISPOSE", ex.ToString()); }
+                if (phases.Contains("a133close")) AfterA133Close();
                 Log("DONE", string.Join("; ", Seen.Where(p => p.Value > 1).Select(p => $"{p.Value}x {Trim(p.Key, 110)}")));
                 app.Shutdown();
             }
@@ -411,7 +412,6 @@ internal static partial class Program
             Log("INFO", "main window still visible after Close (pending save path)");
             await Idle(4000);
         }
-        if (phases.Contains("a133close")) AfterA133Close();
         if (phases.Contains("onair")) AfterOnAirClose();
         if (phases.Contains("licence")) AfterLicenceClose();
     }

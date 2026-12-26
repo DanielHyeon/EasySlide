@@ -40,7 +40,7 @@ internal static partial class Program
         await A133DeckLive();
     }
 
-    // After the main window has closed (RunAsync). The runner tells whether PowerPoint is gone.
+    // After the main window has closed and the services are disposed, as App.OnExit does it. The runner tells whether PowerPoint is gone.
     private static void AfterA133Close()
     {
         var watch = Stopwatch.StartNew();

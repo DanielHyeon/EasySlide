@@ -215,7 +215,7 @@ internal static partial class Program
             {
                 A128Picture(screen, "a133 " + what);
                 Under(what);
-                double changed = flashes ? look.Where(s => !s.ShowOver).Max(s => A128Changed(s.Pixels, own)) : A128Changed(look[^1].Pixels, own);
+                double changed = flashes ? look.Where(s => s.At > 200).Max(s => A128Changed(s.Pixels, own)) : A128Changed(look[^1].Pixels, own);
                 A133(!look[^1].ShowOver && changed is > 0.005 and < 0.6 && Longest(look, p => Green(p) > 0.5) <= 90, $"{what}: it is seen over the slide ({changed:P1} of the screen, first at {look.FirstOrDefault(s => s.At > 0 && A128Changed(s.Pixels, own) > 0.005 && !s.ShowOver).At} ms); status \"{_vm.StatusText}\"");
                 Keyboard(what, look);
             }
