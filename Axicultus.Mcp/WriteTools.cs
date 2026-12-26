@@ -34,19 +34,29 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "repeat and mute (true or false) only where the operator said so. Without any the row plays with the list's own media " +
                  "settings, also when they change later; with one or more the row keeps the list's settings of today for the rest. " +
                  "A new row in place of an old one does not take the old row's options: give them again if they stay. " +
-                 "The list's header is not changed. Refused: a list without its own recipe .json (the operator approves one first), " +
+                 "The list's header is not changed. Both apps are saved at once: the list of the same name in the other app (otherApp in service_list_get) gets " +
+                 "the same rows in the same order and keeps its own header and, for a row it has already, its own format (volume, repeat and mute given here go into that row too). " +
+                 "Volume is a value of its own; repeat, mute and widescreen are one field of a row's format, so repeat or mute given to a row that had no such field fixes all three: those not given " +
+                 "as the list has them, and where the row takes none from the list (it has none, or in Axicultus the row has another media option already) at repeat off, mute off, and widescreen on in Axicultus and off in Axicultuss. Rows that were only there go. Before the save, show the operator the rows that differ in the before/after table, and give " +
+                 "otherStamp. otherApp in the answer says whether that list was saved, or why not: tell the operator. Its mediaDiffers names the media rows whose volume, repeat or mute still differ between the two lists: tell the operator those too; " +
+                 "to make them the same, give the row anew with volume, repeat and mute as the operator says. otherApp: \"skip\" saves this app's " +
+                 "list only; give it only when the operator said so. " +
+                 "Refused, with nothing written in either app: a missing or old otherStamp while the other app has the list, a song or Bible row new to that list that is not the same there, " +
+                 "a list without its own recipe .json (the operator approves one first), " +
                  "a stamp that is not the list's stamp now (the list changed since it was read: read it again), a new row whose file is " +
                  "missing or is in the server's own Admin\\Mcp folder, and anything while a show is on air. " + JobHelp)]
     public ListSaveResult ServiceListSave(
         [Description("The list name, e.g. 01.주일예배.")] string name,
         [Description("The stamp service_list_get gave.")] string stamp,
         [Description("The rows of the new list, in order.")] ListRowInput[] rows,
-        [Description("The job id of this preparation, or leave out to start one.")] string? job = null) =>
+        [Description("The job id of this preparation, or leave out to start one.")] string? job = null,
+        [Description("The stamp of otherApp in service_list_get; needed when the other app has the list.")] string? otherStamp = null,
+        [Description("Leave out to save both apps. \"skip\": only this app's list, on the operator's word.")] string? otherApp = null) =>
         Run("service_list_save", job, name, () =>
         {
             jobs.RefuseOnAir();
             string id = Job(job);
-            return ListSaver.Save(root, jobs, name, stamp, rows, id);
+            return ListSaver.Save(root, jobs, name, stamp, rows, id, otherStamp, otherApp);
         });
 
     [McpServerTool(Name = "text_write", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]

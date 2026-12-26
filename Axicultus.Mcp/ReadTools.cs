@@ -21,7 +21,14 @@ public sealed record ServiceListRow(int Index, string Kind, string Title, string
 
 /// <summary>Stamp: give it back unchanged to the saving tool, which refuses when the file changed since. NotCompared: the
 /// lists that could not be read, so AlsoIn does not know them; null when all were.</summary>
-public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows, IReadOnlyList<string>? NotCompared);
+public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows, IReadOnlyList<string>? NotCompared, OtherAppList OtherApp);
+
+/// <summary>The other app's list of the same name (a132): Stamp goes back as otherStamp. OnlyInThisList and OnlyInOtherApp: the
+/// rows the two lists do not have in common by itemId, title, folder and the text a typed notice carries, each with its index in its own list (a row at another
+/// place is on both sides); empty when the rows are the same. A row's format is not compared: each app keeps its own. MediaDiffers: but the
+/// media rows both have whose volume, repeat or mute differ, null when none. Reason: why there is no list to compare, the others are null then.</summary>
+public sealed record OtherAppList(string App, string? Path, string? Stamp, IReadOnlyList<ServiceListRow>? OnlyInThisList, IReadOnlyList<ServiceListRow>? OnlyInOtherApp, string? Reason,
+    IReadOnlyList<MediaRowDifference>? MediaDiffers = null);
 
 /// <summary>DamagedBytes and Note: only for text with bytes that are no letter in its encoding (each run of them reads as U+FFFD in Text).</summary>
 public sealed record TextFile(string Path, string Encoding, string Text, int? DamagedBytes = null, string? Note = null);
@@ -120,7 +127,11 @@ public sealed class ReadTools(DataRoot root)
                  "file path and whether the file exists, or the Bible or song reference; and the list's stamp. alsoIn names the other lists " +
                  "that hold a text row's file: changing it changes those services too (only this app's lists are looked at; notCompared names " +
                  "those that cannot be read). A media row's volume, repeat and mute are its own options, and otherMedia names what else it has " +
-                 "that is not as the list's: a new row in its place would lose them.")]
+                 "that is not as the list's: a new row in its place would lose them. otherApp is the same list in the other app (Axicultuss and Axicultus " +
+                 "each keep their own): its stamp, which service_list_save needs as otherStamp, and the rows that differ, onlyInThisList and onlyInOtherApp " +
+                 "(a row on both sides is at another place, or is a typed notice with other words; a row's own format is not compared), and mediaDiffers, the media rows both have whose " +
+                 "volume, repeat or mute differ; or the reason there is none. Saving replaces the other app's rows too: show " +
+                 "the operator the rows that differ in the before/after table, above all those only in the other app, which would go.")]
     public ServiceListView ServiceListGet([Description("The list name, e.g. 01.주일예배.")] string name) => Answer($"The list '{name}'", () =>
     {
         string path = Path.Combine(root.ListsFolder, DataRoot.CheckName(name) + ".json");
@@ -130,8 +141,39 @@ public sealed class ReadTools(DataRoot root)
         try { (document, stamp) = ReadList(path); }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { throw new McpException($"The list '{name}' cannot be read: {ex.Message}"); }
         var (others, unread) = TextFilesOfOtherLists(path);
+        return new ServiceListView(name, path, stamp, Rows(root, document, others), unread.Count > 0 ? unread : null, InOtherApp(name, document));
+    });
+
+    private OtherAppList InOtherApp(string name, ServiceListDocument document)
+    {
+        var other = ListSaver.FindOther(root, name);
+        if (other.Document is null) return new(other.App, other.Path, null, null, null, other.Reason);
+        var (here, there) = Differences(document.Items, other.Document.Items);
+        return new(other.App, other.Path, ServiceListDocument.Stamp(other.Bytes!), [.. Rows(root, document, []).Where(r => here.Contains(r.Index))],
+            [.. Rows(other.Root!, other.Document, []).Where(r => there.Contains(r.Index))], null, ListSaver.MediaDifferences(root, document, other.Root!, other.Document));
+    }
+
+    // The rows outside the longest run of rows both lists have in the same order.
+    private static (HashSet<int> Here, HashSet<int> There) Differences(IReadOnlyList<ServiceListEntry> a, IReadOnlyList<ServiceListEntry> b)
+    {
+        var common = new int[a.Count + 1, b.Count + 1];
+        for (int i = a.Count - 1; i >= 0; i--)
+            for (int j = b.Count - 1; j >= 0; j--)
+                common[i, j] = ListSaver.SameItem(a[i], b[j]) ? common[i + 1, j + 1] + 1 : Math.Max(common[i + 1, j], common[i, j + 1]);
+        HashSet<int> here = [.. Enumerable.Range(0, a.Count)], there = [.. Enumerable.Range(0, b.Count)];
+        for (int i = 0, j = 0; i < a.Count && j < b.Count;)
+        {
+            if (ListSaver.SameItem(a[i], b[j])) { here.Remove(i++); there.Remove(j++); }
+            else if (common[i + 1, j] >= common[i, j + 1]) i++;
+            else j++;
+        }
+        return (here, there);
+    }
+
+    private static List<ServiceListRow> Rows(DataRoot root, ServiceListDocument document, List<(string Name, HashSet<string> Files)> others)
+    {
         var listMedia = ItemMediaOptions.Read(document.FormatData);
-        var rows = document.Items.Select((item, i) =>
+        return document.Items.Select((item, i) =>
         {
             var reference = LegacyListReference.Parse(item.ItemId, item.Title);
             string kind = reference.Kind switch
@@ -152,8 +194,7 @@ public sealed class ReadTools(DataRoot root)
             return new ServiceListRow(i, kind, item.Title, item.ItemId, item.Folder, file, exists, reference.SongId, item.Text, alsoIn.Count > 0 ? alsoIn : null,
                 media.Volume, media.Flags is int r ? (r & 2) != 0 : null, media.Flags is int m ? (m & 1) != 0 : null, other.Count > 0 ? other : null);
         }).ToList();
-        return new ServiceListView(name, path, stamp, rows, unread.Count > 0 ? unread : null);
-    });
+    }
 
     // One spelling of a file's path (a list may hold slashes or ".."); a path that is not local is compared as it is written.
     private static string Normal(string file) => file.Contains('\0') || DataRoot.LocalPathProblem(file) is not null ? file : Path.GetFullPath(file);
@@ -179,8 +220,13 @@ public sealed class ReadTools(DataRoot root)
     private static (ServiceListDocument Document, string Stamp) ReadList(string path)
     {
         byte[] bytes = DataRoot.ReadShared(path);
+        return (ParseList(bytes), ServiceListDocument.Stamp(bytes));
+    }
+
+    internal static ServiceListDocument ParseList(byte[] bytes)
+    {
         using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        try { return (ServiceListDocument.ReadJson(reader.ReadToEnd()), ServiceListDocument.Stamp(bytes)); }
+        try { return ServiceListDocument.ReadJson(reader.ReadToEnd()); }
         catch (InvalidDataException ex) { throw new JsonException(ex.Message, ex); }
     }
 
