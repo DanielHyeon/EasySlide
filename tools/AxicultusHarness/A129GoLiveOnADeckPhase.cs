@@ -56,13 +56,19 @@ internal static partial class Program
         return Math.Abs(a.R - b.R) <= 40 && Math.Abs(a.G - b.G) <= 40 && Math.Abs(a.B - b.B) <= 40;
     }
 
+    // Another picture than the one asked for is known by its pixels: the readings of the last look, and its last one.
+    private static List<ScreenSeen> _a129Seen = [];
+    private static bool SamePicture(int[] a, int[] b) => a.Length == b.Length && a.Where((p, i) => Alike(p, b[i])).Count() > 0.97 * a.Length;
+    // How long the audience saw this picture during the last look (from its second reading: the first is the screen before it).
+    private static long SeenFor(int[] picture) => Enumerable.Range(1, Math.Max(0, _a129Seen.Count - 2)).Where(i => SamePicture(_a129Seen[i].Pixels, picture)).Sum(i => _a129Seen[i + 1].At - _a129Seen[i].At);
+
     // command: what the operator does. pictureMade: the deck's preview is drawn, so its slide has to be the first picture.
-    private static async Task<(long Slide, long Background, long Letters, long Show)> A129Look(string what, Rectangle screen, Func<Task> command, bool pictureMade)
+    private static async Task<(long Slide, long Background, long Letters, long Show)> A129Look(string what, Rectangle screen, Func<Task> command, bool pictureMade, int limit = 30000)
     {
         Ctx("a129 " + what);
         var show = _sp.GetRequiredService<IPowerPointSlideShowControl>();
         int powerPoints = Process.GetProcessesByName("POWERPNT").Length;
-        string before = $"PowerPoint processes {powerPoints}, native show {show.HasOutputShow}, preview {_vm.PowerPoint.State} slide {_vm.PowerPoint.SlideNumber}/{_vm.PowerPoint.SlideCount}, output {(OutputWin() is null ? "closed" : "open")}";
+        string before = $"PowerPoint processes {powerPoints}, its libraries {(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "PowerPointApi") ? "loaded" : "NOT LOADED")}, native show {show.HasOutputShow}, preview {_vm.PowerPoint.State} slide {_vm.PowerPoint.SlideNumber}/{_vm.PowerPoint.SlideCount}, output {(OutputWin() is null ? "closed" : "open")}";
         var watch = new Stopwatch();
         var sent = new List<string>();
         void Changed(object? sender, LiveSessionChangedEventArgs e) => sent.Add(FormattableString.Invariant($"{watch.ElapsedMilliseconds}:{e.Snapshot.State} slide {e.Snapshot.PptSlideNumber} {(e.Snapshot.CurrentItemPreviewSource is null ? "NO PICTURE" : "picture")}"));
@@ -88,7 +94,7 @@ internal static partial class Program
         });
         await command();
         long back = watch.ElapsedMilliseconds;
-        while (watch.ElapsedMilliseconds < 30000 && !(show.HasOutputShow && _vm.Session.Current.CurrentItemPreviewSource is not null))
+        while (watch.ElapsedMilliseconds < limit && !(show.HasOutputShow && _vm.Session.Current.CurrentItemPreviewSource is not null))
         {
             Volatile.Write(ref view, OutputWin()?.DataContext as OutputWindowViewModel);
             await Task.Delay(5);
@@ -97,6 +103,7 @@ internal static partial class Program
         Volatile.Write(ref stop, true);
         await reader;
         _vm.Session.SessionChanged -= Changed;
+        _a129Seen = seen;
 
         var last = seen[^1].Pixels;
         double Share(ScreenSeen s, Func<int, int, bool> holds) => s.Pixels.Where((p, i) => holds(p, i)).Count() / (double)last.Length;
@@ -131,9 +138,9 @@ internal static partial class Program
             }
         }
         // One or two readings are left to the window's own opening ("OUTPUT READY" for a frame, the start of a Fade from it).
-        const int Opening = 120;
+        const int Opening = 90;
         A129(letters <= Opening && !kinds.Any(k => k.App.Contains(".ppt", StringComparison.OrdinalIgnoreCase)), $"{what}: no name in large letters ({letters} ms)");
-        A129(firstSlide > 0 || kinds.Count > 0 && kinds[0].Kind == "slide", $"{what}: the slide comes ({firstSlide} ms)");
+        if (limit == 30000) A129(firstSlide > 0 || kinds.Count > 0 && kinds[0].Kind == "slide", $"{what}: the slide comes ({firstSlide} ms)");
         if (pictureMade) A129(background <= Opening, $"{what}: the background alone is not shown before the slide ({background} ms)");
         return (firstSlide, background, letters, shown);
     }
@@ -145,6 +152,7 @@ internal static partial class Program
         var files = queue.Where(q => q.Kind.Contains("Power", StringComparison.OrdinalIgnoreCase) && File.Exists(q.ContentPath)).Select(q => q.ContentPath!).Distinct().Take(2).ToArray();
         if (files.Length < 2) { A129(false, "the copy's list has no two decks"); return; }
         string folder = Directory.CreateDirectory(Path.Combine(_work, "a129")).FullName;
+        var (clip, _) = A130Media(folder);
         int number = 0;
         LiveQueueItem NewDeck(int file)
         {
@@ -158,6 +166,7 @@ internal static partial class Program
         settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundIsGradient, false);
         settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundColorArgb, unchecked((int)0xFF00FF00));
         settings.Set(AxicultusSettingKeys.LyricsMonitorTextColorArgb, unchecked((int)0xFFFF00FF));
+        settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, false);
         settings.Set(AxicultusSettingKeys.LyricsMonitorUseFadeTransition, true);
         settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, 250);
         void Transition(string name)
@@ -210,6 +219,67 @@ internal static partial class Program
                 await A129Look(with + "deck with pictures, Fade", screen, () => Do("GoLiveCommand"), pictureMade: true);
                 await Stop();
                 Transition("None");
+
+                // A clip that was played and stopped does not stay over the deck.
+                var slide = new int[0];
+                foreach (bool open in new[] { false, true })
+                {
+                    string what = with + "after a stopped clip, output " + (open ? "left open" : "closed again");
+                    _vm.LoadQueue([new LiveQueueItem("a129-video", "a129 clip.avi", LiveItemKinds.Media) { ContentPath = clip }, deck]);
+                    _vm.SelectedItem = _vm.Queue[1];
+                    await Ready();
+                    if (slide.Length == 0)
+                    {
+                        await A129Look(with + "the deck alone", screen, () => Do("GoLiveCommand"), pictureMade: true);
+                        slide = _a129Seen[^1].Pixels;
+                        await Stop();
+                    }
+                    _vm.SelectedItem = _vm.Queue[0];
+                    await Idle(600);
+                    await Exec("CopyPreviewToOutputCommand", null, 600);
+                    _vm.SelectedItem = _vm.Queue[1];
+                    await Ready();
+                    await Exec("PlayOutputMediaCommand", null, 1500);
+                    var played = _vm.Media.State;
+                    _vm.Media.StopCommand.Execute(null);
+                    await Idle(600);
+                    if (!open) await Exec("CloseOutputCommand", null, 800);
+                    await Ready();
+                    Log("A129", $"NOTE {what}: the clip was {played}, is {_vm.Media.State}, output {(OutputWin() is null ? "closed" : "open")}");
+                    await A129Look(what, screen, () => Do("GoLiveCommand"), pictureMade: true);
+                    A129(SamePicture(_a129Seen[^1].Pixels, slide), $"{what}: the deck's slide stands there at the end (media {_vm.Media.State})");
+                    await Stop();
+                }
+
+                // A deck whose file is another one than its preview: the slide of the old file is not shown.
+                foreach (var (command, open, gone) in new[] { ("WorshipListDoubleClickCommand", false, false), ("WorshipListDoubleClickCommand", true, false),
+                             ("ToggleOutputLiveCommand", true, false), ("GoLiveCommand", false, false), ("WorshipListDoubleClickCommand", false, true), ("GoLiveCommand", false, true) })
+                {
+                    string what = $"{with}{(gone ? "file gone" : "saved")} since its preview, {command}, output {(open ? "open" : "closed")}";
+                    var other = NewDeck(0);
+                    _vm.LoadQueue([other]);
+                    _vm.SelectedItem = _vm.Queue[0];
+                    await Ready();
+                    if (open) { await Exec("OpenOutputCommand", null, 1500); await Ready(); }
+                    if (gone) File.Delete(other.ContentPath!);
+                    else { File.Copy(files[1], other.ContentPath!, overwrite: true); File.SetLastWriteTimeUtc(other.ContentPath!, DateTime.UtcNow); }
+                    await A129Look(what, screen, () => Do(command), pictureMade: false, limit: gone ? 5000 : 30000);
+                    long old = SeenFor(slide);
+                    A129(old == 0, $"{what}: the old file's slide is not shown ({old} ms)");
+                    if (gone) A129(_a129Seen[^1].Pixels.Count(IsBackground) > 0.8 * _a129Seen[^1].Pixels.Length, $"{what}: the background alone");
+                    else A129(!SamePicture(_a129Seen[^1].Pixels, slide), $"{what}: the new file's slide stands there at the end");
+                    await Stop();
+                }
+
+                // "Show title on panel": the deck's name in the corner, none in the middle.
+                settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, true);
+                _vm.LoadQueue([deck]);
+                _vm.SelectedItem = _vm.Queue[0];
+                await Ready();
+                var (middle, names) = await A130Look(with + "deck, title on the panel", screen, () => Do("GoLiveCommand"), 3000);
+                A129(middle == 0 && names == $"corner \"{deck.Title}\"", $"{with}title on the panel: the deck's name in the corner alone ({middle} ms; {names})");
+                settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, false);
+                await Stop();
 
                 var second = NewDeck(1);
                 _vm.LoadQueue([new LiveQueueItem("a129-song", "a129 song", LiveItemKinds.Song) { Lyrics = "[1]\na129 song\na129 song" }, second]);

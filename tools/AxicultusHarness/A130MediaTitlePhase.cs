@@ -145,10 +145,14 @@ internal static partial class Program
         Task Player(System.Windows.Input.ICommand command) { command.Execute(null); return Task.CompletedTask; }
         try
         {
-            foreach (bool panel in new[] { true, false })
+            // corner: "Show title on panel" writes the title in the panel's corner, whatever the row is.
+            foreach (var (panel, corner) in new[] { (true, true), (false, true), (true, false) })
             {
-                string with = panel ? "(panel) " : "(no panel) ";
+                string with = panel ? corner ? "(panel) " : "(panel, no title option) " : "(no panel) ";
+                string Named(string title) => corner ? $"corner \"{title}\"" : "none";
                 settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, panel);
+                settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, corner);
+                settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleHeading, corner);
                 // Live before each row: a row of a file that is gone, so that no letter is left over (a typed row's title is its words).
                 var empty = Row("esw:T:a130-empty", "a130 empty", LiveItemKinds.Notice, "", gone + "a130 empty.txt");
                 _vm.LoadQueue([empty, .. media.Select(m => m.Row), .. others.Select(o => o.Row)]);
@@ -164,7 +168,7 @@ internal static partial class Program
                     async Task Check(string state, Func<Task> step)
                     {
                         var (letters, names) = await A130Look($"{with}{kind}, {state}", screen, step);
-                        A130(letters == 0 && names == "none", $"{with}{kind}, {state}: no name on the audience's screen ({letters} ms; {names})");
+                        A130(letters == 0 && names == Named(row.Title), $"{with}{kind}, {state}: no name in the middle of the audience's screen ({letters} ms; {names})");
                     }
                     _vm.SelectedItem = _vm.Queue.First(q => q.Id == row.Id);
                     await Idle(600);
@@ -195,8 +199,8 @@ internal static partial class Program
                     await Idle(600);
                     var (letters, names) = await A130Look($"{with}{kind}", screen, () => Do("GoLiveCommand"));
                     if (kind == "song without words") // (a131)
-                        A130(letters == 0 && names == $"corner \"{row.Title}\"" && _vm.LiveBar.CurrentItemTitle == row.Title,
-                            $"{with}{kind}: its title is in the panel's corner and the operator's bar, not in the middle ({letters} ms; {names})");
+                        A130(letters == 0 && names == Named(row.Title) && _vm.LiveBar.CurrentItemTitle == row.Title,
+                            $"{with}{kind}: its title is in the operator's bar and where the option puts it, not in the middle ({letters} ms; {names})");
                     _vm.SelectedItem = _vm.Queue[0];
                     await Idle(300);
                     await Exec("GoLiveCommand", null, 800);
@@ -209,7 +213,7 @@ internal static partial class Program
                 _vm.SelectedItem = _vm.Queue[1];
                 await Idle(600);
                 var (ready, named) = await A130Look(with + "video, from nothing live", screen, () => Do("GoLiveCommand"), 2500);
-                A130(ready <= 120 && !named.Contains("a130"), $"{with}video, from nothing live: no name on the audience's screen ({ready} ms; {named})");
+                A130(ready <= 90 && !named.Contains("middle \"a130"), $"{with}video, from nothing live: no name in the middle of the audience's screen ({ready} ms; {named})");
                 _vm.Media.Unload();
                 await Exec("StopLiveCommand", null, 1500);
                 if (_vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1500);
