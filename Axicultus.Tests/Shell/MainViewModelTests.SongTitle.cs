@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using Axicultus.Wpf.Controls;
 using Axicultus.Wpf.Media;
 using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Settings;
@@ -71,6 +72,22 @@ public partial class MainViewModelTests
         session.GoLive(new LiveQueueItem("song:1", "a name", LiveItemKinds.Song) { Lyrics = "sing\r\n[region 2]\r\nchante" }, "");
 
         Written(session.Current, settings).Should().Be("corner a name, words2 chante");
+    }
+
+    // The show is over, the output is still open: its own text stands in the middle, whatever was live.
+    [Fact]
+    public void LiveSongWithoutWords_IsStopped_TheOutputsOwnTextIsBack()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var window = new OutputWindowViewModel(new OutputRenderer(new ImageAssetService(), new TransitionEffectService()), PanelWithTitles(folder));
+        var session = new LiveSessionService();
+        window.ApplySession(session.Current);
+        string own = window.DisplayTitle;
+        session.GoLive(new LiveQueueItem("song:1", "a name", LiveItemKinds.Song) { Lyrics = "" }, "");
+        window.ApplySession(session.Current with { State = LiveState.Off });
+
+        window.DisplayTitle.Should().Be(own).And.NotBeEmpty();
+        window.DisplayTitleVisibility.Should().Be(Visibility.Visible);
     }
 
     [Fact]
