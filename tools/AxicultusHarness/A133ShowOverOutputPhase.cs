@@ -146,7 +146,7 @@ internal static partial class Program
             var stepSeen = A128Read(screen);
 
             // 1.6: black, hide, clear.
-            foreach (var (name, on, off) in new[] { ("Black", "ToggleOutputBlackCommand", "ToggleOutputBlackCommand"), ("Hide", "HideOutputCommand", "HideOutputCommand") })
+            foreach (var (name, on, off) in new[] { ("Black", "ToggleOutputBlackCommand", "ToggleOutputBlackCommand"), ("Hide", "HideOutputCommand", "GoLiveCommand") })
             {
                 seen = await A133Watch(screen, () => { Command(on)!.Execute(null); return Task.CompletedTask; }, 1500);
                 long at = seen.FirstOrDefault(s => A128Changed(s.Pixels, stepSeen) > 0.5).At;
@@ -156,7 +156,6 @@ internal static partial class Program
                 Keyboard(name, seen);
                 Command(off)!.Execute(null);
                 await Idle(1800);
-                if (_vm.Session.Current.State != LiveState.Active) { Log("A133", $"NOTE {name} again leaves {_vm.Session.Current}"); await Exec("ToggleOutputLiveCommand", null, 2000); }
                 Over(name + " taken off");
                 A133(A128Changed(A128Read(screen), stepSeen) < 0.03, $"{name} taken off: the slide is back ({A128Changed(A128Read(screen), stepSeen):P1} differs, {_vm.Session.Current.State})");
             }
@@ -169,6 +168,24 @@ internal static partial class Program
             await Exec("ToggleOutputBlackCommand", null, 1500);
             if (_vm.Session.Current.State != LiveState.Active) await Exec("ToggleOutputClearCommand", null, 1500);
             Over($"both taken off ({_vm.Session.Current.State})");
+
+            // 1.7: a message for the audience is drawn by the output window, under the show. A question for the user, so a NOTE.
+            var plain = A128Read(screen);
+            _vm.OutputLiveMessage = "a133 message";
+            await Exec("SendLiveMessageCommand", null, 1500);
+            Log("A133", $"NOTE a live message over a deck: {A128Changed(A128Read(screen), plain):P1} of the screen changed; drawn by the output window: {(output.DataContext as OutputWindowViewModel)?.LyricsAlertVisibility} \"{(output.DataContext as OutputWindowViewModel)?.LyricsAlertText}\"; status \"{_vm.StatusText}\"");
+            await Exec("ClearLiveMessageCommand", null, 800);
+            // A notice is a live item of its own.
+            _vm.PublishNotice("a133 notice");
+            await Idle(1500);
+            Under("a notice over a deck");
+            A133(Green(A128Read(screen)) > 0.5 && A128Read(screen).Any(IsLetter), $"a notice over a deck is seen ({_vm.Session.Current.CurrentItemKind})");
+            _vm.SelectedItem = song;
+            await Select(deck);
+            await Exec("GoLiveCommand", null, 500);
+            await Shown(deck);
+            Over("the deck sent again after the notice");
+            stepSeen = A128Read(screen);
 
             // 1.3: the output window is placed again, the deck is saved, a video over the slides ends.
             output.Topmost = false;
@@ -183,22 +200,30 @@ internal static partial class Program
             A133(A133Show()?.Handle != old && A128Changed(A128Read(screen), stepSeen) > 0.03, $"the deck saved in PowerPoint: a new show window (0x{old:X} -> 0x{A133Show()?.Handle:X}) with the new slide");
             Over("the deck saved in PowerPoint");
             Keyboard("the deck saved in PowerPoint", seen);
+            await Idle(4000); // (its new pictures are made)
             stepSeen = A128Read(screen);
 
             bool Clip(int[] p) => p.Count(c => (c >> 8 & 255) < 80 && Math.Max(c >> 16, c & 255) > 170) > p.Length / 2;
             _vm.SelectedItem = video;
-            await Idle(500);
-            Command("PlaySelectedWorshipMediaOnOutputCommand")!.Execute(null);
+            await Idle(1000);
+            void Play()
+            {
+                Command("PlaySelectedWorshipMediaOnOutputCommand")!.Execute(null);
+                foreach (System.Windows.Window player in System.Windows.Application.Current.Windows) if (player.Title == "Axicultus Media Output") Keep.Add(player); // (no dialog to close)
+            }
+            Play();
             await Idle(2500);
             A133(Clip(A128Read(screen)) && _vm.Media.IsOutputPlayerOverSlides, $"a video over the slides (own player window) is seen ({_vm.Media.State})");
             Over("under that player's window");
             _vm.Media.StopCommand.Execute(null);
             await Idle(1500);
             Over("the video over the slides stopped");
-            A133(A128Changed(A128Read(screen), stepSeen) < 0.03, $"the video over the slides stopped: the slide is back ({A128Changed(A128Read(screen), stepSeen):P1} differs)");
+            A133(SamePicture(A128Read(screen), stepSeen), $"the video over the slides stopped: the slide is back ({A128Changed(A128Read(screen), stepSeen):P1} differs)");
+
+            Log("A133", $"NOTE windows over the output's screen, top first: {WindowsOver(screen)}");
 
             // A second deck sent while that player runs does not cover the video.
-            Command("PlaySelectedWorshipMediaOnOutputCommand")!.Execute(null);
+            Play();
             await Idle(1500);
             await Select(deck2);
             bool still = _vm.Media.IsOutputPlayerOverSlides;
