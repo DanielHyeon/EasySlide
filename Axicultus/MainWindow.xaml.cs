@@ -125,6 +125,7 @@ public partial class MainWindow : Window
         Loaded += LiveView_Loaded; // the preview pane's saved collapsed state (MainWindow.LiveView.cs)
         Loaded += (_, _) => WatchSourceTabs();
         StartSlidesAhead(); // (MainWindow.PowerPointAhead.cs)
+        ContentRendered += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { Task.Run(OfficePowerPointSlideShowControl.LoadLibraries); });
     }
 
     // 창 런처(§7.4) — 명령 팔레트(⌘K)가 분리 창을 열 수 있도록 레지스트리에 등록.

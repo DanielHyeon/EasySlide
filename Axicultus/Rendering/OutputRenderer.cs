@@ -790,8 +790,6 @@ public sealed class OutputRenderer(IImageAssetService imageAssets, ITransitionEf
             OutputSceneKind.Hidden => (UiText.Get(nameof(OutputRenderer), "Hidden"), UiText.Get(nameof(OutputRenderer), "Hidden")),
             // 비우기는 배경만 보이므로 타이틀은 비우고 상태 라벨만 둔다(패널 오버레이가 숨겨져 화면엔 안 보임).
             OutputSceneKind.Cleared => ("", UiText.Get(nameof(OutputRenderer), "Cleared")),
-            // The title of a deck or a media row is its file's name: the slide or the clip stands there, or the background (a129, a130).
-            OutputSceneKind.Live when IsPowerPointKind(session.CurrentItemKind) || IsMediaKind(session.CurrentItemKind) => ("", "LIVE"),
             OutputSceneKind.Live => (string.IsNullOrWhiteSpace(session.CurrentItemTitle) ? "LIVE" : session.CurrentItemTitle, "LIVE"),
             OutputSceneKind.Ready => GetReadyDisplayText(settings),
             _ => (UiText.Get(nameof(OutputRenderer), "Standby"), UiText.Get(nameof(OutputRenderer), "Standby"))

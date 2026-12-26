@@ -1,7 +1,7 @@
 # a130 tasks
 
 - [x] 1.1 Measure first, in the full app on the isolated copy (WPF harness, the audience's screen), with the display panel on and off: go live on a row of each kind (video, sound file, camera, song, Bible passage, text file, notice, info screen, Word, PowerPoint) and say whether a title or file name stands in the middle of the audience's screen, when and for how long (before play, while playing, paused, after stop). Say where the title comes from and what the display panel is meant to show. Read what Axicultuss shows for the same steps. Report the facts before the fix.
-- [x] 1.2 A live media row (video, sound file, camera) gives the audience's screen no title and no file name. Tests seen failing first.
+- [x] 1.2 A live media row (video, sound file, camera) gives the middle of the audience's screen no title and no file name. Tests seen failing first.
 - [x] 1.3 The operator's views show the row's title as before.
 - [x] 1.4 Other kinds that show a title or file name in the middle of the audience's screen: reported, not changed (the user decides).
 - [ ] 2.1 Whole Axicultus.Tests suite (not run: the user's order of 2026-12-26, only the tests of the changed part); Debug and Release 0 errors (done).

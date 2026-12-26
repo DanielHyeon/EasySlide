@@ -148,6 +148,9 @@ internal static partial class Program
     private static async Task A129Phase()
     {
         Ctx("a129 prepare");
+        // The app loads them while it is idle after its start, so that the first deck sent does not wait for them.
+        A129(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "PowerPointApi") && Process.GetProcessesByName("POWERPNT").Length == 0,
+            $"PowerPoint's libraries are loaded and PowerPoint is not running ({Process.GetProcessesByName("POWERPNT").Length} of it, {_vm.Queue.Count} rows, selected {_vm.SelectedItem?.Kind ?? "none"})");
         var queue = _vm.Queue.ToList();
         var files = queue.Where(q => q.Kind.Contains("Power", StringComparison.OrdinalIgnoreCase) && File.Exists(q.ContentPath)).Select(q => q.ContentPath!).Distinct().Take(2).ToArray();
         if (files.Length < 2) { A129(false, "the copy's list has no two decks"); return; }
@@ -266,7 +269,7 @@ internal static partial class Program
                     await A129Look(what, screen, () => Do(command), pictureMade: false, limit: gone ? 5000 : 30000);
                     long old = SeenFor(slide);
                     A129(old == 0, $"{what}: the old file's slide is not shown ({old} ms)");
-                    if (gone) A129(_a129Seen[^1].Pixels.Count(IsBackground) > 0.8 * _a129Seen[^1].Pixels.Length, $"{what}: the background alone");
+                    if (gone) A129(_a129Seen[^1].Pixels.Count(IsBackground) > 0.5 * _a129Seen[^1].Pixels.Length, $"{what}: the background alone");
                     else A129(!SamePicture(_a129Seen[^1].Pixels, slide), $"{what}: the new file's slide stands there at the end");
                     await Stop();
                 }

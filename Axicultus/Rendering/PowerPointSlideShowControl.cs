@@ -163,6 +163,10 @@ public sealed class OfficePowerPointSlideShowControl : IPowerPointSlideShowContr
         return forward ? _session.Value.AdvanceShowAsync(show.Path) : _session.Value.RetreatShowAsync(show.Path);
     }
 
+    /// <summary>a131: loads the libraries PowerPoint is driven with. After an install Windows checks them at their first load,
+    /// about a quarter of a second, which held up the window of the first deck sent. No PowerPoint is started by it.</summary>
+    internal static void LoadLibraries() => GC.KeepAlive(typeof(NetOffice.PowerPointApi.Application));
+
     public OfficePowerPointSlideShowControl(IDisplayService? displays = null, IWindowPlacementService? placement = null)
         : this(static () => new OfficePptSession())
     {

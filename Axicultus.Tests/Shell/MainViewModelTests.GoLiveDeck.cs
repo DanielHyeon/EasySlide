@@ -1,7 +1,11 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
 using Axicultus.Wpf.Controls;
+using Axicultus.Wpf.Media;
+using Axicultus.Wpf.Platform;
 using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
@@ -11,7 +15,7 @@ using Xunit;
 namespace Axicultus.Wpf.Tests.Shell;
 
 // a129: Go Live on a deck while nothing is live. The first session snapshot of the show holds the slide's picture, also when
-// the send itself opens or moves the output window; the deck's name is on no output.
+// the send itself opens or moves the output window; the deck's name is in the middle of no output.
 public partial class MainViewModelTests
 {
     private static (MainViewModel Sut, HeldDeckRender Render) DeckSut(params LiveQueueItem[] rows)
@@ -51,14 +55,7 @@ public partial class MainViewModelTests
         await PreviewReady(sut, path);
         var held = render.Held = new(); // a slide drawn from now on is not there in time
 
-        var sending = command switch
-        {
-            "GoLive" => sut.GoLiveCommand.ExecuteAsync(null),
-            "SendAndNext" => sut.SendToOutputAndNextCommand.ExecuteAsync(null),
-            "PreviewToLive" => sut.PreviewToLiveCommand.ExecuteAsync(null),
-            _ => sut.ToggleOutputLiveCommand.ExecuteAsync(null),
-        };
-        await sending;
+        await SendDeck(sut, command);
 
         sut.Session.Current.State.Should().Be(LiveState.Active);
         sut.Session.Current.CurrentItemPreviewSource.Should().NotBeNull("the audience sees the slide at once").And.BeSameAs(picture);
@@ -173,29 +170,232 @@ public partial class MainViewModelTests
 
         Asked().Should().BeGreaterThan(asked);
         await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        sut.PowerPoint.SlideNumber.Should().Be(1);
+        render.Requests.Should().OnlyContain(r => r.SlideNumber >= 1, "a failed preview holds slide 0: that is asked for by nobody");
     }
 
-    // The name of a live deck is in no output, whatever the panel's options say; other items keep their titles.
+    // The deck was saved since its preview was drawn. Whatever sends it, and with the output closed or open: no session of the
+    // show holds the old file's picture, and it goes out at the slide it would have gone out at.
     [Theory]
-    [InlineData(LiveItemKinds.PowerPoint, true, "")]
-    [InlineData(LiveItemKinds.PowerPoint, false, "")]
-    [InlineData("PPT", false, "")]
-    [InlineData(LiveItemKinds.Song, false, "deck.pptx")]
-    public void GoLiveDeck_TheOutputNeverDrawsItsName(string kind, bool picture, string title)
+    [InlineData("DoubleClick", false, 1)]
+    [InlineData("DoubleClick", true, 1)]
+    [InlineData("DoubleClickAtSlide1", false, 1)]
+    [InlineData("DoubleClickAtSlide1", true, 1)]
+    [InlineData("GoLive", false, 2)]
+    [InlineData("GoLive", true, 2)]
+    [InlineData("SendAndNext", true, 2)]
+    [InlineData("PreviewToLive", false, 2)]
+    [InlineData("PreviewToLive", true, 2)]
+    [InlineData("OutputLive", false, 2)]
+    [InlineData("OutputLive", true, 2)]
+    public async Task GoLiveDeck_SavedSinceItsPreview_NeverShowsTheOldSlide(string command, bool preparationWindow, int slide)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string path = Path.Combine(folder.Root, "deck.pptx");
+        File.WriteAllText(path, "one");
+        var (sut, render) = DeckSut(DeckRow(path));
+        using var _s = sut;
+        await PreviewReady(sut, path);
+        if (command != "DoubleClickAtSlide1") await sut.GoToSlideCommand.ExecuteAsync(2);
+        if (preparationWindow) sut.OpenOutputCommand.Execute(null);
+        await PreviewReady(sut, path);
+        var old = sut.PowerPoint.PreviewImage;
+        var shown = Pictures(sut);
+        File.WriteAllText(path, "one, saved again");
+        var held = render.Held = new();
+
+        var sending = SendDeck(sut, command);
+        render.Held = null;
+        held.SetResult();
+        await sending;
+
+        sut.Session.Current.State.Should().Be(LiveState.Active);
+        shown.Should().NotBeEmpty().And.NotContain(old);
+        sut.Session.Current.PptSlideNumber.Should().Be(slide);
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        sut.PowerPoint.PreviewImage.Should().NotBeSameAs(old, "the operator sees the new file as well");
+        sut.PowerPoint.SlideNumber.Should().Be(slide);
+    }
+
+    // The deck's file is gone: nothing of it is shown, its last picture neither.
+    [Theory]
+    [InlineData("DoubleClick", false)]
+    [InlineData("DoubleClick", true)]
+    [InlineData("GoLive", false)]
+    [InlineData("GoLive", true)]
+    [InlineData("PreviewToLive", false)]
+    [InlineData("NextItem", true)]
+    public async Task GoLiveDeck_ItsFileGone_ShowsTheBackgroundAlone(string command, bool preparationWindow)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string path = Path.Combine(folder.Root, "deck.pptx");
+        File.WriteAllText(path, "one");
+        var render = new FileDeckRender();
+        using var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()));
+        sut.LoadQueue([DeckRow(path)]);
+        await PreviewReady(sut, path);
+        if (preparationWindow) sut.OpenOutputCommand.Execute(null);
+        await PreviewReady(sut, path);
+        var shown = Pictures(sut);
+        File.Delete(path);
+
+        await SendDeck(sut, command);
+
+        shown.Should().NotBeEmpty().And.OnlyContain(picture => picture == null);
+        Drawn(sut.Session.Current).Should().BeEmpty();
+        sut.PowerPoint.State.Should().Be(PowerPointPreviewState.Failed, "the operator is told in the preview");
+    }
+
+    private sealed class FileDeckRender : IPowerPointRenderService
+    {
+        public Task<PowerPointRenderResult> RenderSlideAsync(PowerPointRenderRequest request, System.Threading.CancellationToken cancellationToken = default)
+            => Task.FromResult(File.Exists(request.FilePath) ? SuccessResult(request)
+                : new PowerPointRenderResult(PowerPointRenderErrorKind.CorruptFile, null, "gone", false, System.TimeSpan.Zero));
+
+        public void ClearCache() { }
+    }
+
+    // The slide pictures of every session from now on.
+    private static List<ImageSource?> Pictures(MainViewModel sut)
+    {
+        List<ImageSource?> shown = [];
+        sut.Session.SessionChanged += (_, e) => { if (e.Snapshot.State == LiveState.Active) shown.Add(e.Snapshot.CurrentItemPreviewSource); };
+        return shown;
+    }
+
+    private static Task SendDeck(MainViewModel sut, string command) => command switch
+    {
+        "GoLive" => sut.GoLiveCommand.ExecuteAsync(null),
+        "SendAndNext" => sut.SendToOutputAndNextCommand.ExecuteAsync(null),
+        "PreviewToLive" => sut.PreviewToLiveCommand.ExecuteAsync(null),
+        "OutputLive" => sut.ToggleOutputLiveCommand.ExecuteAsync(null),
+        "NextItem" => NextItem(sut),
+        _ => sut.WorshipListDoubleClickCommand.ExecuteAsync(null),
+    };
+
+    // From a live song to the deck after it.
+    private static async Task NextItem(MainViewModel sut)
+    {
+        var deck = sut.Queue[0];
+        sut.Queue.Insert(0, new LiveQueueItem("song", "Song", LiveItemKinds.Song) { Lyrics = "words" });
+        sut.SelectedItem = sut.Queue[0];
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.SelectedItem = deck;
+        await sut.NextOutputItemCommand.ExecuteAsync(null);
+        await Until(() => sut.Session.Current.PptPath == deck.ContentPath);
+    }
+
+    // The output's opening draws a saved deck again at the slide picked in it, one being drawn is let finish, and its closing
+    // draws nothing.
+    [Fact]
+    public async Task OpeningOutput_ADeckSavedSince_IsDrawnAgainAtItsPickedSlide_AndClosingDrawsNothing()
+    {
+        using var folder = TempSettingsFolder.Create();
+        string path = Path.Combine(folder.Root, "deck.pptx");
+        File.WriteAllText(path, "one");
+        var render = new ChangingDeckRender();
+        using var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()));
+        sut.LoadQueue([DeckRow(path)]);
+        await PreviewReady(sut, path);
+        await sut.GoToSlideCommand.ExecuteAsync(2);
+        File.WriteAllText(path, "one, saved again");
+        var gate = render.Gate = new();
+        int asked = render.Requests.Count;
+
+        sut.OpenOutputCommand.Execute(null);
+
+        sut.PowerPoint.SlideBeingDrawn(path).Should().Be(2);
+        sut.SelectedOutputDisplay = new OutputDisplay("other", "Other", 1920, 0, 1280, 720, 1.0); // (the window moves)
+        render.Requests.Should().HaveCount(asked + 1, "the slide is being drawn already");
+        render.Gate = null;
+        gate.SetResult();
+        await PreviewReady(sut, path);
+        sut.PowerPoint.SlideNumber.Should().Be(2);
+
+        File.WriteAllText(path, "one, saved a third time");
+        asked = render.Requests.Count;
+        await sut.CloseOutputCommand.ExecuteAsync(null);
+        render.Requests.Should().HaveCount(asked);
+    }
+
+    // A clip that was played and stopped is taken down when a deck (or any row that does not play it) goes live: its still
+    // picture, or the player's black, would lie over the slide.
+    [Theory]
+    [InlineData(LiveItemKinds.PowerPoint, true)]
+    [InlineData(LiveItemKinds.PowerPoint, false)]
+    [InlineData(LiveItemKinds.Song, true)]
+    [InlineData(LiveItemKinds.Song, false)]
+    public async Task GoLive_AfterAStoppedClip_TakesTheClipDown(string kind, bool closeOutput)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string deck = Path.Combine(folder.Root, "deck.pptx"), clip = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(deck, "deck");
+        File.WriteAllText(clip, "clip");
+        var (sut, _) = DeckSut(new LiveQueueItem("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = clip },
+            kind == LiveItemKinds.Song ? new LiveQueueItem("song", "Song", kind) { Lyrics = "words" } : DeckRow(deck));
+        using var _s = sut;
+        sut.SelectedItem = sut.Queue[0];
+        sut.CopyPreviewToOutputCommand.Execute(null);
+        sut.SelectedItem = sut.Queue[1];
+        if (kind != LiveItemKinds.Song) await PreviewReady(sut, deck);
+        sut.PlayOutputMediaCommand.Execute(null);
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
+        sut.Media.StopCommand.Execute(null);
+        sut.Media.State.Should().Be(MediaPlaybackState.Stopped);
+        if (closeOutput) await sut.CloseOutputCommand.ExecuteAsync(null);
+
+        await sut.GoLiveCommand.ExecuteAsync(null);
+
+        sut.Media.State.Should().Be(MediaPlaybackState.Empty);
+    }
+
+    // The clip of the live row itself stays, stopped: it can be played again.
+    [Fact]
+    public async Task GoLive_OnTheStoppedClipsOwnRow_KeepsIt()
+    {
+        using var folder = TempSettingsFolder.Create();
+        string clip = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(clip, "clip");
+        var (sut, _) = DeckSut(new LiveQueueItem("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = clip });
+        using var _s = sut;
+        sut.CopyPreviewToOutputCommand.Execute(null);
+        sut.PlayOutputMediaCommand.Execute(null);
+        sut.Media.StopCommand.Execute(null);
+
+        await sut.GoLiveCommand.ExecuteAsync(null);
+
+        sut.Media.State.Should().Be(MediaPlaybackState.Stopped);
+        sut.Media.Source.Should().Be(clip);
+    }
+
+    // The name of a live deck is not in the middle of an output; "Show title on panel" writes it in the corner, as for any row.
+    [Theory]
+    [InlineData(LiveItemKinds.PowerPoint, true, true)]
+    [InlineData(LiveItemKinds.PowerPoint, false, true)]
+    [InlineData(LiveItemKinds.PowerPoint, true, false)]
+    [InlineData(LiveItemKinds.PowerPoint, false, false)]
+    [InlineData("P", false, true)]
+    [InlineData("PPT", false, true)]
+    [InlineData("Presentation", false, false)]
+    public void GoLiveDeck_ItsNameIsInTheCornerAlone_WhenTheOptionAsksForIt(string kind, bool picture, bool option)
     {
         using var folder = TempSettingsFolder.Create();
         var settings = folder.CreateSettings();
         settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, true);
-        settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, true);
-        settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleHeading, true);
+        settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, option);
+        settings.Set(AxicultusSettingKeys.LyricsMonitorShowTitleHeading, option);
         using var window = new OutputWindowViewModel(new OutputRenderer(new ImageAssetService(), new TransitionEffectService()), settings);
         var session = new LiveSessionService();
 
         session.GoLive(new LiveQueueItem("1", "deck.pptx", kind) { ContentPath = "deck.pptx", PreviewSource = picture ? Frozen() : null }, "");
         window.ApplySession(session.Current);
 
-        window.DisplayTitle.Should().Be(title);
-        window.TitleOnPanelVisibility.Should().Be(title.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
+        window.PanelOverlayVisibility.Should().Be(Visibility.Visible, "the panel lies over a slide too, so its middle must be empty");
+        window.DisplayTitleVisibility.Should().Be(Visibility.Collapsed);
+        window.TitleHeadingVisibility.Should().Be(Visibility.Collapsed, "it stands over words");
+        window.TitleOnPanelVisibility.Should().Be(option ? Visibility.Visible : Visibility.Collapsed);
+        window.DisplayTitle.Should().Be("deck.pptx");
         session.Current.CurrentItemTitle.Should().Be("deck.pptx", "the operator's side names it");
     }
 }
