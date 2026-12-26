@@ -152,6 +152,28 @@ public partial class MainViewModelTests
         sut.StatusText.Should().Contain("why", "it happened again");
     }
 
+    // No poll runs while a song is live, so nothing reads "no error" between two shows that fail with the same text.
+    [Fact]
+    public async Task TheNextShowThatStaysBehind_IsToldAgain()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (sut, show, _, deck, song) = CreateLiveDeckSut(folder, advanceNextItem: false);
+        using var _sut = sut;
+        show.OutputShowError = "why";
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        await sut.SyncNativePowerPointPositionAsync();
+        sut.StatusText.Should().Contain("why");
+
+        sut.SelectedItem = song;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.Session.Current.CurrentItemId.Should().Be(song.Id);
+        sut.SelectedItem = deck;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.StatusText.Should().NotContain("why");
+        await sut.SyncNativePowerPointPositionAsync();
+        sut.StatusText.Should().Contain("why", "it is another show");
+    }
+
     // The same under Clear, which leaves the deck showing: the song that follows must not stay behind the deck.
     [Fact]
     public async Task LeavingTheDeckUnderClear_ClosesTheDeckShowOverTheSong()

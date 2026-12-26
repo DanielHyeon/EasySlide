@@ -7006,6 +7006,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var slideNumber = item.SlideNumber > 0 ? item.SlideNumber : Math.Max(OutputPowerPoint.SlideNumber, 1);
             _nativeShowMayExist = true;
             SyncOnAirMark();
+            _toldShowError = null; // (a133: the same failure of another show is told again)
             await _powerPointSlideShow.StartAsync(
                 new PowerPointSlideShowRequest(item.ContentPath, slideNumber, PowerPointSlideShowTarget.Output),
                 monitorName).ConfigureAwait(true);

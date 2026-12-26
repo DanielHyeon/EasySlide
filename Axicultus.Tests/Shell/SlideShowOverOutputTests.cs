@@ -127,6 +127,13 @@ public sealed class SlideShowOverOutputTests
         finally { host.Close(); }
     });
 
+    // Time for the worker, which moves this thread's windows.
+    private static void Settle()
+    {
+        long end = Environment.TickCount64 + 300;
+        Pump(() => Environment.TickCount64 > end);
+    }
+
     private static Window At(string title) => new()
     {
         Title = title, Left = -4000, Top = -4000, Width = 80, Height = 60, WindowStyle = WindowStyle.None, ShowInTaskbar = false,
@@ -181,6 +188,44 @@ public sealed class SlideShowOverOutputTests
             Pump(() => DesktopWindowPlacement.IsOver(show_, output_));
             DesktopWindowPlacement.IsOver(show_, output_).Should().BeTrue();
             if (before != 0) new[] { show_, output_, player_ }.Should().NotContain(GetForegroundWindow(), "no window takes the keyboard");
+
+            // The output window leaves its own monitor (it is not topmost there): the show must not stay over the operator's windows.
+            output.Topmost = false;
+            slides.OrderOutput(null);
+            Pump(() => !OfficeLib.PowerPoint.IsTopMostWindow(show_));
+            OfficeLib.PowerPoint.IsTopMostWindow(show_).Should().BeFalse("null: not topmost");
+            DesktopWindowPlacement.IsOver(output_, show_).Should().BeTrue("on the same monitor the output window is seen");
+            session.OrderOutputShowAsync().ContinueWith(done => _ = done.Exception);
+            Settle();
+            OfficeLib.PowerPoint.IsTopMostWindow(show_).Should().BeFalse("a poll does not raise it again");
+            slides.OutputShowError.Should().BeNull();
+            output.Topmost = true;
+            slides.OrderOutput(new(output_, Deck, PlayerOver: false));
+            Pump(() => DesktopWindowPlacement.IsOver(show_, output_));
+            DesktopWindowPlacement.IsOver(show_, output_).Should().BeTrue("the output window is back on its own monitor");
+
+            // The operator sends something else while PowerPoint's window is moved.
+            var tell = session.Audience;
+            DesktopWindowPlacement.PutOver(output_, show_);
+            int asked = 0;
+            session.Audience = () => new(output_, Interlocked.Increment(ref asked) == 1 ? Deck : null, false);
+            session.OrderOutputShowAsync().ContinueWith(done => _ = done.Exception);
+            Settle();
+            asked.Should().BeGreaterThan(2);
+            DesktopWindowPlacement.IsOver(output_, show_).Should().BeTrue("the last word counts");
+            session.Audience = tell;
+
+            // A show whose window is not found: what the poll says about it stays until the window is found.
+            var shown = typeof(OfficePptSession).GetField("_outputShow", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            shown.SetValue(session, new OfficePptSession.OutputShow(Deck, 0, null, true));
+            typeof(OfficePptSession).GetProperty("OutputShowError", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(session, "not found");
+            session.OrderOutputShowAsync().ContinueWith(done => _ = done.Exception);
+            Settle();
+            slides.OutputShowError.Should().Be("not found");
+            shown.SetValue(session, new OfficePptSession.OutputShow(Deck, show_, null, true));
+            slides.OrderOutput(new(output_, Deck, PlayerOver: false));
+            Pump(() => slides.OutputShowError == null && DesktopWindowPlacement.IsOver(show_, output_));
+            slides.OutputShowError.Should().BeNull();
 
             slides.StopAsync().ContinueWith(done => _ = done.Exception);
             Pump(() => !OfficeLib.PowerPoint.IsTopMostWindow(show_));

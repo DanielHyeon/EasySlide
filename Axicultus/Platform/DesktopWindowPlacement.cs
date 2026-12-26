@@ -52,6 +52,18 @@ internal static class DesktopWindowPlacement
         return first == window;
     }
 
+    internal static bool OnSameMonitor(nint window, nint other)
+        => System.Windows.Forms.Screen.FromHandle(window).DeviceName == System.Windows.Forms.Screen.FromHandle(other).DeviceName;
+
+    // a133: takes the topmost state off a window and puts it directly under another one that is not topmost (any more),
+    // so that on the same monitor it does not cover that one. Without such a window it stays over the ones that are not topmost.
+    internal static void PutUnder(nint window, nint other)
+    {
+        const uint noMoveSizeOrActivation = 0x0001 | 0x0002 | 0x0010;
+        if (other == 0 || OfficeLib.PowerPoint.IsTopMostWindow(other) || !SetWindowPos(window, other, 0, 0, 0, 0, noMoveSizeOrActivation)
+            || OfficeLib.PowerPoint.IsTopMostWindow(window)) SetTopmost(window, false);
+    }
+
     // a133: puts a window of this app directly over another one, under whatever is over that already (the media
     // player's window), without activating it. Nothing is sent to the other window: its program may not answer.
     internal static void PutOver(nint own, nint other)

@@ -52,7 +52,8 @@ public interface IPowerPointSlideShowControl
     Task SetBlackoutAsync(bool black) => Task.CompletedTask;
     bool OwnsOutputWindow(nint window) => false;
     void RevealOutputAfterMedia(OutputWindowPlacement bounds, bool playerHadFocus) { }
-    /// <summary>Puts the output show over the audience's output window or under it; null: there is no such window.</summary>
+    /// <summary>Puts the output show over the audience's output window or under it; null: there is no such window on a monitor of
+    /// its own, and the show is not topmost.</summary>
     void OrderOutput(PowerPointAudience? audience) { }
     /// <summary>Why the output show is not over the output window although it should be, else null.</summary>
     string? OutputShowError => null;
@@ -171,9 +172,9 @@ public sealed class OfficePowerPointSlideShowControl : IPowerPointSlideShowContr
     public void OrderOutput(PowerPointAudience? audience)
     {
         _audience = audience;
-        if (audience == null || Output is not { Handle: not 0, Topmost: true } show) return;
+        if (Output is not { Handle: not 0, Topmost: true } show) return;
         // At once and without PowerPoint: black must come also when PowerPoint does not answer.
-        if (!audience.Shows(show.Path)) DesktopWindowPlacement.PutOver(audience.Window, show.Handle);
+        if (audience?.Shows(show.Path) == false) DesktopWindowPlacement.PutOver(audience.Window, show.Handle);
         _ = OrderAsync();
     }
 

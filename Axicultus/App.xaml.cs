@@ -230,7 +230,9 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += OperationalErrorLog.Default.OnTaskException;
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        LowerLeftoverSlideShows();
+        // (off this thread, it takes up to a quarter of a second; if it ends after this run's first show is up, that show's next
+        // poll, 400 ms at most, puts it on top again)
+        _ = Task.Run(LowerLeftoverSlideShows);
 
         var startup = new StartupArguments(e.Args);
 

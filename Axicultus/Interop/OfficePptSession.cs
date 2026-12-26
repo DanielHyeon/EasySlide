@@ -748,6 +748,7 @@ public sealed partial class OfficePptSession : IDisposable
         // The show is running from here on: it is the output show before it is placed, so a placement that fails
         // still leaves a show the caller can see (HasOutputShow) and stop.
         _outputShow = new(path, handle, bounds, topmost);
+        OutputShowError = null;
         if (handle != 0 && bounds != null)
         {
             Platform.DesktopWindowPlacement.Apply(handle, bounds);
@@ -764,18 +765,23 @@ public sealed partial class OfficePptSession : IDisposable
         }
     }
 
-    /// <summary>a133: the app's output window and what is to be seen in it, null while there is none.</summary>
+    /// <summary>a133: the app's output window and what is to be seen in it, null while there is none on a monitor of its own.</summary>
     internal Func<Rendering.PowerPointAudience?>? Audience { get; set; }
     /// <summary>Why the show is not over the output window although it should be; null when all is well.</summary>
     internal string? OutputShowError { get; private set; }
 
     internal Task OrderOutputShowAsync() => RunLimitedAsync(() => { OrderOutputShow(); return true; }, PptCall.Blackout);
 
+    private nint _outputWindow; // the last one that was told
+
     // On the audience's own monitor the show and the output window are both topmost: this puts the show over the
-    // output window, or takes it down when something else is to be seen there. Nothing is moved while the order is right.
+    // output window, or takes it down when something else is to be seen there. Without such an output window (it is closed,
+    // or was moved to the operator's monitor) the show is not topmost: it could cover the operator window.
+    // Nothing is moved while the order is right.
     private void OrderOutputShow()
     {
-        if (_outputShow is not { Handle: not 0, Topmost: true } show) { OutputShowError = null; return; }
+        if (_outputShow is { Handle: 0, Topmost: true }) return; // (no window to order; the poll looks for it again)
+        if (_outputShow is not { Topmost: true } show) { OutputShowError = null; return; }
         Rendering.PowerPointAudience? audience;
         do
         {
@@ -783,18 +789,23 @@ public sealed partial class OfficePptSession : IDisposable
             string? error = null;
             try
             {
-                bool over = audience == null ? OfficeLib.PowerPoint.IsTopMostWindow(show.Handle)
-                    : Platform.DesktopWindowPlacement.IsOver(show.Handle, audience.Window);
-                if (audience is { } wish && !wish.Shows(show.Path))
+                bool here = audience != null && Platform.DesktopWindowPlacement.OnSameMonitor(show.Handle, audience.Window);
+                if (audience != null) _outputWindow = audience.Window;
+                if (!here)
+                {
+                    if (OfficeLib.PowerPoint.IsTopMostWindow(show.Handle)) Platform.DesktopWindowPlacement.PutUnder(show.Handle, _outputWindow);
+                    if (audience?.Shows(show.Path) == true) error = "the slide show is not on the output monitor";
+                }
+                else if (Platform.DesktopWindowPlacement.IsOver(show.Handle, audience!.Window) is var over && !audience.Shows(show.Path))
                 {
                     if (over) Platform.DesktopWindowPlacement.SetTopmost(show.Handle, false);
                 }
-                else if (!over && audience?.PlayerOver != true)
+                else if (!over && !audience.PlayerOver)
                 {
                     // PowerPoint takes HWND_TOPMOST only from a window that is not topmost.
                     Platform.DesktopWindowPlacement.SetTopmost(show.Handle, false);
                     error = OfficeLib.PowerPoint.RaiseSlideShowWindow(show.Handle);
-                    if (error == null && audience != null && !Platform.DesktopWindowPlacement.IsOver(show.Handle, audience.Window))
+                    if (error == null && !Platform.DesktopWindowPlacement.IsOver(show.Handle, audience.Window))
                         error = "the slide show window stayed behind the output window";
                 }
             }

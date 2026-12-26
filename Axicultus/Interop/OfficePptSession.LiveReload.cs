@@ -115,7 +115,9 @@ public sealed partial class OfficePptSession
         if (expected.Handle == 0 && now >= deck.NextHandleCheck)
         {
             deck.NextHandleCheck = now + 10000;
-            var handle = OfficeLib.PowerPoint.FindSlideShowWindow(window, () => deck.Presentation.Name, out _);
+            var handle = OfficeLib.PowerPoint.FindSlideShowWindow(window, () => deck.Presentation.Name, out var reason);
+            // (told only here, not at the start: a saved deck's new window can be found a moment later)
+            if (handle == 0 && expected.Topmost && Audience?.Invoke()?.Shows(expected.Path) == true) OutputShowError = reason;
             if (handle != 0 && stillCurrent())
             {
                 _outputShow = expected with { Handle = handle };
