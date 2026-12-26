@@ -401,6 +401,43 @@ internal static partial class Program
             await Shown(deck2);
             Over("song to deck again");
 
+            // The output leaves its own monitor during the deck (the operator picks another one, or the projector's display is gone):
+            // the show must not stay over the windows there, also not after the next looks at it (every 400 ms).
+            var own = System.Windows.Forms.Screen.FromHandle(operatorWindow).DeviceName;
+            var away = _vm.OutputDisplays.First(d => d.Id == A133Screen(output));
+            var before = A128Read(screen);
+            async Task<(long Last, int Readings)> Topmost(int ms) // when a topmost show window was last seen
+            {
+                long last = -1;
+                int readings = 0;
+                for (var time = System.Diagnostics.Stopwatch.StartNew(); time.ElapsedMilliseconds < ms; readings++) { if (A133TopmostShows() > 0) last = time.ElapsedMilliseconds; await Task.Delay(20); }
+                return (last, readings);
+            }
+            _vm.SelectedOutputDisplay = _vm.OutputDisplays.First(d => d.Id == own);
+            var (topmost, count) = await Topmost(2500);
+            A133(topmost < 400, $"the output moved to the operator's monitor during a deck: a topmost show window was last seen at {topmost} ms of 2500 ({count} readings); {A133State()}");
+            Log("A133", $"NOTE there: status \"{_vm.StatusText}\"; the audience's monitor differs {A128Changed(A128Read(screen), before):P1} from before; its windows, top first: {WindowsOver(screen)}; the operator's monitor: {WindowsOver(System.Windows.Forms.Screen.FromHandle(operatorWindow).Bounds)}");
+            nint moved = A133Show()!.Handle;
+            // Windows moves the windows of a display that is gone to one that is left; here the show is moved there by hand.
+            var there = A128Place(output);
+            Axicultus.Interop.DesktopPixels.Place(moved, there.Left, there.Top, there.Width, there.Height);
+            (topmost, count) = await Topmost(1500);
+            A133(topmost < 0 && A133IsOver(A133Output(), moved), $"the show moved there too: it lies under the output window and is not topmost ({count} readings); {A133State()}");
+            _vm.SelectedOutputDisplay = away;
+            (topmost, count) = await Topmost(1500);
+            A133(topmost < 400 && A133IsOver(A133Output(), operatorWindow), $"only the output is back: the show on the operator's monitor is not raised, last topmost at {topmost} ms; status \"{_vm.StatusText}\"; {A133State()}");
+            Axicultus.Interop.DesktopPixels.Place(moved, screen.Left, screen.Top, screen.Width, screen.Height);
+            await Idle(1500);
+            Over("the show is back on the output's monitor too");
+            A133(A128Place(output) == screen && SamePicture(A128Read(screen), before), $"the same slide is seen there ({A128Changed(A128Read(screen), before):P1} differs, output at {A128Place(output)})");
+            _vm.SelectedOutputDisplay = _vm.OutputDisplays.First(d => d.Id == own);
+            await Idle(1500);
+            seen = await A133Watch(screen, () => { _vm.SelectedOutputDisplay = away; return Task.CompletedTask; }, 1500);
+            Over("there and back again");
+            int up = seen.FindLastIndex(s => !s.ShowOver) + 1;
+            A133(up < seen.Count && !seen.Any(s => Green(s.Pixels) > 0.5), $"there and back again: the show is on top from {(up < seen.Count ? seen[up].At : -1)} ms, no bare background");
+            Keyboard("there and back again", seen);
+
             // Until the next deck's show is up its slide is seen in the output window: not the old deck again, no bare background.
             File.Copy(files[0], deck.ContentPath!, true); // (it holds the second deck since it was saved above)
             File.SetLastWriteTimeUtc(deck.ContentPath!, DateTime.UtcNow);
@@ -423,8 +460,30 @@ internal static partial class Program
             A133(!OfficeLib.PowerPoint.IsTopMostWindow(handle) && A133TopmostShows() == 0, $"the show ended: topmost PowerPoint show windows left {A133TopmostShows()}");
             if (OutputWin() is not null && _vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1500);
 
+            // From the send to the show on top: with the output window open (after a song), and with one that this send opens.
+            settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, false);
+            foreach (bool open in new[] { true, false })
+            {
+                var times = new List<long>();
+                for (int i = 0; i < 4; i++)
+                {
+                    if (open) { await Select(song); await Exec("GoLiveCommand", null, 1500); }
+                    await Select(deck2);
+                    var time = System.Diagnostics.Stopwatch.StartNew();
+                    Command("GoLiveCommand")!.Execute(null);
+                    while (time.ElapsedMilliseconds < 15000 && !(A133Show() is { Handle: not 0 } on && A133IsOver(on.Handle, A133Output()) && OfficeLib.PowerPoint.IsTopMostWindow(on.Handle))) await Task.Delay(5);
+                    times.Add(time.ElapsedMilliseconds);
+                    await Idle(1500);
+                    if (open) continue;
+                    await Exec("StopLiveCommand", null, 3000);
+                    if (OutputWin() is not null && _vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1500);
+                }
+                if (open) await Exec("StopLiveCommand", null, 3000);
+                if (OutputWin() is not null && _vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1500);
+                A133(times.Max() < 15000, $"from the send to the show on top, output window {(open ? "open" : "opened by it")}: {string.Join(", ", times)} ms");
+            }
+
             // 1.5: the output on the operator's own monitor: not topmost.
-            var own = System.Windows.Forms.Screen.FromHandle(operatorWindow).DeviceName;
             _vm.SelectedOutputDisplay = _vm.OutputDisplays.First(d => d.Id == own);
             await Exec("GoLiveCommand", null, 500);
             await Shown(deck2);
@@ -441,6 +500,8 @@ internal static partial class Program
             _vm.LoadQueue(queue);
         }
     }
+
+    private static string A133Screen(OutputWindow output) => System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(output).Handle).DeviceName;
 
     private static int A133TopmostShows()
     {

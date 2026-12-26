@@ -62,7 +62,9 @@ internal static partial class Program
         Ctx("a133after");
         int before = A133TopmostShows();
         // (the harness never runs the app's own start, which would open the real profile)
+        var watch = Stopwatch.StartNew();
         typeof(App).GetMethod("LowerLeftoverSlideShows", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, null);
+        Log("A133", $"NOTE the start-up lowering took {watch.ElapsedMilliseconds} ms");
         await Idle(1000);
         A133(before == 1 && A133TopmostShows() == 0, $"after a killed run: topmost show windows {before}, after the app's start-up lowering {A133TopmostShows()}");
     }

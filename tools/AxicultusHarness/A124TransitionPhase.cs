@@ -28,7 +28,7 @@ internal static partial class Program
 
     private static void A124(bool pass, string what) => Log("A124", (pass ? "PASS " : "FAIL ") + what);
 
-    private sealed record ScreenLine(long At, Color[] Pixels, string Window);
+    private sealed record ScreenLine(long At, Color[] Pixels, string Window, nint Handle);
 
     // One row of pixels at half the height of the output's screen; or, for a real slide, a column at a third of its width,
     // which crosses every line of a song (the row can lie between two lines, where all slides look the same).
@@ -39,8 +39,9 @@ internal static partial class Program
         using var line = column ? new Bitmap(1, screen.Height) : new Bitmap(screen.Width, 1);
         using (var graphics = Graphics.FromImage(line)) graphics.CopyFromScreen(screen.Left + (column ? screen.Width / 3 : 0), screen.Top + (column ? 0 : screen.Height / 2), 0, 0, line.Size);
         var kind = new StringBuilder(100);
-        GetClassName(WindowFromPoint(new System.Drawing.Point(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2)), kind, kind.Capacity);
-        return new ScreenLine(at, [.. Enumerable.Range(0, Math.Max(line.Width, line.Height) / step).Select(i => i * step + step / 2).Select(i => column ? line.GetPixel(0, i) : line.GetPixel(i, 0))], kind.ToString().Split('[')[0]);
+        var front = WindowFromPoint(new System.Drawing.Point(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2));
+        GetClassName(front, kind, kind.Capacity);
+        return new ScreenLine(at, [.. Enumerable.Range(0, Math.Max(line.Width, line.Height) / step).Select(i => i * step + step / 2).Select(i => column ? line.GetPixel(0, i) : line.GetPixel(i, 0))], kind.ToString().Split('[')[0], front);
     }
 
     // The screen from just before the change until ms after it. The change runs on the UI thread, the reading beside it.
@@ -279,6 +280,7 @@ internal static partial class Program
                 Ctx(with + what);
                 async Task<Color[]> Own() => await A133Own(() => ReadScreenLine(screen, Stopwatch.StartNew(), column: true).Pixels);
                 var ownFirst = own ? await Own() : [];
+                nint outputWindow = A133Output();
                 var taken = new List<string>();
                 void Take(object? sender, EventArgs e) => taken.Add((output.Scene.FindName("FadeLayer") as System.Windows.Controls.Decorator)?.Child?.GetType().Name ?? "none");
                 var view = (OutputWindowViewModel)output.DataContext;
@@ -289,7 +291,7 @@ internal static partial class Program
                 var ownLast = own ? await Own() : [];
                 static bool Out(byte v, byte a, byte b) => v < Math.Min(a, b) - 24 || v > Math.Max(a, b) + 24;
                 static double Beside(ScreenLine l, Color[] first, Color[] last) => l.Pixels.Where((p, i) => Out(p.R, first[i].R, last[i].R) || Out(p.G, first[i].G, last[i].G) || Out(p.B, first[i].B, last[i].B)).Count() / (double)first.Length;
-                double Outside(ScreenLine l) => own && (l.Window == "HwndWrapper" || lines[Math.Max(0, lines.IndexOf(l) - 1)].Window == "HwndWrapper") ? Math.Min(Beside(l, first, last), Beside(l, ownFirst, ownLast)) : Beside(l, first, last);
+                double Outside(ScreenLine l) => own && (l.Handle == outputWindow || lines[Math.Max(0, lines.IndexOf(l) - 1)].Handle == outputWindow) ? Math.Min(Beside(l, first, last), Beside(l, ownFirst, ownLast)) : Beside(l, first, last);
                 var windows = new List<string>();
                 string frames = string.Join(" ", taken.Distinct());
                 foreach (var line in lines) if (windows.Count == 0 || !windows[^1].EndsWith(line.Window, StringComparison.Ordinal)) windows.Add($"{line.At}:{line.Window}");
