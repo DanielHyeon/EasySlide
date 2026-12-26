@@ -230,6 +230,7 @@ public partial class MainViewModelTests
         await Task.Delay(100);
         rig.Vm.IsShowRunning.Should().BeTrue();
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready, "it was taken down, and the selected row is ready again (a128: not on the screen)");
+        rig.Playback.Current.SentFor.Should().BeNull();
         rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
         rig.Vm.Session.Current.CurrentLyricsPageIndex.Should().Be(1);
 
@@ -539,4 +540,50 @@ public partial class MainViewModelTests
         MainWindow.KeepsItsEscape(new System.Windows.Controls.Button()).Should().BeFalse();
         MainWindow.KeepsItsEscape(null).Should().BeFalse();
     });
+
+    // Join review J1: loaded again while it was paused in the output monitor's player, the live clip kept the player, and nobody took
+    // the player's window down: its picture lay over the next song or deck.
+    [Theory]
+    [InlineData("nothing", LiveItemKinds.Song)]
+    [InlineData("go live again", LiveItemKinds.Song)]
+    [InlineData("go live again", LiveItemKinds.PowerPoint)]
+    [InlineData("refresh output", LiveItemKinds.Song)]
+    [InlineData("refresh output", LiveItemKinds.PowerPoint)]
+    [InlineData("output play button", LiveItemKinds.Song)]
+    [InlineData("output play button", LiveItemKinds.PowerPoint)]
+    public async Task ALiveClipPausedInTheOutputPlayer_LoadedAgain_ThePlayerIsDownForTheNextItem(string by, string nextKind)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var clip = AddClip(rig, folder);
+        var next = rig.Song;
+        if (nextKind == LiveItemKinds.PowerPoint)
+        {
+            string deck = Path.Combine(folder.Root, "deck.pptx");
+            File.WriteAllText(deck, "deck");
+            next = new LiveQueueItem("deck", "Deck", LiveItemKinds.PowerPoint) { ContentPath = deck };
+        }
+        rig.Vm.LoadQueue([next, clip]);
+        await GoLiveAsync(rig, clip);
+        Play(rig, clip, "player");
+        rig.Vm.Media.PlayPauseCommand.Execute(null);
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused);
+        rig.Player.Holds.Should().BeTrue();
+
+        switch (by)
+        {
+            case "go live again": await rig.Vm.GoLiveCommand.ExecuteAsync(null); break;
+            case "refresh output": rig.Vm.RefreshOutputCommand.Execute(null); break;
+            case "output play button":
+                rig.Vm.PlayOutputMediaCommand.Execute(null);
+                rig.Vm.PlayOutputMediaCommand.Execute(null);
+                break;
+        }
+        rig.Player.Holds.Should().Be(rig.Vm.Media.PlayerDisplay is not null, "the app knows where the clip is");
+
+        await rig.Vm.PreviousOutputItemCommand.ExecuteAsync(null);
+        rig.Vm.Session.Current.CurrentItemId.Should().Be(next.Id);
+        rig.Player.Holds.Should().BeFalse("its topmost window hides only when it is unloaded");
+        rig.Vm.IsVideoOnScreen.Should().BeFalse();
+    }
 }

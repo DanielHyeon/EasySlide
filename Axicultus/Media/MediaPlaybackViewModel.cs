@@ -20,7 +20,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public string FileSource => FileOf(Source);
     private static string FileOf(string source) => source.StartsWith("<<", StringComparison.Ordinal) ? string.Empty : source;
     /// <summary>a128: the clip of the selected row, while the live row's video that stands still keeps the player. The media page is
-    /// about this clip then, and its play button loads it. Its length is not known before that.</summary>
+    /// about this clip then, and its play button loads it. The same while that video is set aside. Its length is not known before that.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PageSource), nameof(PageStatusText), nameof(PagePositionText), nameof(PageDurationText))]
     [NotifyCanExecuteChangedFor(nameof(FastForwardCommand), nameof(FastReverseCommand))]
@@ -72,8 +72,9 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     /// <summary>a116: a sound file is loaded (it plays with no picture, in whatever backend).</summary>
     internal bool HasSoundFile => HasFilePlayback && _playback.Current.MediaType == "Audio";
     internal bool IsPlayingOrPaused => _playback.Current.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused;
-    /// <summary>a128: a video that was sent or played for its own row.</summary>
-    internal bool HasSentVideo => HasFilePlayback && _playback.Current is { IsVideoFile: true, SentFor: not null };
+    /// <summary>a128: a video that was sent or played for its own row, in the output window.</summary>
+    internal bool HasSentVideo => HasFilePlayback && _playback.Current is { IsVideoFile: true, SentFor: not null, PlayerDisplay: null };
+    internal string? SentFor => _playback.Current.SentFor;
     internal bool IsSetAside(string liveItemId) => HasFilePlayback && _playback.Current.IsSetAside(liveItemId);
     /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in.</summary>
     internal event EventHandler? PlayRefused;

@@ -409,40 +409,6 @@ public partial class MainViewModelTests
         render.Requests.Should().HaveCount(asked);
     }
 
-    // A clip that was played and stopped is taken down when a deck (or any row that does not play it) goes live: its still
-    // picture, or the player's black, would lie over the slide.
-    [Theory]
-    [InlineData(LiveItemKinds.PowerPoint, true)]
-    [InlineData(LiveItemKinds.PowerPoint, false)]
-    [InlineData(LiveItemKinds.Song, true)]
-    [InlineData(LiveItemKinds.Song, false)]
-    public async Task GoLive_AfterAStoppedClip_TheClipIsNotInTheAudiencesWindow(string kind, bool closeOutput)
-    {
-        using var folder = TempSettingsFolder.Create();
-        var (rig, next) = StoppedMediaRig(folder, kind);
-        using var sut = rig.Vm;
-        string file = Path.Combine(folder.Root, "clip.mp4");
-        File.WriteAllText(file, "clip");
-        var clip = new LiveQueueItem("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file };
-        sut.LoadQueue([clip, next]);
-        sut.SelectedItem = clip;
-        sut.CopyPreviewToOutputCommand.Execute(null);
-        sut.SelectedItem = next;
-        sut.PlayOutputMediaCommand.Execute(null);
-        rig.Window.Sounding.Should().BeTrue();
-        sut.Media.StopCommand.Execute(null);
-        rig.Window.Holds.Should().BeTrue("its still picture is seen");
-        if (closeOutput) await sut.CloseOutputCommand.ExecuteAsync(null);
-
-        await sut.GoLiveCommand.ExecuteAsync(null);
-
-        rig.Output.Current.IsOpen.Should().BeTrue();
-        // (it may still be loaded, hidden: what a real window shows is held by OutputWindowSelectedMediaTests,
-        // AStoppedClipOfTheOutputPanel_DoesNotCoverTheRowThatStartsTheShow)
-        sut.IsVideoOnScreen.Should().BeFalse("it would lie over the live item");
-        rig.Window.Sounding.Should().BeFalse();
-    }
-
     // The deck of a selected row is drawn slowly: the row went live before, so the paused clip was set aside meanwhile.
     [Fact]
     public async Task ARowSentBeforeItsDeckWasDrawn_LeavesThePausedClipSetAside()
@@ -483,11 +449,14 @@ public partial class MainViewModelTests
         using var sut = rig.Vm;
         string file = Path.Combine(folder.Root, "clip.mp4");
         File.WriteAllText(file, "clip");
-        sut.LoadQueue([new("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file }, rig.Mp3, rig.Song]);
+        sut.LoadQueue([new("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file }, rig.Mp3, rig.Song, new("other", "other.mp4", LiveItemKinds.Media) { ContentPath = file + "2" }]);
         sut.SelectedItem = sut.Queue[0];
         await sut.GoLiveCommand.ExecuteAsync(null);
         if (played) { sut.Media.PlayPauseCommand.Execute(null); sut.Media.StopCommand.Execute(null); }
         rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeFalse("a video is not the sound keys'");
+        sut.SelectedItem = sut.Queue[3];
+        sut.Media.Waiting.Should().NotBeNull();
+        rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeFalse("nor is one that waits");
 
         sut.SelectedItem = rig.Mp3;
         rig.Window.Sounding.Should().BeFalse();

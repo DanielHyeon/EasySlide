@@ -19,6 +19,6 @@ a129의 측정(2026-12-26)에서 본 동작이다. 사용자가 의도한 동작
 ## Impact
 
 - 코드: `Axicultus/Shell/MainViewModel.cs`(송출 장면에 제목을 넘기는 곳), `Axicultus/Rendering/OutputRenderer.cs`. (a131부터는 `Axicultus/Shell/OutputWindowViewModel.cs`의 `ApplyGapLogo` 한 곳이다.)
-- 바뀌지 않는 것: 운영자 화면에 보이는 항목 제목, a116의 키 표(`MediaKeys.cs`), 재생/일시 정지/정지/음소거, a128의 규칙(동영상은 재생 중이거나 그 줄이 송출 중일 때만 보인다), a124와 a127의 전환, 설정 키, "패널에 제목 표시".
+- 바뀌지 않는 것: 운영자 화면에 보이는 항목 제목, a116의 키 표(`Axicultus/Input/MediaPlayerKeyMap.cs`), 재생/일시 정지/정지/음소거, a128의 규칙(동영상은 재생 중이거나 그 줄이 송출 중일 때만 보인다), a124와 a127의 전환, 설정 키, "패널에 제목 표시".
 - 회중이 보게 되는 차이: 미디어 항목이 송출 중일 때 가운데의 제목이 없다. 배경이나 영상만 보인다.
 - a129(`fix/a129-go-live-on-a-deck-shows-its-slide`) 위에서 만든다. a129가 리뷰 뒤에 바뀌면 그 위로 다시 올린다. a128과 같은 파일을 건드릴 수 있다.

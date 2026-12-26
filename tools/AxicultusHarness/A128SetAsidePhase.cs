@@ -168,6 +168,49 @@ internal static partial class Program
                             await Task.Delay(300);
                         }
 
+                        if (paused)
+                        {
+                            bool Clip() { var now = A128Read(screen); return now.Count(p => (p >> 8 & 255) < 80 && Math.Max(p >> 16, p & 255) > 170) > now.Length / 2; }
+                            bool PlayerSeen() => System.Windows.Application.Current.Windows.Cast<System.Windows.Window>().Any(w => w.Title == "Axicultus Media Output" && w.IsVisible);
+
+                            // Paused in the output monitor's own player and sent again: that player's window is down for the next item (J1).
+                            await Send(video);
+                            await Exec("PlaySelectedWorshipMediaOnOutputCommand", null, 1500);
+                            _vm.Media.PlayPauseCommand.Execute(null);
+                            await Task.Delay(300);
+                            A128(PlayerSeen() && Clip() && _vm.Media.State == MediaPlaybackState.Paused, $"{with}paused in the output monitor's player: its window {(PlayerSeen() ? "is seen" : "is not seen")}, {_vm.Media.State}");
+                            await Exec("GoLiveCommand", null, 700);
+                            await Exec(other == deck ? "NextOutputItemCommand" : "PreviousOutputItemCommand", null, 300);
+                            await Arrived(other);
+                            Alone("paused in the output monitor's player, sent again, the next item");
+                            A128(!PlayerSeen(), $"{with}the player's window is down");
+
+                            // It plays on over a notice and stands still there when it is paused (J2).
+                            await Send(video);
+                            _vm.Media.PlayPauseCommand.Execute(null);
+                            await Task.Delay(1200);
+                            _vm.PublishNotice("a128 notice");
+                            await Task.Delay(700);
+                            bool over = Clip();
+                            _vm.TryHandleMediaKey(Key.Space, false, false, false);
+                            await Task.Delay(700);
+                            A128(over && Clip() && _vm.Media.State == MediaPlaybackState.Paused && _vm.IsVideoOnScreen, $"{with}playing over a notice: the clip's picture {(over ? "stands" : "does not stand")} there, paused {(Clip() ? "still there" : "gone")}, {_vm.Media.State}");
+                            await GoesOn("paused over a notice", element.Position.TotalSeconds);
+
+                            // Another video selected while it stands still, and the output on the next item: play is the selected one's (J3).
+                            await Held();
+                            await Select(video2);
+                            await Exec(other == deck ? "NextOutputItemCommand" : "PreviousOutputItemCommand", null, 300);
+                            await Arrived(other);
+                            Alone("another video selected, then the next item");
+                            _vm.Media.PagePlayCommand.Execute(null);
+                            await Task.Delay(1800);
+                            A128(_vm.Media.State == MediaPlaybackState.Playing && _vm.Media.Source == other2 && Clip(), $"{with}the page's play button then: {_vm.Media.State} {Path.GetFileName(_vm.Media.Source)} at {element.Position.TotalSeconds:F2} s");
+                            _vm.Media.StopCommand.Execute(null);
+                            await Task.Delay(300);
+                            Alone("the played video stopped");
+                        }
+
                         // The output's own keys: there and back; for the song on through the deck too.
                         held = await Held();
                         string there = other == deck ? "NextOutputItemCommand" : "PreviousOutputItemCommand", back = other == deck ? "PreviousOutputItemCommand" : "NextOutputItemCommand";

@@ -1253,6 +1253,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _session.SessionChanged += (_, e) =>
         {
+            SettleSentVideo();
             ApplyLiveSnapshot(e.Snapshot);
             SyncOnAirMark();
         };
@@ -1270,6 +1271,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsQueueEmpty = Queue.Count == 0;
             // A replacing load clears first and then adds; it checks once at its end.
             if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove) EndShowIfQueueEmpty();
+            if (!_replacingQueue) SettleSentVideo();
             OnPropertyChanged(nameof(CanAddWorshipListSongsToUsages));
             OnPropertyChanged(nameof(NextStripHeading));
             // 큐가 비거나 차면 "전체 비우기" 가능 여부가 바뀌므로 명령 활성 상태를 갱신(생성 도중엔 명령이 아직 null 일 수 있어 가드).
@@ -1556,11 +1558,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     internal bool IsVideoOnScreen => Media.IsOutputPlayerOverSlides
         || (_output.Current.IsOpen && _session.Current.PptPath is null && !IsOutputBlackActive && !IsOutputHideActive
-            && Media.HasFilePlayback && !Media.HasSoundFile && ((Media.IsPlayingOrPaused && !IsPausedClipSetAside) || IsLiveItemsOwnClip));
+            && Media.HasFilePlayback && !Media.HasSoundFile && ((Media.IsPlayingOrPaused && !IsClipSetAside) || IsLiveItemsOwnClip));
 
-    // a128: another row went live while the clip was paused. It is hidden and silent until its row is live again, and until then
-    // it is treated as a stopped one.
-    private bool IsPausedClipSetAside => Media.State == MediaPlaybackState.Paused && Media.IsSetAside(_session.Current.CurrentItemId);
+    // a128: another item went live while the sent video stood still. It is hidden and silent until its row is live again. (One
+    // that plays is never set aside: SettleSentVideo.)
+    private bool IsClipSetAside => Media.IsSetAside(_session.Current.CurrentItemId);
 
     // a116: the keys Space, Enter, S and M typed in one of our own windows.
     internal bool TryHandleMediaKey(System.Windows.Input.Key key, bool hasModifiers, bool isTextInputFocused, bool isButtonFocused)
@@ -2028,6 +2030,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         EndShowIfQueueEmpty();
+        SettleSentVideo();
         FollowOutputRowIntoLoadedList();
         StatusText = Queue.Count == 0 ? UiText.Get("MainViewModel", "NothingToShow") : UiText.Format("MainViewModel", "ItemsLoaded", Queue.Count);
         RefreshPowerPointLimitState(updateStatus: true);
@@ -6209,7 +6212,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             if (Media.IsOutputPlayerVisible) return;
-            LoadSelectedMedia(item is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } mediaPath } ? GetItemMediaRequest(item, mediaPath) : null);
+            LoadSelectedMedia(ClipOf(item));
         }
         catch (Exception ex)
         {
@@ -6217,16 +6220,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private MediaPlaybackRequest? ClipOf(LiveQueueItem? item)
+        => item is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path } ? GetItemMediaRequest(item, path) : null;
+
+    private MediaPlaybackRequest? UnlessLoaded(MediaPlaybackRequest? clip)
+        => string.Equals(clip?.Source, Media.Source, StringComparison.OrdinalIgnoreCase) ? null : clip;
+
+    // a128: another item is live, or the list changed: what that means for the video that was sent.
+    private void SettleSentVideo()
+    {
+        if (Media.State == MediaPlaybackState.Playing)
+        {
+            // (it plays on over another live item: it is that moment's clip, not its own row's. Paused then, it stands there)
+            if (IsClipSetAside) Media.MarkSent(null);
+        }
+        else if (!IsClipSetAside)
+        {
+            if (Media.State == MediaPlaybackState.Paused) Media.Waiting = null; // (back on its row: the page is its own again)
+        }
+        // It waits for its row. When the list does not have that row (any more), it is let go, and its file with it.
+        else if (!Queue.Any(row => row.Id == Media.SentFor)) Media.Unload();
+        else Media.Waiting ??= UnlessLoaded(ClipOf(PreviewItem));
+    }
+
     // selected: the clip of the row or file that is selected; null for one that has none.
     private void LoadSelectedMedia(MediaPlaybackRequest? selected)
     {
         // a128: a selection alone never takes a video from the row it was sent for, whether that row is live or comes back later.
         // There is one player: only while the video is set aside does another clip that is selected get it (its length is read).
-        bool sentVideoStays = IsShowRunning && Media.HasSentVideo && (selected is null || !Media.IsSetAside(_session.Current.CurrentItemId));
-        Media.Waiting = sentVideoStays && !Media.IsPlayingOrPaused && !string.Equals(selected?.Source, Media.Source, StringComparison.OrdinalIgnoreCase) ? selected : null;
+        bool sentVideoStays = IsShowRunning && Media.HasSentVideo && (selected is null || !IsClipSetAside);
+        Media.Waiting = Media.IsPlayingOrPaused ? null : UnlessLoaded(selected); // (loaded below, it waits no more)
         // FrmMain drives its media player from the live item, never from the list selection: media or a
         // camera that is playing or paused stays on screen when another row is selected.
-        if (sentVideoStays || (Media.IsPlayingOrPaused && !IsPausedClipSetAside)) return;
+        if (sentVideoStays || (Media.IsPlayingOrPaused && !IsClipSetAside)) return;
         if (selected is not null) Media.Load(selected);
         // 다른 종류 항목으로 넘어가면 직전 미디어를 완전히 내린다 — PPT.Clear 와 대칭.
         // Stop(정지 후 첫 프레임 잔류)이 아니라 Unload 라야 출력 창에서 영상이 사라지고
@@ -7609,8 +7635,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 && Media.HasFilePlayback && !Media.HasSoundFile && !IsLiveItemsOwnClip) Media.Unload();
             else LoadSelectedMediaAgain();
             if (Media.State == MediaPlaybackState.Playing && OutputItem is { } live) MarkSentMedia(live);
-            // (played over another live row it is that moment's clip, not its own row's: paused then, it stands there)
-            if (Media.State == MediaPlaybackState.Playing && Media.IsSetAside(_session.Current.CurrentItemId)) Media.MarkSent(null);
+            if (Media.State == MediaPlaybackState.Playing) SettleSentVideo();
             // Whichever button or key started it: a sound file shows nothing else of itself.
             if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile)
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));
@@ -7649,6 +7674,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (Media.IsOutputPlayerVisible) Media.Unload();
         else if (Media is { HasFilePlayback: true, IsPlayingOrPaused: true }) Media.StopCommand.Execute(null);
+    }
+
+    // a128: after the show no row is waited for: the sent video is let go, and the selected row is loaded as before the show.
+    private void LoadSelectedMediaAfterTheShow()
+    {
+        if (Media.HasSentVideo) Media.Unload();
+        else Media.MarkSent(null);
+        LoadSelectedMediaAgain();
     }
 
     /// <summary>확장자로 오디오/비디오를 추정(미디어 요청 MediaType).</summary>
@@ -7749,7 +7782,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         finally { _endingShow = false; }
 
         _output.Close();
-        LoadSelectedMediaAgain();
+        LoadSelectedMediaAfterTheShow();
         SetLiveItemId(null);
         OutputItem = null;
         _listLoadedDuringShow = false; // the panel is emptied; a list loaded during the show has nothing to follow
@@ -8325,7 +8358,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             NotifyCommandStates();
         }
         finally { _endingShow = false; }
-        LoadSelectedMediaAgain(); // (the transport was the live item's until now)
+        LoadSelectedMediaAfterTheShow(); // (the transport was the live item's until now)
         _ = SettleKeptOutputPanelAsync(); // not awaited: the live commands are back at once while the deck is drawn
     }
 
@@ -8937,7 +8970,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (projection is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path })
             Media.Load(GetItemMediaRequest(projection, path));
-        else if (Media.PlayerDisplay is not null || Media.State == MediaPlaybackState.Playing || !Media.HasSentVideo)
+        else if (Media.State == MediaPlaybackState.Playing || !Media.HasSentVideo)
             Media.Unload();
     }
 

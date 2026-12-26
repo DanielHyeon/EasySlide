@@ -3,7 +3,7 @@
 - [x] 1.1 Measure first, in the full app on the isolated copy (WPF harness, the audience's screen): a song on the output, nothing playing; select a video row, an mp3 row and a camera row without playing. Read the audience's screen before and after. Also: under Black, under Clear, with the output off, with the display panel on and off, with a PowerPoint item live. Say what `MainViewModel.ApplySelectedItemContentAsync` (about line 5880) loads into the output window's player and why (history: which change put it there; does a126 or the play path depend on the early load). Read what Axicultuss does for the same steps. Report the facts before the fix.
 - [x] 1.2 Selecting a media row alone changes nothing on the audience's screen. Tests seen failing first.
 - [x] 1.3 Playing the selected clip shows it as before; the start is not slower than before (measure against main with a126's way of measuring if its probe is usable; otherwise your own, median of 10).
-- [x] 1.4 A clip that plays or is paused keeps going when another row is selected, as before. The key table of a116 is unchanged (`MediaKeys.cs` untouched).
+- [x] 1.4 A clip that plays or is paused keeps going when another row is selected, as before. The key table of a116 is unchanged (`Axicultus/Input/MediaPlayerKeyMap.cs` untouched).
 - [x] 2.1 Whole Axicultus.Tests suite; Debug and Release 0 errors.
 - [x] 2.2 WPF harness on an isolated copy (lock held): a phase `a128` that reads the audience's screen for the scenarios of the spec; `liveview` compared with main's lines.
 - [ ] 2.3 One independent review of the net change. (Done once on e0b83eb0; the fixes after it are not reviewed.)
@@ -14,11 +14,11 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 
 - The fault shows in the full app on unchanged code: a selected video row turns the audience's screen black (90 % with the display panel, 100 % without), also over a PowerPoint show (73 %), after Black or Clear is taken off, with the output window open and no show, and after F11 when the next row is a video. An mp3 row and a camera row change nothing.
 - Cause: `ApplySelectedItemContentAsync` loads the selected clip into the output window's player (since 7e4b8b2f, for the preview's play button), and a loaded player that has not played draws black.
-- Fix: the clip is still loaded at the selection. ONE rule (`OutputWindow.UpdateClipShown`): the clip is visible only (a) while it plays or is paused, or (b) while the row it was sent or played for is the live item. The loaded clip carries that row (`MediaPlaybackSnapshot.SentFor`, set by `MainViewModel.MarkSentMedia`). Axicultuss loads only its preview at a selection.
+- Fix: the clip is still loaded at the selection. ONE rule (`OutputWindow.UpdateClipShown`): the clip is visible only (a) while it plays, or is paused where it was played without its row being live (since the join: a paused video of another row is hidden), or (b) while the row it was sent or played for is the live item. The loaded clip carries that row (`MediaPlaybackSnapshot.SentFor`, set by `MainViewModel.MarkSentMedia`). Axicultuss loads only its preview at a selection.
 - Review of e0b83eb0: FIX FIRST. Findings 1, 2, 4 and 6 are closed by the rule, 7 by tests; 5 (a row sent under Black or Clear) stays as on main.
 - (The start figures of the first fix are void: see "After the re-review".)
 - d9bb34e1 of a124 (no test starts a real drag) is cherry-picked here: a run of the suite hung in a real drag on 2026-12-26.
-- Open: 2.3 and 2.4. Known limit, as on main: a live media row whose clip was stopped loses its last picture when another row is selected, because there is one player. A question for the user.
+- Open: 2.3 and 2.4.
 
 ## After the re-review of 221693dc (2026-12-26)
 - Finding A (new against main): a video that was loaded and hidden sometimes failed at its first play (2 to 4 of 120). It is a fault of WPF's player: a program of 60 lines without our code shows it. A hidden element is not drawn, so its player has never been drawn when play comes.
@@ -31,7 +31,7 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 
 ### Behaviour changes
 - With the output open and no show, a clip that ends or is stopped gives way to the empty scene (main kept its last picture); a pause keeps the picture.
-- A live clip that is unplayed or stopped, and another clip is selected: the live row's title or background shows (main: black).
+- A live clip that is unplayed or stopped, and another row is selected: it stays (main: black for another clip, the background for a song).
 - A clip stopped over a live song: the media page shows the selected clip as ready (main: no media until the row is selected again).
 - A clip that was played and stopped stays open while the output is on another row: its still picture is there again when the output comes back, and it plays from the start (main: the same picture, but it also covered the other row).
 - The file is not held open after the selection: if it goes away before play, play fails (main still plays).
@@ -43,15 +43,20 @@ Branch `fix/a128-video-row-select-keeps-live-output`, from main 019bba75.
 - Finding D: `SetSeen` closed a stopped clip when the output left its row, and an opened, unplayed player is black. A clip played since it was opened (`_played`) is not closed any more. Played while it is hidden, it is opened again.
 - Kept open, hidden, shown again and played: 0 of 360 failed, none late, none without its still picture, the song never covered (phase `a128f`, path `kept`).
 - Found on the way: a second refresh made the still picture black, because the first one left the clip `Ready`. It stays `Stopped` now.
-- Joined with a131 as it is, D's steps give black again: `FollowLiveItemMedia` unloads the stopped clip there, and the selected row is loaded anew. Take a128's condition (without `Stopped`): the rule of `UpdateClipShown` already keeps a stopped clip off another row (`AStoppedClipOfTheOutputPanel_DoesNotCoverTheRowThatStartsTheShow`).
+- Joined with a131 as it is, D's steps give black again: `FollowLiveItemMedia` unloads the stopped clip there, and the selected row is loaded anew. The join therefore looks at a stopped video too, and sets it aside instead (`FollowLiveItemMedia`, below); the rule of `UpdateClipShown` keeps a stopped clip off another row (`AStoppedClipOfTheOutputPanel_DoesNotCoverTheRowThatStartsTheShow`).
 
 ## Joined with a131 (2026-12-26, branch `feat/a128-a131-join`)
-- A sent video that is stopped or paused is SET ASIDE while another row is live: hidden, silent, kept loaded (`MediaPlaybackSnapshot.IsSetAside`, `OutputWindow.UpdateClipShown`, `FollowLiveItemMedia`). `IsVideoOnScreen` is false then, so the key table of a116 gives the rows without a video. `MediaKeys.cs` is untouched.
-- Let go, stopped and paused alike, once set aside: another row than the video is selected; another video or sound row goes live; F11 (it selects the next row); the selected deck is drawn again after its file was saved.
-- Only for a stopped clip: selecting any other row while its own row is live lets it go at once, as on main. A paused one stays.
+- A sent video that is stopped or paused is SET ASIDE while another row is live: hidden, silent, kept loaded (`MediaPlaybackSnapshot.IsSetAside`, `OutputWindow.UpdateClipShown`, `FollowLiveItemMedia`). `IsVideoOnScreen` is false then, so the key table of a116 gives the rows without a video. `Axicultus/Input/MediaPlayerKeyMap.cs` is untouched (and so is `MediaKeys.cs`, the table of Axicultuss).
+- A selection alone never takes a sent video away while the show runs (`LoadSelectedMedia`): not played, stopped or paused, on its live row or set aside. Exception: set aside, another media row or media file that is selected THEN gets the player, so that its length is read and its play starts as fast as before.
+- Another clip selected while the sent video stands still on its live row waits (`MediaPlaybackViewModel.Waiting`): the media page names it with the length 00:00, the page's play and restart buttons load and play it, and Ctrl+M does so for a sound. Rewind and fast forward are off meanwhile: they would move the picture on the audience's screen. Space and Enter stay the live video's.
+- While it is paused or plays on its live row, the page and its play button stay the live video's, as on main. Once it is set aside, the clip that is selected waits and the page is that one's; back on its row the page is its own again.
+- Let go: another media row goes live or another clip is played; another media row or file is selected or previewed while it is set aside (also by F11 when the next row is one); the page's stop button while it is set aside paused; its row is not in the list (removed, another list opened, or it was sent from outside the list) and another item is live; the end of the show or the output window closed. After the show the selected row is loaded as on main.
+- A video that was played and is set aside keeps its file open until it is let go: nobody can write over the file meanwhile. There is no timer.
 - A sound file and a camera are as on main and as a129 fixed them.
-- A clip played over a live row without being sent stands still when it is paused there, as on main, and is unloaded when another row goes live.
-- The joined net change is not reviewed yet; the whole suite was not run on it.
+- A clip played over a live row without being sent stands still when it is paused there, as on main, and is unloaded when another row goes live. A notice does not take it down, as on main: it lies over the notice until it is stopped. Known, not changed; a question for the user.
+- A video that plays goes on over a notice, and over an item whose own media is the same file, as on main. Paused there it stands still, and Space goes on: from the moment the other item is live it is no longer its row's (`SettleSentVideo`).
+- Paused in the output monitor's own player and sent or refreshed, the live video is loaded anew in the output window, as on main: only that takes the player's window down.
+- Reviewed once (bcdb8fd1, FIX FIRST, J1 to J8); the fixes after it and the selection rule are not reviewed yet. The whole suite was not run on it.
 - Harness: phase `a128j` (song and deck, H.264 and AVI, paused and stopped), `a128p`, `a128f` path `paused`.
 
 ## Join with a124 (done)

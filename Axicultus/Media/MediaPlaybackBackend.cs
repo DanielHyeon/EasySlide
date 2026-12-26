@@ -83,9 +83,10 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         _element.Stop(); // (sent, not played: it opens now)
     }
 
-    internal void FileOpened()
+    // paused: set aside before it was open, it waits with its first picture.
+    internal void FileOpened(bool paused)
     {
-        if (!_seen && _file != null) CloseFile();
+        if (!_seen && _file != null && !paused) CloseFile();
     }
 
     // A closed element opens its next file only when it is told to play or stop. Opened by Source alone and played then, 17 of 240
