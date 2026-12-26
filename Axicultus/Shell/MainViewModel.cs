@@ -6819,19 +6819,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ = EndShowAsync();
         }
 
-        // 출력 창이 열리면 현재 선택된 PPT 를 그 해상도로 다시 렌더한다 — 항목을 먼저 고르고
-        // 출력을 나중에 여는 흐름에서도 송출이 선명하도록(직전 렌더가 미리보기 크기로 남는 문제 해소).
-        // 닫힘은 송출하지 않으므로 갱신 불필요(IsOpen 가드). 같은 해상도 갱신은 렌더 캐시가 흡수.
-        // (트리거는 Open + MoveTo(OnSelectedOutputDisplayChanged) — 둘 다 IsOpen 가드로 안전. MoveTo 시 새 모니터 해상도로 PPT 재렌더.)
-        // 가드는 본문과 동일하게 정규값 Kind 로 매치한다(ApplySelectedItemContentAsync 가 정규값만
-        // 렌더하고 그 외는 PowerPoint.Clear 하므로, 별칭 항목까지 재실행하면 미리보기가 비워짐).
-        if (_output.Current.IsOpen && SelectedItem is { Kind: LiveItemKinds.PowerPoint })
-        {
-            // (a079: at the slide picked in the preview: a send that opens the output went out at the first one)
-            int? picked = PowerPoint.SlideBeingDrawn(SelectedItem.ContentPath)
-                ?? (PowerPoint.SlideNumber > 0 && string.Equals(PowerPoint.LoadedContentPath, SelectedItem.ContentPath, StringComparison.OrdinalIgnoreCase) ? PowerPoint.SlideNumber : null);
-            _ = ApplySelectedItemContentAsync(SelectedItem, picked);
-        }
+        // The output opens or moves: a preview deck that is not drawn, or was saved since, is drawn again. One that is drawn
+        // stays: a send opens the window just before it takes the preview's picture, and a new draw left the audience
+        // without the slide until PowerPoint's own show was up (a129).
+        // (The canonical kind only, as in ApplySelectedItemContentAsync, which clears the preview for any other.)
+        if (_output.Current.IsOpen) RedrawOutdatedPreviewDeck();
+    }
+
+    // The preview's deck is not drawn, or its file was saved or taken away since: it is drawn again, at the slide picked in it
+    // (a079). Until that is done its old picture goes out nowhere (AtPreviewSlide, PrepareOutputPowerPointForPublish).
+    private void RedrawOutdatedPreviewDeck()
+    {
+        if (PreviewItem is not { Kind: LiveItemKinds.PowerPoint, ContentPath: { Length: > 0 } path } deck || PowerPoint.SlideBeingDrawn(path) != null
+            || (PreviewDeckRead && !DeckChangedOnDisk(PowerPoint, path))) return;
+        _ = ApplySelectedItemContentAsync(deck, PreviewDeckRead ? PowerPoint.SlideNumber : null);
     }
 
     // PPT 슬라이드 렌더 크기 결정 — 출력 창 상태와 무관하게 WinForms dump 크기를 유지한다.
@@ -7881,12 +7882,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return Task.CompletedTask;
         }
 
-        if (!_output.Current.IsOpen)
-        {
-            OpenOutput();
-        }
-
-        PublishOutputItemAtPreviewPage(item, MainCommandIds.LiveGo);
+        PublishOutputItemAtPreviewPage(item, MainCommandIds.LiveGo); // (it opens the output)
         return Task.CompletedTask;
     }
 
@@ -8029,6 +8025,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private LiveQueueItem PrepareOutputFromItem(LiveQueueItem item, bool starts, bool fromOrder)
     {
+        RedrawOutdatedPreviewDeck();
         var prepared = AtPreviewSlide(PrepareOutputFromSource(item), starts);
         _outputFromOrder = fromOrder;
         OutputItem = prepared;
@@ -8158,7 +8155,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             || OutputPowerPoint.State != Rendering.PowerPointPreviewState.Ready
             || !string.Equals(OutputPowerPoint.LoadedContentPath, path, StringComparison.OrdinalIgnoreCase)) return false;
 
-        if (OutputDeckChangedOnDisk(path))
+        if (DeckChangedOnDisk(OutputPowerPoint, path))
         {
             int show = _showGeneration;
             if (!await LoadOutputDeckNearAsync(path, OutputPowerPoint.SlideNumber, () => show == _showGeneration && IsOutputDeck(item)).ConfigureAwait(true))
@@ -8171,10 +8168,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private bool OutputDeckChangedOnDisk(string path)
+    private static bool DeckChangedOnDisk(Rendering.PowerPointPreviewViewModel shown, string path)
         => OfficeLib.SlideImageManifest.ReadSource(path) is { } source
-            ? !source.Matches(OutputPowerPoint.LoadedSourceVersion)
-            : OutputPowerPoint.LoadedSourceVersion is not null;
+            ? !source.Matches(shown.LoadedSourceVersion)
+            : shown.LoadedSourceVersion is not null;
 
     private bool IsOutputDeck(LiveQueueItem item)
         => OutputItem is { } output && output.Id == item.Id
@@ -8220,7 +8217,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (OutputItem is not { ContentPath: { Length: > 0 } path } item || !IsPowerPointItem(item)) return;
                 bool holdsDeck = OutputPowerPoint.State == Rendering.PowerPointPreviewState.Ready
                     && string.Equals(OutputPowerPoint.LoadedContentPath, path, StringComparison.OrdinalIgnoreCase);
-                if (!holdsDeck || OutputDeckChangedOnDisk(path))
+                if (!holdsDeck || DeckChangedOnDisk(OutputPowerPoint, path))
                 {
                     int slide = holdsDeck ? OutputPowerPoint.SlideNumber : item.SlideNumber;
                     if (!await LoadOutputDeckNearAsync(path, slide, () => show == _showGeneration && IsOutputDeck(item)).ConfigureAwait(true))
@@ -8847,17 +8844,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (PowerPoint.State == Rendering.PowerPointPreviewState.Ready
-            && string.Equals(PowerPoint.LoadedContentPath, item.ContentPath, StringComparison.OrdinalIgnoreCase))
+        bool previewed = PowerPoint.State == Rendering.PowerPointPreviewState.Ready
+            && string.Equals(PowerPoint.LoadedContentPath, item.ContentPath, StringComparison.OrdinalIgnoreCase);
+        if (previewed && !DeckChangedOnDisk(PowerPoint, item.ContentPath))
         {
             OutputPowerPoint.CopyFrom(PowerPoint);
             EnsurePowerPointThumbnails(OutputPowerPoint, item.ContentPath);
             return;
         }
 
-        var slide = item.SlideNumber <= 0 ? 1 : item.SlideNumber;
+        // Saved since its preview was drawn: read again, at the slide the preview is at (or goes to).
+        var slide = PowerPoint.SlideBeingDrawn(item.ContentPath) ?? (previewed ? PowerPoint.SlideNumber : Math.Max(1, item.SlideNumber));
         var (width, height) = ResolvePptRenderSize();
-        await OutputPowerPoint.LoadAsync(item.ContentPath, slide, width, height).ConfigureAwait(true);
+        if (await OutputPowerPoint.LoadAsync(item.ContentPath, slide, width, height).ConfigureAwait(true) == Rendering.PowerPointLoadResult.Failed && slide > 1)
+            await OutputPowerPoint.LoadAsync(item.ContentPath, 1, width, height).ConfigureAwait(true); // (saved with fewer slides)
         if (OutputPowerPoint.State == Rendering.PowerPointPreviewState.Ready)
         {
             EnsurePowerPointThumbnails(OutputPowerPoint, item.ContentPath);
@@ -8913,11 +8913,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // FrmLaunchShow.LoadItem: the media player follows the live item, also while the output is black, cleared or
     // hidden. Selecting another row no longer replaces media that is playing or paused
     // (ApplySelectedItemContentAsync), so a new live item does it here: its own clip is loaded, and any other
-    // item takes the old clip (also audio only) down.
+    // item takes the old clip (also audio only) down. A stopped clip too: its still picture would lie over the item (a129).
+    // A stopped sound covers nothing: it stays, for Ctrl+M (a116).
     private void FollowLiveItemMedia(LiveQueueItem projection)
     {
         if (Media.PlayerDisplay is null
-            && (Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused)
+            && (!(Media.IsPlayingOrPaused || (Media.State == MediaPlaybackState.Stopped && !Media.HasSoundFile))
                 || Media.MediaType == "Live Camera" || IsOutputMediaOf(projection)))
         {
             return;
@@ -9422,6 +9423,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (RefuseWhileShowCloses() || RefuseDisabledOutput() || RefuseSend(item)) return;
         RereadTextRow(item);
         var display = EnsureLiveOutputDisplay();
+        RedrawOutdatedPreviewDeck(); // (the window was open already)
         _outputFromOrder = IsFromOrder(item);
         var prepared = PrepareOutputFromSource(item);
         prepared = AtPreviewSlide(prepared, starts: true);

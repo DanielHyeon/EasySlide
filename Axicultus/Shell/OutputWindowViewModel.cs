@@ -1463,8 +1463,12 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         var gapLogoVisible = logo is not null && (panelOverlay == Visibility.Visible || IsGapOnDisplay(_session));
         GapLogoVisibility = gapLogoVisible ? Visibility.Visible : Visibility.Collapsed;
         // 가사 본문이 송출 중이면(곡 라이브) 타이틀은 숨겨 본문만 보이게 한다.
-        // A text or info screen without words shows its background alone (a120): its title is the file's name.
-        bool noWords = scene.Kind == OutputSceneKind.Live && LiveItemKindMatcher.IsNotice(_session.CurrentItemKind);
+        // A text or info screen without words shows its background alone (a120): its title is the file's name. So do a deck
+        // without its slide (a129), a media row (a130) and a song without words (a131). The title in the panel's corner is
+        // another text, which the operator asks for: the scene keeps the title.
+        string kind = _session.CurrentItemKind;
+        bool noWords = scene.Kind == OutputSceneKind.Live && (LiveItemKindMatcher.IsNotice(kind) || LiveItemKindMatcher.IsPowerPoint(kind)
+            || LiveItemKindMatcher.IsMedia(kind) || LiveItemKindMatcher.IsSong(kind));
         DisplayTitleVisibility = (gapLogoVisible || bodyShown || noWords) ? Visibility.Collapsed : panelOverlay;
     }
 

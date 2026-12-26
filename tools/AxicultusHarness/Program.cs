@@ -196,6 +196,8 @@ internal static partial class Program
         ["a128f"] = A128FailPhase,
         ["a128p"] = A128PausePhase,
         ["a128ppt"] = A128PowerPointPhase,
+        ["a129"] = A129Phase,
+        ["a130"] = A130Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
@@ -368,6 +370,7 @@ internal static partial class Program
         _app.MainWindow = _main;
         _main.SlidesAheadTimer.Stop(); // a093: never with the copy's own list, whose rows name real decks (only the slidesahead phase starts it)
         _main.Show();
+        _ = _app.Dispatcher.InvokeAsync(() => Log("STARTUP", $"NOTE the window is idle for the first time {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms after the process start"), DispatcherPriority.ApplicationIdle);
         Keep.Add(_main);
         _vm = (MainViewModel)_main.DataContext;
         App.FollowLicence(_sp.GetRequiredService<Axicultus.Licensing.LicenceSession>(), _vm, _app.Dispatcher);

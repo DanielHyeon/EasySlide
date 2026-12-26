@@ -5915,8 +5915,11 @@ public partial class MainViewModelTests
         render.LastRequest.PixelHeight.Should().Be(480, "PPT preview should use FrmMain's 4:3 export height");
 
         sut.SelectedOutputDisplay = new OutputDisplay("d", "Display", 0, 0, 1920, 1080, 1.0);
+        int asked = render.RequestCount; // (each render of this service fails, so the preview is not drawn yet)
         sut.OpenOutputCommand.Execute(null); // 출력 열림 → 현재 PPT 재렌더
         await Task.Yield();
+
+        render.RequestCount.Should().BeGreaterThan(asked);
 
         render.LastRequest!.PixelWidth.Should().Be(640, "PPT output rerender should keep FrmMain's 640x480 export size");
         render.LastRequest.PixelHeight.Should().Be(480);
@@ -14624,10 +14627,13 @@ public partial class MainViewModelTests
     // 렌더 요청(특히 픽셀 크기)을 기록하는 스텁 — 출력 해상도 렌더(G1.2 후속) 검증용.
     private sealed class RecordingPowerPointRenderService : IPowerPointRenderService
     {
+        public int RequestCount { get; private set; }
+
         public PowerPointRenderRequest? LastRequest { get; private set; }
 
         public Task<PowerPointRenderResult> RenderSlideAsync(PowerPointRenderRequest request, CancellationToken cancellationToken = default)
         {
+            RequestCount++;
             LastRequest = request;
             return Task.FromResult(new PowerPointRenderResult(
                 PowerPointRenderErrorKind.MissingOffice, Slide: null, ErrorMessage: "rec", FromCache: false, Elapsed: TimeSpan.Zero));
