@@ -46,7 +46,7 @@ internal static partial class Program
                 int first = 0;
                 var watch = Stopwatch.StartNew();
                 _vm.Media.PlayPauseCommand.Execute(null);
-                while (watch.ElapsedMilliseconds < 1300)
+                while (watch.ElapsedMilliseconds < 1300 || (picture < 0 && watch.ElapsedMilliseconds < 5000 && _vm.Media.State == MediaPlaybackState.Playing))
                 {
                     int p = A128Read(spot)[0];
                     int r = p >> 16, g = p >> 8 & 255, b = p & 255;
@@ -58,14 +58,14 @@ internal static partial class Program
                 if (picture >= 0) seen.Add(picture);
                 if (moved >= 0) moves.Add(moved);
                 if (_vm.Media.State != MediaPlaybackState.Playing) { failed++; Log("A128", $"play {i}: {_vm.Media.State}, picture after {picture} ms, '{_vm.Media.StatusText}'"); }
-                else if (picture < 0) { noPicture++; Log("A128", $"play {i}: plays, no picture in 1.3 s"); }
+                else if (picture is < 0 or > 1300) { noPicture++; Log("A128", $"play {i}: plays, picture after {picture} ms (-1: not in 5 s)"); }
                 _vm.Media.StopCommand.Execute(null);
                 await Task.Delay(200);
                 Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
             }
             seen.Sort();
             moves.Sort();
-            A128(failed + noPicture == 0, $"120 plays of a selected clip: {failed} did not play, {noPicture} with no picture in 1.3 s; picture after {seen.ElementAtOrDefault(seen.Count / 2)} ms (median; {seen.FirstOrDefault()} to {seen.LastOrDefault()}, {seen.Count(t => t < 400)} of {seen.Count} under 400 ms){(moves.Count > 0 ? $"; it moves after {moves[moves.Count / 2]} ms (median of {moves.Count}; {moves[0]} to {moves[^1]})" : "")}");
+            A128(failed + noPicture == 0, $"120 plays of a selected clip: {failed} did not play, {noPicture} with a picture later than 1.3 s; picture after {seen.ElementAtOrDefault(seen.Count / 2)} ms (median; {seen.FirstOrDefault()} to {seen.LastOrDefault()}, {seen.Count(t => t < 400)} of {seen.Count} under 400 ms){(moves.Count > 0 ? $"; it moves after {moves[moves.Count / 2]} ms (median of {moves.Count}; {moves[0]} to {moves[^1]})" : "")}");
         }
         finally
         {

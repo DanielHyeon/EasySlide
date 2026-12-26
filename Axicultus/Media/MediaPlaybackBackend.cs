@@ -78,8 +78,8 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         _seen = seen;
         if (_file == null) return;
         if (!seen) { if (_element.NaturalDuration.HasTimeSpan) CloseFile(); return; }
-        _element.Source = null; // (still being read: a file opened out of sight may never show a picture)
-        _element.Source = _file; // (at the position the element was given meanwhile)
+        OpenFile();
+        _element.Stop(); // (sent, not played: it opens now)
     }
 
     internal void FileOpened()
@@ -87,9 +87,17 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         if (!_seen && _file != null) CloseFile();
     }
 
+    // A closed element opens its next file only when it is told to play or stop. Opened by Source alone and played then, 8 of 120
+    // plays showed no picture or failed. (It starts at the position the element was given meanwhile.)
+    private void OpenFile()
+    {
+        CloseFile();
+        _element.Source = _file;
+    }
+
     private void CloseFile()
     {
-        _element.Stop(); // (not Close: after it the element opens the next file only at play)
+        _element.Close();
         _element.Source = null;
     }
 
@@ -138,8 +146,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
             var graph = new DirectShowVideo(_videoSurface, uri.LocalPath);
             _directShow = graph;
             _file = null;
-            _element.Close();
-            _element.Source = null;
+            CloseFile();
             ApplySettings(snapshot);
             if (position > TimeSpan.Zero) graph.Seek(position);
             if (snapshot.State == MediaPlaybackState.Playing) graph.Play();
@@ -156,7 +163,8 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
 
     public void Play()
     {
-        SetSeen(true);
+        if (!_seen && _file != null) OpenFile();
+        _seen = true;
         if (_directShow != null) _directShow.Play(); else _element.Play();
     }
 
