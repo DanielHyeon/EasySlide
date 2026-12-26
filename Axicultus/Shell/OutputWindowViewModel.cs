@@ -1043,6 +1043,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     internal OutputWindowState Output => _output;
 
+    /// <summary>a133: the live deck whose own slide show the audience sees, else null.</summary>
+    internal string? NativeDeckPath => MainViewModel.ShowsNativeDeck(_session) ? _session.PptPath : null;
     internal string LiveItemId => _session.CurrentItemId;
 
     // a075: the output window's size in DIP (its placement's pixels at its display's scale). The main window's pictures

@@ -24,6 +24,15 @@ public sealed record PowerPointOutputPosition(int Slide, int Count, OfficeLib.Sl
     internal static readonly PowerPointOutputPosition ShowGone = new(0, 0, null);
 }
 
+/// <summary>
+/// a133: the output window on a monitor of its own. Deck: the file whose slide show is to be seen over it, null when the
+/// window itself is (black, another item, a clip). PlayerOver: the media player's window covers both.
+/// </summary>
+public sealed record PowerPointAudience(nint Window, string? Deck, bool PlayerOver)
+{
+    internal bool Shows(string path) => Deck != null && string.Equals(System.IO.Path.GetFullPath(Deck), path, StringComparison.OrdinalIgnoreCase);
+}
+
 public interface IPowerPointSlideShowControl
 {
     Task StartAsync(
@@ -43,6 +52,10 @@ public interface IPowerPointSlideShowControl
     Task SetBlackoutAsync(bool black) => Task.CompletedTask;
     bool OwnsOutputWindow(nint window) => false;
     void RevealOutputAfterMedia(OutputWindowPlacement bounds, bool playerHadFocus) { }
+    /// <summary>Puts the output show over the audience's output window or under it; null: there is no such window.</summary>
+    void OrderOutput(PowerPointAudience? audience) { }
+    /// <summary>Why the output show is not over the output window although it should be, else null.</summary>
+    string? OutputShowError => null;
 
     /// <summary>
     /// Returned by <see cref="AdvanceOutputAsync"/> when the step ran past the last slide: the end of the item, as
@@ -151,6 +164,25 @@ public sealed class OfficePowerPointSlideShowControl : IPowerPointSlideShowContr
             DesktopWindowPlacement.RevealSlideShow(show.Handle, bounds, playerHadFocus);
     }
 
+    private volatile PowerPointAudience? _audience;
+
+    public string? OutputShowError => _session.IsValueCreated ? _session.Value.OutputShowError : null;
+
+    public void OrderOutput(PowerPointAudience? audience)
+    {
+        _audience = audience;
+        if (audience == null || Output is not { Handle: not 0, Topmost: true } show) return;
+        // At once and without PowerPoint: black must come also when PowerPoint does not answer.
+        if (!audience.Shows(show.Path)) DesktopWindowPlacement.PutOver(audience.Window, show.Handle);
+        _ = OrderAsync();
+    }
+
+    private async Task OrderAsync()
+    {
+        try { await _session.Value.OrderOutputShowAsync().ConfigureAwait(false); }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); } // the next poll puts it right
+    }
+
     public Task<int?> AdvanceOutputAsync(string path) => MoveOutputAsync(path, forward: true);
 
     public Task<int?> RetreatOutputAsync(string path) => MoveOutputAsync(path, forward: false);
@@ -175,7 +207,12 @@ public sealed class OfficePowerPointSlideShowControl : IPowerPointSlideShowContr
     }
 
     internal OfficePowerPointSlideShowControl(Func<OfficePptSession> sessionFactory)
-        => _session = new Lazy<OfficePptSession>(sessionFactory);
+        => _session = new Lazy<OfficePptSession>(() =>
+        {
+            var session = sessionFactory();
+            session.Audience = () => _audience;
+            return session;
+        });
 
     public Task StartAsync(
         PowerPointSlideShowRequest request,

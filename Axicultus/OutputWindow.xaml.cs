@@ -93,8 +93,10 @@ public partial class OutputWindow : Window, IOutputSurface
     private WpfMediaElementPlaybackBackend? _backend;
     private MediaPlaybackService? _playback;
 
-    public void AttachMedia(AttachableMediaPlaybackBackend bridge, MediaPlaybackService? playback = null, CameraOwnership? ownership = null)
+    public void AttachMedia(AttachableMediaPlaybackBackend bridge, MediaPlaybackService? playback = null, CameraOwnership? ownership = null,
+        Rendering.IPowerPointSlideShowControl? slides = null)
     {
+        _slides = slides;
         _mediaBridge = bridge ?? throw new ArgumentNullException(nameof(bridge));
         _playback = playback;
         _playback?.PlaybackChanged += MediaChanged;
@@ -113,9 +115,26 @@ public partial class OutputWindow : Window, IOutputSurface
     private void MediaChanged(object? sender, MediaPlaybackChangedEventArgs args)
     {
         UpdateClipShown();
+        OrderSlideShow();
         UpdateCameraPanel();
         LookAtNextFrame();
     }
+
+    private Rendering.IPowerPointSlideShowControl? _slides;
+    private Rendering.PowerPointAudience? _audience;
+    private bool _clipShown;
+
+    // a133: on a monitor of its own this window is topmost and PowerPoint's show has to be over it while a deck is live;
+    // black, another item, a clip or the camera are seen in this window. After the new scene is drawn, not before it.
+    private void OrderSlideShow(bool placed = false) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+    {
+        if (!_shown || _slides is null) return;
+        var audience = !Topmost ? null : new Rendering.PowerPointAudience(new System.Windows.Interop.WindowInteropHelper(this).Handle,
+            _clipShown ? null : _viewModel?.NativeDeckPath,
+            _playback?.Current is { PlayerDisplay: not null, State: MediaPlaybackState.Playing or MediaPlaybackState.Paused, MediaType: not "Audio" });
+        if (!placed && audience == _audience) return;
+        _slides.OrderOutput(_audience = audience);
+    });
 
     // a128: a selected media row is the player's, and a player with an open file covers the scene with black. The clip
     // is visible only (a) while it plays, or is paused and no other row went live, or (b) while the row it was sent or
@@ -129,6 +148,7 @@ public partial class OutputWindow : Window, IOutputSurface
             || (media.State == MediaPlaybackState.Paused && !media.IsSetAside(live)) || (media.SentFor is { } row && row == live));
         Scene.MediaHost.Visibility = OutputCameraImage.Visibility = shown ? Visibility.Visible : Visibility.Hidden;
         _backend?.SetSeen(shown);
+        _clipShown = shown && media.PlayerDisplay is null;
     }
 
     private void UpdateCameraPanel()
@@ -350,6 +370,7 @@ public partial class OutputWindow : Window, IOutputSurface
     private void OnSceneChanged(object? sender, EventArgs e)
     {
         UpdateClipShown();
+        OrderSlideShow();
         if (_viewModel is null)
         {
             return;
@@ -1010,6 +1031,7 @@ public partial class OutputWindow : Window, IOutputSurface
         Topmost = !placement.IsWindowed && _onSeparateMonitor;
         ShowInTaskbar = placement.IsWindowed;
         Platform.DesktopWindowPlacement.Apply(this, placement);
+        OrderSlideShow(placed: true);
     }
 
     // On its own monitor the audience window must not take the keyboard from the operator window: FrmMain.GoLive
@@ -1027,6 +1049,7 @@ public partial class OutputWindow : Window, IOutputSurface
         ShowActivated = !_onSeparateMonitor;
         base.Show();
         _shown = true;
+        OrderSlideShow(placed: true);
         if (!_onSeparateMonitor) Activate();
     }
 
@@ -1059,6 +1082,7 @@ public partial class OutputWindow : Window, IOutputSurface
         _mediaBridge = null;
 
         _shown = false;
+        _slides?.OrderOutput(null);
         base.OnClosed(e);
     }
 }

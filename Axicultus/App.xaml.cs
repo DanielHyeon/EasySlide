@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -167,7 +168,8 @@ public partial class App : Application
             // 출력 창 생성 시 MediaElement 를 미디어 브리지에 부착(실제 미디어 백엔드 트랙 2단계).
             var window = sp.GetRequiredService<OutputWindow>();
             window.Scene.CameraCaption.DataContext = sp.GetRequiredService<Captions.CaptionSession>();
-            window.AttachMedia(sp.GetRequiredService<AttachableMediaPlaybackBackend>(), sp.GetRequiredService<MediaPlaybackService>(), sp.GetRequiredService<CameraOwnership>());
+            window.AttachMedia(sp.GetRequiredService<AttachableMediaPlaybackBackend>(), sp.GetRequiredService<MediaPlaybackService>(), sp.GetRequiredService<CameraOwnership>(),
+                sp.GetRequiredService<IPowerPointSlideShowControl>());
             return window;
         });
         services.AddSingleton<IOutputWindowHost, OutputWindowHost>();
@@ -185,6 +187,19 @@ public partial class App : Application
         services.AddTransient<MainViewModel>();
         services.AddTransient<MainWindow>();
         services.AddTransient<DemoWindow>();
+    }
+
+    // a133: a run that was killed during a show leaves PowerPoint's window over all others. Not while the other app or
+    // another window of this one runs: that show can be a live one.
+    private static void LowerLeftoverSlideShows()
+    {
+        try
+        {
+            var running = System.Diagnostics.Process.GetProcessesByName("Axicultus").Concat(System.Diagnostics.Process.GetProcessesByName("Axicultuss")).ToArray();
+            foreach (var process in running) process.Dispose();
+            if (running.Length <= 1) OfficeLib.PowerPoint.LowerLeftoverTopMostSlideShowWindows();
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
     }
 
     private async void OnStartup(object sender, StartupEventArgs e)
@@ -215,6 +230,7 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += OperationalErrorLog.Default.OnTaskException;
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        LowerLeftoverSlideShows();
 
         var startup = new StartupArguments(e.Args);
 

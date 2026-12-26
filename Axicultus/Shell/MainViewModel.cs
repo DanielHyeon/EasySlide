@@ -7046,7 +7046,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // The audience sees the deck's native slide show: live, or under Clear, which leaves a deck showing
     // (ApplyLiveSnapshot). Under Black and Hide the show is blacked and must not be stepped.
-    private static bool ShowsNativeDeck(LiveSessionSnapshot session)
+    internal static bool ShowsNativeDeck(LiveSessionSnapshot session)
         => session.PptPath is { Length: > 0 }
             && (session.State == LiveState.Active || session is { State: LiveState.Hidden, IsCleared: true, IsBlackout: false });
 
@@ -7103,6 +7103,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private bool _readingNativePosition;
     private bool _nativeShowGone;
+    private string? _toldShowError;
 
     internal async Task SyncNativePowerPointPositionAsync()
     {
@@ -7115,6 +7116,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var position = await _powerPointSlideShow.PollOutputAsync(path).ConfigureAwait(true);
+            if (!_disposed && !ShowClosing && _powerPointSlideShow.OutputShowError is var error && error != _toldShowError)
+            {
+                _toldShowError = error;
+                if (error != null) StatusText = UiText.Format("MainViewModel", "SlideShowBehindOutput", error);
+            }
             if (position == null || _disposed || ShowClosing || !ReferenceEquals(session, _session.Current)) return;
             bool gone = position == PowerPointOutputPosition.ShowGone;
             // a116: the show was ended in PowerPoint itself. Once: a sound started after that is the operator's.

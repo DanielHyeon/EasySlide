@@ -169,6 +169,7 @@
   <data name="OutputMediaFolderSearchFailed" xml:space="preserve"><value>Could not search the output media folder: {0}</value></data>
   <data name="SlideShowStopFailed" xml:space="preserve"><value>Could not end the PowerPoint slide show: {0}</value></data>
   <data name="SlideShowStartFailed" xml:space="preserve"><value>Could not start the PowerPoint slide show: {0}</value></data>
+  <data name="SlideShowBehindOutput" xml:space="preserve"><value>The PowerPoint slide show is behind the output window, the audience sees a still picture of the slide: {0}</value></data>
   <data name="NoNextOutputSlide" xml:space="preserve"><value>There is no next slide or verse in the output.</value></data>
   <data name="SlideAdvanceFailed" xml:space="preserve"><value>Could not move the PowerPoint slide: {0}</value></data>
   <data name="OutputSlideHiddenReady" xml:space="preserve"><value>Output slide {0}/{1} ready (hidden)</value></data>

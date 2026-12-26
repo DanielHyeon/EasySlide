@@ -105,6 +105,7 @@ public sealed partial class OfficePptSession
         using var window = FindShowWindow(windows, deck.Presentation.FullName);
         using var view = window?.View;
         if (view == null) return PowerPointOutputPosition.ShowGone;
+        OrderOutputShow();
         if (!IsShowingSlide(view.State)) return null;
         using var current = view.Slide;
         var position = new PowerPointOutputPosition(current.SlideIndex, deck.Count, deck.Version);
@@ -117,12 +118,13 @@ public sealed partial class OfficePptSession
             var handle = OfficeLib.PowerPoint.FindSlideShowWindow(window, () => deck.Presentation.Name, out _);
             if (handle != 0 && stillCurrent())
             {
+                _outputShow = expected with { Handle = handle };
                 if (expected.Bounds is { } bounds)
                 {
                     Platform.DesktopWindowPlacement.Apply(handle, bounds);
-                    Platform.DesktopWindowPlacement.SetTopmost(handle, expected.Topmost);
+                    if (expected.Topmost) OrderOutputShow();
+                    else Platform.DesktopWindowPlacement.SetTopmost(handle, false);
                 }
-                _outputShow = expected with { Handle = handle };
             }
         }
         if (revision == null || deck.Version.Matches(revision)) return position;

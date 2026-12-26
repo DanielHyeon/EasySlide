@@ -200,6 +200,7 @@ internal static partial class Program
         ["a128ppt"] = A128PowerPointPhase,
         ["a129"] = A129Phase,
         ["a130"] = A130Phase,
+        ["a133"] = A133Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,

@@ -751,7 +751,8 @@ public sealed partial class OfficePptSession : IDisposable
         if (handle != 0 && bounds != null)
         {
             Platform.DesktopWindowPlacement.Apply(handle, bounds);
-            Platform.DesktopWindowPlacement.SetTopmost(handle, topmost);
+            if (topmost) OrderOutputShow();
+            else Platform.DesktopWindowPlacement.SetTopmost(handle, false);
         }
         else if (previousWindow != null)
         {
@@ -761,6 +762,47 @@ public sealed partial class OfficePptSession : IDisposable
             window.Width = previousWindow.Width;
             window.Height = previousWindow.Height;
         }
+    }
+
+    /// <summary>a133: the app's output window and what is to be seen in it, null while there is none.</summary>
+    internal Func<Rendering.PowerPointAudience?>? Audience { get; set; }
+    /// <summary>Why the show is not over the output window although it should be; null when all is well.</summary>
+    internal string? OutputShowError { get; private set; }
+
+    internal Task OrderOutputShowAsync() => RunLimitedAsync(() => { OrderOutputShow(); return true; }, PptCall.Blackout);
+
+    // On the audience's own monitor the show and the output window are both topmost: this puts the show over the
+    // output window, or takes it down when something else is to be seen there. Nothing is moved while the order is right.
+    private void OrderOutputShow()
+    {
+        if (_outputShow is not { Handle: not 0, Topmost: true } show) { OutputShowError = null; return; }
+        Rendering.PowerPointAudience? audience;
+        do
+        {
+            audience = Audience?.Invoke();
+            string? error = null;
+            try
+            {
+                bool over = audience == null ? OfficeLib.PowerPoint.IsTopMostWindow(show.Handle)
+                    : Platform.DesktopWindowPlacement.IsOver(show.Handle, audience.Window);
+                if (audience is { } wish && !wish.Shows(show.Path))
+                {
+                    if (over) Platform.DesktopWindowPlacement.SetTopmost(show.Handle, false);
+                }
+                else if (!over && audience?.PlayerOver != true)
+                {
+                    // PowerPoint takes HWND_TOPMOST only from a window that is not topmost.
+                    Platform.DesktopWindowPlacement.SetTopmost(show.Handle, false);
+                    error = OfficeLib.PowerPoint.RaiseSlideShowWindow(show.Handle);
+                    if (error == null && audience != null && !Platform.DesktopWindowPlacement.IsOver(show.Handle, audience.Window))
+                        error = "the slide show window stayed behind the output window";
+                }
+            }
+            catch (System.ComponentModel.Win32Exception ex) { error = ex.Message; }
+            OutputShowError = error;
+        }
+        // The operator can have changed what is live while PowerPoint's window was moved.
+        while (!Equals(audience, Audience?.Invoke()));
     }
 
     private void MinimizeEditors(Presentation deck)
@@ -835,9 +877,19 @@ public sealed partial class OfficePptSession : IDisposable
         _outputShow = null;
     }
 
-    public Task CloseAsync() => RunLimitedAsync(() =>
+    public Task CloseAsync()
+    {
+        // Posted, before PowerPoint is asked anything: a show that cannot be closed must not stay over the other windows.
+        OfficeLib.PowerPoint.LowerRaisedSlideShowWindows(wait: false);
+        return RunLimitedAsync(CloseAll, PptCall.Close);
+    }
+
+    private bool CloseAll()
     {
         _outputShow = null;
+        OutputShowError = null;
+        // (a start that was still waiting for its turn raised its window after the call above)
+        OfficeLib.PowerPoint.LowerRaisedSlideShowWindows(wait: false);
         if (_ppt is null) return true;
 
         CloseExportDecks();
@@ -886,7 +938,7 @@ public sealed partial class OfficePptSession : IDisposable
         GC.WaitForPendingFinalizers();
         GC.Collect();
         return true;
-    }, PptCall.Close);
+    }
 
     /// <summary>
     /// PowerPoint is single-instance, so the process behind this session may be the operator's own. As
