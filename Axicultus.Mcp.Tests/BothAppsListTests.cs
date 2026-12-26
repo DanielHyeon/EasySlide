@@ -35,14 +35,14 @@ public sealed class BothAppsListTests : IDisposable
 
     private sealed record Server(DataRoot Root, JobStore Jobs, WriteTools Tools, ReadTools Reader);
 
-    private Server Serve(string app = DataRoot.WinForms, bool machine = true, Func<string?>? winForms = null)
+    private Server Serve(string app = DataRoot.WinForms, bool machine = true, Func<string?>? winForms = null, int wait = 300)
     {
         var root = new DataRoot(Path.Combine(_folder.Path, app), machine, app)
         {
             WpfSettingsFile = SettingsFile, WinFormsSavedFolder = winForms ?? (() => Path.Combine(_folder.Path, DataRoot.WinForms)),
             Documents = Path.Combine(_folder.Path, "Documents"), Drive = Path.Combine(_folder.Path, "drive")
         };
-        var jobs = new JobStore(root, () => OnAirMark.Exists(_mark), TimeSpan.FromMilliseconds(300));
+        var jobs = new JobStore(root, () => OnAirMark.Exists(_mark), TimeSpan.FromMilliseconds(wait));
         return new(root, jobs, new WriteTools(root, jobs, new ShrinkRefitUnavailable()), new ReadTools(root));
     }
 
@@ -379,6 +379,14 @@ public sealed class BothAppsListTests : IDisposable
         Refused(server, "'다른 폴더' (찬송가) here and '다른 폴더' (복음성가)", () => Save(new ListRowInput(Kind: "song", SongId: 6)));
         Refused(server, "no song 7", () => Save(new ListRowInput(Kind: "song", SongId: 7)));
 
+        // A song this app lacks is held against the row's own title.
+        Lists([new("D8", "없는 곡", "찬송가", ""), Deck(_a)], [Deck(_b)]);
+        Sqlite.Run(Path.Combine(_folder.Path, @"Axicultus\Admin\Database\AxicultusDb.db"), "insert into SONG values (8, '다른 곡', '', 1, 0)");
+        view = server.Reader.ServiceListGet(Name);
+        Refused(server, "song 8 is '없는 곡' (찬송가) here and '다른 곡' (찬송가)", () => Save(new ListRowInput(Keep: 0)));
+        Lists([song, Deck(_a)], [Deck(_b)]);
+        view = server.Reader.ServiceListGet(Name);
+
         // The database the other app uses is the one of its settings; the same file, and the same song in another file, are fine.
         Songs(@"다른 곳\Songs.db", "5, '부르심', '', 2, 0");
         Settings(Path.Combine(_folder.Path, DataRoot.Wpf), Path.Combine(_folder.Path, @"다른 곳\Songs.db"));
@@ -413,6 +421,13 @@ public sealed class BothAppsListTests : IDisposable
         Bible(DataRoot.Wpf, "update Bible set bibletext = '다른 글' where book = 52 and verse = 9");
         Refused(server, "verses are not the same", Save);
         Bible(DataRoot.Wpf);
+        // The second Bible of a passage shown in two.
+        Lists([new("B0;개역개정-20131025.db;둘째.db;52;5;8;5;11;", "두 성경", "", "")], [Deck(_b)]);
+        view = server.Reader.ServiceListGet(Name);
+        Refused(server, "the Bible 둘째.db is not among", () => server.Tools.ServiceListSave(Name, view.Stamp, [new(Keep: 0)], otherStamp: view.OtherApp.Stamp));
+
+        Lists([Deck(_a)], [Deck(_b)]);
+        view = server.Reader.ServiceListGet(Name);
         Save();
         Assert.Equal(passage, Assert.Single(Rows(File_(DataRoot.Wpf))).ItemId);
     }
@@ -472,6 +487,7 @@ public sealed class BothAppsListTests : IDisposable
         string changed = "";
         server.Jobs.BeforeReplace = path =>
         {
+            if (path != File_(DataRoot.Wpf)) return;
             new ServiceListDocument(2, "x", null, null, [Deck(_b), Deck(_a)]).Save(path);
             changed = Bytes.Sha(path);
         };
@@ -480,6 +496,7 @@ public sealed class BothAppsListTests : IDisposable
         Assert.Equal((false, null), (saved.OtherApp.Saved, saved.OtherApp.Stamp));
         Assert.Contains("changed by another program", saved.OtherApp.Reason);
         Assert.Equal(changed, Bytes.Sha(File_(DataRoot.Wpf)));
+        Assert.Equal([File_(DataRoot.WinForms)], server.Tools.Backups().First().Files.Select(f => f.Path));
 
         // A served list that cannot be written ends the save before the other one is touched.
         server.Jobs.BeforeReplace = null;
@@ -487,5 +504,262 @@ public sealed class BothAppsListTests : IDisposable
         using (new FileStream(File_(DataRoot.WinForms), FileMode.Open, FileAccess.Read, FileShare.Read))
             Assert.Throws<McpException>(() => server.Tools.ServiceListSave(Name, view.Stamp, [New(_a)], otherStamp: view.OtherApp.Stamp));
         Assert.Equal(changed, Bytes.Sha(File_(DataRoot.Wpf)));
+    }
+
+    // The apps title a typed notice by its first line, so last week's has the same title: other words are another row.
+    [Fact]
+    public void ANoticeWithOtherWordsIsAnotherRow()
+    {
+        ServiceListEntry Notice(string text, string format = "") => new("T1", "공지사항", "", format) { Text = text };
+        Lists([Notice("공지사항\n이번 주")], [Notice("공지사항\n지난 주", "47=40>")]);
+        var server = Serve();
+        var view = server.Reader.ServiceListGet(Name);
+        Assert.Equal("공지사항\n이번 주", Assert.Single(view.OtherApp.OnlyInThisList!).Text);
+        Assert.Equal("공지사항\n지난 주", Assert.Single(view.OtherApp.OnlyInOtherApp!).Text);
+        var saved = server.Tools.ServiceListSave(Name, view.Stamp, [new(Keep: 0)], otherStamp: view.OtherApp.Stamp);
+        Assert.True(saved.OtherApp.Saved);
+        Assert.Equal([Notice("공지사항\n이번 주")], Rows(File_(DataRoot.Wpf)));
+
+        // The same words are the same row, whatever its format and however its lines end.
+        Lists([Notice("공지사항\n이번 주")], [Notice("공지사항\r\n이번 주", "47=40>")]);
+        view = server.Reader.ServiceListGet(Name);
+        Assert.Empty(view.OtherApp.OnlyInOtherApp!);
+        Assert.Contains("already like this", server.Tools.ServiceListSave(Name, view.Stamp, [new(Keep: 0)], otherStamp: view.OtherApp.Stamp).OtherApp.Reason);
+    }
+
+    private void Header(string app, string format)
+    {
+        var list = ServiceListDocument.ReadJson(File.ReadAllText(File_(app)));
+        (list with { FormatData = format }).Save(File_(app));
+    }
+
+    private static IEnumerable<string> Told(IReadOnlyList<MediaRowDifference>? media) => (media ?? []).Select(m => $"{m.Index}/{m.OtherIndex} {string.Join("; ", m.Differs)}");
+
+    // Written for the other list: its own settings below the row's options, never the served list's.
+    [Fact]
+    public void AMediaRowThatIsNewThereCarriesItsOwnOptionsOverThatListsSettings()
+    {
+        string clip = _folder.File(@"자료\영상.mp4", "x"), sound = _folder.File(@"자료\소리.mp3", "x"), plain = _folder.File(@"자료\그냥.mp4", "x");
+        Lists([new("M1", clip, "", "47=40>54=1>")], [Deck(_b)]);
+        Header(DataRoot.WinForms, "52=70>54=2>");
+        Header(DataRoot.Wpf, @"52=40>53=10>54=5>56=\\.\DISPLAY3>");
+        var server = Serve();
+        var view = server.Reader.ServiceListGet(Name);
+        Assert.Null(view.OtherApp.MediaDiffers);
+        var saved = server.Tools.ServiceListSave(Name, view.Stamp, [new(Keep: 0), new(Kind: "media", Path: sound, Volume: 30), new(Kind: "media", Path: plain)], otherStamp: view.OtherApp.Stamp);
+        Assert.Equal(["47=40>54=1>", "52=30>54=2>", ""], Rows(File_(DataRoot.WinForms)).Select(r => r.FormatData));
+        Assert.Equal([@"52=40>53=10>54=5>56=\\.\DISPLAY3>", @"52=30>53=10>54=5>56=\\.\DISPLAY3>", ""], Rows(File_(DataRoot.Wpf)).Select(r => r.FormatData));
+        // What the two lists' own settings still make different is told, by the save and by the next reading.
+        string[] told = ["0/0 volume 70 here, 40 in Axicultus", "1/1 repeat true here, false in Axicultus; mute false here, true in Axicultus",
+            "2/2 volume 70 here, 40 in Axicultus; repeat true here, false in Axicultus; mute false here, true in Axicultus"];
+        Assert.Equal(told, Told(saved.OtherApp.MediaDiffers));
+        Assert.Equal(told, Told(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers));
+    }
+
+    [Fact]
+    public void GivenMediaOptionsAreLaidOnTheRowTheOtherListHas()
+    {
+        string clip = _folder.File(@"자료\영상.mp4", "x");
+        using var future = JsonDocument.Parse("3");
+        var own = new ServiceListEntry("M1", clip, "", "47=40>52=20>53=5>54=6>") { Extensions = new() { ["futureField"] = future.RootElement.Clone() } };
+        Lists([Deck(_a)], [Deck(_a), own]);
+        string head = Head(File_(DataRoot.Wpf));
+        var server = Serve();
+        ListSaveResult Save(params ListRowInput[] rows)
+        {
+            var view = server.Reader.ServiceListGet(Name);
+            return server.Tools.ServiceListSave(Name, view.Stamp, rows, otherStamp: view.OtherApp.Stamp);
+        }
+        var saved = Save(new(Keep: 0), new(Kind: "media", Path: clip, Volume: 20, Mute: true));
+        Assert.True(saved.OtherApp.Saved);
+        var row = Rows(File_(DataRoot.Wpf))[1];
+        Assert.Equal(("47=40>52=20>53=5>54=7>", 3), (row.FormatData, row.Extensions!["futureField"].GetInt32()));
+        Assert.Equal(head, Head(File_(DataRoot.Wpf)));
+        Assert.Equal(["1/1 repeat false here, true in Axicultus"], Told(saved.OtherApp.MediaDiffers)); // (not given: its own stays)
+
+        // The same options once more: that row has them, nothing is written there.
+        string before = Bytes.Sha(File_(DataRoot.Wpf));
+        saved = Save(new(Keep: 0), new(Kind: "media", Path: clip, Volume: 20, Mute: true));
+        Assert.False(saved.OtherApp.Saved);
+        Assert.Equal(before, Bytes.Sha(File_(DataRoot.Wpf)));
+
+        // A row there without options of its own: below the given one it has that list's settings, as a new row has.
+        Lists([Deck(_a)], [new("M1", clip, "", "47=40>")]);
+        Header(DataRoot.Wpf, "52=40>54=6>");
+        saved = Save(new ListRowInput(Kind: "media", Path: clip, Mute: true));
+        Assert.Equal("47=40>52=40>54=7>", Assert.Single(Rows(File_(DataRoot.Wpf))).FormatData);
+
+        // Axicultuss takes what a row does not have from the list, whatever else the row has.
+        Lists([Deck(_a)], [new("M1", clip, "", "52=20>")], DataRoot.Wpf);
+        Header(DataRoot.WinForms, "52=40>54=2>");
+        server = Serve(DataRoot.Wpf);
+        Save(new ListRowInput(Kind: "media", Path: clip, Mute: true));
+        Assert.Equal("52=20>54=3>", Assert.Single(Rows(File_(DataRoot.WinForms))).FormatData);
+    }
+
+    [Fact]
+    public void AMediaRowWithOtherOptionsThereIsToldAndNeverCalledTheSame()
+    {
+        var clip = new ServiceListEntry("M1", @"C:\영상\1.mp4", "", "");
+        Lists([Deck(_a), clip with { FormatData = "54=1>" }], [clip with { FormatData = "52=15>54=4>" }, Deck(_a)]);
+        var server = Serve();
+        string[] differs = ["volume 50 here, 15 in Axicultus; mute true here, false in Axicultus"];
+        Assert.Equal(["1/0 " + differs[0]], Told(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers));
+
+        Lists([Deck(_a), clip with { FormatData = "54=1>" }], [Deck(_a), clip with { FormatData = "52=15>54=4>" }]);
+        var view = server.Reader.ServiceListGet(Name);
+        var before = Both();
+        var saved = server.Tools.ServiceListSave(Name, view.Stamp, [new(Keep: 0), new(Keep: 1)], otherStamp: view.OtherApp.Stamp);
+        Assert.Equal(["1/1 " + differs[0]], Told(saved.OtherApp.MediaDiffers));
+        Assert.DoesNotContain("already like this", saved.OtherApp.Reason);
+        Assert.Equal(before, Both());
+
+        // An option of the row where the other app goes by a setting of its own the server does not read: told too.
+        Lists([clip with { FormatData = "52=30>" }], [clip]);
+        Assert.Equal(["0/0 volume 30 here, the app's own setting in Axicultus"], Told(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers));
+        // Axicultus takes nothing from the list for a row with an option of its own.
+        Lists([clip with { FormatData = "54=1>" }], [clip with { FormatData = "52=50>" }]);
+        Header(DataRoot.Wpf, "54=5>");
+        Assert.Equal(["0/0 repeat false here, the app's own setting in Axicultus; mute true here, the app's own setting in Axicultus"],
+            Told(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers));
+        // Neither row nor list says anything there and nothing is the row's own here: no difference is claimed.
+        Lists([clip], [clip]);
+        Assert.Null(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers);
+    }
+
+    // The path is the same file in any letter case; the other list keeps its row as it spells it.
+    [Fact]
+    public void TheSameFileInOtherLettersIsTheSameRow()
+    {
+        var own = Deck(_b.ToUpperInvariant()) with { FormatData = "47=40>" };
+        Lists([Deck(_a)], [own, new("D5", "Song", "", "47=1>")]);
+        var server = Serve();
+        var view = server.Reader.ServiceListGet(Name);
+        server.Tools.ServiceListSave(Name, view.Stamp, [New(_b)], otherStamp: view.OtherApp.Stamp);
+        Assert.Equal([own], Rows(File_(DataRoot.Wpf)));
+        Assert.Empty(server.Reader.ServiceListGet(Name).OtherApp.OnlyInOtherApp!);
+
+        // Only a file's path: a song of another title is another row.
+        Lists([new("D5", "Song", "", "")], [new("D5", "SONG", "", "")]);
+        Assert.Single(server.Reader.ServiceListGet(Name).OtherApp.OnlyInOtherApp!);
+    }
+
+    [Fact]
+    public void AFolderOfAnEarlierInstallIsNotTakenForAnAppThatNeverStarted()
+    {
+        Lists([Deck(_a)], [Deck(_b)]);
+        File.Delete(SettingsFile);
+        string older = Path.Combine(_folder.Path, @"drive\EasiSlides", Relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(older)!);
+        new ServiceListDocument(2, "x", null, null, [Deck(_b)]).SaveNew(older);
+        var other = Serve(winForms: () => null).Reader.ServiceListGet(Name).OtherApp;
+        Assert.Equal((null, null), (other.Path, other.Stamp));
+        Assert.Contains("is not known: it has not started", other.Reason);
+    }
+
+    // Only more rows at its end, or only another order: the other list follows all the same.
+    [Fact]
+    public void AnOtherListWithRowsToSpareOrInAnotherOrderIsWritten()
+    {
+        foreach (var there in new ServiceListEntry[][] { [Deck(_a), Deck(_b), Deck(_c)], [Deck(_b), Deck(_a)] })
+        {
+            Lists([Deck(_a), Deck(_b)], there);
+            var server = Serve();
+            var view = server.Reader.ServiceListGet(Name);
+            Assert.True(server.Tools.ServiceListSave(Name, view.Stamp, [new(Keep: 0), new(Keep: 1)], otherStamp: view.OtherApp.Stamp).OtherApp.Saved);
+            Assert.Equal([Deck(_a), Deck(_b)], Rows(File_(DataRoot.Wpf)));
+        }
+    }
+
+    // What a job did not write it does not hold: a restore of it would undo somebody else's work.
+    [Fact]
+    public void AJobHoldsNoListItsSaveDidNotWrite()
+    {
+        Lists([Deck(_a)], [Deck(_b)]);
+        var server = Serve();
+        var view = server.Reader.ServiceListGet(Name);
+        void Save(string? job = null) => server.Tools.ServiceListSave(Name, view.Stamp, [New(_c)], job, view.OtherApp.Stamp);
+        // Held open before the save: refused before any backup.
+        using (new FileStream(File_(DataRoot.WinForms), FileMode.Open, FileAccess.Read, FileShare.Read)) Refused(server, "open in another program", () => Save());
+
+        // Held open only at the write: the backups are taken by then, and go again.
+        FileStream? held = null;
+        server.Jobs.BeforeReplace = path => { if (path == File_(DataRoot.WinForms)) held = new(path, FileMode.Open, FileAccess.Read, FileShare.Read); };
+        var before = Both();
+        using (held) Assert.Throws<McpException>(() => Save());
+        held!.Dispose();
+        Assert.Equal(before, Both());
+        Assert.Empty(Directory.GetFileSystemEntries(server.Jobs.BackupFolder));
+
+        // In a job that wrote the served list before: that backup stays as it was, and the other list is not in it.
+        server.Jobs.BeforeReplace = null;
+        string job = server.Tools.ServiceListSave(Name, view.Stamp, [New(_b)], otherApp: "skip").Job!;
+        string[] Kept() => [.. Directory.GetFiles(server.Jobs.BackupFolder, "*", SearchOption.AllDirectories).Order().Select(f => f + Bytes.Sha(f))];
+        var kept = Kept();
+        view = server.Reader.ServiceListGet(Name);
+        server.Jobs.BeforeReplace = path => { if (path == File_(DataRoot.WinForms)) held = new(path, FileMode.Open, FileAccess.Read, FileShare.Read); };
+        Assert.Throws<McpException>(() => Save(job));
+        held.Dispose();
+        server.Jobs.BeforeReplace = null;
+        Assert.Equal(kept.Length, Kept().Length);
+        Assert.Equal(kept.Where(k => !k.Contains("manifest")), Kept().Where(k => !k.Contains("manifest")));
+        new ServiceListDocument(2, "x", null, null, [Deck(_b), Deck(_a)]).Save(File_(DataRoot.Wpf)); // the operator's own work there
+        var restored = server.Tools.BackupRestore(job);
+        Assert.Equal([File_(DataRoot.WinForms)], restored.Restored);
+        Assert.Null(restored.Note);
+        Assert.Equal([Deck(_a)], Rows(File_(DataRoot.WinForms)));
+        Assert.Equal([Deck(_b), Deck(_a)], Rows(File_(DataRoot.Wpf)));
+    }
+
+    // The second write fails with an ordinary error: the first list is saved, so it is told in the answer, and the job holds the first one only.
+    [Fact]
+    public void AnOtherListThatCannotBeWrittenAtTheEndIsTold()
+    {
+        Lists([Deck(_a)], [Deck(_b)]);
+        var server = Serve();
+        FileStream? held = null;
+        server.Jobs.BeforeReplace = path => { if (path == File_(DataRoot.Wpf)) held = new(path, FileMode.Open, FileAccess.Read, FileShare.Read); };
+        var view = server.Reader.ServiceListGet(Name);
+        var saved = server.Tools.ServiceListSave(Name, view.Stamp, [New(_c)], otherStamp: view.OtherApp.Stamp);
+        held!.Dispose();
+        Assert.Equal((false, null), (saved.OtherApp.Saved, saved.OtherApp.Stamp));
+        Assert.Contains("could not be written", saved.OtherApp.Reason);
+        Assert.Contains("Axicultuss is saved", saved.OtherApp.Reason);
+        Assert.Equal([Deck(_b)], Rows(File_(DataRoot.Wpf)));
+
+        // Only the other list was to be written: nothing was, so there is no job.
+        view = server.Reader.ServiceListGet(Name);
+        var last = server.Tools.ServiceListSave(Name, view.Stamp, [new(Keep: 0)], otherStamp: view.OtherApp.Stamp);
+        held!.Dispose();
+        Assert.Equal((null, false), (last.Job, last.OtherApp.Saved));
+        Assert.Single(Directory.GetDirectories(server.Jobs.BackupFolder));
+
+        server.Jobs.BeforeReplace = null;
+        Assert.Equal([File_(DataRoot.WinForms)], server.Tools.BackupRestore(saved.Job!).Restored);
+    }
+
+    // The other app's server wrote the list while this one waited for it: looked at again before anything is written.
+    [Fact]
+    public void AnOtherListItsServerChangedWhileThisOneWaitedIsRefused()
+    {
+        Lists([Deck(_a)], [Deck(_b)]);
+        Server server = Serve(wait: 10_000), its = Serve(DataRoot.Wpf);
+        var view = server.Reader.ServiceListGet(Name);
+        using var held = new ManualResetEventSlim();
+        var thread = new Thread(() => its.Jobs.Run("service_list_save", null, Name, () =>
+        {
+            its.Jobs.HoldFile(File_(DataRoot.Wpf));
+            held.Set();
+            Thread.Sleep(500); // the save below has read the list by then and waits
+            new ServiceListDocument(2, "x", null, null, [Deck(_b), Deck(_a)]).Save(File_(DataRoot.Wpf));
+            return 0;
+        }));
+        thread.Start();
+        held.Wait();
+        string served = Bytes.Sha(File_(DataRoot.WinForms));
+        var refused = Assert.Throws<McpException>(() => server.Tools.ServiceListSave(Name, view.Stamp, [New(_c)], otherStamp: view.OtherApp.Stamp));
+        thread.Join();
+        Assert.Contains("otherStamp differs", refused.Message);
+        Assert.Equal(served, Bytes.Sha(File_(DataRoot.WinForms)));
     }
 }

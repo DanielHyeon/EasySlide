@@ -24,9 +24,11 @@ public sealed record ServiceListRow(int Index, string Kind, string Title, string
 public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows, IReadOnlyList<string>? NotCompared, OtherAppList OtherApp);
 
 /// <summary>The other app's list of the same name (a132): Stamp goes back as otherStamp. OnlyInThisList and OnlyInOtherApp: the
-/// rows the two lists do not have in common by itemId, title and folder, each with its index in its own list (a row at another
-/// place is on both sides); empty when the rows are the same. A row's format is not compared: each app keeps its own. Reason: why there is no list to compare, the others are null then.</summary>
-public sealed record OtherAppList(string App, string? Path, string? Stamp, IReadOnlyList<ServiceListRow>? OnlyInThisList, IReadOnlyList<ServiceListRow>? OnlyInOtherApp, string? Reason);
+/// rows the two lists do not have in common by itemId, title, folder and the text a typed notice carries, each with its index in its own list (a row at another
+/// place is on both sides); empty when the rows are the same. A row's format is not compared: each app keeps its own. MediaDiffers: but the
+/// media rows both have whose volume, repeat or mute differ, null when none. Reason: why there is no list to compare, the others are null then.</summary>
+public sealed record OtherAppList(string App, string? Path, string? Stamp, IReadOnlyList<ServiceListRow>? OnlyInThisList, IReadOnlyList<ServiceListRow>? OnlyInOtherApp, string? Reason,
+    IReadOnlyList<MediaRowDifference>? MediaDiffers = null);
 
 /// <summary>DamagedBytes and Note: only for text with bytes that are no letter in its encoding (each run of them reads as U+FFFD in Text).</summary>
 public sealed record TextFile(string Path, string Encoding, string Text, int? DamagedBytes = null, string? Note = null);
@@ -127,7 +129,8 @@ public sealed class ReadTools(DataRoot root)
                  "those that cannot be read). A media row's volume, repeat and mute are its own options, and otherMedia names what else it has " +
                  "that is not as the list's: a new row in its place would lose them. otherApp is the same list in the other app (Axicultuss and Axicultus " +
                  "each keep their own): its stamp, which service_list_save needs as otherStamp, and the rows that differ, onlyInThisList and onlyInOtherApp " +
-                 "(a row on both sides is at another place; a row's own format is not compared); or the reason there is none. Saving replaces the other app's rows too: show " +
+                 "(a row on both sides is at another place, or is a typed notice with other words; a row's own format is not compared), and mediaDiffers, the media rows both have whose " +
+                 "volume, repeat or mute differ; or the reason there is none. Saving replaces the other app's rows too: show " +
                  "the operator the rows that differ in the before/after table, above all those only in the other app, which would go.")]
     public ServiceListView ServiceListGet([Description("The list name, e.g. 01.주일예배.")] string name) => Answer($"The list '{name}'", () =>
     {
@@ -147,7 +150,7 @@ public sealed class ReadTools(DataRoot root)
         if (other.Document is null) return new(other.App, other.Path, null, null, null, other.Reason);
         var (here, there) = Differences(document.Items, other.Document.Items);
         return new(other.App, other.Path, ServiceListDocument.Stamp(other.Bytes!), [.. Rows(root, document, []).Where(r => here.Contains(r.Index))],
-            [.. Rows(other.Root!, other.Document, []).Where(r => there.Contains(r.Index))], null);
+            [.. Rows(other.Root!, other.Document, []).Where(r => there.Contains(r.Index))], null, ListSaver.MediaDifferences(root, document, other.Root!, other.Document));
     }
 
     // The rows outside the longest run of rows both lists have in the same order.

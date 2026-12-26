@@ -38,7 +38,8 @@ string serves = given ? $"the working folder {folder} (given with --data-root)" 
 var mcp = builder.Services.AddMcpServer(options => options.ServerInstructions =
         $"This server reads and changes the service lists in {serves}. {DataRoot.WinForms} and {DataRoot.Wpf} are two apps, each with its own " +
         "working folder; when another server is connected for the other app, use the one of the app the operator names." +
-        (given ? "" : " service_list_save saves a list in both apps at once: do not save it again through the other server."))
+        (given ? "" : " service_list_save saves a list in both apps at once: when its answer has otherApp.saved true, do not save the list again through the other server. " +
+        "When it is false, tell the operator, with the reason given; the other app's list is saved in another way only when the operator says so."))
     .WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json).WithTools<RenderTools>(ReadTools.Json).WithTools<ScoreTools>(ReadTools.Json).WithTools<WebTools>(ReadTools.Json);
 if (root.DesignToolsOn()) mcp.WithTools<DesignTools>(ReadTools.Json); // off until their review is done (a122, task 4.4)
 Console.Error.WriteLine($"Axicultus.Mcp: working folder {folder}{(given ? "" : $" ({app})")}");

@@ -563,6 +563,31 @@ public sealed class JobStore
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson));
     }
 
+    /// <summary>What the job holds of a file now, null when nothing: for <see cref="TakeOut"/>, asked before the backup.</summary>
+    internal BackupEntry? EntryOf(string job, string path) =>
+        FindJobFolder(job) is { } folder && Path.Combine(folder, "manifest.json") is var manifest && File.Exists(manifest)
+            ? ReadManifest(manifest).Files.Find(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) : null;
+
+    /// <summary>For a file that was backed up and then not written: the job holds of it what it held before
+    /// (<paramref name="before"/>) again, so a restore does not undo what others do to that file. An error here is not thrown:
+    /// the caller tells of the write that failed.</summary>
+    internal void TakeOut(string job, string path, BackupEntry? before)
+    {
+        try
+        {
+            if (EntryOf(job, path) is not { } now) return;
+            var (folder, manifestPath, manifest) = OpenJob(job, null);
+            manifest.Files.RemoveAll(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+            if (before is not null) manifest.Files.Add(before);
+            if (manifest.Files.Count > 0 || manifest.Added is { Count: > 0 }) Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson));
+            else File.Delete(manifestPath);
+            static IEnumerable<string> Copies(BackupEntry? entry) => entry is null ? [] : [entry.Backup, .. entry.Between ?? []];
+            foreach (string copy in Copies(now).Except(Copies(before))) File.Delete(Path.Combine(folder, copy));
+            if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+    }
+
     /// <summary>Notes in the job that library_add or service_file_add created <paramref name="path"/> (already written): a restore of the job
     /// leaves it and says it is still there. <paramref name="list"/>: the list whose service folder it went into.</summary>
     public void RecordAdded(string job, string path, string sha256, string source, string? list = null)
@@ -1117,7 +1142,7 @@ public sealed class JobStore
         return (restored, undo, stillThere, Note(), skipped);
     }
 
-    /// <summary>Set by tests: runs before the last check of a file that is replaced (its new bytes are in the temp file), in a change and for each file of a restore, and before the other app's list is written.</summary>
+    /// <summary>Set by tests: runs before the last check of a file that is replaced (its new bytes are in the temp file), in a change and for each file of a restore, and before each list of service_list_save is written.</summary>
     internal Action<string>? BeforeReplace { get; set; }
 
     /// <summary>Set by tests: runs when the last hash of a file that is replaced is made, before the last look at it.</summary>

@@ -35,8 +35,9 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "settings, also when they change later; with one or more the row keeps the list's settings of today for the rest. " +
                  "A new row in place of an old one does not take the old row's options: give them again if they stay. " +
                  "The list's header is not changed. Both apps are saved at once: the list of the same name in the other app (otherApp in service_list_get) gets " +
-                 "the same rows in the same order and keeps its own header and, for a row it has already, its own format; rows that were only there go. Before the save, show the operator the rows that differ in the before/after table, and give " +
-                 "otherStamp. otherApp in the answer says whether that list was saved, or why not: tell the operator. otherApp: \"skip\" saves this app's " +
+                 "the same rows in the same order and keeps its own header and, for a row it has already, its own format (volume, repeat and mute given here go into that row too); rows that were only there go. Before the save, show the operator the rows that differ in the before/after table, and give " +
+                 "otherStamp. otherApp in the answer says whether that list was saved, or why not: tell the operator. Its mediaDiffers names the media rows whose volume, repeat or mute still differ between the two lists: tell the operator those too; " +
+                 "to make them the same, give the row anew with volume, repeat and mute as the operator says. otherApp: \"skip\" saves this app's " +
                  "list only; give it only when the operator said so. " +
                  "Refused, with nothing written in either app: a missing or old otherStamp while the other app has the list, a song or Bible row new to that list that is not the same there, " +
                  "a list without its own recipe .json (the operator approves one first), " +

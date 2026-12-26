@@ -36,11 +36,14 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     internal (DataRoot? Root, string? Reason) Other()
     {
         if (!MachineSettings) return (null, $"This server works only on the folder given with --data-root; {OtherApp} is not looked for.");
+        // (a folder on the drive may be an earlier install's; which one the app will use is known when it has started)
+        if (OtherApp == Wpf && !File.Exists(WpfSettingsFile))
+            return (null, $"The working folder of {Wpf} is not known: it has not started on this PC yet ({WpfSettingsFile} is not there).");
         try
         {
             // (named: false: a fallback that is the WPF app's own folder is no folder of Axicultuss)
             string folder = OtherApp == WinForms ? WinFormsWorkingFolder(WinFormsSavedFolder(), Drive, named: false, WpfSettingsFile)
-                : WpfWorkingFolder(WpfSettingsFile, Documents, Drive, File.Exists(WpfSettingsFile) ? null : WinFormsSavedFolder());
+                : WpfWorkingFolder(WpfSettingsFile, Documents, Drive);
             if (LocalPathProblem(folder) is { } problem) return (null, $"The working folder of {OtherApp} is not used: {problem}");
             return Directory.Exists(folder) ? (new(folder, machineSettings: true, OtherApp) { WpfSettingsFile = WpfSettingsFile }, null)
                 : (null, $"The working folder of {OtherApp}, {folder}, does not exist.");

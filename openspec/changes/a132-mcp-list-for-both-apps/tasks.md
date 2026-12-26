@@ -11,6 +11,8 @@
 - [ ] 2.3 The real server process once, on two rehearsal folders (never the real working folders): get, save with both stamps, restore.
 - [ ] 3.1 After the Setup exe is installed with the server (Claude closed): one real preparation saves both lists. By hand.
 
+- [x] 2.4 The review's fixes (2026-12-27): a typed notice with other words is another row (M1); a media row's volume, repeat and mute reach the other list, and what still differs is told (M2); a job holds no list its save did not write (M3); no folder is guessed for an Axicultus that never started (L2); a file's path is compared without regard to letter case (L3); tests for the surviving mutants (L4); the server's instructions say what to do when `otherApp.saved` is false (L5). L1 is written down in the proposal as known.
+
 ## State
 
 Found (1.1), from the code; no real list or profile was opened for it:
@@ -21,7 +23,7 @@ Found (1.1), from the code; no real list or profile was opened for it:
 - The on-air mark is one for both apps, so `RefuseOnAir` sees a show of either.
 - The app-specific path in a list file is the header's `formatData.backgroundImagePath`; the rows' `formatData` is each app's own too (the manager's look at the dev PC, 2026-12-27).
 
-Done: 1.2 to 1.6, 2.1 (`BothAppsListTests`, one rule in `RecipeFilesTests`), 2.2. Order of a save: all checks, the backups of both files, the served list, the other list.
+Done: 1.2 to 1.6, 2.1 (`BothAppsListTests`, one rule in `RecipeFilesTests`), 2.2. Order of a save: all checks (both files writable too), the backups of both files, the served list, the other list; a file that was then not written is taken out of the job again.
 
 Decided by the implementer, not by the documents:
 
@@ -29,7 +31,9 @@ Decided by the implementer, not by the documents:
 - A list of the other app that is there and cannot be read, is read-only or is held open refuses the save; `otherApp: "skip"` saves the served list alone.
 - Both apps on one lists folder: one list, saved once; the answer says so.
 - The served list already as asked and the other one not: only the other one is written, in a job of its own.
-- The text of a typed notice (`text`, in no file) goes with a row that is new in the other list; its format does not.
+- The text of a typed notice (`text`, in no file) goes with a row that is new in the other list; its format does not. Line ends (CRLF or LF) make no other words.
+- `mediaDiffers` compares what a media row plays with (its own option, else the list's), not only the row's own fields: two rows without options in lists with other media settings are named. A value that comes from Axicultus' own settings is not known to the server and is named only against a row's own option.
+- A new media row's given options go to the other list as given; of a kept row, what its format holds goes (repeat and mute are one field there, so both go).
 - A row at another place counts as a difference in `service_list_get`, on both sides.
 - Both list files are held against the other app's server for the time of a save.
 

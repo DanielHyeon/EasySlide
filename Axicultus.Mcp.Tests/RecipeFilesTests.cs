@@ -227,7 +227,7 @@ public sealed class RecipeFilesTests
         }
         string rule = Rule(General);
         Assert.StartsWith("   - **두 앱에 저장한다.**", rule);
-        Assert.All(new[] { "`onlyInOtherApp`", "승인을 받기 전에 전·후 표에", "`otherApp: \"skip\"`", "그대로 두라고 한 경우에만" }, words => Assert.Contains(words, rule));
+        Assert.All(new[] { "`onlyInOtherApp`", "`mediaDiffers`", "승인을 받기 전에 전·후 표에", "`otherApp: \"skip\"`", "그대로 두라고 한 경우에만" }, words => Assert.Contains(words, rule));
         Assert.All(Lists, name => Assert.Equal(rule, Rule(name)));
     }
 
