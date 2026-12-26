@@ -582,8 +582,73 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         Until(() => s.Window.Scene.OutputMediaElement.Position > TimeSpan.Zero).Should().BeTrue();
     });
 
+    // Third review, finding D: a stopped clip was closed when the output moved away, and was black when it came back.
     [Fact]
-    public void AClipTheOutputMovedAwayFrom_IsClosed_AndOpensAgainFromTheStart() => Run(s =>
+    public void AStoppedClipTheOutputMovedAwayFrom_StaysOpen_SoItsStillPictureComesBack() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Clip);
+        var player = s.Window.Scene.OutputMediaElement;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > TimeSpan.FromSeconds(1)).Should().BeTrue();
+        s.Vm.Media.StopCommand.Execute(null);
+        int changes = 0;
+        var source = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(MediaElement.SourceProperty, typeof(MediaElement));
+        void Count(object? sender, EventArgs e) => changes++;
+        source.AddValueChanged(player, Count);
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.ClipIsSeen.Should().BeFalse("the song is live");
+        s.Vm.NextOutputItemCommand.Execute(null);
+        source.RemoveValueChanged(player, Count);
+
+        s.Session.Current.CurrentItemId.Should().Be(s.Clip.Id);
+        s.ClipIsSeen.Should().BeTrue();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Stopped);
+        changes.Should().Be(0, "a file opened again is black until it plays");
+        player.Source.Should().NotBeNull();
+
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > TimeSpan.Zero).Should().BeTrue();
+        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(1), "it starts from the beginning");
+    });
+
+    [Fact]
+    public void AClipStoppedBeforeItsFileWasOpen_IsClosedWhileItIsHidden_AndOpensAgain() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Clip);
+        var player = s.Window.Scene.OutputMediaElement;
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.StopCommand.Execute(null);
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
+        player.Source.Should().BeNull("it has no still picture to keep");
+
+        s.Vm.NextOutputItemCommand.Execute(null);
+        player.Source.Should().NotBeNull();
+        s.ClipIsSeen.Should().BeTrue();
+    });
+
+    [Fact]
+    public void AClipSentAndNotPlayed_IsClosedWhenTheOutputMovesAway_AlsoAfterAnotherWasPlayed() => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Clip);
+        PlayAndStop(s);
+        s.Vm.SelectedItem = s.Song; // (it takes the clip down)
+        s.GoLive(s.Clip);
+        Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
+        s.Window.Scene.OutputMediaElement.Source.Should().NotBeNull();
+
+        s.Vm.PreviousOutputItemCommand.Execute(null);
+        s.Window.Scene.OutputMediaElement.Source.Should().BeNull("it was not played since it was opened");
+    });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void AStoppedClipTheOutputMovedAwayFrom_PlaysFromItsPlace(int seconds) => Run(s =>
     {
         RealClip(s);
         s.GoLive(s.Clip);
@@ -595,17 +660,20 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         player.Source.Should().NotBeNull("its still picture stands");
 
         s.Vm.PreviousOutputItemCommand.Execute(null);
-        player.Source.Should().BeNull();
+        if (seconds > 0) s.Playback.Seek(TimeSpan.FromSeconds(seconds));
+        int opened = 0;
+        player.MediaOpened += (_, _) => opened++;
 
         s.Vm.Media.PlayPauseCommand.Execute(null);
-        Until(() => player.Position > TimeSpan.Zero).Should().BeTrue();
-        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(1.5));
+        Until(() => opened > 0 && player.Position > TimeSpan.FromSeconds(seconds)).Should().BeTrue("a hidden player does not play: the file is opened again");
+        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(seconds + 1.5));
     });
 
     // Second review, finding B: the still picture of the live row's stopped clip stays when its file is loaded again.
     [Theory]
     [InlineData("twin row")]
     [InlineData("refresh")]
+    [InlineData("refresh twice")]
     public void AStoppedLiveClipLoadedAgain_KeepsItsStillPicture(string again) => Run(s =>
     {
         s.GoLive(s.Clip);
@@ -621,6 +689,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         {
             case "twin row": s.Vm.SelectedItem = s.ClipAgain; break;
             case "refresh": s.Vm.RefreshOutputCommand.Execute(null); break;
+            case "refresh twice": s.Vm.RefreshOutputCommand.Execute(null); s.Vm.RefreshOutputCommand.Execute(null); break;
         }
         source.RemoveValueChanged(s.Window.Scene.OutputMediaElement, Count);
 

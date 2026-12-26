@@ -165,7 +165,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
         // a128: a stopped clip of the live row keeps its still picture: the file is not opened again.
         if (snapshot.SentFor != null && Current.State == MediaPlaybackState.Stopped && snapshot.PlayerDisplay == null)
         {
-            ApplySettings(snapshot with { Duration = Current.Duration });
+            ApplySettings(snapshot with { State = MediaPlaybackState.Stopped, Duration = Current.Duration });
             return;
         }
         TryUpdate(snapshot, () => _backend.Load(snapshot));

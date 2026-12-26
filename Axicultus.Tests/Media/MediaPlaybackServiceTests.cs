@@ -67,8 +67,9 @@ public class MediaPlaybackServiceTests
         backend.Commands.Clear();
 
         playback.Load(DefaultRequest());
+        playback.Load(DefaultRequest()); // (it is still a stopped clip: the second time is as the first)
         Assert.DoesNotContain(backend.Commands, command => command.StartsWith("Load"));
-        Assert.Equal(MediaPlaybackState.Ready, playback.Current.State);
+        Assert.Equal(MediaPlaybackState.Stopped, playback.Current.State);
 
         playback.Play();
         playback.Stop();
