@@ -909,6 +909,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Vm.Media.PlayPauseCommand.Execute(null);
         for (var end = DateTime.UtcNow.AddMilliseconds(400); DateTime.UtcNow < end;) Frame(); // (the player's place settles)
         s.ClipIsSeen.Should().BeTrue();
+        Until(() => s.Playback.Current.Position == player.Position).Should().BeTrue("the app's clock reads the place");
         return (player, player.Position);
     }
 
@@ -923,7 +924,11 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
 
     private static bool Until(Func<bool> done)
     {
-        for (var end = DateTime.UtcNow.AddSeconds(10); !done() && DateTime.UtcNow < end;) Frame();
+        for (var end = DateTime.UtcNow.AddSeconds(10); !done() && DateTime.UtcNow < end;)
+        {
+            Frame();
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background); // (the app's clock, which frames alone keep waiting)
+        }
         return done();
     }
 
