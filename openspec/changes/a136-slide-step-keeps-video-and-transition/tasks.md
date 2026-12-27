@@ -41,15 +41,34 @@ Not run: the show window's own keys (they act only in the single-monitor show, w
 
 **Callers (1.3).** `Keys.None` ("go to slide N") through `FrmLaunchShow.ShowSlide`: end of LoadItem (RunPowerpointSong has moved the show), reference alert, F9/F10/F3 keys, display toggles, background changes, gap song, video item, live camera: none needs it to move the show. Through `FrmMain.ShowSlide`: `OutputRichTextBox_ShowSlide`/`ImplementSlideMove` needs the move; `RedrawOutputItemText` (Black, Clear) and `QueryShowActive` do not. `F5` ("go to CurSlide") through the show window: `Remote_SlideChanged` needs nothing (the main form has moved the show), `DoRotate` and the show window's verse and number keys need the move. Through the main form: chosen number, verse keys, thumbnail click need the move.
 
-**Fix (2.1).** `ImplementPowerpointSlideMovement`, case F5: `GotoSlide` only when the show is not running on that slide already (`GoToSlideNeeded`); paused, black, white and ended shows are asked as before. `View` is read once a move, so the added State and slide reads do not make a step longer.
+**Fix (2.1).** `ImplementPowerpointSlideMovement`, case F5: `GotoSlide` only when the show is not running on that slide already (`GoToSlideUnlessShown`); paused, black, white and ended shows are asked as before. `View` is read once a move, so the added State and slide reads do not make a step longer.
 
-**The slide read each 600 ms (PowerPointGate; outside the "unchanged" list of the proposal, for the review).** A playing video or transition makes PowerPoint answer slowly. The 300 ms read of the shown slide was then given up, the gate said "not responding", and for 2 s the operator's step was refused (on the base after each step in a transition; with the F5 rule alone also while a video plays, because it now plays). A given-up short read (light group with capMs) now asks PowerPoint's window; when it answers, the state is `Busy`: only the timers' reads rest for 2 s, commands run. Heavy groups and commands keep their rules. A separate commit.
+**The slide read each 600 ms (PowerPointGate; the proposal and the spec say what changed).** While a video or a transition plays, PowerPoint serves each call in 35 to 65 ms (idle: under 1 ms), so the read of ten calls did not finish in its cap of 300 ms; the gate said "not responding" and refused the operator's steps for up to 2 s. The F5 rule alone makes that happen during each video, so the two commits belong together.
 
-A PowerPoint that is really suspended while a deck is live is still told: after 856 ms, a step then returns in 16 ms, and it goes on when PowerPoint answers.
+Round 2, after the review. The first version of the rule took an answer of PowerPoint's window as proof; a PowerPoint whose window answers but which serves no call then stayed Busy without end, and the first command held the window for 5 s. Two proofs were measured (calls of the read, and the time of the same call from a thread of its own):
+
+| | calls of the read answered before it was given up | one call, from another thread |
+|---|---|---|
+| Long video (11 reads) | 5 to 7 of 9, the first after 35-63 ms | 1-48 ms (the thread's first call, 3731 ms, left out) |
+| Transition of 2 s (3 reads) | 5 of 9 | 16-41 ms |
+| PowerPoint's window flooded, 4 and 16 threads (8 reads) | 0 | 319-1359 ms |
+
+So "a call of this read was answered" tells the cases apart in one read. "The given-up call has returned when the rest ends" does not: in the flood each call returns before the 2 s are over. The rule: the read makes two short calls first and reports them (`PowerPointGate.Served`). Answered, but too slow for the other nine to end in the cap: the read stops there and PowerPoint is Busy (commands run, reads rest for 2 s). Not answered in the cap: not responding, also when the window answers. Two calls, because with one a single answer from just before the stand-still gave one more rest (told after 3315 ms in 1 of 6 rounds).
+
+| Reading | a135 (8ca4d870) | Round 1 | Round 2 |
+|---|---|---|---|
+| No call served, the window answers: told after | 733-835 ms (3 rounds) | not in 6 s (3 rounds) | 452-876 ms (12 rounds) |
+| A step right after that | 17-23 ms, refused | 5019-7783 ms | 17-23 ms, refused |
+| Steps from video to video, taken | 6 of 6 (videos cut) | 6 of 6 | 6 of 6, three runs |
+| Window held by the reads in 20 s of video | 0 (video cut) | 8 times, 368-406 ms | 8 times, 70-109 ms |
+| PowerPoint suspended: told after | - | 856 ms | 544 ms |
 
 **Checks.** Harness phases, one run each on the base and with the fix, Debug, PASS/FAIL lines compared with the numbers taken out: `showkeys` 13/0, `onair` 5/0, `editeddeck` 41/0, `liveview` 99/0, the a135 cases hang (hangat=200) 5/0 and proof 12/0: same counts and same lines, except that the proof's transition now runs with the step. The a136 case with the fix: no FAIL in Debug and in Release. Unit tests: `PowerPointSlideStepTests` (6; one fails when the rule is taken out); with `LivePowerPointReloadTests` and `MediaKeyTests` 69 passed, 1 skipped. The whole suite was not run. Builds of Axicultuss, Axicultus, Axicultuss.Tests in Debug and Release: 0 errors. Axicultus (WPF) does not call the changed methods.
 
 **Known behaviours.**
+- While a PowerPoint serves no call but its window answers, "not responding" and "answers again" are told in turn about each 2.4 s, and a step that comes at the moment of asking again can hold the window for the 5 s limit: as on the base.
+- During a long video the timer's read holds the operator window for about 80 ms each 2.5 s. A slide changed in PowerPoint itself, or a show ended there, can be followed up to 2 s later then.
+- `ReleaseHeldProxies` has no time limit (pre-existing). A read stopped as too slow does not reach it; a read given up after its first calls were answered does, when the window answers.
 - A step early in a running transition (200, 700 ms after it) only finishes the transition, as in PowerPoint alone; at 1200 ms it goes on.
 - Black, Clear and the reference alert during a video end the video at once (`Keys.None`), and Go Live on a deck whose first slide has the video cuts it after about 0.9 s: as on the base, left alone (a product decision; not a slide step).
 - A PowerPoint that has played a video stays some minutes after the app's Quit (harness exit 17): on the base too.
