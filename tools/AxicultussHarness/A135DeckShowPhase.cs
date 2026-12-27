@@ -3,7 +3,9 @@
 // animation and the transition running, the show window's place and order, the foreground window, PowerPoint's windows. user=1: the
 // same file is also open in PowerPoint with an unsaved change, as the operator's own document. stopat=<ms>: the show is
 // stopped that long after Go Live and started again at once; exit=1 with it: the window is closed at the end, in the middle of it.
-// hang=1: PowerPoint (this run's own) is suspended while files are still to be opened, and goes on again later.
+// hang=1: PowerPoint (this run's own) is suspended hangat=<ms> after the second file is open, and goes on again later.
+// change=1: during a song's show a deck is added to the list and sent, then another list with other decks is opened.
+// big=<MB>: the second deck holds a video of that size (with heart=1: how long such a file keeps the window).
 // bad=1: the second deck is no PowerPoint file. alert=1: an alert scrolls from the show's start on; film=1: the first deck starts
 // with a video: how smooth they run while the files are opened (gaps of the picture).
 // [A135] PASS/FAIL lines. No OS input.
@@ -62,6 +64,16 @@ internal static partial class Program
     {
         // (the WPF harness's clip: an h264 video that changes its colour each 250 ms)
         File.Copy(Path.Combine(AppContext.BaseDirectory, "..\\..\\..\\..\\AxicultusHarness\\Media\\a128 h264.mp4"), clip, true);
+        if (A134Number("big", 0) is > 0 and var megabytes)
+        {
+            // (a "free" box behind the film: the players pass over it)
+            var filler = new byte[megabytes << 20];
+            new Random(1).NextBytes(filler);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(filler, filler.Length);
+            "free"u8.CopyTo(filler.AsSpan(4));
+            using var end = new FileStream(clip, FileMode.Append);
+            end.Write(filler);
+        }
         using var documents = Gf.LivePP.prePowerPointApp.Presentations;
         var deck = documents.Add(MsoTriState.msoFalse);
         float width = deck.PageSetup.SlideWidth, height = deck.PageSetup.SlideHeight;
@@ -249,6 +261,48 @@ internal static partial class Program
         }
     }
 
+    // The list changes during a show.
+    private static async Task A135Change(FrmMain form)
+    {
+        int decks = A134Number("decks", 0);
+        var list = Field<ListView>(form, "WorshipListItems")!;
+        string folder = Path.Combine(Gf.Paths.Root, "a134"), added = Path.Combine(folder, "a135 added.pptx");
+        File.Copy(Path.Combine(folder, "a134 deck 01.pptx"), added, true);
+        await A134Select(form, 0);
+        await Settle(1000);
+        Step("a135 a deck added");
+        Call(form, "PreviewItemToLive");
+        await Until(() => Gf.PowerpointList.Count == decks, 30_000);
+        Call(form, "AddExternalFileToWorshipList", added, list.Items.Count);
+        await A134Select(form, list.Items.Count - 1);
+        await Settle(1000);
+        var clock = Stopwatch.StartNew();
+        Call(form, "PreviewItemToLive");
+        long back = clock.ElapsedMilliseconds;
+        bool up = await Until(() => A135ShowWindows().Count == 1, 5000);
+        A135Check(up && await A135On(1), $"a deck added during the show and sent is shown {up}: handler {back} ms, live item '{Gf.LiveItem.Title}' slides {Gf.LiveItem.TotalSlides}, {Gf.PowerpointList.Count} files open");
+        Step("a135 another list");
+        await A134Select(form, 0);
+        await Settle(1000);
+        Call(form, "PreviewItemToLive");
+        await Settle(1000);
+        int before = Gf.PowerpointList.Count;
+        clock.Restart();
+        Field<ComboBox>(form, "SessionList")!.SelectedItem = A134List + "b";
+        back = clock.ElapsedMilliseconds;
+        bool all = await Until(() => Gf.PowerpointList.Count == before + decks, 30_000);
+        A135Check(all && Gf.OpenLists.WorshipList == A134List + "b", $"another list with {decks} other decks: handler {back} ms, all open after {clock.ElapsedMilliseconds} ms ({before} -> {Gf.PowerpointList.Count}); the show runs {Gf.Show.Running}");
+        await A134Select(form, list.Items.Count - 1);
+        await Settle(1000);
+        Call(form, "PreviewItemToLive");
+        // (the first deck's show runs on under it, as always)
+        up = await Until(() => Gf.LivePP.CurrentSlideShowWindow != IntPtr.Zero && OfficeLib.PowerPoint.IsTopMostWindow(Gf.LivePP.CurrentSlideShowWindow), 5000);
+        A135Check(up && await A135On(1), $"its last deck is shown {up}: '{Gf.LiveItem.Title}', {A135ShowWindows().Count} show windows");
+        GoLiveMethod().Invoke(form, [false]);
+        await Settle(3000);
+        A135Check(Gf.PowerpointList.Count == 0 && A135ShowWindows().Count == 0, $"after the stop {Gf.PowerpointList.Count} copies listed");
+    }
+
     // A file of the list that PowerPoint cannot open: the others are open, it is told once, the show runs.
     private static async Task A135BadFile(FrmMain form)
     {
@@ -306,7 +360,13 @@ internal static partial class Program
             // (not the UI thread: a plain read of a counter)
             var files = Task.Run(() => { while (!Volatile.Read(ref stop)) { int now = Gf.PowerpointList.Count; for (; before < now; before++) opened.Add(clock.ElapsedMilliseconds); Thread.Sleep(5); } });
             var foreground = new List<string>();
-            var seen = await A135See(16000, foreground, () => Call(form, "PreviewItemToLive"));
+            var positions = new List<(long At, int Position)>();
+            var seen = await A135See(film ? 5000 : 16000, foreground, () =>
+            {
+                Call(form, "PreviewItemToLive");
+                // (the app's own command plays the video: see the proof)
+                if (film) { form.PlayPowerPointAnimation(1); A135Positions(positions); }
+            });
             Volatile.Write(ref stop, true);
             await files;
             screen.Paint -= Paint;
@@ -315,7 +375,7 @@ internal static partial class Program
             {
                 // The clip has another colour each 250 ms (some neighbours read as the same name).
                 var changes = seen.Zip(seen.Skip(1)).Where(p => p.First.Left != p.Second.Left).Select(p => p.Second.At).ToList();
-                gaps = $"colour changes {changes.Count}: {string.Join(" ", changes)}";
+                gaps = $"colour changes {changes.Count}: {string.Join(" ", changes)}; its positions {string.Join(", ", positions.Select(p => p.At + ":" + p.Position))}";
             }
             else
             {
@@ -339,15 +399,43 @@ internal static partial class Program
         Step("a135 hang");
         long log = File.Exists(AppLogPath) ? new FileInfo(AppLogPath).Length : 0;
         using var powerPoint = Process.GetProcessesByName("POWERPNT").Single();
-        Call(form, "PreviewItemToLive");
-        bool some = await Until(() => Gf.PowerpointList.Count >= 2, 20_000);
-        _ = NtSuspendProcess(powerPoint.Handle);
-        int open = Gf.PowerpointList.Count;
+        // (not the UI thread: it may be in the middle of the third file)
+        var suspended = Task.Run(() =>
+        {
+            for (int i = 0; i < 4000 && Gf.PowerpointList.Count < 2; i++) Thread.Sleep(5);
+            Thread.Sleep(A134Number("hangat", 0));
+            _ = NtSuspendProcess(powerPoint.Handle);
+            return Gf.PowerpointList.Count;
+        });
         var clock = Stopwatch.StartNew();
+        Call(form, "PreviewItemToLive");
+        long live = clock.ElapsedMilliseconds;
+        int open = await suspended;
+        clock.Restart();
         try
         {
+            // What a key press would wait: the window's thread asked every 20 ms.
+            bool stop = false;
+            var waits = Task.Run(() =>
+            {
+                long most = 0;
+                while (!Volatile.Read(ref stop))
+                {
+                    long at = clock.ElapsedMilliseconds;
+                    using var done = new ManualResetEventSlim();
+                    form.BeginInvoke(done.Set);
+                    done.Wait(90_000);
+                    most = Math.Max(most, clock.ElapsedMilliseconds - at);
+                    Thread.Sleep(20);
+                }
+                return most;
+            });
             bool told = await Until(() => OfficeLib.PowerPointGate.NotResponding, 60_000);
-            A135Check(some && told && Gf.Show.Running && open < decks, $"PowerPoint stands still with {open} of {decks} files open: known {clock.ElapsedMilliseconds} ms later, the show runs {Gf.Show.Running}");
+            long known = clock.ElapsedMilliseconds;
+            await Settle(3000);
+            Volatile.Write(ref stop, true);
+            long wait = await waits;
+            A135Check(told && Gf.Show.Running && open >= 2 && open < decks && wait < 5500, $"PowerPoint stands still with {open} of {decks} files open: known {known} ms later, the show runs {Gf.Show.Running}; Go Live took {live} ms, the window stood still for {wait} ms at most after it");
             // The show goes on without it: another song line, a Bible row.
             long longest = 0;
             for (int i = 0; i < 20; i++) { long at = clock.ElapsedMilliseconds; await Settle(100); longest = Math.Max(longest, clock.ElapsedMilliseconds - at); }
@@ -361,7 +449,8 @@ internal static partial class Program
         await A134Select(form, Field<ListView>(form, "WorshipListItems")!.Items.Count - 1);
         Call(form, "PreviewItemToLive");
         bool shown = await Until(() => Gf.LivePP.ReadRunSlideNumber() == 1 && A135ShowWindows().Count > 0, 20_000);
-        bool all = await Until(() => Gf.PowerpointList.Count == decks, 30_000);
+        bool all = await Until(() => Gf.PowerpointList.Count >= decks - 1, 30_000);
+        // (the file in whose opening it stood still is left for its own turn)
         A135Check(shown && all, $"PowerPoint answers again: the last deck, sent now, is shown {shown}; the other files follow: {Gf.PowerpointList.Count} of {decks}");
         string[] lines = [.. AppLogSince(log).Split('\n').Where(l => l.Contains("PowerPoint", StringComparison.Ordinal))];
         A135Check(lines.Count(l => l.Contains("PowerPoint is not responding: ", StringComparison.Ordinal)) == 1 && lines.Count(l => l.Contains("answers again: ", StringComparison.Ordinal)) == 1 && !lines.Any(l => l.Contains("was not opened", StringComparison.Ordinal)),

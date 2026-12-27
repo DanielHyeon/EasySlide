@@ -59,6 +59,18 @@ internal static partial class Program
         }
         var format = ServiceListDocument.ReadJson(File.ReadAllText(Path.Combine(lists, "01.주일예배.json")));
         (format with { Items = rows }).Save(Path.Combine(lists, A134List + ".json"));
+        if (A134Number("change", 0) == 1)
+        {
+            // The other list, with decks of its own.
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].ItemId != "P1") continue;
+                string other = rows[i].Title.Replace("a134 deck", "a134 other", StringComparison.Ordinal);
+                File.Copy(rows[i].Title, other, true);
+                rows[i] = rows[i] with { Title = other };
+            }
+            (format with { Items = rows }).Save(Path.Combine(lists, A134List + "b.json"));
+        }
         RegUtil.SaveRegValue("config", "current_session", A134List);
         A134($"case {string.Join(",", A134Case.Select(p => p.Key + "=" + p.Value))}; {rows.Count} rows; build {(typeof(FrmMain).Assembly.GetCustomAttributes(typeof(DebuggableAttribute), false) is [DebuggableAttribute { IsJITOptimizerDisabled: true }] ? "Debug" : "Release")}");
     }
@@ -253,10 +265,7 @@ internal static partial class Program
             if (Gf.WorshipSongs[i].Type != "P") continue;
             string path = Gf.WorshipSongs[i].IdString[1..];
             Add($"Open {Path.GetFileName(path)} ({new FileInfo(path).Length / 1024} KB)", () => Gf.LivePP.Open(path, Gf.PowerpointList));
-            Add("Activate", () => Gf.LivePP.prePowerPointApp.Activate());
-            Add("Minimize", () => Gf.LivePP.prePowerPointApp.WindowState = NetOffice.PowerPointApi.Enums.PpWindowState.ppWindowMinimized);
         }
-        Add("PreLoadPowerpointFiles with every file open", () => gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs));
         A134("STEPS " + string.Join("; ", lines));
         await Settle(500);
         if (A134Number("steps", 0) == 2) await A134Windowless(form, lines, Add);
@@ -294,7 +303,14 @@ internal static partial class Program
         if (Gf.OpenLists.WorshipList != A134List) { HarnessError("a134", new InvalidOperationException("the run's own list is not open")); return; }
         try
         {
+            if (A134Case.ContainsKey("big"))
+            {
+                string folder = Path.Combine(Gf.Paths.Root, "a134"), second = Path.Combine(folder, "a134 deck 02.pptx");
+                A135MakeDeck(second, Path.Combine(folder, "a135 clip.mp4"));
+                A134($"the second deck has {new FileInfo(second).Length >> 20} MB");
+            }
             if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
+            if (A134Number("change", 0) == 1) { await A135Change(form); return; }
             if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
             if (A134Number("alert", 0) == 1 || A134Number("film", 0) == 1) { await A135Smooth(form); return; }
             if (A134Number("hang", 0) == 1) { await A135Hang(form); return; }
