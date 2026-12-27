@@ -24,5 +24,6 @@ Axicultuss에서 PowerPoint 줄을 송출하는 중에 다음 슬라이드로 �
 
 ## Impact
 
-- 코드: `Axicultuss\Forms\FrmLaunchShow.cs`, 필요하면 `FrmMain.Logic.cs`, `OfficeLib\PowerPoint.cs`(`ImplementPowerpointSlideMovement`). `OfficeLib`를 고치면 Axicultus가 그 경로를 쓰는지 확인한다.
-- 기준: `a135` 브랜치 머리(`6a8db287`). `a135`의 하네스 항목(동영상, 전환)을 쓴다.
+- 코드: `OfficeLib\PowerPoint.cs`(`ImplementPowerpointSlideMovement`의 F5 경로, 송출 중인 슬라이드를 읽는 짧은 조회), `OfficeLib\PowerPointGate.cs`("바쁨" 규칙), `Axicultuss\Forms\FrmMain.Show.cs`. `FrmLaunchShow.cs`는 고치지 않았다.
+- Axicultus(WPF)는 `PowerPointGate`의 제한 시간 상수만 쓰고, 바뀐 메서드는 호출하지 않는다. 상수 값은 그대로다.
+- 기준: `a135` 브랜치의 2라운드 머리(`8ca4d870`, 병합 커밋 `aeca5f33`). `a135`의 하네스 항목(동영상, 전환)을 쓴다. `a135`가 먼저 `main`에 들어가야 한다.
