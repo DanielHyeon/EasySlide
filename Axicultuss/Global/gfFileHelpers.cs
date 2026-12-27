@@ -502,10 +502,17 @@ static class gfFileHelpers
         ReportFailedFiles(); // (it may have been the last one)
     }
 
-    /// <summary>The file of an item that is about to run, when its turn has not come yet.</summary>
+    /// <summary>
+    /// The file of an item that is about to run: opened when its turn has not come yet, or when its copy is gone. PowerPoint
+    /// can lose the copies (they have no window) when it stood still and a call was given up (seen in the harness).
+    /// </summary>
     internal static void OpenPowerpointFileNow(string path)
     {
         string file = filesToOpen.Find(f => string.Equals(f, path, StringComparison.OrdinalIgnoreCase));
+        for (int i = Gf.PowerpointList.Count; i > 0 && file == null; i--)
+        {
+            if (string.Equals(Gf.PowerpointList[i].SourcePath, path, StringComparison.OrdinalIgnoreCase)) file = path;
+        }
         if (file == null) return;
         if (!attachedForFiles) AttachForPowerpointFiles();
         OpenPowerpointFile(file);

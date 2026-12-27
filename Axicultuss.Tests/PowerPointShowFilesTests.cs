@@ -86,6 +86,16 @@ public sealed class PowerPointShowFilesTests : IDisposable
     }
 
     [Fact]
+    public void ARowWhoseFileIsOpen_IsLookedAtAgain_ItsCopyMayBeGone()
+    {
+        Queue();
+        Gf.PowerpointList.Add(@"C:\a.pptx", "Presentation1");
+        gfFileHelpers.OpenPowerpointFileNow(@"C:\A.pptx");
+        Assert.False(Gf.FirstPreloadFailureReport(@"C:\a.pptx")); // tried (and told: there is no PowerPoint here)
+        Gf.PowerpointList.Clear();
+    }
+
+    [Fact]
     public void AFileThatTookTooLong_IsPassedOver_ButOpensWithItsRow()
     {
         Queue(@"C:\a.pptx", @"C:\b.pptx");
