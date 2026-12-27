@@ -356,6 +356,7 @@ internal static partial class Program
     // A file of the list that PowerPoint cannot open: the others are open, it is told once, the show runs.
     private static async Task A135BadFile(FrmMain form)
     {
+        string Notice() => Field<ToolStripStatusLabel>(form, "errorNoticeLabel") is { Visible: true } label ? label.Text ?? "" : "";
         int decks = A134Number("decks", 0);
         if (A134Row() > 3) { await A135BadFileDecksOnly(form); return; }
         for (int n = 1; n <= 2; n++)
@@ -371,6 +372,12 @@ internal static partial class Program
             string[] told = [.. AppLogSince(log).Split('\n').Where(l => l.Contains("was not opened", StringComparison.Ordinal)).Select(l => l.Trim())];
             A135Check(Gf.Show.Running && Gf.PowerpointList.Count == decks - 1 && told.Length == 1 && told[0].Contains("a134 deck 02", StringComparison.Ordinal),
                 $"show {Gf.Show.Running}, {Gf.PowerpointList.Count} of {decks} files open; told: {string.Join(" | ", told)}; PowerPoint's visible windows: {dialogs.Seen}");
+            string before = Notice();
+            A135SelectNow(form, 5);
+            await Settle(1000);
+            Call(form, "PreviewItemToLive");
+            await Settle(1500);
+            A135Check(Notice().Contains("a134 deck 02.pptx", StringComparison.Ordinal), $"told '{before}'; its row is sent: '{Notice()}'");
             Step($"a135 bad file stop {n}");
             GoLiveMethod().Invoke(form, [false]);
             await Settle(3000);
@@ -404,17 +411,23 @@ internal static partial class Program
         var clock = Stopwatch.StartNew();
         Call(form, "PreviewItemToLive");
         bool told = await Until(() => Notice() != before, 10_000);
-        A135Check(told, $"the bad file is sent: told {told} after {clock.ElapsedMilliseconds} ms: '{Notice()}'; live '{Gf.LiveItem.Title}', run {Gf.PowerPointRuns.LiveRun}");
+        long after = clock.ElapsedMilliseconds;
+        await Settle(1000); // (the notice that its item did not start would come after it)
+        A135Check(told && Notice().Contains("a134 deck 02.pptx", StringComparison.Ordinal), $"the bad file is sent: told {told} after {after} ms: '{Notice()}'; live '{Gf.LiveItem.Title}', run {Gf.PowerPointRuns.LiveRun}");
+        before = Notice(); // (its count goes up with each notice)
+        Call(form, "PreviewItemToLive");
+        await Settle(1500);
+        A135Check(Notice() == before, $"the bad file is sent again: told '{Notice()}'");
         await A134Select(form, 6);
         Call(form, "PreviewItemToLive");
         bool shown = await Until(() => Gf.LivePP.ReadRunSlideNumber() == 1, 10_000);
         await Settle(3000);
-        A135Check(shown, $"the next deck is shown {shown}; told: '{Notice()}'");
-        before = Notice();
+        A135Check(shown && Notice() == before, $"the next deck is shown {shown}; told: '{Notice()}'");
         await A134Select(form, 0);
         Call(form, "PreviewItemToLive");
-        await Until(() => Notice() != before, 10_000);
-        A134($"a song is sent: {Gf.PowerpointList.Count} files open; told: '{Notice()}'");
+        await Until(() => Gf.PowerpointList.Count == A134Number("decks", 0) - 1, 10_000);
+        await Settle(1500);
+        A135Check(Notice() == before, $"a song is sent: {Gf.PowerpointList.Count} files open; told: '{Notice()}'");
     }
 
     // What moves on the output while the files are opened: an alert that scrolls (drawn by the app), or a video (played by PowerPoint).
