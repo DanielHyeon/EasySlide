@@ -31,12 +31,12 @@ Not run: the show window's own keys (they act only in the single-monitor show, w
 
 | Reading | Base | Fix |
 |---|---|---|
-| Operator's step to a video slide: colour changes of the clip, the last one | 3, 560-593 ms | 24, 5824-5836 ms |
-| Operator's step to a 2 s wipe, between two points of the screen (PowerPoint alone 476-517 ms) | 0 ms | 476-507 ms |
+| Operator's step to a video slide: colour changes of the clip, the last one | 3, 560-598 ms | 24, 5824-5840 ms |
+| Operator's step to a 2 s wipe, between two points of the screen (PowerPoint alone 472-517 ms) | 0 ms | 476-507 ms |
 | Chosen slide number, video / wipe | cut / 0 ms | whole / 501 ms |
 | Rotation, video | cut | whole |
-| Handler of 20 plain steps, min/median/max (4 base runs, 5 with the fix) | 60-64 / 68-81 / 78-110 ms | 37-45 / 51-63 / 64-82 ms |
-| New slide on the screen, same steps, min/median/max | 15-16 / 27-32 / 47-59 ms | 14-20 / 31-33 / 48-64 ms |
+| Handler of 20 plain steps, min/median/max (4 base runs, 5 with the fix) | 60-64 / 68-81 / 78-110 ms | 33-45 / 51-63 / 64-82 ms |
+| New slide on the screen, same steps, min/median/max | 15-22 / 27-32 / 47-59 ms | 14-20 / 31-33 / 48-64 ms |
 | Handler of the step with the transition | 752-815 ms | 777-835 ms, one 898 ms (median about 804; base about 800) |
 
 **Callers (1.3).** `Keys.None` ("go to slide N") through `FrmLaunchShow.ShowSlide`: end of LoadItem (RunPowerpointSong has moved the show), reference alert, F9/F10/F3 keys, display toggles, background changes, gap song, video item, live camera: none needs it to move the show. Through `FrmMain.ShowSlide`: `OutputRichTextBox_ShowSlide`/`ImplementSlideMove` needs the move; `RedrawOutputItemText` (Black, Clear) and `QueryShowActive` do not. `F5` ("go to CurSlide") through the show window: `Remote_SlideChanged` needs nothing (the main form has moved the show), `DoRotate` and the show window's verse and number keys need the move. Through the main form: chosen number, verse keys, thumbnail click need the move.
