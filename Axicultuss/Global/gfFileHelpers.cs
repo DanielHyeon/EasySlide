@@ -522,9 +522,6 @@ static class gfFileHelpers
                         }
                     }
                     PowerPointCallLimit.Progress();
-                    InPP.prePowerPointApp.Activate();
-                    InPP.prePowerPointApp.WindowState = NetOffice.PowerPointApi.Enums.PpWindowState.ppWindowMinimized;
-                    PowerPointCallLimit.Progress();
                 }
             }
             catch (Exception ex)

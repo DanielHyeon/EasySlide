@@ -129,7 +129,8 @@ namespace OfficeLib
 					{
 						var openedVersion = SlideImageManifest.ReadSource(InPowerpointFullPath);
 						openTarget = prePowerPointApp.Presentations;
-						presentation = OpenShowCopy(openTarget, InPowerpointFullPath, MsoTriState.msoTrue, IsFileOpenInPowerPoint(InPowerpointFullPath));
+						// Without an editing window (a135): the slide show needs none, and it is most of the opening's time.
+						presentation = OpenShowCopy(openTarget, InPowerpointFullPath, MsoTriState.msoFalse, IsFileOpenInPowerPoint(InPowerpointFullPath));
 						if (presentation != null)
 						{
 							// The mark that tells this copy from a user's presentation with the same "PresentationN"
