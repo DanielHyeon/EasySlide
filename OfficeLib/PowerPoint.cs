@@ -87,6 +87,9 @@ namespace OfficeLib
 		/// </summary>
 		public const string NotRespondingText = "PowerPoint is not responding";
 
+		/// <summary>The result of Open when there is no PowerPoint to ask (closed or ended): not a failure of the file either.</summary>
+		public const string NotAvailableText = "Error: PowerPoint application not available";
+
 		public string Open(string InPowerpointFullPath, ShowCopyList PowerpointList)
 		{
 			string showCopyName = "";
@@ -106,7 +109,7 @@ namespace OfficeLib
 			catch (Exception ex)
 			{
 				Console.WriteLine($"Error accessing Presentations: {ex.Message}");
-				return PowerPointCallLimit.CurrentAbandoned ? NotRespondingText : "Error: PowerPoint application not available";
+				return PowerPointCallLimit.CurrentAbandoned ? NotRespondingText : NotAvailableText;
 			}
 			finally
 			{
@@ -2777,7 +2780,7 @@ namespace OfficeLib
         {
             Application app = wrapper.prePowerPointApp;
             // (no application: the show ended while PowerPoint did not answer; it is attached again later)
-            if (PowerPointCallLimit.CurrentAbandoned || app == null || app.IsDisposed || (path == null && AxicultusRuns()))
+            if (PowerPointCallLimit.CurrentAbandoned || app == null || app.IsDisposed || (path == null && ProcessRuns("Axicultus")))
             {
                 return false;
             }
@@ -2832,9 +2835,9 @@ namespace OfficeLib
         internal static bool AreOwnCopies(int waiting, int found) => found <= waiting;
 
         // The WPF app opens untitled copies without a window or a mark in the same PowerPoint (OfficePptSession.OpenSavedCopy).
-        private static bool AxicultusRuns()
+        internal static bool ProcessRuns(string name)
         {
-            Process[] running = Process.GetProcessesByName("Axicultus");
+            Process[] running = Process.GetProcessesByName(name);
             foreach (Process process in running)
             {
                 process.Dispose();

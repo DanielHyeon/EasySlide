@@ -1220,6 +1220,9 @@ public partial class FrmMain
             Gf.OutputItem.GapItemOnDisplay = false;
             // Slide shows a crashed or killed run left topmost (they are not closed).
             Gf.LowerLeftoverSlideShowWindows("Start_Presentation");
+            // A show that starts just after PowerPoint came back must not take the last show's answer for its own: the
+            // clean-up or QueuePowerpointFiles asks (each no second time when there was no answer).
+            PowerPointGate.AskAtOnce();
             // The clean-up an earlier show end skipped because PowerPoint did not answer, before this show's
             // pre-load opens its own copies (fix-ppt-show-end-timeout T3).
             Gf.RetryPowerPointCleanUp("Start_Presentation");

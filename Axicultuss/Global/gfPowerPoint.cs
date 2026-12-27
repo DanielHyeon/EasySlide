@@ -104,7 +104,7 @@ internal unsafe partial class Gf
 		/// reported; it is logged once per session. A run that did not start is reported in both monitor modes
 		/// (in single monitor mode only that is collected: nothing is raised there).
 		/// </summary>
-		private static void ReportSlideShowRaiseError(PowerPoint InPPT, string itemPath, string runFailure)
+		private static void ReportSlideShowRaiseError(PowerPoint InPPT, string itemPath, string runFailure, bool fileNotOpened = false)
 		{
 			if (raiseReport.PostedAtUtc != DateTime.MinValue && (DateTime.UtcNow - raiseReport.PostedAtUtc).TotalMilliseconds > ReportPostLostAfterMs)
 			{
@@ -126,7 +126,7 @@ internal unsafe partial class Gf
 					FrmMain.WriteDebugLog("RunPowerpointSong: slide show not brought to the front on purpose: " + InPPT.SlideShowRaiseSkipped + " (logged once per session)");
 				}
 			}
-			else if (InPPT.SlideShowRaiseError == null && InPPT.CurrentSlideShowWindow != IntPtr.Zero)
+			else if (runFailure == null && InPPT.SlideShowRaiseError == null && InPPT.CurrentSlideShowWindow != IntPtr.Zero)
 			{
 				raiseReport.RaisedWindow = InPPT.CurrentSlideShowWindow;
 			}
@@ -137,6 +137,7 @@ internal unsafe partial class Gf
 			if (runFailure != null)
 			{
 				raiseReport.RunFailure = runFailure;
+				raiseReport.FileNotOpened = fileNotOpened;
 			}
 			if (raiseReport.PostedAtUtc != DateTime.MinValue)
 			{
@@ -169,7 +170,9 @@ internal unsafe partial class Gf
 			string runFailure = raiseReport.RunFailure;
 			IntPtr raisedWindow = raiseReport.RaisedWindow;
 			string itemPath = raiseReport.ItemPath;
+			bool fileNotOpened = raiseReport.FileNotOpened;
 			raiseReport.ItemPath = null;
+			raiseReport.FileNotOpened = false;
 			raiseReport.Error = null;
 			raiseReport.RunFailure = null;
 			raiseReport.RaisedWindow = IntPtr.Zero;
@@ -181,7 +184,12 @@ internal unsafe partial class Gf
 			{
 				FrmMain.WriteDebugLogThrottled("RunPowerpointSong: start the slide show", new InvalidOperationException(runFailure));
 				// A missing file has already been reported for this item in this show (ValidatePowerpointItem).
-				if (!showNotices.MissingFile.Contains(itemPath ?? ""))
+				bool missingFileTold = showNotices.MissingFile.Contains(itemPath ?? "");
+				if (fileNotOpened)
+				{
+					gfFileHelpers.ReportFailedFiles(itemPath, tellSent: !missingFileTold);
+				}
+				else if (!missingFileTold)
 				{
 					FrmMain.ReportErrorNotice(UiText.Format("gfPowerPoint", "ItemNotStarted", runFailure));
 				}
@@ -289,6 +297,8 @@ internal unsafe partial class Gf
 		{
 			return showNotices.PreloadFailure.Add(path ?? "");
 		}
+
+		internal static bool PreloadFailed(string path) => showNotices.PreloadFailure.Contains(path ?? "");
 
 		/// <summary>
 		/// After a slide movement on a PowerPoint item: logs (throttled) an error the movement caught and reports
@@ -497,11 +507,13 @@ internal unsafe partial class Gf
 
 		public static int RunPowerpointSong(SongSettings InItem, PowerPoint InPPT, int StartingSlide, bool ShowResult)
 		{
-			if (Show.Running)
+			// The item's other run just now (main form or show window) could not open the file: not tried twice at one sending.
+			bool fileNotOpened = raiseReport.FileNotOpened && string.Equals(raiseReport.ItemPath, InItem.Path, StringComparison.OrdinalIgnoreCase);
+			if (Show.Running && !fileNotOpened)
 			{
 				// Its turn may not have come yet (a135), or PowerPoint did not answer then (skipped again, at once,
 				// while it still does not; this item then does not start).
-				gfFileHelpers.OpenPowerpointFileNow(InItem.Path);
+				fileNotOpened = gfFileHelpers.OpenPowerpointFileNow(InItem.Path);
 			}
 			ResetPowerpointVerses(InItem);
 			PowerPointRuns.SlideShowRunCount++;
@@ -567,7 +579,7 @@ internal unsafe partial class Gf
 					LowerSlideShowWindows("RunPowerpointSong: item not started", wait: true);
 				}
 				// Both monitor modes; one notice per item (the main form and the show window both run it).
-				ReportSlideShowRaiseError(InPPT, InItem.Path, runFailure);
+				ReportSlideShowRaiseError(InPPT, InItem.Path, runFailure, fileNotOpened);
 				InItem.CurSlide = 1;
 				return 0;
 			}
