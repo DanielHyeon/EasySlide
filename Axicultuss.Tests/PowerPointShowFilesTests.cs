@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
+using System.Windows.Forms;
 using Axicultus.Global;
 using Axicultus.Localization;
 using Axicultus.Module;
@@ -203,7 +204,7 @@ public sealed class PowerPointShowFilesTests : IDisposable
     {
         Queue(@"C:\a.pptx");
         _opened = answer;
-        Send(@"C:\a.pptx");
+        WhilePowerPointStandsStill(() => Send(@"C:\a.pptx"));
         AssertNotStarted(Assert.Single(Told()));
         Assert.Equal([@"C:\a.pptx"], Files);
         Assert.False((bool)Field("attachedForFiles").GetValue(null)!);
@@ -216,6 +217,114 @@ public sealed class PowerPointShowFilesTests : IDisposable
         _opened = PowerPoint.NotAvailableText;
         gfFileHelpers.OpenNextPowerpointFile();
         Assert.Empty(Files);
+    }
+
+    // PowerPoint is not asked, attached or started: the gate holds it for "not responding" for the next 2 s.
+    private static void WhilePowerPointStandsStill(Action action)
+    {
+        Exception? failed = null;
+        var thread = new Thread(() =>
+        {
+            PowerPointGate.NoteNotResponding("a test");
+            try { action(); }
+            catch (Exception ex) { failed = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failed != null) throw new InvalidOperationException("on the STA thread", failed);
+    }
+
+    [Theory]
+    [InlineData(true, true, 2)]
+    [InlineData(true, false, 2)]
+    [InlineData(false, false, 1)] // (attached for this sending already)
+    public void PowerPointGone_IsAttachedOnceAtASending_AndTheFileOpenedInIt(bool wasAttached, bool comesBack, int tries)
+    {
+        int attached = 0, tried = 0;
+        void Count(string line) { if (line.Contains("attach to PowerPoint", StringComparison.Ordinal)) attached++; }
+        Queue(@"C:\a.pptx");
+        Field("attachedForFiles").SetValue(null, wasAttached);
+        Field("openFile").SetValue(null, (Func<string, string>)(_ => ++tried == 1 || !comesBack ? PowerPoint.NotAvailableText : ""));
+        PowerPointGate.Trace += Count;
+        try { WhilePowerPointStandsStill(() => Assert.False(gfFileHelpers.OpenPowerpointFileNow(@"C:\a.pptx"))); }
+        finally { PowerPointGate.Trace -= Count; }
+        Assert.Equal((1, tries), (attached, tried));
+        Assert.Equal(comesBack ? 0 : 1, Files.Count); // (left for the next sending)
+    }
+
+    [Fact]
+    public void ARowThatIsNotRun_IsTold_ThoughTheShowBeforeItIsStillOnTop()
+    {
+        var window = typeof(PowerPoint).GetField("currentSlideShowWindow", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        WhilePowerPointStandsStill(() =>
+        {
+            var before = new NativeWindow(); // (never shown)
+            before.CreateHandle(new CreateParams { ExStyle = 0x8 /* WS_EX_TOPMOST */, Style = unchecked((int)0x80000000) /* WS_POPUP */ });
+            window.SetValue(Gf.LivePP, before.Handle);
+            Assert.True(PowerPoint.IsTopMostWindow(before.Handle));
+            try
+            {
+                for (int n = 0; n < 2; n++)
+                {
+                    Send(@"C:\a.pptx");
+                    AssertNotStarted(Assert.Single(Told()));
+                }
+            }
+            finally
+            {
+                window.SetValue(Gf.LivePP, IntPtr.Zero);
+                before.DestroyHandle();
+            }
+        });
+    }
+
+    // A dual monitor show runs an item twice at one sending; the report waits until both runs are done.
+    private void SendInOneTurn(params string[] paths)
+    {
+        object report = typeof(Gf).GetField("raiseReport", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        report.GetType().GetField("PostedAtUtc")!.SetValue(report, DateTime.UtcNow);
+        foreach (string path in paths) Send(path);
+        typeof(Gf).GetMethod("ReportPendingSlideShowRaiseError", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
+    }
+
+    [Fact]
+    public void TheSecondRunOfOneSending_DoesNotTryTheFileAgain_AndOneNoticeTellsIt()
+    {
+        Queue(@"C:\a.pptx", @"C:\b.pptx");
+        SendInOneTurn(@"C:\a.pptx", @"C:\a.pptx");
+        Assert.Equal([@"C:\a.pptx"], _tried);
+        Assert.Equal([NotOpened("a.pptx")], Told());
+    }
+
+    [Fact]
+    public void AnotherRowBeforeTheReport_IsTriedItself()
+    {
+        Queue(@"C:\a.pptx", @"C:\b.pptx", @"C:\c.pptx");
+        SendInOneTurn(@"C:\a.pptx", @"C:\b.pptx");
+        Assert.Equal([@"C:\a.pptx", @"C:\b.pptx"], _tried);
+        Assert.Equal([NotOpened("a.pptx"), NotOpened("b.pptx")], Told());
+    }
+
+    [Fact]
+    public void AMissingFileWhoseCopyDoesNotStart_IsNotToldAgain()
+    {
+        Queue(@"C:\a.pptx");
+        Gf.FirstMissingFileReport(@"C:\a.pptx");
+        _opened = "";
+        SendInOneTurn(@"C:\a.pptx", @"C:\a.pptx");
+        Assert.Empty(Told());
+    }
+
+    [Fact]
+    public void ASentFileThatOpensAsTheLast_BringsTheListsNotice()
+    {
+        Queue(@"C:\a.pptx", @"C:\b.pptx");
+        gfFileHelpers.OpenNextPowerpointFile();
+        Assert.Empty(Told());
+        _opened = "";
+        gfFileHelpers.OpenPowerpointFileNow(@"C:\b.pptx");
+        Assert.Equal([NotOpened("a.pptx")], Told());
     }
 
     [Fact]
