@@ -29,7 +29,13 @@ namespace OfficeLib
 	///   RecentAnswerMs; then HeavyStallMs. When the probe finds no PowerPoint process, the call starts PowerPoint:
 	///   StartStallMs. The whole-group cap (HeavyCapMs) is long enough not to be a factor: heavy groups are limited
 	///   by the stall time.
-	/// - A group that is given up, or a failed probe, puts PowerPoint in the "not responding" state (also set from
+	/// - Short read (a light group with a cap of its own: the timer's read of the live slide). A PowerPoint that plays a
+	///   video or a transition serves each call, but slowly: such a read cannot finish in its cap. It is stopped, and
+	///   PowerPoint is "Busy", not "not responding": short reads rest for ReprobeIntervalMs, commands run. That needs the
+	///   proof that PowerPoint serves calls: the first calls of the same read were answered (Served). A read given up before
+	///   that is a group given up as every other, also when PowerPoint's window answers: a window can answer while no
+	///   call is served (a136).
+	/// - Every other group that is given up, or a failed probe, puts PowerPoint in the "not responding" state (also set from
 	///   the show-end package, NoteNotResponding). While it is set, a group asks again (ReprobeMs) at most every
 	///   ReprobeIntervalMs and is skipped at once otherwise (Enter returns null: the caller returns its existing
 	///   "could not reach PowerPoint" result). An answer clears the state: the presentations a given-up group left
@@ -53,20 +59,24 @@ namespace OfficeLib
 
 		private static readonly PowerPointGate Nested = new PowerPointGate(null, null, PowerPointCallWeight.Light);
 		private static readonly Stopwatch Clock = Stopwatch.StartNew();
+		// Replaced by the tests only.
+		internal static Func<long> Now = () => Clock.ElapsedMilliseconds;
+		internal static Func<int, (PowerPoint.PowerPointAnswer Answer, string Detail)> Ask =
+			timeoutMs => (PowerPoint.ProbePowerPoint(timeoutMs, out string detail), detail);
 		private static long lastProbeMs = long.MinValue / 2;
 		// When a group last completed without being given up, or a probe last answered.
 		private static long lastAnswerMs = long.MinValue / 2;
-		// When a short read (a light group with capMs) was last given up by a PowerPoint that still answered.
+		// When a short read was last stopped by a PowerPoint that serves calls.
 		private static long busySinceMs = long.MinValue / 2;
 
 		/// <summary>True while PowerPoint is believed not to answer (see the class remarks).</summary>
 		public static bool NotResponding { get; private set; }
 
 		/// <summary>
-		/// True for ReprobeIntervalMs after a short read was given up while PowerPoint answered: it plays a video or a
-		/// transition and serves calls slowly. The timers ask it nothing then; the operator's commands still run (a136).
+		/// True for ReprobeIntervalMs after a short read was stopped by a PowerPoint that serves calls, but slowly (it plays
+		/// a video or a transition). The timers ask it nothing then; the operator's commands still run (a136).
 		/// </summary>
-		public static bool Busy => Clock.ElapsedMilliseconds - busySinceMs < ReprobeIntervalMs;
+		public static bool Busy => Now() - busySinceMs < ReprobeIntervalMs;
 
 		/// <summary>The state changed: (notResponding, reason). Raised on the UI thread.</summary>
 		public static event Action<bool, string> StateChanged;
@@ -77,11 +87,13 @@ namespace OfficeLib
 		private readonly PowerPointCallLimit limit;
 		private readonly string what;
 		private readonly PowerPointCallWeight weight;
-		private readonly bool shortRead;
+		private readonly int capMs;
+		private bool served;
+		private bool tooSlow;
 
-		private PowerPointGate(PowerPointCallLimit limit, string what, PowerPointCallWeight weight, bool shortRead = false)
+		private PowerPointGate(PowerPointCallLimit limit, string what, PowerPointCallWeight weight, int capMs = 0)
 		{
-			this.shortRead = shortRead;
+			this.capMs = capMs;
 			this.limit = limit;
 			this.what = what;
 			this.weight = weight;
@@ -94,8 +106,7 @@ namespace OfficeLib
 		/// responding, or the group this call belongs to was given up): the caller then makes no PowerPoint call and
 		/// returns its "could not reach PowerPoint" result. Dispose the returned scope when the group ends.
 		/// capMs: the most the whole group may take (0: the weight's default). A light group with it is a
-		/// short read: a PowerPoint that is only busy gives it up too (see Busy), and is "not responding" only when its
-		/// window does not answer either.
+		/// short read: it makes a call or two first and reports them with Served.
 		/// </summary>
 		public static PowerPointGate Enter(PowerPointCallWeight weight, string what, int capMs = 0)
 		{
@@ -115,13 +126,13 @@ namespace OfficeLib
 			}
 			if (NotResponding)
 			{
-				if (Clock.ElapsedMilliseconds - lastProbeMs < ReprobeIntervalMs)
+				if (Now() - lastProbeMs < ReprobeIntervalMs)
 				{
 					OnTrace("PowerPoint gate: '" + what + "' skipped (PowerPoint is not responding)");
 					return null;
 				}
-				PowerPoint.PowerPointAnswer again = PowerPoint.ProbePowerPoint(ReprobeMs, out string againDetail);
-				lastProbeMs = Clock.ElapsedMilliseconds;
+				(PowerPoint.PowerPointAnswer again, string againDetail) = Ask(ReprobeMs);
+				lastProbeMs = Now();
 				if (again == PowerPoint.PowerPointAnswer.NotResponding || again == PowerPoint.PowerPointAnswer.NoWindow)
 				{
 					// Not answered, or not known (NoWindow): nothing is released or closed on that.
@@ -137,15 +148,15 @@ namespace OfficeLib
 			int stallMs;
 			if (weight == PowerPointCallWeight.Heavy)
 			{
-				if (Clock.ElapsedMilliseconds - lastAnswerMs < RecentAnswerMs)
+				if (Now() - lastAnswerMs < RecentAnswerMs)
 				{
 					// A group completed (or a probe answered) a moment ago: not asked again; the stall limit applies.
 					stallMs = HeavyStallMs;
 				}
 				else
 				{
-					PowerPoint.PowerPointAnswer answer = PowerPoint.ProbePowerPoint(HeavyProbeMs, out string detail);
-					lastProbeMs = Clock.ElapsedMilliseconds;
+					(PowerPoint.PowerPointAnswer answer, string detail) = Ask(HeavyProbeMs);
+					lastProbeMs = Now();
 					if (answer == PowerPoint.PowerPointAnswer.NotResponding)
 					{
 						SetState(true, "'" + what + "' not started: PowerPoint did not answer (" + detail + ")");
@@ -165,7 +176,22 @@ namespace OfficeLib
 			}
 			int cap = capMs > 0 ? capMs : Math.Max(stallMs, weight == PowerPointCallWeight.Heavy ? HeavyCapMs : LightCapMs);
 			PowerPointCallLimit begun = PowerPointCallLimit.Begin(Math.Min(stallMs, cap), cap);
-			return begun == null ? Nested : new PowerPointGate(begun, what, weight, shortRead);
+			return begun == null ? Nested : new PowerPointGate(begun, what, weight, capMs);
+		}
+
+		/// <summary>
+		/// The first calls of a short read were answered: PowerPoint serves calls. False when they took so long that
+		/// callsLeft more of them cannot end within the cap: the caller stops there, and PowerPoint is Busy.
+		/// </summary>
+		public bool Served(int calls, int callsLeft)
+		{
+			if (limit == null)
+			{
+				return true;
+			}
+			served = true;
+			tooSlow = limit.ElapsedMilliseconds * (calls + callsLeft) >= capMs * calls;
+			return !tooSlow;
 		}
 
 		/// <summary>
@@ -179,7 +205,7 @@ namespace OfficeLib
 			{
 				return;
 			}
-			lastProbeMs = Clock.ElapsedMilliseconds;
+			lastProbeMs = Now();
 			SetState(true, reason);
 		}
 
@@ -195,16 +221,20 @@ namespace OfficeLib
 			limit.Dispose();
 			if (abandoned)
 			{
-				if (shortRead && PowerPoint.ProbePowerPoint(ReprobeMs, out _) == PowerPoint.PowerPointAnswer.Answers && Recover(""))
+				if (served && Ask(ReprobeMs).Answer == PowerPoint.PowerPointAnswer.Answers && Recover(""))
 				{
-					busySinceMs = Clock.ElapsedMilliseconds;
+					busySinceMs = Now();
 					return;
 				}
-				lastProbeMs = Clock.ElapsedMilliseconds;
+				lastProbeMs = Now();
 				SetState(true, "'" + what + "' given up after " + elapsed + " ms (" + sinceProgress + " ms after the last completed call)");
 				return;
 			}
-			lastAnswerMs = Clock.ElapsedMilliseconds;
+			lastAnswerMs = Now();
+			if (tooSlow)
+			{
+				busySinceMs = lastAnswerMs;
+			}
 			if (elapsed >= SlowGroupLogMs)
 			{
 				OnTrace("PowerPoint gate: '" + what + "' (" + weight + ") took " + elapsed + " ms");
@@ -228,7 +258,7 @@ namespace OfficeLib
 					OnTrace("PowerPoint gate: " + count + " presentation(s) left open by given-up groups were closed");
 				}
 			}
-			lastProbeMs = Clock.ElapsedMilliseconds;
+			lastProbeMs = Now();
 			if (!closed)
 			{
 				return false;

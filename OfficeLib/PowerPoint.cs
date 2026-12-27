@@ -1060,6 +1060,12 @@ namespace OfficeLib
 			if (gate == null) return null;
 			try
 			{
+				// Asked first for the gate: proof that PowerPoint serves calls, and how long one takes. While a video or a
+				// transition plays it is 35 to 65 ms, and the nine calls below would only hold the window for the whole cap.
+				// Twice: one answer can have come just before PowerPoint stopped serving.
+				_ = prePowerPointApp?.Version;
+				_ = prePowerPointApp?.Version;
+				if (!gate.Served(calls: 2, callsLeft: 9)) return null;
 				using RunPresentation run = FindRunPresentation();
 				if (run == null) return null;
 				var view = run.Presentation.SlideShowWindow.View;
@@ -1769,12 +1775,8 @@ namespace OfficeLib
                         }
                         break;
 					case OfficeLibKeys.F5:
-						// The step or the choice of this slide has moved the show already, as a rule. Going to the slide it
-						// is on would end that slide's automatic video or its transition (a136).
-						if (GoToSlideNeeded(view.State, () => view.Slide.SlideIndex, InCurSlide))
-						{
-							view.GotoSlide(InCurSlide, MsoTriState.msoFalse);
-						}
+						int slide = InCurSlide;
+						GoToSlideUnlessShown(view.State, () => view.Slide.SlideIndex, slide, () => view.GotoSlide(slide, MsoTriState.msoFalse));
                         break;
 				}
             }
@@ -1806,11 +1808,17 @@ namespace OfficeLib
 		}
 
 		/// <summary>
-		/// False only for a running show that is on the slide already. A paused, black or ended show is asked to go
-		/// there: that brings it back to a slide (an ended one has no slide to read).
+		/// The step or the choice of a slide has moved the show already, as a rule: going to the slide a running show is
+		/// on would end that slide's automatic video or its transition (a136). A paused, black or ended show is asked to
+		/// go there: that brings it back to a slide (an ended one has no slide to read).
 		/// </summary>
-		internal static bool GoToSlideNeeded(PpSlideShowState state, Func<int> shownSlide, int slide) =>
-			state != PpSlideShowState.ppSlideShowRunning || shownSlide() != slide;
+		internal static void GoToSlideUnlessShown(PpSlideShowState state, Func<int> shownSlide, int slide, Action go)
+		{
+			if (state != PpSlideShowState.ppSlideShowRunning || shownSlide() != slide)
+			{
+				go();
+			}
+		}
 
 		/// <summary>
 		/// After an error while moving: looks the run's slide show up again (FindRunSlideShow). True only for
