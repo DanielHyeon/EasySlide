@@ -2,7 +2,8 @@
 // A134_CASE names the run: decks=<n> the PowerPoint rows of the list (copies of the files in A134_DECKS), row=song|bible|deck|text|media
 // the row that is sent, early=1 the command at the window's first showing (no wait for the start-up's PowerPoint), steps=1 the
 // steps of the show's start called one by one before the first Go Live (2, 3: the files opened without a window after, before them),
-// quiet=1 no reading of the screen, times=<n> how many times the show is started.
+// quiet=1 no reading of the screen, times=<n> how many times the show is started, send=<ms> another row sent that long after the
+// command (sendrow=<n>, the last one without it), heart=1 how long the window's thread is away until every file is open. More: a135.
 // The list is the one open at the app's start, so no list of the copy (whose rows name real decks) is opened.
 // No OS input: the button's handler is called.
 using System;
@@ -62,7 +63,7 @@ internal static partial class Program
     }
 
     // An uncompressed blue clip of 30 s (as the WPF harness makes it, A130Media).
-    private static void A134Clip(string path)
+    private static void A134Clip(string path, bool moving = false) // (moving: blue and yellow by turns, a second each)
     {
         const int w = 160, h = 90, fps = 4, n = 120, size = w * h * 3;
         using var b = new BinaryWriter(File.Create(path));
@@ -74,9 +75,9 @@ internal static partial class Program
         Text("LIST"); Ints(stream); Text("strlstrh"); Ints(56); Text("vidsDIB "); Ints(0, 0, 0, 1, fps, 0, n, size, -1, size, 0, w | h << 16);
         Text("strf"); Ints(40, 40, w, h, 1 | 24 << 16, 0, size, 0, 0, 0, 0);
         Text("LIST"); Ints(movi); Text("movi");
-        var blue = new byte[size];
-        for (int i = 0; i < size; i += 3) blue[i] = 255;
-        for (int i = 0; i < n; i++) { Text("00db"); Ints(size); b.Write(blue); }
+        byte[] blue = new byte[size], yellow = new byte[size];
+        for (int i = 0; i < size; i++) (i % 3 == 0 ? blue : yellow)[i] = 255;
+        for (int i = 0; i < n; i++) { Text("00db"); Ints(size); b.Write(moving && i / fps % 2 == 1 ? yellow : blue); }
         Text("idx1"); Ints(16 * n);
         for (int i = 0; i < n; i++) { Text("00db"); Ints(0x10, 4 + i * (8 + size), size); }
     }
@@ -121,6 +122,7 @@ internal static partial class Program
         var show = Field<FrmLaunchShow>(form, "LiveShow")!;
         var watch = new Stopwatch();
         var seen = new List<(long At, int[] Pixels)>();
+        var foreground = new List<string>();
         long visible = -1, slideShow = -1;
         bool stop = false, quiet = A134Number("quiet", 0) == 1; // (quiet: the screen is not read: what the reading itself costs)
         using var shot = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb);
@@ -139,6 +141,10 @@ internal static partial class Program
             {
                 if (visible < 0 && show.IsHandleCreated && Native.IsWindowVisible(show.Handle)) visible = watch.ElapsedMilliseconds;
                 if (slideShow < 0 && A134SlideShowUp()) slideShow = watch.ElapsedMilliseconds;
+                IntPtr front = Native.GetForegroundWindow();
+                Native.GetWindowThreadProcessId(front, out uint owner);
+                if (owner != Environment.ProcessId && Native.ClassOf(front) + " '" + Native.TextOf(front) + "'" is var who && (foreground.Count == 0 || !foreground[^1].EndsWith(who, StringComparison.Ordinal)))
+                    foreground.Add(watch.ElapsedMilliseconds + " ms " + who);
                 Thread.Sleep(quiet ? 50 : 2);
             }
         });
@@ -159,11 +165,55 @@ internal static partial class Program
             back = watch.ElapsedMilliseconds;
             form.BeginInvoke(() => idle = watch.ElapsedMilliseconds);
         });
+        long posted = -1, begun = -1, sent = -1;
+        if (A134Case.ContainsKey("send"))
+            _ = Task.Run(() =>
+            {
+                while (watch.ElapsedMilliseconds < A134Number("send", 0)) Thread.Sleep(1);
+                posted = watch.ElapsedMilliseconds;
+                form.BeginInvoke(() =>
+                {
+                    begun = watch.ElapsedMilliseconds;
+                    var list = Field<ListView>(form, "WorshipListItems")!;
+                    int row = A134Number("sendrow", list.Items.Count) - 1;
+                    list.SelectedItems.Clear();
+                    list.Items[row].Selected = list.Items[row].Focused = true;
+                    Call(form, "WorshipListIndexChanged");
+                    Call(form, "PreviewItemToLive");
+                    sent = watch.ElapsedMilliseconds;
+                });
+            });
         await Until(() => idle >= 0 && Gf.Show.Running && visible >= 0, 60_000);
+        var waits = new List<(long At, long Wait)>();
+        int decks = A134Number("decks", 0);
+        if (A134Number("heart", 0) == 1)
+        {
+            // From the command's end on: a message a turn (a key press would wait as long), until every file is open.
+            var beat = Task.Run(() =>
+            {
+                while (!Volatile.Read(ref stop))
+                {
+                    long at0 = watch.ElapsedMilliseconds;
+                    using var done = new ManualResetEventSlim();
+                    form.BeginInvoke(done.Set);
+                    done.Wait(30_000);
+                    waits.Add((at0, watch.ElapsedMilliseconds - at0));
+                    Thread.Sleep(15);
+                }
+            });
+            await Until(() => Gf.PowerpointList.Count >= decks, 60_000);
+            A134($"every file open {watch.ElapsedMilliseconds} ms after the command ({Gf.PowerpointList.Count} of {decks})");
+        }
+        if (A134Case.ContainsKey("send")) await Until(() => sent >= 0 && slideShow >= 0, 60_000);
         await Settle(3000);
         Volatile.Write(ref stop, true);
         await Task.WhenAll(windows, pixels);
         show.Load -= Loaded; show.HandleCreated -= Made; show.Shown -= Shown; Gf.Show.RunningChanged -= Running;
+        if (waits.Count > 0)
+            A134($"WAITS {what}: longest {waits.Max(w => w.Wait)} ms of {waits.Count} messages; over 100 ms: {string.Join(", ", waits.Where(w => w.Wait > 100).Select(w => $"{w.Wait} at {w.At}"))}");
+        if (posted >= 0)
+            A134($"SENT {what}: row {A134Number("sendrow", 0)} posted {posted}, taken {begun}, back {sent}, slide show {slideShow}, from the post {slideShow - posted}; live item '{Gf.LiveItem.Title}' {Gf.LiveItem.CurSlide}/{Gf.LiveItem.TotalSlides}");
+        A134($"FOREGROUND {what}: {(foreground.Count == 0 ? "the app's own windows only" : string.Join("; ", foreground))}");
         long changed = seen.FirstOrDefault(s => A134Alike(s.Pixels, seen[0].Pixels) < 0.98, (-1, [])).At;
         long final = seen.FirstOrDefault(s => s.At > 0 && A134Alike(s.Pixels, seen[^1].Pixels) > 0.97, (-1, [])).At;
         A134($"RESULT {what}: window {visible}; screen changed {changed}; final picture {final}; handler back {back}; next message {idle}; " +
@@ -243,6 +293,10 @@ internal static partial class Program
         if (Gf.OpenLists.WorshipList != A134List) { HarnessError("a134", new InvalidOperationException("the run's own list is not open")); return; }
         try
         {
+            if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
+            if (A134Case.ContainsKey("stopat")) { await A135StopEarly(form); return; }
+            // The row that is sent during the show: its pictures are there, as after the list was prepared.
+            if (A134Case.ContainsKey("send")) { await A134Select(form, A134Number("sendrow", Field<ListView>(form, "WorshipListItems")!.Items.Count) - 1); await Settle(1500); }
             for (int n = 1; n <= A134Number("times", 3); n++)
             {
                 if (n == 1 && Gf.Show.Running) { }
@@ -262,6 +316,6 @@ internal static partial class Program
             }
         }
         catch (Exception ex) { HarnessError("the a134 phase", ex); }
-        finally { if (Gf.Show.Running) GoLiveMethod().Invoke(form, [false]); }
+        finally { if (Gf.Show.Running && A134Number("exit", 0) == 0) GoLiveMethod().Invoke(form, [false]); } // (exit=1: the window's close ends it)
     }
 }
