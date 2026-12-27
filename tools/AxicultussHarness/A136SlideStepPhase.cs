@@ -295,6 +295,27 @@ internal static partial class Program
             seen = await A135See(4000, none, () => Call(form, "PreviewItemToLive"));
             A136Check(row == "D" && seen[^1] is (_, "red", "red") && await A136At(1), $"a song and back to the deck: {A135Told(seen)}; {A136Where()}; windows there: {A136Windows()}");
 
+            Step("a136 PowerPoint stands still");
+            // A PowerPoint that really does not answer is told by the slide read (a busy one is not). It is this run's own: none
+            // ran before it (Run-Harness.ps1).
+            using (var powerPoint = Process.GetProcessesByName("POWERPNT").Single())
+            {
+                var still = Stopwatch.StartNew();
+                _ = NtSuspendProcess(powerPoint.Handle);
+                try
+                {
+                    bool noticed = await Until(() => OfficeLib.PowerPointGate.NotResponding, 10_000);
+                    long known = still.ElapsedMilliseconds;
+                    long begun = Stopwatch.GetTimestamp();
+                    Next();
+                    A136Check(noticed && known < 5000 && Stopwatch.GetElapsedTime(begun).TotalMilliseconds < 1500, $"a suspended PowerPoint is noticed {noticed} after {known} ms; a step then returns after {Stopwatch.GetElapsedTime(begun).TotalMilliseconds:0} ms");
+                }
+                finally { _ = NtResumeProcess(powerPoint.Handle); }
+            }
+            bool answers = await Until(() => !OfficeLib.PowerPointGate.NotResponding, 10_000);
+            Jump(A136Yellow);
+            A136Check(answers && await A136At(A136Yellow), $"it answers again {answers}, and a chosen slide is shown: {A136Where()}");
+
             Step("a136 edited deck");
             Jump(A136Green);
             await Settle(1000);
