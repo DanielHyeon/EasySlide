@@ -12,7 +12,8 @@
 // change=1: during a song's show a deck is added to the list and sent, then another list with other decks is opened.
 // big=<MB>: the second deck holds a video of that size (with heart=1: how long such a file keeps the window).
 // bad=1: the second deck is no PowerPoint file (row=deck: a list in which only decks are sent). With row=deck also: the file repaired and sent
-// again, and a deck without slides. gone=1: PowerPoint (this run's own) ends in a song's show, then good decks are sent. alert=1: an alert scrolls from the show's start on; film=1: the first deck starts
+// again, and a deck without slides. gone=1: PowerPoint (this run's own) ends in a song's show, then good decks are sent. still=1: it stands
+// still with a deck live while another deck is sent twice. alert=1: an alert scrolls from the show's start on; film=1: the first deck starts
 // with a video: how smooth they run while the files are opened (gaps of the picture).
 // [A135] PASS/FAIL lines. No OS input.
 using System;
@@ -28,6 +29,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Axicultus;
+using Axicultus.Localization;
 using Axicultus.Module;
 using Axicultus.Util;
 using NetOffice.OfficeApi.Enums;
@@ -401,7 +403,8 @@ internal static partial class Program
     {
         int decks = A134Number("decks", 0);
         string Deck(int n) => Path.Combine(Gf.Paths.Root, "a134", $"a134 deck {n:00}.pptx");
-        const string Named = "열지 못했습니다: a134 deck ", NotStarted = "시작하지 못했습니다";
+        string Named(int n) => UiText.Format("gfFileHelpers", "PowerPointFileNotOpened", Path.GetFileName(Deck(n)));
+        string notStarted = UiText.Format("gfPowerPoint", "ItemNotStarted", "");
         var given = new List<string>();
         var hook = typeof(FrmMain).GetField("noticeGiven", BindingFlags.Static | BindingFlags.NonPublic)!;
         hook.SetValue(null, (Action<string>)given.Add);
@@ -434,8 +437,34 @@ internal static partial class Program
                 foreach (int deck in new[] { 1, 1, 4, 4 })
                 {
                     told = await Send(deck, $"PowerPoint is gone, the good deck {deck:00} is sent");
-                    A135Check(!told.Any(t => t.Contains(Named, StringComparison.Ordinal)) && (Shown() || told.Length > 0), $"shown {Shown()}; not told as a broken file, and not silent when not shown");
+                    A135Check(!told.Any(t => t.Contains(Named(deck), StringComparison.Ordinal)) && (Shown() || told.Length > 0), $"shown {Shown()}; not told as a broken file, and not silent when not shown");
                 }
+                return;
+            }
+            if (A134Number("still", 0) == 1)
+            {
+                await Send(1, "a deck is live");
+                Step("a135 PowerPoint stands still, a deck is live");
+                using var powerPoint = Process.GetProcessesByName("POWERPNT").Single();
+                A135Check(OfficeLib.PowerPoint.IsTopMostWindow(Gf.LivePP.CurrentSlideShowWindow), "the live deck's show is on top");
+                A135SelectNow(form, 6);
+                await Settle(2500);
+                _ = NtSuspendProcess(powerPoint.Handle);
+                try
+                {
+                    for (int n = 1; n <= 2; n++)
+                    {
+                        given.Clear();
+                        Call(form, "PreviewItemToLive");
+                        await Settle(300);
+                        A135Check(given.Count(t => t.Contains(notStarted, StringComparison.Ordinal)) == 1, $"another deck is sent, {n}: [{string.Join(" || ", given)}], run {Gf.PowerPointRuns.LiveRun}");
+                    }
+                }
+                finally { _ = NtResumeProcess(powerPoint.Handle); }
+                await Settle(2500);
+                await Send(3, "it goes on, the deck is sent again");
+                var shows = A135ShowWindows();
+                A135Check(Shown() && shows.Count(w => OfficeLib.PowerPoint.IsTopMostWindow(w)) == 1 && OfficeLib.PowerPoint.IsTopMostWindow(Gf.LivePP.CurrentSlideShowWindow), $"it is shown, and only its own show is on top ({shows.Count} show windows)");
                 return;
             }
             await A134Select(form, 4);
@@ -444,17 +473,17 @@ internal static partial class Program
             told = await Send(1, "the first deck");
             await Settle(3000);
             A135Check(told.Length == 0 && given.Count == 0 && Gf.PowerpointList.Count == 1, "with the first deck live nothing is told and no other file is open");
-            for (int n = 1; n <= 2; n++) A135Check(Is(await Send(2, $"the bad file is sent, {n}"), Named + "02.pptx"), $"sending {n}: one notice, with its name");
+            for (int n = 1; n <= 2; n++) A135Check(Is(await Send(2, $"the bad file is sent, {n}"), Named(2)), $"sending {n}: one notice, with its name");
             File.Copy(Deck(1), Deck(2), true);
             told = await Send(2, "the bad file is repaired and sent again");
             A135Check(told.Length == 0 && Shown(), "it is shown");
 
             File.WriteAllBytes(Deck(3), new byte[60_000]);
-            A135Check(Is(await Send(3, "another bad file is sent"), Named + "03.pptx"), "one notice, with its name");
+            A135Check(Is(await Send(3, "another bad file is sent"), Named(3)), "one notice, with its name");
             File.Delete(Deck(3));
             using (var all = Gf.PreviewPPT.prePowerPointApp.Presentations)
             using (var empty = all.Add(MsoTriState.msoFalse)) { empty.SaveAs(Deck(3)); empty.Close(); }
-            A135Check(Is(await Send(3, "it opens now, but has no slides"), NotStarted), "one notice, that it could not be started");
+            A135Check(Is(await Send(3, "it opens now, but has no slides"), notStarted), "one notice, that it could not be started");
 
             told = await Send(0, "a song");
             await Until(() => Gf.PowerpointList.Count == decks, 10_000);
