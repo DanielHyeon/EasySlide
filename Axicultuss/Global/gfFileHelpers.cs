@@ -495,7 +495,9 @@ static class gfFileHelpers
         using PowerPointGate gate = PowerPointGate.Enter(PowerPointCallWeight.Heavy, "open " + Path.GetFileName(path) + " ahead", IdleOpenLimitMs);
         if (gate == null) return;
         OpenPowerpointFile(path);
-        if (PowerPointCallLimit.CurrentAbandoned && filesToOpen.Contains(path)) slowFiles.Add(path);
+        if (!PowerPointCallLimit.CurrentAbandoned || !filesToOpen.Contains(path)) return;
+        slowFiles.Add(path);
+        ReportFailedFiles(); // (it may have been the last one)
     }
 
     /// <summary>The file of an item that is about to run, when its turn has not come yet.</summary>
