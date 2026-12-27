@@ -326,6 +326,7 @@ internal static partial class Program
             if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
             if (A134Number("change", 0) == 1) { await A135Change(form); return; }
             if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
+            if (A134Number("gone", 0) == 1) { await A135BadFileDecksOnly(form); return; }
             if (A134Number("alert", 0) == 1 || A134Number("film", 0) == 1) { await A135Smooth(form); return; }
             if (A134Number("ahead", 0) > 0) { await A135Ahead(form); return; }
             if (A134Number("stay", 0) > 0) { await A135Stay(form); return; }

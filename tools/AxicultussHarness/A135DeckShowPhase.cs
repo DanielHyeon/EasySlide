@@ -11,7 +11,8 @@
 // ahead=1: nothing is opened ahead while a deck is live (also under the black screen); the files follow when a song is.
 // change=1: during a song's show a deck is added to the list and sent, then another list with other decks is opened.
 // big=<MB>: the second deck holds a video of that size (with heart=1: how long such a file keeps the window).
-// bad=1: the second deck is no PowerPoint file (row=deck: a list in which only decks are sent). alert=1: an alert scrolls from the show's start on; film=1: the first deck starts
+// bad=1: the second deck is no PowerPoint file (row=deck: a list in which only decks are sent). With row=deck also: the file repaired and sent
+// again, and a deck without slides. gone=1: PowerPoint (this run's own) ends in a song's show, then good decks are sent. alert=1: an alert scrolls from the show's start on; film=1: the first deck starts
 // with a video: how smooth they run while the files are opened (gaps of the picture).
 // [A135] PASS/FAIL lines. No OS input.
 using System;
@@ -21,6 +22,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -394,40 +396,75 @@ internal static partial class Program
         Call(form, "WorshipListIndexChanged");
     }
 
-    // Only decks are sent: when is the operator told of the file that is no deck?
+    // Only decks are sent: when and how is the operator told of a file that does not open, at each sending of its row?
     private static async Task A135BadFileDecksOnly(FrmMain form)
     {
-        string Notice() => Field<ToolStripStatusLabel>(form, "errorNoticeLabel") is { Visible: true } label ? label.Text ?? "" : "";
-        await A134Select(form, 4);
-        await Settle(1000);
-        Step("a135 bad file, decks only");
-        Call(form, "PreviewItemToLive");
-        await Settle(5000);
-        A135Check(Notice().Length == 0 && Gf.PowerpointList.Count == 1, $"5 s with the first deck live: nothing is told ('{Notice()}'), {Gf.PowerpointList.Count} file(s) open");
-        A135SelectNow(form, 5); // (no preview comes of this row)
-        await Settle(3000);
-        A134($"the bad file selected: slides {Gf.PreviewItem.TotalSlides}, told '{Notice()}'");
-        string before = Notice();
-        var clock = Stopwatch.StartNew();
-        Call(form, "PreviewItemToLive");
-        bool told = await Until(() => Notice() != before, 10_000);
-        long after = clock.ElapsedMilliseconds;
-        await Settle(1000); // (the notice that its item did not start would come after it)
-        A135Check(told && Notice().Contains("a134 deck 02.pptx", StringComparison.Ordinal), $"the bad file is sent: told {told} after {after} ms: '{Notice()}'; live '{Gf.LiveItem.Title}', run {Gf.PowerPointRuns.LiveRun}");
-        before = Notice(); // (its count goes up with each notice)
-        Call(form, "PreviewItemToLive");
-        await Settle(1500);
-        A135Check(Notice() == before, $"the bad file is sent again: told '{Notice()}'");
-        await A134Select(form, 6);
-        Call(form, "PreviewItemToLive");
-        bool shown = await Until(() => Gf.LivePP.ReadRunSlideNumber() == 1, 10_000);
-        await Settle(3000);
-        A135Check(shown && Notice() == before, $"the next deck is shown {shown}; told: '{Notice()}'");
-        await A134Select(form, 0);
-        Call(form, "PreviewItemToLive");
-        await Until(() => Gf.PowerpointList.Count == A134Number("decks", 0) - 1, 10_000);
-        await Settle(1500);
-        A135Check(Notice() == before, $"a song is sent: {Gf.PowerpointList.Count} files open; told: '{Notice()}'");
+        int decks = A134Number("decks", 0);
+        string Deck(int n) => Path.Combine(Gf.Paths.Root, "a134", $"a134 deck {n:00}.pptx");
+        const string Named = "열지 못했습니다: a134 deck ", NotStarted = "시작하지 못했습니다";
+        var given = new List<string>();
+        var hook = typeof(FrmMain).GetField("noticeGiven", BindingFlags.Static | BindingFlags.NonPublic)!;
+        hook.SetValue(null, (Action<string>)given.Add);
+        // Sends the row (0: the song) and reads the notices it brings.
+        async Task<string[]> Send(int deck, string what)
+        {
+            A135SelectNow(form, deck == 0 ? 0 : 3 + deck); // (no preview comes of a broken file)
+            await Settle(1500);
+            given.Clear();
+            Call(form, "PreviewItemToLive");
+            await Settle(2500);
+            string bar = Field<ToolStripStatusLabel>(form, "errorNoticeLabel") is { Visible: true } label ? label.Text ?? "" : "";
+            A134($"{what}: notices [{string.Join(" || ", given)}], bar '{bar}', live '{Gf.LiveItem.Title}' run {Gf.PowerPointRuns.LiveRun}, {Gf.PowerpointList.Count} of {decks} open");
+            return [.. given];
+        }
+        bool Shown() => Gf.PowerPointRuns.LiveRun == Gf.LivePowerPointRun.Started && Gf.LivePP.ReadRunSlideNumber() == 1;
+        bool Is(string[] told, string text) => told.Length == 1 && told[0].Contains(text, StringComparison.Ordinal);
+        try
+        {
+            string[] told;
+            if (A134Number("gone", 0) == 1)
+            {
+                await Send(0, "a song");
+                await Until(() => Gf.PowerpointList.Count == decks, 20_000);
+                Step("a135 PowerPoint ends in the show");
+                var mine = Process.GetProcessesByName("POWERPNT");
+                if (mine.Length != 1 || mine[0].StartTime < Process.GetCurrentProcess().StartTime || mine[0].MainWindowHandle != IntPtr.Zero) { A135Check(false, $"not ended: {mine.Length} POWERPNT, not surely this run's"); return; }
+                mine[0].Kill();
+                mine[0].WaitForExit(5000);
+                foreach (int deck in new[] { 1, 1, 4, 4 })
+                {
+                    told = await Send(deck, $"PowerPoint is gone, the good deck {deck:00} is sent");
+                    A135Check(!told.Any(t => t.Contains(Named, StringComparison.Ordinal)) && (Shown() || told.Length > 0), $"shown {Shown()}; not told as a broken file, and not silent when not shown");
+                }
+                return;
+            }
+            await A134Select(form, 4);
+            await Settle(1000);
+            Step("a135 bad file, decks only");
+            told = await Send(1, "the first deck");
+            await Settle(3000);
+            A135Check(told.Length == 0 && given.Count == 0 && Gf.PowerpointList.Count == 1, "with the first deck live nothing is told and no other file is open");
+            for (int n = 1; n <= 2; n++) A135Check(Is(await Send(2, $"the bad file is sent, {n}"), Named + "02.pptx"), $"sending {n}: one notice, with its name");
+            File.Copy(Deck(1), Deck(2), true);
+            told = await Send(2, "the bad file is repaired and sent again");
+            A135Check(told.Length == 0 && Shown(), "it is shown");
+
+            File.WriteAllBytes(Deck(3), new byte[60_000]);
+            A135Check(Is(await Send(3, "another bad file is sent"), Named + "03.pptx"), "one notice, with its name");
+            File.Delete(Deck(3));
+            using (var all = Gf.PreviewPPT.prePowerPointApp.Presentations)
+            using (var empty = all.Add(MsoTriState.msoFalse)) { empty.SaveAs(Deck(3)); empty.Close(); }
+            A135Check(Is(await Send(3, "it opens now, but has no slides"), NotStarted), "one notice, that it could not be started");
+
+            told = await Send(0, "a song");
+            await Until(() => Gf.PowerpointList.Count == decks, 10_000);
+            await Settle(1500);
+            A135Check(given.Count == 0 && Gf.PowerpointList.Count == decks, $"the others are opened with no notice more ({given.Count})");
+        }
+        finally
+        {
+            hook.SetValue(null, null);
+        }
     }
 
     // What moves on the output while the files are opened: an alert that scrolls (drawn by the app), or a video (played by PowerPoint).
