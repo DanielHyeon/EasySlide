@@ -525,8 +525,9 @@ static class gfFileHelpers
         }
         if (file == null && Gf.PreloadFailed(path)) file = path;
         if (file == null) return false;
-        if (!attachedForFiles) AttachForPowerpointFiles();
-        return OpenPowerpointFile(file, sent: true);
+        bool wasAttached = attachedForFiles;
+        if (!wasAttached) AttachForPowerpointFiles();
+        return OpenPowerpointFile(file, sent: true, attachOnce: wasAttached);
     }
 
     private static void AttachForPowerpointFiles()
@@ -557,9 +558,15 @@ static class gfFileHelpers
 
     private static Func<string, string> openFile = path => Gf.LivePP.Open(path, Gf.PowerpointList); // (replaced by the tests)
 
-    private static bool OpenPowerpointFile(string path, bool sent = false)
+    private static bool OpenPowerpointFile(string path, bool sent = false, bool attachOnce = false)
     {
         string result = openFile(path);
+        if (attachOnce && result == PowerPoint.NotAvailableText)
+        {
+            // PowerPoint ended since it was attached: with one monitor the item runs only once at a sending.
+            AttachForPowerpointFiles();
+            result = openFile(path);
+        }
         bool failed = !string.IsNullOrEmpty(result);
         if (result == PowerPoint.NotRespondingText || (sent && result == PowerPoint.NotAvailableText))
         {
@@ -574,8 +581,7 @@ static class gfFileHelpers
             filesToOpen.Remove(path);
             if (failed)
             {
-                // The item cannot start its slide show during this show. Each file is reported once per show (it is
-                // tried again when the list changes).
+                // Tried again when the list changes, or its row is sent. The list's notice tells each file once per show.
                 FrmMain.WriteDebugLog("PowerPoint files of the show: '" + path + "' was not opened: " + result);
                 if (Gf.FirstPreloadFailureReport(path)) failedFiles.Add(path);
             }

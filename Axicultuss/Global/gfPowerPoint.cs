@@ -126,7 +126,7 @@ internal unsafe partial class Gf
 					FrmMain.WriteDebugLog("RunPowerpointSong: slide show not brought to the front on purpose: " + InPPT.SlideShowRaiseSkipped + " (logged once per session)");
 				}
 			}
-			else if (InPPT.SlideShowRaiseError == null && InPPT.CurrentSlideShowWindow != IntPtr.Zero)
+			else if (runFailure == null && InPPT.SlideShowRaiseError == null && InPPT.CurrentSlideShowWindow != IntPtr.Zero)
 			{
 				raiseReport.RaisedWindow = InPPT.CurrentSlideShowWindow;
 			}
