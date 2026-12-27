@@ -98,8 +98,14 @@ internal static partial class Program
             uint process = (uint)Process.GetProcessesByName("POWERPNT").Single().Id;
             var frame = IntPtr.Zero;
             Native.EnumWindows((window, _) => { Native.GetWindowThreadProcessId(window, out uint p); if (p == process && Native.ClassOf(window) == "PPTFrameClass") frame = window; return true; }, IntPtr.Zero);
-            for (int round = 1; round <= 6; round++)
+            for (int round = 1; round <= 7; round++)
             {
+                // The last one begins in a rest: a video plays and the read has just found PowerPoint slow.
+                if (round == 7)
+                {
+                    Next();
+                    A136Check(await Until(() => PowerPointGate.Busy, 5000), "a video plays and the slide read rests (Busy)");
+                }
                 told.Clear();
                 bool flood = true;
                 clock.Restart();
