@@ -24,13 +24,16 @@ namespace Axicultus;
 		public void Remote_DefaultBackgroundChanged()
 		{
 			Gf.SetDefaultBackScreen(ref LiveScreen);
-			Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
-			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			Remote_BackgroundChanged();
 		}
 
 		public void Remote_BackgroundChanged()
 		{
-			Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
+			// Over a deck's slide show this window stays transparent; ShowSlide paints the background when no show runs (a137).
+			if (Gf.LiveItem.Type != "P")
+			{
+				Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
+			}
 			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
