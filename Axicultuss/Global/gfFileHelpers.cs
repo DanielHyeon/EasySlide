@@ -513,21 +513,20 @@ static class gfFileHelpers
     /// <summary>
     /// The file of an item that is about to run: opened when its turn has not come yet, or when its copy is gone. PowerPoint
     /// can lose the copies (they have no window) when it stood still and a call was given up (seen in the harness).
+    /// A file that did not open before is tried again: it may be repaired. True when PowerPoint could not open it: the
+    /// report of the item's run then tells its name (ReportFailedFiles).
     /// </summary>
-    internal static void OpenPowerpointFileNow(string path)
+    internal static bool OpenPowerpointFileNow(string path)
     {
         string file = filesToOpen.Find(f => string.Equals(f, path, StringComparison.OrdinalIgnoreCase));
         for (int i = Gf.PowerpointList.Count; i > 0 && file == null; i--)
         {
             if (string.Equals(Gf.PowerpointList[i].SourcePath, path, StringComparison.OrdinalIgnoreCase)) file = path;
         }
-        if (file == null)
-        {
-            if (Gf.PreloadFailed(path)) ReportFailedFiles(path); // (tried before its row was sent)
-            return;
-        }
+        if (file == null && Gf.PreloadFailed(path)) file = path;
+        if (file == null) return false;
         if (!attachedForFiles) AttachForPowerpointFiles();
-        OpenPowerpointFile(file, sent: true);
+        return OpenPowerpointFile(file, sent: true);
     }
 
     private static void AttachForPowerpointFiles()
@@ -556,35 +555,40 @@ static class gfFileHelpers
         attachedForFiles = !PowerPointGate.NotResponding;
     }
 
-    private static void OpenPowerpointFile(string path, bool sent = false)
+    private static Func<string, string> openFile = path => Gf.LivePP.Open(path, Gf.PowerpointList); // (replaced by the tests)
+
+    private static bool OpenPowerpointFile(string path, bool sent = false)
     {
-        string result = Gf.LivePP.Open(path, Gf.PowerpointList);
-        if (result == PowerPoint.NotRespondingText)
+        string result = openFile(path);
+        bool failed = !string.IsNullOrEmpty(result);
+        if (result == PowerPoint.NotRespondingText || (sent && result == PowerPoint.NotAvailableText))
         {
-            // Not a failure of this file: it stays to be opened after PowerPoint answers again.
+            // Not a failure of this file: it stays to be opened after PowerPoint answers again. When PowerPoint is gone, the
+            // next row that is sent attaches it again (the timer does not: it would try for ever).
             attachedForFiles = false;
-            FrmMain.WriteDebugLog("PowerPoint files of the show: '" + path + "' not opened: PowerPoint is not responding");
+            FrmMain.WriteDebugLog("PowerPoint files of the show: '" + path + "' not opened: " + result);
+            return false;
         }
         else
         {
             filesToOpen.Remove(path);
-            if (!string.IsNullOrEmpty(result))
+            if (failed)
             {
                 // The item cannot start its slide show during this show. Each file is reported once per show (it is
                 // tried again when the list changes).
                 FrmMain.WriteDebugLog("PowerPoint files of the show: '" + path + "' was not opened: " + result);
                 if (Gf.FirstPreloadFailureReport(path)) failedFiles.Add(path);
             }
-            ReportFailedFiles(sent && !string.IsNullOrEmpty(result) ? path : null);
+            if (!sent || !failed) ReportFailedFiles();
+            return failed;
         }
     }
 
     // One notice for the whole list, when the last file was tried. The file of a row that is sent does not wait for that:
-    // told at once, by its name, and not again in this show (nor by the notice that its item did not start). The bar shows
-    // the newest notice only, so when it was the last file, one notice tells it and the others.
-    private static void ReportFailedFiles(string sentFile = null)
+    // told by its name at every sending, and not by the list's notice later. The bar shows the newest notice only, so when it
+    // was the last file, one notice tells it and the others. (tellSent false: its row was told as a missing file.)
+    internal static void ReportFailedFiles(string sentFile = null, bool tellSent = false)
     {
-        bool tellSent = sentFile != null && Gf.FirstMissingFileReport(sentFile);
         failedFiles.RemoveAll(f => string.Equals(f, sentFile, StringComparison.OrdinalIgnoreCase));
         if (tellSent) failedFiles.Insert(0, sentFile);
         int count = !HasPowerpointFilesToOpen ? failedFiles.Count : tellSent ? 1 : 0;

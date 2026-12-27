@@ -87,6 +87,9 @@ namespace OfficeLib
 		/// </summary>
 		public const string NotRespondingText = "PowerPoint is not responding";
 
+		/// <summary>The result of Open when there is no PowerPoint to ask (closed or ended): not a failure of the file either.</summary>
+		public const string NotAvailableText = "Error: PowerPoint application not available";
+
 		public string Open(string InPowerpointFullPath, ShowCopyList PowerpointList)
 		{
 			string showCopyName = "";
@@ -106,7 +109,7 @@ namespace OfficeLib
 			catch (Exception ex)
 			{
 				Console.WriteLine($"Error accessing Presentations: {ex.Message}");
-				return PowerPointCallLimit.CurrentAbandoned ? NotRespondingText : "Error: PowerPoint application not available";
+				return PowerPointCallLimit.CurrentAbandoned ? NotRespondingText : NotAvailableText;
 			}
 			finally
 			{
