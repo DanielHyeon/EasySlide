@@ -54,6 +54,7 @@ internal static partial class Program
             string copy = Path.Combine(folder, $"a134 deck {n:00}.pptx");
             File.Copy(deck, copy, true);
             File.SetAttributes(copy, FileAttributes.Normal);
+            if (n == 2 && A134Number("bad", 0) == 1) File.WriteAllBytes(copy, [.. Enumerable.Range(0, 60_000).Select(i => (byte)(i * 7 % 251))]);
             rows.Add(new ServiceListEntry("P1", copy, "", ""));
         }
         var format = ServiceListDocument.ReadJson(File.ReadAllText(Path.Combine(lists, "01.주일예배.json")));
@@ -63,7 +64,7 @@ internal static partial class Program
     }
 
     // An uncompressed blue clip of 30 s (as the WPF harness makes it, A130Media).
-    private static void A134Clip(string path, bool moving = false) // (moving: blue and yellow by turns, a second each)
+    private static void A134Clip(string path)
     {
         const int w = 160, h = 90, fps = 4, n = 120, size = w * h * 3;
         using var b = new BinaryWriter(File.Create(path));
@@ -75,9 +76,9 @@ internal static partial class Program
         Text("LIST"); Ints(stream); Text("strlstrh"); Ints(56); Text("vidsDIB "); Ints(0, 0, 0, 1, fps, 0, n, size, -1, size, 0, w | h << 16);
         Text("strf"); Ints(40, 40, w, h, 1 | 24 << 16, 0, size, 0, 0, 0, 0);
         Text("LIST"); Ints(movi); Text("movi");
-        byte[] blue = new byte[size], yellow = new byte[size];
-        for (int i = 0; i < size; i++) (i % 3 == 0 ? blue : yellow)[i] = 255;
-        for (int i = 0; i < n; i++) { Text("00db"); Ints(size); b.Write(moving && i / fps % 2 == 1 ? yellow : blue); }
+        var blue = new byte[size];
+        for (int i = 0; i < size; i += 3) blue[i] = 255;
+        for (int i = 0; i < n; i++) { Text("00db"); Ints(size); b.Write(blue); }
         Text("idx1"); Ints(16 * n);
         for (int i = 0; i < n; i++) { Text("00db"); Ints(0x10, 4 + i * (8 + size), size); }
     }
@@ -294,6 +295,9 @@ internal static partial class Program
         try
         {
             if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
+            if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
+            if (A134Number("alert", 0) == 1 || A134Number("film", 0) == 1) { await A135Smooth(form); return; }
+            if (A134Number("hang", 0) == 1) { await A135Hang(form); return; }
             if (A134Case.ContainsKey("stopat")) { await A135StopEarly(form); return; }
             // The row that is sent during the show: its pictures are there, as after the list was prepared.
             if (A134Case.ContainsKey("send")) { await A134Select(form, A134Number("sendrow", Field<ListView>(form, "WorshipListItems")!.Items.Count) - 1); await Settle(1500); }
