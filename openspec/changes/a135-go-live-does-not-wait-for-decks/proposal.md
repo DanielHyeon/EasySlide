@@ -33,6 +33,7 @@
 5. 나머지 파일은 송출 창이 뜬 뒤 앱이 한가할 때 한 개씩 연다. 운영자의 키와 클릭이 파일 하나를 여는 시간보다 오래 기다리지 않는다.
 6. 아직 열리지 않은 PowerPoint 줄을 보내면 그 파일을 그때 열고 보낸다. 다른 파일을 기다리지 않는다.
 7. 여는 도중에 쇼를 끝내거나 앱을 닫으면 남은 열기를 그만두고, 열린 파일은 지금처럼 닫는다. 숨은 PowerPoint가 남지 않는다.
+8. Round 3: nothing is opened ahead while a PowerPoint row is live (see the spec and tasks.md).
 
 **바뀌지 않는 것**
 
