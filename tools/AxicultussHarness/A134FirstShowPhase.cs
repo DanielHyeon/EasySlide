@@ -5,7 +5,7 @@
 // quiet=1 no reading of the screen, times=<n> how many times the show is started, send=<ms> another row sent that long after the
 // command (sendrow=<n>, the last one without it), heart=1 how long the window's thread is away until every file is open, gone=1 the
 // run's PowerPoint is ended before the first command, settled=<ms>: send= counts from this long after the command's end (deck to deck,
-// [A134] NOTE FIRST: the picture on the screen). window=, first= (the slide show), wait= <ms>: limits, judged. More: a135.
+// [A134] NOTE FIRST: the picture on the screen). window=, first= (the slide show), wait= <ms>: limits, judged. More: a135, a137.
 // The list is the one open at the app's start, so no list of the copy (whose rows name real decks) is opened.
 // No OS input: the button's handler is called.
 using System;
@@ -324,6 +324,7 @@ internal static partial class Program
                 A134($"the second deck has {new FileInfo(second).Length >> 20} MB");
             }
             if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
+            if (A134Number("listkeys", 0) == 1) { await A137ListKeys(form); return; }
             if (A134Number("change", 0) == 1) { await A135Change(form); return; }
             if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
             if (A134Number("alert", 0) == 1 || A134Number("film", 0) == 1) { await A135Smooth(form); return; }
