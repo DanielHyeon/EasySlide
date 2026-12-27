@@ -24,6 +24,29 @@ public partial class FrmMain
         _slidesAheadTimer.Tick += (_, _) => Guard("export the list's presentations ahead", ExportSlidesAhead);
         Disposed += (_, _) => _slidesAheadTimer.Dispose();
         _slidesAheadTimer.Start();
+        _showFilesTimer.Tick += (_, _) => Guard("open the show's PowerPoint files", OpenShowFile);
+        Disposed += (_, _) => _showFilesTimer.Dispose();
+        _showFilesTimer.Start();
+    }
+
+    // a135: the running show's PowerPoint files are opened one a tick, so a key or a click waits for one file at most.
+    // A timer's message comes only when nothing else waits for this thread.
+    private readonly System.Windows.Forms.Timer _showFilesTimer = new() { Interval = 100 };
+
+    // Not before the show window stands and its item is drawn. An alert's text goes on (a file takes less than a step of
+    // it). While PowerPoint does not answer nothing is asked here: the item that is sent next asks (RunPowerpointSong),
+    // and the rest follows when it answered.
+    private void OpenShowFile()
+    {
+        if (gfFileHelpers.HasPowerpointFilesToOpen && !MainFormClosing && Gf.Show.Running
+            && LiveShow is { Visible: true, StartInitCompleted: true, TransitionPending: false }
+            && PowerPointCallLimit.Current == null && !PowerPointGate.NotResponding && !IdleWork.InputWaiting())
+        {
+            gfFileHelpers.OpenNextPowerpointFile();
+            // The show was ended while PowerPoint was opening the file (a message sent to the app gets in between): its end
+            // did not see this copy.
+            if (!Gf.Show.Running) Gf.ClearUpPowerpointWindows();
+        }
     }
 
     // Only while this window is the active one: not behind a dialog, nor while the operator edits in PowerPoint.

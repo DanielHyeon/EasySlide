@@ -119,6 +119,9 @@ namespace Axicultus;
 		/// </summary>
 		internal bool StartInitCompleted { get; private set; }
 
+		/// <summary>An item's or a slide's transition still runs on this window: it is drawn on the UI thread.</summary>
+		internal bool TransitionPending => LiveScreen.TransitionPending;
+
 		/// <summary>
 		/// True once FrmLaunchShow_Load has run to the end. Load runs only once per window, so a window
 		/// whose Load failed never gets what only Load does (cursor, mouse handlers).

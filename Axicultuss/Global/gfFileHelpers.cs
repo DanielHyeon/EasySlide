@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -428,115 +430,145 @@ static class gfFileHelpers
         }
     }
 
+    // The PowerPoint files of the running show that are still to be opened, in the order of the list (a135). UI thread only.
+    private static readonly List<string> filesToOpen = [];
+    // The files that took longer than IdleOpenLimitMs: each stands in the window's way once at most.
+    private static readonly HashSet<string> slowFiles = new(StringComparer.OrdinalIgnoreCase);
+    private static bool attachedForFiles;
+    private static int failedFileCount;
+    private static string firstFailedFile;
+
+    // The longest that a file which nobody waits for may keep the operator window (measured: 0.1 s as a rule, 0.5 s for
+    // a deck of 600 MB). The file of a row that is sent keeps PowerPointGate's full time.
+    private const int IdleOpenLimitMs = 3000;
+
     /// <summary>
-    /// Opens the worship list's PowerPoint files for the show (show start, and mid-show when the list changes).
-    /// One heavy group of PowerPoint calls (fix-ppt-show-call-timeout P1, P2, P5): PowerPoint is asked first and
-    /// the calls are given up when none completes for PowerPointGate.HeavyStallMs (or StartStallMs when
-    /// PowerPoint has to be started); the group may take as long as its files need. When PowerPoint does not
-    /// answer, nothing is opened and the show goes on (Gf.PowerPointPreloadPending: the files are opened when a
-    /// PowerPoint item is loaded after PowerPoint answers again).
+    /// Notes the worship list's PowerPoint files for the show (show start, and mid-show when the list changes). Makes no
+    /// PowerPoint call: the main form's timer opens them one at a time (OpenNextPowerpointFile), and a row that is sent
+    /// before its turn opens its own (OpenPowerpointFileNow). A file that is open already is looked at again and stays.
     /// </summary>
-    public static void PreLoadPowerpointFiles(PowerPoint InPP, WorshipItemList InSongsArray)
+    public static void QueuePowerpointFiles()
     {
-        int files = 0;
-        for (int i = 0; i <= Gf.TotalWorshipListItems; i++)
+        filesToOpen.Clear();
+        filesToOpen.AddRange(PowerpointFilesOf(Gf.WorshipSongs, Gf.TotalWorshipListItems));
+        slowFiles.Clear();
+        attachedForFiles = false;
+        ReportFailedFiles();
+    }
+
+    // Row 0 is the item sent from outside the list. A deck that is listed twice is one file.
+    internal static List<string> PowerpointFilesOf(WorshipItemList songs, int lastRow)
+    {
+        var files = new List<string>();
+        for (int i = 0; i <= lastRow; i++)
         {
-            if (InSongsArray[i].Type == "P")
+            if (songs[i].Type != "P") continue;
+            string path = DataUtil.Mid(songs[i].IdString, 1);
+            if (!files.Contains(path, StringComparer.OrdinalIgnoreCase)) files.Add(path);
+        }
+        return files;
+    }
+
+    /// <summary>The show starts or ends: nothing is left to open, and nothing left to tell.</summary>
+    internal static void ForgetPowerpointFiles()
+    {
+        filesToOpen.Clear();
+        slowFiles.Clear();
+        failedFileCount = 0;
+        firstFailedFile = null;
+    }
+
+    internal static bool HasPowerpointFilesToOpen => NextFileToOpen() != null;
+
+    private static string NextFileToOpen() => filesToOpen.Find(f => !slowFiles.Contains(f));
+
+    /// <summary>One step of the opening while nothing else is to be done: PowerPoint attached, then a file a call.</summary>
+    internal static void OpenNextPowerpointFile()
+    {
+        string path = NextFileToOpen();
+        if (path == null) return;
+        if (!attachedForFiles)
+        {
+            AttachForPowerpointFiles();
+            return;
+        }
+        using PowerPointGate gate = PowerPointGate.Enter(PowerPointCallWeight.Heavy, "open " + Path.GetFileName(path) + " ahead", IdleOpenLimitMs);
+        if (gate == null) return;
+        OpenPowerpointFile(path);
+        if (PowerPointCallLimit.CurrentAbandoned && filesToOpen.Contains(path)) slowFiles.Add(path);
+    }
+
+    /// <summary>The file of an item that is about to run, when its turn has not come yet.</summary>
+    internal static void OpenPowerpointFileNow(string path)
+    {
+        string file = filesToOpen.Find(f => string.Equals(f, path, StringComparison.OrdinalIgnoreCase));
+        if (file == null) return;
+        if (!attachedForFiles) AttachForPowerpointFiles();
+        OpenPowerpointFile(file);
+    }
+
+    private static void AttachForPowerpointFiles()
+    {
+        attachedForFiles = true; // (whatever is thrown below, the timer does not attach for ever)
+        Gf.LivePP.NewApp();
+        // The main form's wrapper is made once at start-up; when PowerPoint was closed or restarted since, it must not
+        // stay on the dead process while this one attached to the new one. One cross-process call when it is fine.
+        PowerPoint mainPPT = Gf.MainFormPPT;
+        if (mainPPT != null && !ReferenceEquals(mainPPT, Gf.LivePP))
+        {
+            if (mainPPT.EnsureAttached(out bool attachFailed))
             {
-                files++;
+                FrmMain.WriteDebugLog("PowerPoint files of the show: the main form's PowerPoint reference no longer answered; attached it again");
+            }
+            else if (attachFailed)
+            {
+                FrmMain.WriteDebugLog("PowerPoint files of the show: the main form's PowerPoint reference no longer answered and could not be attached again");
+                if (Gf.FirstAttachFailureReport())
+                {
+                    FrmMain.ReportErrorNotice(UiText.Get("gfFileHelpers", "PowerPointUnreachable"));
+                }
             }
         }
-        if (files == 0)
+        // Not asked, or given up: attached again before the next file.
+        attachedForFiles = !PowerPointGate.NotResponding;
+    }
+
+    private static void OpenPowerpointFile(string path)
+    {
+        string result = Gf.LivePP.Open(path, Gf.PowerpointList);
+        if (result == PowerPoint.NotRespondingText)
         {
-            Gf.PowerPointPreloadPending = false;
-            return;
+            // Not a failure of this file: it stays to be opened after PowerPoint answers again.
+            attachedForFiles = false;
+            FrmMain.WriteDebugLog("PowerPoint files of the show: '" + path + "' not opened: PowerPoint is not responding");
         }
-        using PowerPointGate gate = PowerPointGate.Enter(PowerPointCallWeight.Heavy, "pre-load " + files + " PowerPoint file(s)",
-            PowerPointGate.StartStallMs + files * PowerPointGate.HeavyStallMs);
-        if (gate == null)
+        else
         {
-            Gf.PowerPointPreloadPending = true;
-            FrmMain.WriteDebugLog("PreLoadPowerpointFiles: skipped, PowerPoint is not responding; the files are opened when a PowerPoint item is loaded after it answers again");
-            return;
-        }
-        PreLoadPowerpointFileCalls(InPP, InSongsArray);
-        Gf.PowerPointPreloadPending = PowerPointCallLimit.CurrentAbandoned;
-        if (Gf.PowerPointPreloadPending)
-        {
-            FrmMain.WriteDebugLog("PreLoadPowerpointFiles: given up, PowerPoint stopped answering; the files are opened when a PowerPoint item is loaded after it answers again");
+            filesToOpen.Remove(path);
+            if (!string.IsNullOrEmpty(result))
+            {
+                // The item cannot start its slide show during this show. Each file is reported once per show (it is
+                // tried again when the list changes).
+                FrmMain.WriteDebugLog("PowerPoint files of the show: '" + path + "' was not opened: " + result);
+                if (Gf.FirstPreloadFailureReport(path))
+                {
+                    failedFileCount++;
+                    firstFailedFile ??= path;
+                }
+            }
+            ReportFailedFiles();
         }
     }
 
-    private static void PreLoadPowerpointFileCalls(PowerPoint InPP, WorshipItemList InSongsArray)
+    // One notice for the whole list, when the last file was tried.
+    private static void ReportFailedFiles()
     {
-        bool powerpointInitialized = false;
-        int failedCount = 0;
-        string firstFailed = null;
-        for (int i = 0; i <= Gf.TotalWorshipListItems && !PowerPointCallLimit.CurrentAbandoned; i++)
-        {
-            try
-            {
-                if (InSongsArray[i].Type == "P")
-                {
-                    if (!powerpointInitialized)
-                    {
-                        InPP.NewApp();
-                        // The main form's wrapper is made once at start-up; when PowerPoint was closed or
-                        // restarted since, it must not stay on the dead process while this one attached to
-                        // the new one. One cross-process call when it is fine.
-                        PowerPoint mainPPT = Gf.MainFormPPT;
-                        if (mainPPT != null && !ReferenceEquals(mainPPT, InPP))
-                        {
-                            if (mainPPT.EnsureAttached(out bool attachFailed))
-                            {
-                                FrmMain.WriteDebugLog("PreLoadPowerpointFiles: the main form's PowerPoint reference no longer answered; attached it again");
-                            }
-                            else if (attachFailed)
-                            {
-                                FrmMain.WriteDebugLog("PreLoadPowerpointFiles: the main form's PowerPoint reference no longer answered and could not be attached again");
-                                if (Gf.FirstAttachFailureReport())
-                                {
-                                    FrmMain.ReportErrorNotice(UiText.Get("gfFileHelpers", "PowerPointUnreachable"));
-                                }
-                            }
-                        }
-                        powerpointInitialized = true;
-                    }
-                    string path = DataUtil.Right(InSongsArray[i].IdString, InSongsArray[i].IdString.Length - 1);
-                    string result = InPP.Open(path, Gf.PowerpointList);
-                    if (result == PowerPoint.NotRespondingText || PowerPointCallLimit.CurrentAbandoned)
-                    {
-                        // PowerPoint did not answer: not a failure of this file (no "could not be opened"
-                        // notice; the pre-load is retried when a PowerPoint item is loaded).
-                        FrmMain.WriteDebugLog("PreLoadPowerpointFiles: '" + path + "' not opened: PowerPoint is not responding");
-                    }
-                    else if (!string.IsNullOrEmpty(result))
-                    {
-                        // Not opened: the item cannot start its slide show during this show. Each file is
-                        // reported once per show (a mid-show pre-load tries it again).
-                        FrmMain.WriteDebugLog("PreLoadPowerpointFiles: '" + path + "' was not opened: " + result);
-                        if (Gf.FirstPreloadFailureReport(path))
-                        {
-                            failedCount++;
-                            firstFailed ??= path;
-                        }
-                    }
-                    PowerPointCallLimit.Progress();
-                }
-            }
-            catch (Exception ex)
-            {
-                Trace.WriteLine($"PreLoadPowerpointFiles failed: {ex.Message}");
-                Trace.WriteLine(ex.StackTrace);
-            }
-        }
-        if (failedCount > 0)
-        {
-            // One notice per pre-load.
-            string name = Path.GetFileName(firstFailed);
-            FrmMain.ReportErrorNotice(failedCount == 1
-                ? UiText.Format("gfFileHelpers", "PowerPointFileNotOpened", name)
-                : UiText.Format("gfFileHelpers", "PowerPointFilesNotOpened", failedCount, name));
-        }
+        if (failedFileCount == 0 || HasPowerpointFilesToOpen) return;
+        string name = Path.GetFileName(firstFailedFile);
+        FrmMain.ReportErrorNotice(failedFileCount == 1
+            ? UiText.Format("gfFileHelpers", "PowerPointFileNotOpened", name)
+            : UiText.Format("gfFileHelpers", "PowerPointFilesNotOpened", failedFileCount, name));
+        failedFileCount = 0;
+        firstFailedFile = null;
     }
 }

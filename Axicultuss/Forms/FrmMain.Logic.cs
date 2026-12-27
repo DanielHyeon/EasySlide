@@ -1268,7 +1268,7 @@ public partial class FrmMain : Form
         if (Gf.Show.Running)
         {
             ValidateWorshipListItems(ShowErrorMessage: false);
-            gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
+            gfFileHelpers.QueuePowerpointFiles();
         }
         Cursor = Cursors.Default;
     }
@@ -1733,7 +1733,7 @@ public partial class FrmMain : Form
 
             if (PreloadPowerpoint)
             {
-                gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
+                gfFileHelpers.QueuePowerpointFiles();
             }
             return saveResult;
         }
@@ -2873,7 +2873,7 @@ public partial class FrmMain : Form
             }
             if (Gf.PreviewItem.Type == "P" && Gf.PreviewItem.Source != ItemSource.WorshipList)
             {
-                gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
+                gfFileHelpers.QueuePowerpointFiles();
             }
         }
         flowLayoutOutputPowerPoint.ResetSelection();

@@ -270,6 +270,7 @@ internal unsafe partial class Gf
 		internal static void ResetPowerPointShowState()
 		{
 			showNotices.Clear();
+			gfFileHelpers.ForgetPowerpointFiles();
 			PowerPointRuns.LiveRun = LivePowerPointRun.None;
 		}
 
@@ -471,12 +472,6 @@ internal unsafe partial class Gf
 			return RunPowerpointSong(InItem, InPPT, StartingSlide, ShowResult: false);
 		}
 
-		/// <summary>
-		/// The show's pre-load did not open the PowerPoint files (PowerPoint did not answer, or stopped answering):
-		/// they are opened when a PowerPoint item is run (fix-ppt-show-call-timeout P5).
-		/// </summary>
-		internal static bool PowerPointPreloadPending;
-
 		private static bool powerPointGateHooked;
 
 		/// <summary>
@@ -502,12 +497,11 @@ internal unsafe partial class Gf
 
 		public static int RunPowerpointSong(SongSettings InItem, PowerPoint InPPT, int StartingSlide, bool ShowResult)
 		{
-			if (PowerPointPreloadPending && Show.Running)
+			if (Show.Running)
 			{
-				// The show's files were not opened: the existing mid-show pre-load opens them now (skipped again,
-				// at once, while PowerPoint does not answer; this item then does not start).
-				FrmMain.WriteDebugLog("RunPowerpointSong: the PowerPoint files were not pre-loaded; pre-loading them now");
-				gfFileHelpers.PreLoadPowerpointFiles(LivePP, WorshipSongs);
+				// Its turn may not have come yet (a135), or PowerPoint did not answer then (skipped again, at once,
+				// while it still does not; this item then does not start).
+				gfFileHelpers.OpenPowerpointFileNow(InItem.Path);
 			}
 			ResetPowerpointVerses(InItem);
 			PowerPointRuns.SlideShowRunCount++;

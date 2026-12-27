@@ -327,7 +327,7 @@ public partial class FrmMain
     /// Ends a show whose start failed in the dual-monitor branch of Start_Presentation (called from
     /// GoLive(true)). Gf.Show.Running is still true here, so GoLive(false) takes the Stop button's
     /// path: ShowRunning = false, LiveShow.StopShow() (FormClosingCleanup: screen saver restored,
-    /// the presentations PreLoadPowerpointFiles opened closed, task bar shown; the window hidden),
+    /// the presentations opened for the show closed, task bar shown; the window hidden),
     /// UpdateWorshipShowIcons(). The initialisation may have stopped anywhere, even after a slide
     /// show or media had started on the projector, so all of that is needed. Each step is guarded:
     /// whatever throws, this form ends in "show off" with ShowRunning false. Setting cbGoLive.Checked
@@ -1232,9 +1232,7 @@ public partial class FrmMain
                 Gf.Show.SongChangeShown = false;
                 formWindowState = base.WindowState;
 
-                gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
-                if (MainFormClosing || !Gf.Show.Running)
-                    return;
+                gfFileHelpers.QueuePowerpointFiles();
 
                 bool started = false;
                 try
@@ -1274,7 +1272,7 @@ public partial class FrmMain
             TimerReMax.Enabled = true;
             formWindowState = base.WindowState;
             base.WindowState = FormWindowState.Minimized;
-            gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
+            gfFileHelpers.QueuePowerpointFiles();
             if (MainFormClosing)
                 return;
             if (!Gf.Show.Running)
