@@ -21,7 +21,7 @@ Both stages
 
 - [x] C1 Tests of the changed part only (name the classes; always `--filter "Category!=RealChurchFiles&Category!=Slow"`); tests seen failing first where a test can reach it; Debug and Release 0 errors. The whole suite is not run.
 - [x] C2 WinForms harness on the isolated copy (lock held): phases that send PowerPoint rows compared with the base's lines; a line that changes is written down with its reason, not silenced.
-- [ ] C3 One independent review of the net change.
+- [x] C3 One independent review of the net change: merge after fixes; its findings are answered under "Review".
 - [ ] C4 Try by hand in the installed Axicultuss with the real Sunday list: Go Live on a song, then a deck with a video, then stop and Go Live again.
   - Single-monitor start (not reachable by the harness: it is a modal window over the operator's screen). Set the output to one monitor, open the Sunday list, and:
     1. Go Live on a song: the show is there at once (as with a list without decks), no PowerPoint window appears, the picture stays.
@@ -31,7 +31,7 @@ Both stages
 
 ## State (2026-12-27)
 
-Stage A and stage B are done and committed on their own (A: bf075e5e and ba0f917f, B: fc6ee4a5), not merged. C3 and C4 are open. Times: Release build on the isolated copy, `min/median/max` in ms, 3 runs a case (3 first Go Lives, 6 again).
+Stage A and stage B are done and committed on their own (A: bf075e5e and ba0f917f, B: fc6ee4a5), not merged. The review's points are done in commits of their own. C4 is open. Times: Release build on the isolated copy, `min/median/max` in ms, 3 runs a case (3 first Go Lives, 6 again).
 
 **A1 (a deck without an editing window, before the product change; the same case on the base).** All points hold.
 
@@ -47,7 +47,7 @@ Stage A and stage B are done and committed on their own (A: bf075e5e and ba0f917
 | Presenter view | none | none |
 | Same file open by the operator, not saved | the saved version is shown; the operator's window is minimised | the saved version is shown; the window and the change stay |
 
-**A2.** `OfficeLib.PowerPoint.Open` opens without a window. Activate and minimise are gone: they only put the editing windows away. The window was there since the first commit, no reason is written down, and no rule needs it. A copy whose opening is given up has no window, so nobody would see it: it is now closed when PowerPoint answers again. Axicultus does not call `Open`.
+**A2.** `OfficeLib.PowerPoint.Open` opens without a window. Activate and minimise are gone: they only put the editing windows away. The window was there since the first commit, no reason is written down, and no rule needs it. A copy whose opening is given up has no window, so nobody would see it: it is now closed when PowerPoint answers again (rules: see "Review"). Axicultus does not call `Open`.
 
 **A3, B7: time to the output window.**
 
@@ -83,11 +83,11 @@ Time to the first slide on the audience's screen (a PowerPoint row):
 | Go Live on a song, the last deck sent 1 s later (from the click) | first | 6489/6511/7126 | not measured | 523/557/569 |
 | Go Live on a song, the last deck sent 1 s later (from the click) | again | 5354/5492/5704 | not measured | 332/348/379 |
 
-With 0 decks some medians are up to 15 ms above the base and the ranges overlap; that is one tick of the clock Windows uses, and with no deck in the list almost the same code runs.
+These times are of the state before the review; the judged cases were run again after it. With 0 decks some medians are up to 15 ms above the base and the ranges overlap; that is one tick of the clock Windows uses, and with no deck in the list almost the same code runs.
 
 **A4.** A file that is no deck: the others open, one line in the log, the show runs (base, A and B). The operator's document: see A1. Nothing of PowerPoint is left after the stop and after the close, but for the two cases under "Known".
 
-**B1, B2.** The files are opened after the show window is up and its transition is over, one each 100 ms when no key or click waits. 11 files are open 1.5 s after Go Live. Longest wait of a message of the window: 131 ms; 197 ms with a deck of 200 MB, 520 ms with one of 600 MB.
+**B1, B2.** The files are opened after the show window is up and its transition is over, one each 100 ms when no key or click waits. 11 files are open 1.5 s after Go Live. Longest wait of a key: 161 ms with usual decks; 520 ms with a deck of 600 MB; about 1.5 s with a deck of 60,000 shapes; about 1.1 s while a video plays in the live deck, because PowerPoint answers slowly then. When PowerPoint is not running, 0.7 s (see Known). When PowerPoint hangs or a file takes too long, 3 to 3.4 s, once.
 
 **B3.** A row that is sent before its turn opens its own file, which is then taken off the queue.
 
@@ -99,12 +99,29 @@ With 0 decks some medians are up to 15 ms above the base and the ranges overlap;
 
 **Alert and video during the opening.** A scrolling alert: longest gap between two pictures 188 ms, 162 ms with all files open before (its step is 150 ms). A video in the live slide: a new colour each 250 ms with and without the opening. So nothing is held back for them. While a video plays PowerPoint answers slowly and the files take about 1 s each.
 
-**C1.** `PowerPointShowFilesTests` (new, 3 tests) and MediaKeyTests, OnAirTests, LivePowerPointReloadTests, PowerPointSlideBufferTests, ReferenceAlertTimeTests, AlertStateTests, ImageRenderingTests, LicenceWiringTests, LicenceRefusalTests, MonitorPresentationTests, LiveViewTests: 280 passed, 1 skipped. The new tests cover functions that did not exist before, so they were not seen failing. Axicultuss, Axicultus and Axicultuss.Tests: Debug and Release 0 errors. The whole suite was not run.
+**C1.** `PowerPointShowFilesTests` (8 tests), `CancelledShowCopyTests` (6 tests) and MediaKeyTests, OnAirTests, LivePowerPointReloadTests, PowerPointSlideBufferTests, ReferenceAlertTimeTests, AlertStateTests, ImageRenderingTests, LicenceWiringTests, LicenceRefusalTests, MonitorPresentationTests, LiveViewTests: 291 passed, 1 skipped. Each test of the queue was seen failing with its product line taken out, but for two: the row whose file is open, and a sent row that takes its own file off the queue. Axicultuss, Axicultus and Axicultuss.Tests: Debug and Release 0 errors. The whole suite was not run.
 
 **C2.** Base against new: `editeddeck` 41/41 PASS, `onair` 5/5, `showkeys` 13/13, `liveview` 99/99, no FAIL. One line changed: the list of PowerPoint's visible windows in `editeddeck` no longer has editing windows (the aim of the change). `slidesahead` fails on both, because the harness window was not the active one while the PC was in use: it says nothing about this change.
 
+## Review (2026-12-27)
+
+1. **A given-up copy is no longer forgotten.** It waits until a PowerPoint that answers can be asked, also when the show was stopped while PowerPoint stood still. The base lost its titled entries in the same way; both are mended in the shared code. Unit test seen failing first. Harness: the show stopped during the hang; the next show start, or the app's end, closed the copy.
+2. **Nothing is closed that may be another program's.** While a process `Axicultus` runs nothing is closed. With more untitled copies than given-up openings nothing is closed. Harness: a foreign copy stayed open; with a process of that name the copy waited, and was closed at the first show start after that process had ended.
+3. **Found by the new check and mended:** after PowerPoint did not answer in one show, the next show on a song opened no file ahead at all. The start of the show now asks PowerPoint once (300 ms at most).
+4. **Also mended:** the notice of files that did not open was lost when the last file of the list took too long.
+5. **Found by the new check and mended:** while PowerPoint was slow (a video), ticks of the timer piled up and opened several files in a row. A global key, which is posted, waited 2.0 and 3.1 s in two of nine readings. Now a tick that comes at once after an opening does nothing: 9 judged readings, 1.16 s at most.
+6. **Found by the new check and mended:** in 3 of 12 runs in which PowerPoint stood still, the copies that were open before (all but the one on the screen) were gone some milliseconds after it answered. Each time the call given up was not the opening itself but the look at PowerPoint's open files just before it. Why PowerPoint drops them is not known; the base's copies have a window. The app still listed them, and the row of such a file did not start. Now a row that is sent looks whether its copy is there and opens it again when it is not. Seen failing before (`lose=1`), passing after. Without a standstill the copies stay: read each 20 s for 13 minutes.
+7. **Judged now, with a limit:** window at most 350 ms for a song and 450 ms for a Bible row with 11 files (0 files: up to 238 and 321 ms); first slide at most 1000 ms (base: 6129 ms or more), sent during the opening at most 1500 ms (base: 5354 ms or more); a key waits at most 500 ms, 2000 ms with a video live. "Not opened twice" counts the copies in PowerPoint itself.
+
+**Without a check:** a file that takes too long as the last of the list (the notice then; by code only), the text of the notice on the screen, the single-monitor start (C4).
+
 **Known, and not changed**
 
-- After a run in which a video was played by the app's command, or in which a call to PowerPoint was given up in the middle, a PowerPoint without a window stays and ends by itself about 6 minutes after the app is closed (measured: 363 and 371 s). For the video it is the same on the base. After a given-up call the base leaves a PowerPoint with a window instead.
+- **A file that needs more than 3 s to open** (a slow network or PC). Measured with PowerPoint standing still for 4.5 s in such a file: the operator window stands still for 3.4 s. Then "PowerPoint is not responding" appears. When a deck is live, the slide keys do nothing for up to 2 s after PowerPoint is back (7 presses in 2.3 s were lost, not made up for); then all works again. The file itself opens when its row is sent. PowerPoint's first, late copy is closed, so the file is opened twice, one after the other. When a song is live, the other files stay unopened too, until a PowerPoint row is sent.
+- **PowerPoint is not running at Go Live:** it is started after the show window is up. The operator window stood still three times, 0.7 s at most, and all 11 files were open after 2.2 s. The start has the usual limits (30 s; 60 s when PowerPoint must be started), not the 3 s.
+- **A third program** (not Axicultus) that has an untitled copy without a window open in the same PowerPoint: it could be closed, but only when fewer of our own copies are left than openings were given up. With both there, nothing is closed.
+- **What still waits when the app ends is left as it is.** PowerPoint is not quit then, because a copy is open in it. It stays without a window and ended by itself 705 s after the app (one run, with two such copies open).
+- While a video plays, PowerPoint often does not answer the app's question for the live slide within its 300 ms. The notice "not responding" comes, and steps are skipped, for some seconds. The same on the base (3 to 7 times a run, base and new).
+- After a run in which a video was played by the app's command, or in which a call to PowerPoint was given up in the middle, a PowerPoint without a window stays and ends by itself 6 to 12 minutes after the app is closed (measured: 363, 371 and 709 s). PowerPoint has nothing open then: the harness looked. So it is a reference left by the call that was given up, not a deck. For the video it is the same on the base. After a given-up call the base leaves a PowerPoint with a window instead.
 - A step to the next slide ends an automatic video or a transition almost at once (the show window asks for the same slide again). The same on the base.
-- After PowerPoint did not answer, the rest of the files wait until PowerPoint is asked again: by the next PowerPoint row, or at once when one is live.
+- After PowerPoint did not answer, the rest of the files wait until PowerPoint is asked again: by the next PowerPoint row, at once when one is live, or by the next show start.
