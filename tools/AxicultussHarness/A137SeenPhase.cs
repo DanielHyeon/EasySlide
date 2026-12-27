@@ -89,8 +89,11 @@ internal static partial class Program
         await A135See(2500, [], Send);
         A137Check(Gf.LiveItem.Title == Gf.PreviewItem.Title && A137Screen() is not ("blue" or "yellow" or "magenta"), $"SEEN a deck of the open list is sent: '{Gf.LiveItem.Title}', {A137Screen()} is seen; {A137Now()}");
 
-        // Whether the list change's two requests for the slide the show is on (the main form's, the show window's) reached PowerPoint.
-        string Asked() => string.Join(", ", new[] { Field<PowerPoint>(form, "MainPPT")!, Gf.LivePP }.Select(p => p.LastNavigationError == null ? "asked" : "not asked"));
+        // Whether the list change asks for the slide the show is on (the main form, the show window): every such request sets the
+        // wrapper's last error anew, so a mark put there before the change is still there when none was made.
+        var mark = new InvalidOperationException("no request");
+        void Mark() { foreach (var p in new[] { Field<PowerPoint>(form, "MainPPT")!, Gf.LivePP }) typeof(PowerPoint).GetProperty("LastNavigationError")!.SetValue(p, mark); }
+        string Asked() => string.Join(", ", new[] { Field<PowerPoint>(form, "MainPPT")!, Gf.LivePP }.Select(p => p.LastNavigationError == mark ? "not asked" : p.LastNavigationError == null ? "asked" : "refused"));
         string asked = "";
         foreach (int n in new[] { 1, 2, 3, 4 })
         {
@@ -105,16 +108,16 @@ internal static partial class Program
             {
                 form.PlayPowerPointAnimation(2);
                 if (n < 3) A135Positions(positions); // (the reading itself keeps PowerPoint at work)
-                _ = Task.Delay(1500).ContinueWith(_ => form.BeginInvoke(() => { Change(); asked = Asked(); }));
+                _ = Task.Delay(1500).ContinueWith(_ => form.BeginInvoke(() => { Mark(); Change(); asked = Asked(); }));
             });
             int changes = seen.Zip(seen.Skip(1)).Count(p => p.First.At is > 2300 and < 4500 && p.First.Left != p.Second.Left);
-            A137Check(changes >= 4 && (n > 2 || positions.Count > 4 && positions[^1].Position - positions[0].Position > 2500),
+            A137Check(asked == "not asked, not asked" && changes >= 4 && (n > 2 || positions.Count > 4 && positions[^1].Position - positions[0].Position > 2500),
                 $"SEEN a video plays on through the list change at 1500 ms ({asked}): {changes} colour changes from 2300 to 4500 ms; its positions {string.Join(", ", positions.Select(p => p.At + ":" + p.Position))}; {A135Told(seen)}");
         }
 
         // The 2 s transition to slide 4, made by PowerPoint itself (the app's own step ends it on this branch: a136). Told how long it
-        // was seen: alone, with the list change (the main form and the show window each ask for the slide it is on, unless PowerPoint
-        // was given up as busy just before: then nothing is asked), and with only that request.
+        // was seen: alone, with the list change (which leaves it whole: the left quarter comes some 500 ms after the right one), and
+        // with a request for the slide it is on, which ends it.
         foreach (var (with, at) in new[] { ("nothing", 0), ("request", 300), ("list", 300), ("list", 300), ("list", 300), ("list", 300), ("list", 300), ("request", 900) })
         {
             Step($"a137 seen: transition with {with} at {at}");
@@ -139,7 +142,7 @@ internal static partial class Program
                     _ = Task.Delay(at).ContinueWith(_ => form.BeginInvoke(() =>
                     {
                         ran.Add(clock.ElapsedMilliseconds);
-                        if (with == "list") Change();
+                        if (with == "list") { Mark(); Change(); }
                         else window.View.GotoSlide(4, NetOffice.OfficeApi.Enums.MsoTriState.msoFalse);
                         ran.Add(clock.ElapsedMilliseconds);
                         if (with == "list") asked = Asked();
@@ -147,7 +150,7 @@ internal static partial class Program
             });
             var left = seen.FirstOrDefault(s => s.Left == "magenta");
             var right = seen.FirstOrDefault(s => s.Right == "magenta");
-            A137Check(A137Screen() == "magenta", $"SEEN a transition with {with} (ran {string.Join(" to ", ran)} ms; {asked}) ends on its slide; the right quarter comes at {right.At} ms, the left one at {left.At} ms ({left.At - right.At} ms between them); {A135Told(seen)}");
+            A137Check(A137Screen() == "magenta" && (with != "list" || asked == "not asked, not asked" && left.At - right.At > 350), $"SEEN a transition with {with} (ran {string.Join(" to ", ran)} ms; {asked}) ends on its slide; the right quarter comes at {right.At} ms, the left one at {left.At} ms ({left.At - right.At} ms between them); {A135Told(seen)}");
         }
 
         Step("a137 seen: the show has ended");
