@@ -1224,6 +1224,7 @@ public partial class FrmMain
             if (inserted)
             {
                 SaveWorshipList(preloadPowerpoint);
+                UpdateOutputCurItemNo();
             }
             return inserted;
         }
@@ -1245,6 +1246,8 @@ public partial class FrmMain
             AddToLocation++;
         }
         SaveWorshipList(preloadPowerpoint);
+        // The live row's number moves with rows put in before it, as after a song is added (a137).
+        UpdateOutputCurItemNo();
         return true;
     }
 
