@@ -73,6 +73,11 @@ internal static partial class Program
             }
             (format with { Items = rows }).Save(Path.Combine(lists, A134List + "b.json"));
         }
+        if (A134Number("listkeys", 0) == 2)
+        {
+            A137Paint(Path.Combine(lists, A134List + ".json"), "#FF0000FF");
+            A137Paint(Path.Combine(lists, A134List + "b.json"), "#FFFFFF00");
+        }
         RegUtil.SaveRegValue("config", "current_session", A134List);
         A134($"case {string.Join(",", A134Case.Select(p => p.Key + "=" + p.Value))}; {rows.Count} rows; build {(typeof(FrmMain).Assembly.GetCustomAttributes(typeof(DebuggableAttribute), false) is [DebuggableAttribute { IsJITOptimizerDisabled: true }] ? "Debug" : "Release")}");
     }
@@ -325,6 +330,7 @@ internal static partial class Program
             }
             if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
             if (A134Number("listkeys", 0) == 1) { await A137ListKeys(form); return; }
+            if (A134Number("listkeys", 0) == 2) { await A137ListSeen(form); return; }
             if (A134Number("change", 0) == 1) { await A135Change(form); return; }
             if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
             if (A134Number("alert", 0) == 1 || A134Number("film", 0) == 1) { await A135Smooth(form); return; }
