@@ -68,6 +68,8 @@ namespace OfficeLib
 		private static long lastAnswerMs = long.MinValue / 2;
 		// When a short read was last stopped by a PowerPoint that serves calls.
 		private static long busySinceMs = long.MinValue / 2;
+		// Called by the tests only: the times above were read from their clock and mean nothing on the real one.
+		internal static void ForgetTimes() => busySinceMs = lastAnswerMs = lastProbeMs = long.MinValue / 2;
 
 		/// <summary>True while PowerPoint is believed not to answer (see the class remarks).</summary>
 		public static bool NotResponding { get; private set; }
