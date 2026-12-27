@@ -443,8 +443,8 @@ static class gfFileHelpers
     private const int IdleOpenLimitMs = 3000;
 
     /// <summary>
-    /// Notes the worship list's PowerPoint files for the show (show start, and mid-show when the list changes). Makes no
-    /// PowerPoint call: the main form's timer opens them one at a time (OpenNextPowerpointFile), and a row that is sent
+    /// Notes the worship list's PowerPoint files for the show (show start, and mid-show when the list changes). Opens
+    /// none: the main form's timer opens them one at a time (OpenNextPowerpointFile), and a row that is sent
     /// before its turn opens its own (OpenPowerpointFileNow). A file that is open already is looked at again and stays.
     /// </summary>
     public static void QueuePowerpointFiles()
@@ -454,6 +454,8 @@ static class gfFileHelpers
         slowFiles.Clear();
         attachedForFiles = false;
         ReportFailedFiles();
+        // It did not answer in the last show: asked again here (300 ms at most), else the timer waits until a row asks.
+        if (PowerPointGate.NotResponding && filesToOpen.Count > 0) PowerPointGate.Enter(PowerPointCallWeight.Light, "the show's files")?.Dispose();
     }
 
     // Row 0 is the item sent from outside the list. A deck that is listed twice is one file.
@@ -495,13 +497,22 @@ static class gfFileHelpers
         using PowerPointGate gate = PowerPointGate.Enter(PowerPointCallWeight.Heavy, "open " + Path.GetFileName(path) + " ahead", IdleOpenLimitMs);
         if (gate == null) return;
         OpenPowerpointFile(path);
-        if (PowerPointCallLimit.CurrentAbandoned && filesToOpen.Contains(path)) slowFiles.Add(path);
+        if (!PowerPointCallLimit.CurrentAbandoned || !filesToOpen.Contains(path)) return;
+        slowFiles.Add(path);
+        ReportFailedFiles(); // (it may have been the last one)
     }
 
-    /// <summary>The file of an item that is about to run, when its turn has not come yet.</summary>
+    /// <summary>
+    /// The file of an item that is about to run: opened when its turn has not come yet, or when its copy is gone. PowerPoint
+    /// can lose the copies (they have no window) when it stood still and a call was given up (seen in the harness).
+    /// </summary>
     internal static void OpenPowerpointFileNow(string path)
     {
         string file = filesToOpen.Find(f => string.Equals(f, path, StringComparison.OrdinalIgnoreCase));
+        for (int i = Gf.PowerpointList.Count; i > 0 && file == null; i--)
+        {
+            if (string.Equals(Gf.PowerpointList[i].SourcePath, path, StringComparison.OrdinalIgnoreCase)) file = path;
+        }
         if (file == null) return;
         if (!attachedForFiles) AttachForPowerpointFiles();
         OpenPowerpointFile(file);

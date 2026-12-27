@@ -34,6 +34,12 @@ Axicultuss는 SHALL 운영자가 Live를 누르면 목록의 다른 PowerPoint �
 - **THEN** PowerPoint 편집 창은 뜨지 않는다
 - **AND** 사용자가 PowerPoint에서 직접 열어 둔 파일과 창은 바뀌지 않는다
 
+#### Scenario: 여는 일을 포기한 파일이 PowerPoint에 남는다
+
+- **WHEN** PowerPoint가 답하지 않아 여는 일을 포기했고, 뒤에 PowerPoint가 다시 답한다
+- **THEN** Axicultuss는 남은 자기 복사본을 닫는다
+- **AND** 자기 것인지 가릴 수 없으면 아무것도 닫지 않는다
+
 #### Scenario: 운영자의 입력이 오래 기다리지 않는다
 
 - **WHEN** 나머지 파일을 여는 도중에 운영자가 키를 누르거나 클릭한다

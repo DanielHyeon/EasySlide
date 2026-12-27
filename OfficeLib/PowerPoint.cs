@@ -187,7 +187,7 @@ namespace OfficeLib
 					else if (!isShowCopyOpen && PowerPointCallLimit.CurrentAbandoned)
 					{
 						// PowerPoint may still finish it: a copy without a window, which nobody would ever see (a135).
-						cancelledOpens.Add((this, null));
+						RememberCancelledOpen(null);
 					}
 					ReleaseProxy(openTarget);
 					return PowerPointCallLimit.CurrentAbandoned ? NotRespondingText : "Error Loading: " + showCopyName;
@@ -2609,7 +2609,7 @@ namespace OfficeLib
             {
                 if (!showCopy && PowerPointCallLimit.CurrentAbandoned && untitled == MsoTriState.msoFalse)
                 {
-                    cancelledOpens.Add((this, path));
+                    RememberCancelledOpen(path);
                 }
                 // Nothing opened through it is kept.
                 ReleaseProxy(collection);
@@ -2700,8 +2700,10 @@ namespace OfficeLib
         private static readonly List<_Presentation> presentationsToClose = new List<_Presentation>();
 
         // Opens that were cancelled with no presentation returned: titled temporary ones (see OpenTemporary), and the show's
-        // untitled copies (Path null).
-        private static readonly List<(PowerPoint Wrapper, string Path)> cancelledOpens = new List<(PowerPoint, string)>();
+        // untitled copies (Path null). Processes: the PowerPoint that was asked.
+        private static readonly List<(PowerPoint Wrapper, string Path, HashSet<uint> Processes)> cancelledOpens = new();
+
+        internal void RememberCancelledOpen(string path) => cancelledOpens.Add((this, path, GetPowerPointProcessIds()));
 
         /// <summary>How many presentations wait to be closed when PowerPoint answers again.</summary>
         public static int LeftOpenCount => presentationsToClose.Count + cancelledOpens.Count;
@@ -2711,8 +2713,9 @@ namespace OfficeLib
         /// temporary presentations given-up groups left open, so a hidden PowerPoint is not kept running by them
         /// (QuitPowerPointApp quits only when nothing is open). A cancelled titled open is closed only when a
         /// presentation with exactly that FullName has no window (a document the user opened has one); a cancelled show
-        /// copy, when an untitled one has no window and no mark (Open marks every copy it returns). Call inside a
-        /// limited group; whatever is not done when the group is given up stays for the next time.
+        /// copy, when an untitled one has no window and no mark (Open marks every copy it returns), Axicultus does not
+        /// run, and there are no more of them than openings given up. Call inside a limited group; whatever is not done
+        /// stays for the next time.
         /// </summary>
         public static int CloseLeftOpenPresentations()
         {
@@ -2747,54 +2750,88 @@ namespace OfficeLib
                     ReleaseOpenedThrough(left[i]);
                 }
             }
-            (PowerPoint Wrapper, string Path)[] opens = cancelledOpens.ToArray();
+            var opens = cancelledOpens.ToArray();
             cancelledOpens.Clear();
-            foreach ((PowerPoint wrapper, string path) in opens)
+            var running = opens.Length > 0 ? GetPowerPointProcessIds() : null;
+            // The PowerPoint of an entry has exited: its presentation is gone with it.
+            foreach (var same in opens.Where(o => o.Processes.Count == 0 || o.Processes.Overlaps(running)).GroupBy(o => (o.Wrapper, o.Path)))
             {
-                Application app = wrapper.prePowerPointApp;
-                if (PowerPointCallLimit.CurrentAbandoned)
+                if (!CloseCancelledOpens(same.Key.Wrapper, same.Key.Path, same.Count(), ref closedCount))
                 {
-                    cancelledOpens.Add((wrapper, path));
-                    continue;
-                }
-                if (app == null || app.IsDisposed)
-                {
-                    continue;
-                }
-                Presentations presentations = null;
-                try
-                {
-                    presentations = app.Presentations;
-                    for (int i = presentations.Count; i >= 1 && !PowerPointCallLimit.CurrentAbandoned; i--)
-                    {
-                        Presentation candidate = presentations[i];
-                        string fullName = candidate.FullName;
-                        if ((path == null
-                                ? !fullName.Contains('\\') && !fullName.Contains('/') && HasShowCopyMark(candidate, "")
-                                : string.Equals(fullName, path, StringComparison.OrdinalIgnoreCase))
-                            && candidate.Windows.Count == 0)
-                        {
-                            candidate.Close();
-                            closedCount++;
-                            Console.WriteLine($"Closed the windowless presentation {fullName} left by a cancelled open");
-                        }
-                        PowerPointCallLimit.Progress();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"Looking for a presentation left by a cancelled open: {ex.GetBaseException().Message}");
-                }
-                finally
-                {
-                    ReleaseProxy(presentations);
-                }
-                if (PowerPointCallLimit.CurrentAbandoned)
-                {
-                    cancelledOpens.Add((wrapper, path));
+                    cancelledOpens.AddRange(same);
                 }
             }
             return closedCount;
+        }
+
+        // False: PowerPoint could not be asked, or what is there cannot be told from another program's: they wait.
+        private static bool CloseCancelledOpens(PowerPoint wrapper, string path, int waiting, ref int closedCount)
+        {
+            Application app = wrapper.prePowerPointApp;
+            // (no application: the show ended while PowerPoint did not answer; it is attached again later)
+            if (PowerPointCallLimit.CurrentAbandoned || app == null || app.IsDisposed || (path == null && AxicultusRuns()))
+            {
+                return false;
+            }
+            Presentations presentations = null;
+            try
+            {
+                presentations = app.Presentations;
+                var found = new List<Presentation>();
+                int count = presentations.Count;
+                for (int i = 1; i <= count && !PowerPointCallLimit.CurrentAbandoned; i++)
+                {
+                    Presentation candidate = presentations[i];
+                    string fullName = candidate.FullName;
+                    if ((path == null
+                            ? !fullName.Contains('\\') && !fullName.Contains('/') && HasShowCopyMark(candidate, "")
+                            : string.Equals(fullName, path, StringComparison.OrdinalIgnoreCase))
+                        && candidate.Windows.Count == 0)
+                    {
+                        found.Add(candidate);
+                    }
+                    PowerPointCallLimit.Progress();
+                }
+                if (path == null && !AreOwnCopies(waiting, found.Count))
+                {
+                    return false;
+                }
+                foreach (Presentation presentation in found)
+                {
+                    if (PowerPointCallLimit.CurrentAbandoned)
+                    {
+                        return false;
+                    }
+                    presentation.Close();
+                    closedCount++;
+                    PowerPointCallLimit.Progress();
+                    Console.WriteLine("Closed a windowless presentation left by a cancelled open");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Looking for a presentation left by a cancelled open: {ex.GetBaseException().Message}");
+                return false;
+            }
+            finally
+            {
+                ReleaseProxy(presentations);
+            }
+            return !PowerPointCallLimit.CurrentAbandoned;
+        }
+
+        // An untitled copy has nothing that says whose it is. More of them than given-up openings: some are another program's.
+        internal static bool AreOwnCopies(int waiting, int found) => found <= waiting;
+
+        // The WPF app opens untitled copies without a window or a mark in the same PowerPoint (OfficePptSession.OpenSavedCopy).
+        private static bool AxicultusRuns()
+        {
+            Process[] running = Process.GetProcessesByName("Axicultus");
+            foreach (Process process in running)
+            {
+                process.Dispose();
+            }
+            return running.Length > 0;
         }
 
         public void ClosePresentation(ref _Presentation presentation)

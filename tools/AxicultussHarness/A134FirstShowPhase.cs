@@ -3,7 +3,8 @@
 // the row that is sent, early=1 the command at the window's first showing (no wait for the start-up's PowerPoint), steps=1 the
 // steps of the show's start called one by one before the first Go Live (2, 3: the files opened without a window after, before them),
 // quiet=1 no reading of the screen, times=<n> how many times the show is started, send=<ms> another row sent that long after the
-// command (sendrow=<n>, the last one without it), heart=1 how long the window's thread is away until every file is open. More: a135.
+// command (sendrow=<n>, the last one without it), heart=1 how long the window's thread is away until every file is open, gone=1 the
+// run's PowerPoint is ended before the first command. window=, first= (the slide show), wait= <ms>: limits, judged. More: a135.
 // The list is the one open at the app's start, so no list of the copy (whose rows name real decks) is opened.
 // No OS input: the button's handler is called.
 using System;
@@ -197,23 +198,12 @@ internal static partial class Program
                 });
             });
         await Until(() => idle >= 0 && Gf.Show.Running && visible >= 0, 60_000);
-        var waits = new List<(long At, long Wait)>();
+        Task<List<(long At, long Wait)>>? beat = null;
         int decks = A134Number("decks", 0);
         if (A134Number("heart", 0) == 1)
         {
             // From the command's end on: a message a turn (a key press would wait as long), until every file is open.
-            var beat = Task.Run(() =>
-            {
-                while (!Volatile.Read(ref stop))
-                {
-                    long at0 = watch.ElapsedMilliseconds;
-                    using var done = new ManualResetEventSlim();
-                    form.BeginInvoke(done.Set);
-                    done.Wait(30_000);
-                    waits.Add((at0, watch.ElapsedMilliseconds - at0));
-                    Thread.Sleep(15);
-                }
-            });
+            beat = A135Waits(form, watch, () => Volatile.Read(ref stop));
             await Until(() => Gf.PowerpointList.Count >= decks, 60_000);
             A134($"every file open {watch.ElapsedMilliseconds} ms after the command ({Gf.PowerpointList.Count} of {decks})");
         }
@@ -222,8 +212,15 @@ internal static partial class Program
         Volatile.Write(ref stop, true);
         await Task.WhenAll(windows, pixels);
         show.Load -= Loaded; show.HandleCreated -= Made; show.Shown -= Shown; Gf.Show.RunningChanged -= Running;
-        if (waits.Count > 0)
+        if (beat != null)
+        {
+            var waits = await beat;
             A134($"WAITS {what}: longest {waits.Max(w => w.Wait)} ms of {waits.Count} messages; over 100 ms: {string.Join(", ", waits.Where(w => w.Wait > 100).Select(w => $"{w.Wait} at {w.At}"))}");
+            A135Limit("wait", waits.Max(w => w.Wait), $"the longest wait of a key while {decks} files are opened, {what}");
+        }
+        A135Limit("window", visible, $"the output window with {decks} files in the list, {what}");
+        A135Limit("first", A134Case.ContainsKey("send") ? slideShow - posted : slideShow, $"the slide show from the command, {what}");
+        if (decks > 0 && Gf.PowerpointList.Count == decks) A135Once(what, Gf.LiveItem.Type == "P" ? Gf.WorshipSongs[Gf.LiveItem.CurItemNo].IdString[1..] : null);
         if (posted >= 0)
             A134($"SENT {what}: row {A134Number("sendrow", 0)} posted {posted}, taken {begun}, back {sent}, slide show {slideShow}, from the post {slideShow - posted}; live item '{Gf.LiveItem.Title}' {Gf.LiveItem.CurSlide}/{Gf.LiveItem.TotalSlides}");
         A134($"FOREGROUND {what}: {(foreground.Count == 0 ? "the app's own windows only" : string.Join("; ", foreground))}");
@@ -314,6 +311,9 @@ internal static partial class Program
             if (A134Number("change", 0) == 1) { await A135Change(form); return; }
             if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
             if (A134Number("alert", 0) == 1 || A134Number("film", 0) == 1) { await A135Smooth(form); return; }
+            if (A134Number("stay", 0) > 0) { await A135Stay(form); return; }
+            if (A134Number("look", 0) > 0) { await A135Look(form); return; }
+            if (A134Number("shapes", 0) + A134Number("pause", 0) > 0) { await A135Slow(form); return; }
             if (A134Number("hang", 0) == 1) { await A135Hang(form); return; }
             if (A134Case.ContainsKey("stopat")) { await A135StopEarly(form); return; }
             // The row that is sent during the show: its pictures are there, as after the list was prepared.
@@ -326,6 +326,14 @@ internal static partial class Program
                     await A134Select(form, A134Row());
                     await Settle(1500);
                     if (n == 1 && A134Number("steps", 0) > 0) await A134Steps(form);
+                    if (n == 1 && A134Number("gone", 0) == 1)
+                    {
+                        // (no PowerPoint ran before this run: it is the run's own)
+                        using var own = Process.GetProcessesByName("POWERPNT").Single();
+                        own.Kill();
+                        own.WaitForExit();
+                        A134("the run's PowerPoint is ended");
+                    }
                     await A134Look(form, "go live " + n);
                 }
                 Step("a134 stop " + n);

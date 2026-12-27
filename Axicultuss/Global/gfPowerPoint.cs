@@ -667,7 +667,8 @@ internal unsafe partial class Gf
 			ResetPowerPointShowState();
 			// No copy listed and no reference: no PowerPoint call would be made (a show of lyrics items only).
 			bool liveWork = PowerpointList.Count > 0 || LivePP.prePowerPointApp != null;
-			bool retryWork = atExit && powerPointCleanUpPending;
+			// (a presentation left by a given-up opening keeps PowerPoint from quitting, also when no wrapper is attached)
+			bool retryWork = atExit && (powerPointCleanUpPending || PowerPoint.LeftOpenCount > 0);
 			bool releaseWork = false;
 			if (atExit)
 			{
@@ -800,7 +801,7 @@ internal unsafe partial class Gf
 		/// </summary>
 		internal static void RetryPowerPointCleanUp(string where)
 		{
-			if (!powerPointCleanUpPending)
+			if (!powerPointCleanUpPending && PowerPoint.LeftOpenCount == 0)
 			{
 				return;
 			}
@@ -860,7 +861,7 @@ internal unsafe partial class Gf
 				}
 				PowerPoint.ReleaseHeldProxies();
 			}
-			if (pendingShowCopies.Count > 0 || atExit)
+			if (pendingShowCopies.Count > 0 || atExit || PowerPoint.LeftOpenCount > 0)
 			{
 				if (LivePP.prePowerPointApp == null)
 				{
@@ -875,6 +876,15 @@ internal unsafe partial class Gf
 					// Nothing could be checked: the kept copies stay kept for the next attempt.
 					FrmMain.WriteDebugLog(where + ": PowerPoint could not be attached again; the " + pendingShowCopies.Count + " show copy(ies) an earlier show end could not close stay kept");
 					return true;
+				}
+				if (answered && PowerPoint.LeftOpenCount > 0)
+				{
+					// The live wrapper had no application above.
+					PowerPoint.CloseLeftOpenPresentations();
+					if (PowerPointCallLimit.CurrentAbandoned)
+					{
+						return false;
+					}
 				}
 				if (pendingShowCopies.Count > 0)
 				{
@@ -895,7 +905,7 @@ internal unsafe partial class Gf
 						FrmMain.ReportErrorNotice(message);
 					}
 				}
-				else
+				else if (atExit)
 				{
 					// App exit with no copy kept: only the quit was left (PowerPoint stopped answering at it).
 					LivePP.QuitPowerPointApp(LivePP.prePowerPointApp);
