@@ -166,6 +166,15 @@ namespace OfficeLib
 			SetState(true, reason);
 		}
 
+		/// <summary>The next group asks PowerPoint, however short ago it did not answer. UI thread only.</summary>
+		public static void AskAtOnce()
+		{
+			if (OnUiThread)
+			{
+				lastProbeMs = long.MinValue / 2;
+			}
+		}
+
 		public void Dispose()
 		{
 			if (limit == null)

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading;
 using Axicultus.Global;
 using Axicultus.Module;
+using OfficeLib;
 using Xunit;
 
 namespace Axicultus.Tests;
@@ -115,12 +117,43 @@ public sealed class PowerPointShowFilesTests : IDisposable
     public void AFileThatTookTooLong_IsPassedOver_ButOpensWithItsRow()
     {
         Queue(@"C:\a.pptx", @"C:\b.pptx");
-        ((HashSet<string>)Field("slowFiles").GetValue(null)!).Add(@"C:\a.pptx");
+        gfFileHelpers.LeaveForItsRow(@"C:\a.pptx");
         gfFileHelpers.OpenNextPowerpointFile();
         Assert.Equal([@"C:\a.pptx"], Files);
         Assert.False(gfFileHelpers.HasPowerpointFilesToOpen);
         gfFileHelpers.OpenPowerpointFileNow(@"C:\a.pptx");
         Assert.Empty(Files);
+    }
+
+    [Fact]
+    public void TheLastFileTookTooLong_TheOnesThatDidNotOpenAreTold()
+    {
+        Queue(@"C:\a.pptx", @"C:\b.pptx");
+        gfFileHelpers.OpenNextPowerpointFile();
+        Assert.Equal(1, FailuresToTell);
+        gfFileHelpers.LeaveForItsRow(@"C:\b.pptx");
+        Assert.Equal(0, FailuresToTell);
+    }
+
+    // PowerPoint is only asked whether it answers (with none running it is not started). On an STA thread, as the gate wants.
+    [Fact]
+    public void AShowThatStartsRightAfterPowerPointCameBack_AsksIt()
+    {
+        bool askedTooSoon = true, atOnce = true;
+        var thread = new Thread(() =>
+        {
+            PowerPointGate.NoteNotResponding("a test");
+            Queue(@"C:\a.pptx");
+            askedTooSoon = !PowerPointGate.NotResponding;
+            PowerPointGate.AskAtOnce();
+            Queue(@"C:\a.pptx");
+            atOnce = !PowerPointGate.NotResponding;
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.False(askedTooSoon);
+        Assert.True(atOnce);
     }
 
     [Fact]

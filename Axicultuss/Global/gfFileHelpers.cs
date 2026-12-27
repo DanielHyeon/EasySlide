@@ -454,7 +454,8 @@ static class gfFileHelpers
         slowFiles.Clear();
         attachedForFiles = false;
         ReportFailedFiles();
-        // It did not answer in the last show: asked again here (300 ms at most), else the timer waits until a row asks.
+        // It did not answer in the last show: asked again here, else the timer waits until a row asks. 300 ms when it does
+        // not answer; when it does, copies left by openings given up are closed first (5 s without progress, 30 s in all).
         if (PowerPointGate.NotResponding && filesToOpen.Count > 0) PowerPointGate.Enter(PowerPointCallWeight.Light, "the show's files")?.Dispose();
     }
 
@@ -502,6 +503,11 @@ static class gfFileHelpers
         if (gate == null) return;
         OpenPowerpointFile(path);
         if (!PowerPointCallLimit.CurrentAbandoned || !filesToOpen.Contains(path)) return;
+        LeaveForItsRow(path);
+    }
+
+    internal static void LeaveForItsRow(string path)
+    {
         slowFiles.Add(path);
         ReportFailedFiles(); // (it may have been the last one)
     }

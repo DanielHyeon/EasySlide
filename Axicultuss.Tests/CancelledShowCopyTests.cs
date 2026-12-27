@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Diagnostics;
 using System.Reflection;
 using OfficeLib;
 using Xunit;
@@ -35,4 +36,12 @@ public sealed class CancelledShowCopyTests : IDisposable
     [InlineData(1, 2, false)]
     public void MoreUntitledCopiesThanOpeningsGivenUp_NoneIsClosed(int waiting, int found, bool own) =>
         Assert.Equal(own, PowerPoint.AreOwnCopies(waiting, found));
+
+    [Fact]
+    public void TheWpfAppIsFoundByItsProcessName()
+    {
+        using var own = Process.GetCurrentProcess();
+        Assert.True(PowerPoint.ProcessRuns(own.ProcessName));
+        Assert.False(PowerPoint.ProcessRuns("no such a135 process"));
+    }
 }

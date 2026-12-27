@@ -2755,7 +2755,7 @@ namespace OfficeLib
         {
             Application app = wrapper.prePowerPointApp;
             // (no application: the show ended while PowerPoint did not answer; it is attached again later)
-            if (PowerPointCallLimit.CurrentAbandoned || app == null || app.IsDisposed || (path == null && AxicultusRuns()))
+            if (PowerPointCallLimit.CurrentAbandoned || app == null || app.IsDisposed || (path == null && ProcessRuns("Axicultus")))
             {
                 return false;
             }
@@ -2810,9 +2810,9 @@ namespace OfficeLib
         internal static bool AreOwnCopies(int waiting, int found) => found <= waiting;
 
         // The WPF app opens untitled copies without a window or a mark in the same PowerPoint (OfficePptSession.OpenSavedCopy).
-        private static bool AxicultusRuns()
+        internal static bool ProcessRuns(string name)
         {
-            Process[] running = Process.GetProcessesByName("Axicultus");
+            Process[] running = Process.GetProcessesByName(name);
             foreach (Process process in running)
             {
                 process.Dispose();
