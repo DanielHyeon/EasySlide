@@ -54,7 +54,7 @@ internal static partial class Program
         void Do(string command, params object[] more)
         {
             Call(form, command, more);
-            if (command != "AddSongToWorshipList") Call(form, "SaveWorshipList");
+            if (!command.StartsWith("Add", StringComparison.Ordinal)) Call(form, "SaveWorshipList");
         }
         async Task Edit(string command, int row, params object[] more)
         {
@@ -62,6 +62,7 @@ internal static partial class Program
             Do(command, more);
         }
         string Ids() => string.Join("|", list.Items.Cast<ListViewItem>().Select(i => i.SubItems[1].Text));
+        if (A134Number("listkeys", 0) == 4) { await Lists(); return; }
         (string What, string Command, int Row, object[] More)[] edits =
         [
             ("row 3 moved down", "MoveSongDown", 2, []), ("row 4 moved up", "MoveSongUp", 3, []), ("row 8 removed", "RemoveWorshipListSong", 7, []),
@@ -155,5 +156,171 @@ internal static partial class Program
         await Edit("RemoveWorshipListSong", 4);
         Log("A137", "SAME row 5 removed: " + Rows());
         A137Check(!Gf.Show.Running && Gf.PowerpointList.Count == 0, $"after the stop {Gf.PowerpointList.Count} copies listed");
+
+        // listkeys=4: a list that is emptied, a copied list, and files put in before the live row.
+        async Task Lists()
+        {
+            var (a, b) = (ServiceListDocument.ReadJson(File.ReadAllText(files[0])), ServiceListDocument.ReadJson(File.ReadAllText(files[1])));
+            byte[] Bytes(ServiceListDocument document) { document.Save(files[1]); return File.ReadAllBytes(files[1]); }
+            var (firstA, firstB, deck) = (first[0], first[1], a.Items[4]);
+            string file = Path.Combine(folder, "a134 other 03.pptx"), file2 = Path.Combine(folder, "a134 other 04.pptx");
+            void Remove(params int[] rows)
+            {
+                list.SelectedItems.Clear();
+                foreach (int r in rows) list.Items[r].Selected = true;
+                Do("RemoveWorshipListSong", true);
+            }
+            void RemoveAll() => Remove([.. Enumerable.Range(0, list.Items.Count)]);
+            void Item(KeyDirection to) => form.ManualMoveToItem(Gf.OutputItem, to);
+            void On(string what, int row)
+            {
+                string marked = string.Join(",", list.Items.Cast<ListViewItem>().Where(i => i.SubItems[6].Text == "O").Select(i => i.Index + 1));
+                A137Check(Gf.Show.Running && Gf.OutputItem.CurItemNo == row && marked == row.ToString() && list.Items[row - 1].SubItems[1].Text == Gf.LiveItem.Type + Gf.LiveItem.ItemID, $"{what}: row {row} wanted; {Rows()}");
+            }
+
+            Step("a137 lists: a deck, another list emptied at once");
+            await Live(4, "b");
+            await A137See("all rows removed", "red", RemoveAll, whole: true);
+            A137Check(Gf.Show.Running && list.Items.Count == 0, "the show goes on, the list is empty; " + Rows());
+            await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            await A137See("'next item' in the empty list", "magenta", () => Item(KeyDirection.NextOne), whole: true);
+            await A137See("Black", "dark", () => form.LiveBlack(true));
+            await A137See("Black off", "magenta", () => form.LiveBlack(false));
+            await A137See("a song put in", "magenta", () => Do("AddSongToWorshipList", "10245"), whole: true);
+            await A137See("the key 'first'", "red", () => Key(KeyDirection.FirstOne));
+            Item(KeyDirection.NextOne);
+            await Settle(2000);
+            On("'next item'", 1);
+
+            Step("a137 lists: a deck, the last row of another list, its own list again");
+            first[1] = Bytes(b with { Items = [b.Items[1]] });
+            await Live(4, "b");
+            await A137See("the only row removed", "red", () => Remove(0), whole: true);
+            sessions.SelectedItem = A134List;
+            await Settle(1500);
+            await A137See("its own list, row 1 moved down", "red", () => { list.SelectedItems.Clear(); list.Items[0].Selected = true; Do("MoveSongDown"); }, whole: true);
+            On("the mark is back", 5);
+            await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            RemoveAll();
+            await Settle(3000);
+            A137Check(!Gf.Show.Running, "its own list emptied: the show stops; " + Rows());
+            first[1] = firstB;
+
+            Step("a137 lists: its own list emptied");
+            await Live(4, "");
+            RemoveAll();
+            await Settle(3000);
+            A137Check(!Gf.Show.Running, "SAME at once: the show stops; " + Rows());
+            await Live(4, "");
+            for (int r = list.Items.Count - 1; r >= 0; r--) if (r != 4) Remove(r);
+            await A137See("only the live row is left", "red", () => { });
+            On("SAME only the live row is left", 1);
+            Remove(0);
+            await Settle(3000);
+            A137Check(!Gf.Show.Running, "SAME the last one removed: the show stops; " + Rows());
+
+            foreach (string praise in new[] { "", "praise book " })
+            {
+                Step($"a137 lists: a {praise}song that is not from the list, the open list emptied");
+                await Live(4, "");
+                if (praise == "")
+                {
+                    await A134Select(form, 0);
+                    (Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source) = (0, ItemSource.SongsList);
+                }
+                else
+                {
+                    var book = Field<ListView>(form, "PraiseBookItems")!;
+                    _ = book.Handle; // (its tab was not shown yet: no row can be selected)
+                    book.Items.Clear();
+                    for (int i = 0; i < 5; i++) book.Items.Add(new ListViewItem(["song", "", "song", list.Items[0].SubItems[1].Text, "", ""]));
+                    book.Items[3].Selected = true;
+                    Call(form, "PraiseBookListIndexChanged");
+                }
+                string title = Gf.PreviewItem.Title;
+                Call(form, "PreviewItemToLive");
+                await Settle(2500);
+                int[] before = A137Shot();
+                void Same(string what) => A137Check(Gf.Show.Running && Gf.LiveItem.Title == title && Gf.OutputItem.Title == title && A134Alike(before, A137Shot()) > 0.99, $"SEEN {what}: {A134Alike(before, A137Shot()):0.000} of the picture is as before; {Rows()}");
+                A137Check(Gf.PreviewItem.Source != ItemSource.WorshipList && Gf.LiveItem.Type == "D", $"'{title}' is sent from {Gf.OutputItem.Source}; {Rows()}");
+                Remove(3);
+                await Settle(2000);
+                Same("row 4 removed");
+                RemoveAll();
+                await Settle(2500);
+                Same("all rows removed");
+                Key(KeyDirection.LastOne);
+                await Settle(1500);
+                A137Check(Gf.LiveItem.Title == title && Gf.LiveItem.CurSlide == Gf.LiveItem.TotalSlides, "the key 'last': " + Rows());
+            }
+
+            Step("a137 lists: its own list cleared by the menu, then used again");
+            await Live(4, "");
+            await A137See("cleared", "red", () => { list.Items.Clear(); Call(form, "WorshipListIndexChanged"); }, whole: true); // (the menu's own steps; it asks first)
+            await A137See("three songs put in", "red", () => { for (int i = 0; i < 3; i++) Do("AddSongToWorshipList", "10245"); }, whole: true);
+            await A137See("row 1 moved down", "red", () => { list.SelectedItems.Clear(); list.Items[0].Selected = true; Do("MoveSongDown"); }, whole: true);
+            await A137See("row 1 moved down again", "red", () => { list.SelectedItems.Clear(); list.Items[0].Selected = true; Do("MoveSongDown"); }, whole: true);
+            await A137See("row 2 removed", "red", () => Remove(1), whole: true);
+            await A137See("row 1 removed", "red", () => Remove(0), whole: true);
+
+            Step("a137 lists: a copy of the live row's list");
+            first[1] = firstA;
+            await Live(4, "b");
+            await A137See("row 1 moved down", "red", () => { list.SelectedItems.Clear(); list.Items[0].Selected = true; Do("MoveSongDown"); }, whole: true);
+            await A137See("the same deck in the same row removed", "red", () => Remove(4), whole: true);
+            await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            await A137See("all rows removed", "magenta", RemoveAll, whole: true);
+            first[0] = first[1] = Bytes(a with { Items = [deck] });
+            await Live(0, "b");
+            await A137See("a copy of one row, emptied", "red", () => Remove(0), whole: true);
+            await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            (first[0], first[1]) = (firstA, firstB);
+
+            string listFile = Path.Combine(folder, "a137 insert.json"), clip = Path.Combine(folder, "a135 clip.mp4");
+            (b with { Items = [b.Items[0], b.Items[1]] }).Save(listFile);
+            foreach (var (what, path, count) in new[] { ("a deck", file, 1), ("a clip", clip, 1), ("a list file", listFile, 2) })
+            {
+                Step($"a137 lists: {what} put in before the live row");
+                await Live(4, "");
+                await A137See("put in at row 1", "red", () => Do("AddExternalFileToWorshipList", path, 0), whole: true);
+                On("the live row's number", 5 + count);
+                Item(KeyDirection.PrevOne);
+                await Settle(2000);
+                On("'previous item'", 4 + count);
+                await Live(4, "");
+                Do("AddExternalFileToWorshipList", path, 0);
+                Item(KeyDirection.NextOne);
+                await Settle(2000);
+                On("'next item'", 6 + count);
+            }
+
+            Step("a137 lists: files put in at the live row's place, the first removed");
+            foreach (string[] more in new string[][] { [file], [file, file2] })
+            {
+                await Live(4, "");
+                await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+                for (int i = 0; i < more.Length; i++) Do("AddExternalFileToWorshipList", more[i], 4 + i);
+                await A137See($"{more.Length} put in, the first removed", "magenta", () => Remove(4), whole: true);
+                On("the live row's number", 4 + more.Length);
+            }
+
+            Step("a137 lists: its own list opened again, a row less before the live one");
+            first[1] = firstB;
+            await Live(4, "b");
+            (a with { Items = [.. a.Items.Skip(1)] }).Save(files[0]);
+            sessions.SelectedItem = A134List;
+            await Settle(1500);
+            await A137See("row 7 moved up", "red", () => { list.SelectedItems.Clear(); list.Items[6].Selected = true; Do("MoveSongUp"); }, whole: true);
+            await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            Log("A137", "NOTE " + Rows());
+            await A137See("the live deck's row (4) removed", "magenta", () => Remove(3), whole: true);
+            Log("A137", "NOTE " + Rows());
+            Item(KeyDirection.NextOne);
+            await Settle(2000);
+            On("'next item'", 1);
+            GoLiveMethod().Invoke(form, [false]);
+            await Settle(4000);
+            A137Check(!Gf.Show.Running && Gf.PowerpointList.Count == 0, $"after the stop {Gf.PowerpointList.Count} copies listed");
+        }
     }
 }

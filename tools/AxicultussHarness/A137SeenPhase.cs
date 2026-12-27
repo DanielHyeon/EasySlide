@@ -56,6 +56,11 @@ internal static partial class Program
         void Key(KeyDirection key) => form.MoveToSlide(Gf.OutputItem, key);
         void Slide(int slide) { Gf.OutputItem.CurSlide = slide; Key(KeyDirection.Refresh); }
         void Send() => Call(form, "PreviewItemToLive");
+        // Whether the list change asks for the slide the show is on (the main form, the show window): every such request sets the
+        // wrapper's last error anew, so a mark put there before the change is still there when none was made.
+        var mark = new InvalidOperationException("no request");
+        void Mark() { foreach (var p in new[] { Field<PowerPoint>(form, "MainPPT")!, Gf.LivePP }) typeof(PowerPoint).GetProperty("LastNavigationError")!.SetValue(p, mark); }
+        string Asked() => string.Join(", ", new[] { Field<PowerPoint>(form, "MainPPT")!, Gf.LivePP }.Select(p => p.LastNavigationError == mark ? "not asked" : p.LastNavigationError == null ? "asked" : "refused"));
         // Nothing live, the first list open, the row chosen.
         async Task Row(int row)
         {
@@ -84,16 +89,12 @@ internal static partial class Program
         await A137See("another list under Clear", "magenta", Change, whole: true);
         await A137See("Clear off after it", "magenta", () => Call(form, "LiveClear", false));
         // The gallery's and the panel's way to a new default background.
-        await A137See("a new default background", "magenta", () => Field<FrmLaunchShow>(form, "LiveShow")!.Remote_BackgroundChanged(), whole: true);
+        await A137See("a new default background", "magenta", () => { Mark(); Field<FrmLaunchShow>(form, "LiveShow")!.Remote_BackgroundChanged(); }, whole: true);
+        A137Check(!Asked().EndsWith("not asked"), $"a request made after a list change is sent ({Asked()})");
         await A134Select(form, 6);
         await A135See(2500, [], Send);
         A137Check(Gf.LiveItem.Title == Gf.PreviewItem.Title && A137Screen() is not ("blue" or "yellow" or "magenta"), $"SEEN a deck of the open list is sent: '{Gf.LiveItem.Title}', {A137Screen()} is seen; {A137Now()}");
 
-        // Whether the list change asks for the slide the show is on (the main form, the show window): every such request sets the
-        // wrapper's last error anew, so a mark put there before the change is still there when none was made.
-        var mark = new InvalidOperationException("no request");
-        void Mark() { foreach (var p in new[] { Field<PowerPoint>(form, "MainPPT")!, Gf.LivePP }) typeof(PowerPoint).GetProperty("LastNavigationError")!.SetValue(p, mark); }
-        string Asked() => string.Join(", ", new[] { Field<PowerPoint>(form, "MainPPT")!, Gf.LivePP }.Select(p => p.LastNavigationError == mark ? "not asked" : p.LastNavigationError == null ? "asked" : "refused"));
         string asked = "";
         foreach (int n in new[] { 1, 2, 3, 4 })
         {

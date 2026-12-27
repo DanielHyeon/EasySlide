@@ -71,7 +71,7 @@ internal static partial class Program
                 File.Copy(rows[i].Title, other, true);
                 rows[i] = rows[i] with { Title = other };
             }
-            if (A134Number("listkeys", 0) == 3) (rows[0], rows[1]) = (rows[1], rows[0]);
+            if (A134Number("listkeys", 0) >= 3) (rows[0], rows[1]) = (rows[1], rows[0]);
             (format with { Items = rows }).Save(Path.Combine(lists, A134List + "b.json"));
         }
         if (A134Number("listkeys", 0) >= 2)
@@ -332,7 +332,7 @@ internal static partial class Program
             if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
             if (A134Number("listkeys", 0) == 1) { await A137ListKeys(form); return; }
             if (A134Number("listkeys", 0) == 2) { await A137ListSeen(form); return; }
-            if (A134Number("listkeys", 0) == 3) { await A137ListEdited(form); return; }
+            if (A134Number("listkeys", 0) >= 3) { await A137ListEdited(form); return; }
             if (A134Number("change", 0) == 1) { await A135Change(form); return; }
             if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
             if (A134Number("alert", 0) == 1 || A134Number("film", 0) == 1) { await A135Smooth(form); return; }
