@@ -435,8 +435,7 @@ static class gfFileHelpers
     // The files that took longer than IdleOpenLimitMs: each stands in the window's way once at most.
     private static readonly HashSet<string> slowFiles = new(StringComparer.OrdinalIgnoreCase);
     private static bool attachedForFiles;
-    private static int failedFileCount;
-    private static string firstFailedFile;
+    private static readonly List<string> failedFiles = []; // (still to be told)
 
     // The longest that a file which nobody waits for may keep the operator window (measured: 0.1 s as a rule, 0.5 s for
     // a deck of 600 MB). The file of a row that is sent keeps PowerPointGate's full time.
@@ -477,8 +476,7 @@ static class gfFileHelpers
     {
         filesToOpen.Clear();
         slowFiles.Clear();
-        failedFileCount = 0;
-        firstFailedFile = null;
+        failedFiles.Clear();
     }
 
     internal static bool HasPowerpointFilesToOpen => NextFileToOpen() != null;
@@ -523,9 +521,13 @@ static class gfFileHelpers
         {
             if (string.Equals(Gf.PowerpointList[i].SourcePath, path, StringComparison.OrdinalIgnoreCase)) file = path;
         }
-        if (file == null) return;
+        if (file == null)
+        {
+            if (Gf.PreloadFailed(path)) ReportFailedFiles(path); // (tried before its row was sent)
+            return;
+        }
         if (!attachedForFiles) AttachForPowerpointFiles();
-        OpenPowerpointFile(file);
+        OpenPowerpointFile(file, sent: true);
     }
 
     private static void AttachForPowerpointFiles()
@@ -554,7 +556,7 @@ static class gfFileHelpers
         attachedForFiles = !PowerPointGate.NotResponding;
     }
 
-    private static void OpenPowerpointFile(string path)
+    private static void OpenPowerpointFile(string path, bool sent = false)
     {
         string result = Gf.LivePP.Open(path, Gf.PowerpointList);
         if (result == PowerPoint.NotRespondingText)
@@ -571,25 +573,26 @@ static class gfFileHelpers
                 // The item cannot start its slide show during this show. Each file is reported once per show (it is
                 // tried again when the list changes).
                 FrmMain.WriteDebugLog("PowerPoint files of the show: '" + path + "' was not opened: " + result);
-                if (Gf.FirstPreloadFailureReport(path))
-                {
-                    failedFileCount++;
-                    firstFailedFile ??= path;
-                }
+                if (Gf.FirstPreloadFailureReport(path)) failedFiles.Add(path);
             }
-            ReportFailedFiles();
+            ReportFailedFiles(sent && !string.IsNullOrEmpty(result) ? path : null);
         }
     }
 
-    // One notice for the whole list, when the last file was tried.
-    private static void ReportFailedFiles()
+    // One notice for the whole list, when the last file was tried. The file of a row that is sent does not wait for that:
+    // told at once, by its name, and not again in this show (nor by the notice that its item did not start). The bar shows
+    // the newest notice only, so when it was the last file, one notice tells it and the others.
+    private static void ReportFailedFiles(string sentFile = null)
     {
-        if (failedFileCount == 0 || HasPowerpointFilesToOpen) return;
-        string name = Path.GetFileName(firstFailedFile);
-        FrmMain.ReportErrorNotice(failedFileCount == 1
+        bool tellSent = sentFile != null && Gf.FirstMissingFileReport(sentFile);
+        failedFiles.RemoveAll(f => string.Equals(f, sentFile, StringComparison.OrdinalIgnoreCase));
+        if (tellSent) failedFiles.Insert(0, sentFile);
+        int count = !HasPowerpointFilesToOpen ? failedFiles.Count : tellSent ? 1 : 0;
+        if (count == 0) return;
+        string name = Path.GetFileName(failedFiles[0]);
+        FrmMain.ReportErrorNotice(count == 1
             ? UiText.Format("gfFileHelpers", "PowerPointFileNotOpened", name)
-            : UiText.Format("gfFileHelpers", "PowerPointFilesNotOpened", failedFileCount, name));
-        failedFileCount = 0;
-        firstFailedFile = null;
+            : UiText.Format("gfFileHelpers", "PowerPointFilesNotOpened", count, name));
+        failedFiles.RemoveRange(0, count);
     }
 }

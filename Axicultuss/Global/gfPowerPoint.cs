@@ -180,7 +180,8 @@ internal unsafe partial class Gf
 			if (!string.IsNullOrEmpty(runFailure))
 			{
 				FrmMain.WriteDebugLogThrottled("RunPowerpointSong: start the slide show", new InvalidOperationException(runFailure));
-				// A missing file has already been reported for this item in this show (ValidatePowerpointItem).
+				// A file that is missing (ValidatePowerpointItem) or did not open (OpenPowerpointFileNow) has already been
+				// reported for this item in this show.
 				if (!showNotices.MissingFile.Contains(itemPath ?? ""))
 				{
 					FrmMain.ReportErrorNotice(UiText.Format("gfPowerPoint", "ItemNotStarted", runFailure));
@@ -275,7 +276,8 @@ internal unsafe partial class Gf
 		}
 
 		/// <summary>
-		/// True the first time in this show a missing PowerPoint file is reported for this path.
+		/// True the first time in this show a PowerPoint file is reported for this path as missing, or as not opened when
+		/// its row was sent.
 		/// </summary>
 		internal static bool FirstMissingFileReport(string path)
 		{
@@ -289,6 +291,8 @@ internal unsafe partial class Gf
 		{
 			return showNotices.PreloadFailure.Add(path ?? "");
 		}
+
+		internal static bool PreloadFailed(string path) => showNotices.PreloadFailure.Contains(path ?? "");
 
 		/// <summary>
 		/// After a slide movement on a PowerPoint item: logs (throttled) an error the movement caught and reports

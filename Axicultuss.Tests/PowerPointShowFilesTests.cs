@@ -51,7 +51,7 @@ public sealed class PowerPointShowFilesTests : IDisposable
 
     private static FieldInfo Field(string name) => typeof(gfFileHelpers).GetField(name, BindingFlags.Static | BindingFlags.NonPublic)!;
     private static List<string> Files => (List<string>)Field("filesToOpen").GetValue(null)!;
-    private static int FailuresToTell => (int)Field("failedFileCount").GetValue(null)!;
+    private static int FailuresToTell => ((List<string>)Field("failedFiles").GetValue(null)!).Count;
 
     public void Dispose()
     {
@@ -87,7 +87,6 @@ public sealed class PowerPointShowFilesTests : IDisposable
         Assert.Equal(3, Files.Count);
         gfFileHelpers.OpenPowerpointFileNow(@"C:\b.pptx");
         Assert.Equal([@"C:\a.pptx", @"C:\c.pptx"], Files);
-        Assert.Equal(1, FailuresToTell); // not yet: the others are still to be tried
         Gf.LiveItem.Type = "D";
         gfFileHelpers.OpenNextPowerpointFile();
         Assert.Equal([@"C:\c.pptx"], Files);
@@ -101,6 +100,33 @@ public sealed class PowerPointShowFilesTests : IDisposable
         Assert.Equal([@"C:\a.pptx", @"C:\c.pptx"], Files);
         gfFileHelpers.OpenPowerpointFileNow(@"C:\not in the list.pptx");
         Assert.Equal(2, Files.Count);
+        Assert.True(Gf.FirstMissingFileReport(@"C:\not in the list.pptx")); // not told as a file that did not open
+    }
+
+    [Fact]
+    public void ARowThatIsSent_WhoseFileDoesNotOpen_IsToldAtOnce_AndNotAgain()
+    {
+        Queue(@"C:\a.pptx", @"C:\b.pptx", @"C:\c.pptx");
+        gfFileHelpers.OpenPowerpointFileNow(@"C:\b.pptx");
+        Assert.Equal(0, FailuresToTell); // nothing is left for the list's notice
+        Assert.False(Gf.FirstMissingFileReport(@"C:\B.pptx")); // told: the notice "could not be started" stays away
+        gfFileHelpers.OpenNextPowerpointFile();
+        Assert.Equal(1, FailuresToTell); // (a: nobody sent it)
+        Queue(@"C:\b.pptx", @"C:\c.pptx");
+        gfFileHelpers.OpenNextPowerpointFile(); // the changed list tries it again
+        Assert.Equal(1, FailuresToTell);
+    }
+
+    [Fact]
+    public void ARowThatIsSent_WhoseFileDidNotOpenBefore_IsToldThen()
+    {
+        Queue(@"C:\a.pptx", @"C:\b.pptx", @"C:\c.pptx");
+        gfFileHelpers.OpenNextPowerpointFile();
+        gfFileHelpers.OpenNextPowerpointFile();
+        gfFileHelpers.OpenPowerpointFileNow(@"C:\B.pptx");
+        Assert.Equal(1, FailuresToTell); // (a, with the last file)
+        Assert.False(Gf.FirstMissingFileReport(@"C:\b.pptx"));
+        Assert.True(Gf.FirstMissingFileReport(@"C:\a.pptx"));
     }
 
     [Fact]
