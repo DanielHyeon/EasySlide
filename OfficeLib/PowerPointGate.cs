@@ -56,9 +56,17 @@ namespace OfficeLib
 		private static long lastProbeMs = long.MinValue / 2;
 		// When a group last completed without being given up, or a probe last answered.
 		private static long lastAnswerMs = long.MinValue / 2;
+		// When a short read (a light group with capMs) was last given up by a PowerPoint that still answered.
+		private static long busySinceMs = long.MinValue / 2;
 
 		/// <summary>True while PowerPoint is believed not to answer (see the class remarks).</summary>
 		public static bool NotResponding { get; private set; }
+
+		/// <summary>
+		/// True for ReprobeIntervalMs after a short read was given up while PowerPoint answered: it plays a video or a
+		/// transition and serves calls slowly. The timers ask it nothing then; the operator's commands still run (a136).
+		/// </summary>
+		public static bool Busy => Clock.ElapsedMilliseconds - busySinceMs < ReprobeIntervalMs;
 
 		/// <summary>The state changed: (notResponding, reason). Raised on the UI thread.</summary>
 		public static event Action<bool, string> StateChanged;
@@ -69,9 +77,11 @@ namespace OfficeLib
 		private readonly PowerPointCallLimit limit;
 		private readonly string what;
 		private readonly PowerPointCallWeight weight;
+		private readonly bool shortRead;
 
-		private PowerPointGate(PowerPointCallLimit limit, string what, PowerPointCallWeight weight)
+		private PowerPointGate(PowerPointCallLimit limit, string what, PowerPointCallWeight weight, bool shortRead = false)
 		{
+			this.shortRead = shortRead;
 			this.limit = limit;
 			this.what = what;
 			this.weight = weight;
@@ -83,7 +93,9 @@ namespace OfficeLib
 		/// Enters the gate for a group of calls. Returns null when the group must not run (PowerPoint is not
 		/// responding, or the group this call belongs to was given up): the caller then makes no PowerPoint call and
 		/// returns its "could not reach PowerPoint" result. Dispose the returned scope when the group ends.
-		/// capMs: the most the whole group may take (0: the weight's default).
+		/// capMs: the most the whole group may take (0: the weight's default). A light group with it is a
+		/// short read: a PowerPoint that is only busy gives it up too (see Busy), and is "not responding" only when its
+		/// window does not answer either.
 		/// </summary>
 		public static PowerPointGate Enter(PowerPointCallWeight weight, string what, int capMs = 0)
 		{
@@ -95,6 +107,11 @@ namespace OfficeLib
 			if (current != null)
 			{
 				return current.Abandoned ? null : Nested;
+			}
+			bool shortRead = capMs > 0 && weight == PowerPointCallWeight.Light;
+			if (shortRead && Busy)
+			{
+				return null;
 			}
 			if (NotResponding)
 			{
@@ -148,7 +165,7 @@ namespace OfficeLib
 			}
 			int cap = capMs > 0 ? capMs : Math.Max(stallMs, weight == PowerPointCallWeight.Heavy ? HeavyCapMs : LightCapMs);
 			PowerPointCallLimit begun = PowerPointCallLimit.Begin(Math.Min(stallMs, cap), cap);
-			return begun == null ? Nested : new PowerPointGate(begun, what, weight);
+			return begun == null ? Nested : new PowerPointGate(begun, what, weight, shortRead);
 		}
 
 		/// <summary>
@@ -178,6 +195,11 @@ namespace OfficeLib
 			limit.Dispose();
 			if (abandoned)
 			{
+				if (shortRead && PowerPoint.ProbePowerPoint(ReprobeMs, out _) == PowerPoint.PowerPointAnswer.Answers && Recover(""))
+				{
+					busySinceMs = Clock.ElapsedMilliseconds;
+					return;
+				}
 				lastProbeMs = Clock.ElapsedMilliseconds;
 				SetState(true, "'" + what + "' given up after " + elapsed + " ms (" + sinceProgress + " ms after the last completed call)");
 				return;
