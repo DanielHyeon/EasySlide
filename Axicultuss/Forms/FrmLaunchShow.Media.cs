@@ -100,12 +100,21 @@ namespace Axicultus;
 		private void ReloadLiveItem()
 		{
 			string title = "";
+			// (as Remote_SongChanged: in a dual show the main form's output item is the one to show; LiveItem may be stale)
+			SongSettings item = Gf.OutputScreen.Dual ? Gf.OutputItem : Gf.LiveItem;
+			string id = item.Type + item.ItemID;
 			if (Gf.LiveItem.Type == "G")
 				LoadItem(Gf.LiveItem, "G1", "", 0, ref title, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
+			else if (item.Type != "G" && !string.IsNullOrEmpty(item.ItemID) && item.CurItemNo > 0
+				&& (item.CurItemNo > Gf.TotalWorshipListItems || Gf.WorshipSongs[item.CurItemNo].IdString != id))
+			{
+				// Another list is open now, and its row of this number is another item: the live item comes back as it is (a137).
+				title = item.Title;
+				Gf.LiveItem.CurItemNo = item.CurItemNo;
+				LoadItem(Gf.LiveItem, id, item.Format.FormatString, item.CurSlide, ref title, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
+			}
 			else
-				// (as Remote_SongChanged: in a dual show the main form's output item is the one to show; LiveItem may be stale)
-				LoadWorshipListItemToLive(Gf.OutputScreen.Dual ? Gf.OutputItem.CurItemNo : Gf.LiveItem.CurItemNo,
-					Gf.OutputScreen.Dual ? Gf.OutputItem.CurSlide : Gf.LiveItem.CurSlide, ImageTransitionControl.TransitionAction.None);
+				LoadWorshipListItemToLive(item.CurItemNo, item.CurSlide, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private static MonitorPlacement ResolveLiveMedia(string itemMonitor) =>
