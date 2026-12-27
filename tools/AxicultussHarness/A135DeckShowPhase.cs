@@ -6,7 +6,8 @@
 // hang=1: PowerPoint (this run's own) is suspended hangat=<ms> after the second file is open, and goes on again later; with it
 // stophang=1 the show is stopped while it stands still, stranger=1 another program's copy (untitled, no window, no mark) is open,
 // wpf=1 a process with the WPF app's name runs. shapes=<n>: the second deck has so many hidden shapes that it opens slowly.
-// pause=<ms>: PowerPoint stands still so long in the opening of a later file (hangat=, as above): a slow file.
+// pause=<ms>: PowerPoint stands still so long in the opening of a later file (hangat=, as above): a slow file; with
+// lose=1 another copy is gone when it answers again.
 // change=1: during a song's show a deck is added to the list and sent, then another list with other decks is opened.
 // big=<MB>: the second deck holds a video of that size (with heart=1: how long such a file keeps the window).
 // bad=1: the second deck is no PowerPoint file. alert=1: an alert scrolls from the show's start on; film=1: the first deck starts
@@ -659,6 +660,15 @@ internal static partial class Program
         bool stop = false;
         var beat = A135Waits(form, clock, () => Volatile.Read(ref stop));
         var steps = new List<string>();
+        void Lose(bool notResponding, string reason)
+        {
+            if (notResponding) return;
+            using var documents = Gf.LivePP.prePowerPointApp.Presentations;
+            for (int i = documents.Count; i > 0; i--)
+                if (documents[i].Tags["AXICULTUS_SHOWCOPY"].EndsWith("deck 02.pptx", StringComparison.Ordinal)) documents[i].Close();
+            A134("SLOW: the copy of deck 02 is closed: " + A135Decks());
+        }
+        if (A134Number("lose", 0) == 1) OfficeLib.PowerPointGate.StateChanged += Lose;
         long known = -1, again = -1;
         int skipped = 0, taken = 0;
         while (clock.ElapsedMilliseconds < 15_000)
@@ -671,13 +681,15 @@ internal static partial class Program
                 again = clock.ElapsedMilliseconds;
                 A134($"SLOW: PowerPoint answers again, {Gf.PowerpointList.Count} listed; it has {A135Decks()}");
             }
-            if (!deckLive) continue;
+            // (lose: no step before it stands still, which would be what waits)
+            if (!deckLive || (known < 0 && A134Number("lose", 0) == 1)) continue;
             int before = Gf.LiveItem.CurSlide;
             long at = clock.ElapsedMilliseconds;
             form.MoveToSlide(Gf.OutputItem, before < Gf.LiveItem.TotalSlides ? KeyDirection.NextOne : KeyDirection.FirstOne);
             if (Gf.LiveItem.CurSlide == before) skipped++; else taken++;
             steps.Add($"{at}{(still ? "!" : "")} {before}>{Gf.LiveItem.CurSlide} ({clock.ElapsedMilliseconds - at})");
         }
+        OfficeLib.PowerPointGate.StateChanged -= Lose;
         Volatile.Write(ref stop, true);
         var waits = await beat;
         string[] told = [.. AppLogSince(log).Split('\n').Where(l => l.Contains("PowerPoint gate", StringComparison.Ordinal) || l.Contains("not opened", StringComparison.Ordinal)).Where(l => !l.Contains("skipped", StringComparison.Ordinal)).Select(l => l.Trim())];
