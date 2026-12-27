@@ -103,14 +103,17 @@ internal static partial class Program
                 told.Clear();
                 bool flood = true;
                 clock.Restart();
+                // A read that rests (Busy) asks nothing for 2 s: told by the first read after it.
+                bool rested = PowerPointGate.Busy;
                 // (it ends by itself too: a held window must not keep it)
                 for (int i = 0; i < 4; i++)
                     new Thread(() => { while (Volatile.Read(ref flood) && clock.ElapsedMilliseconds < 15_000) A136Send(frame, 0, IntPtr.Zero, IntPtr.Zero, 0, 1000, out _); }) { IsBackground = true }.Start();
-                bool noticed = await Until(() => PowerPointGate.NotResponding, 6000);
+                bool noticed = await Until(() => { rested |= PowerPointGate.Busy; return PowerPointGate.NotResponding; }, 6000);
                 long known = clock.ElapsedMilliseconds;
+                int limit = rested ? 3500 : 1500;
                 var answer = PowerPoint.ProbePowerPoint(300, out _);
                 var (took, error) = Next();
-                A136Check(noticed && known < 1500 && took < 500, $"round {round}: PowerPoint's window answers ({answer}) and no call is served: told {noticed} after {known} ms; a step then returns after {took} ms ({error})");
+                A136Check(noticed && known < limit && took < 500, $"round {round}: PowerPoint's window answers ({answer}) and no call is served: told {noticed} after {known} ms (limit {limit} ms: the read {(rested ? "rested, Busy" : "did not rest")}); a step then returns after {took} ms ({error})");
                 await Settle(2300);
                 var later = Next();
                 A136Note($"round {round}: a step 2.3 s later: {later.Took} ms ({later.Error}); states {string.Join(" | ", told)}");
