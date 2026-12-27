@@ -4,14 +4,14 @@
 // same file is also open in PowerPoint with an unsaved change, as the operator's own document. stopat=<ms>: the show is
 // stopped that long after Go Live and started again at once; exit=1 with it: the window is closed at the end, in the middle of it.
 // hang=1: PowerPoint (this run's own) is suspended hangat=<ms> after the second file is open, and goes on again later; with it
-// stophang=1 the show is stopped while it stands still, stranger=1 another program's copy (untitled, no window, no mark) is open,
+// stophang=1 the show is stopped while it stands still (restart=<ms>: Go Live that long after it goes on, 3000 without it), stranger=1 another program's copy (untitled, no window, no mark) is open,
 // wpf=1 a process with the WPF app's name runs. shapes=<n>: the second deck has so many hidden shapes that it opens slowly.
 // pause=<ms>: PowerPoint stands still so long in the opening of a later file (hangat=, as above): a slow file; with
 // lose=1 another copy is gone when it answers again, with during=1 a deck is sent as soon as the window goes on.
 // ahead=1: nothing is opened ahead while a deck is live (also under the black screen); the files follow when a song is.
 // change=1: during a song's show a deck is added to the list and sent, then another list with other decks is opened.
 // big=<MB>: the second deck holds a video of that size (with heart=1: how long such a file keeps the window).
-// bad=1: the second deck is no PowerPoint file. alert=1: an alert scrolls from the show's start on; film=1: the first deck starts
+// bad=1: the second deck is no PowerPoint file (row=deck: a list in which only decks are sent). alert=1: an alert scrolls from the show's start on; film=1: the first deck starts
 // with a video: how smooth they run while the files are opened (gaps of the picture).
 // [A135] PASS/FAIL lines. No OS input.
 using System;
@@ -357,6 +357,7 @@ internal static partial class Program
     private static async Task A135BadFile(FrmMain form)
     {
         int decks = A134Number("decks", 0);
+        if (A134Row() > 3) { await A135BadFileDecksOnly(form); return; }
         for (int n = 1; n <= 2; n++)
         {
             await A134Select(form, A134Row());
@@ -375,6 +376,40 @@ internal static partial class Program
             await Settle(3000);
             A135Check(!Gf.Show.Running && Gf.PowerpointList.Count == 0, $"after the stop {Gf.PowerpointList.Count} copies listed, {Process.GetProcessesByName("POWERPNT").Length} POWERPNT");
         }
+    }
+
+    // Only decks are sent: when is the operator told of the file that is no deck?
+    private static async Task A135BadFileDecksOnly(FrmMain form)
+    {
+        string Notice() => Field<ToolStripStatusLabel>(form, "errorNoticeLabel") is { Visible: true } label ? label.Text ?? "" : "";
+        await A134Select(form, 4);
+        await Settle(1000);
+        Step("a135 bad file, decks only");
+        Call(form, "PreviewItemToLive");
+        await Settle(5000);
+        A135Check(Notice().Length == 0 && Gf.PowerpointList.Count == 1, $"5 s with the first deck live: nothing is told ('{Notice()}'), {Gf.PowerpointList.Count} file(s) open");
+        // (no preview comes of this row, so not A134Select)
+        var list = Field<ListView>(form, "WorshipListItems")!;
+        list.SelectedItems.Clear();
+        list.Items[5].Selected = list.Items[5].Focused = true;
+        Call(form, "WorshipListIndexChanged");
+        await Settle(3000);
+        A134($"the bad file selected: slides {Gf.PreviewItem.TotalSlides}, told '{Notice()}'");
+        string before = Notice();
+        var clock = Stopwatch.StartNew();
+        Call(form, "PreviewItemToLive");
+        bool told = await Until(() => Notice() != before, 10_000);
+        A135Check(told, $"the bad file is sent: told {told} after {clock.ElapsedMilliseconds} ms: '{Notice()}'; live '{Gf.LiveItem.Title}', run {Gf.PowerPointRuns.LiveRun}");
+        await A134Select(form, 6);
+        Call(form, "PreviewItemToLive");
+        bool shown = await Until(() => Gf.LivePP.ReadRunSlideNumber() == 1, 10_000);
+        await Settle(3000);
+        A135Check(shown, $"the next deck is shown {shown}; told: '{Notice()}'");
+        before = Notice();
+        await A134Select(form, 0);
+        Call(form, "PreviewItemToLive");
+        await Until(() => Notice() != before, 10_000);
+        A134($"a song is sent: {Gf.PowerpointList.Count} files open; told: '{Notice()}'");
     }
 
     // What moves on the output while the files are opened: an alert that scrolls (drawn by the app), or a video (played by PowerPoint).
@@ -514,15 +549,15 @@ internal static partial class Program
             }
         }
         finally { _ = NtResumeProcess(powerPoint.Handle); }
-        await Settle(3000);
+        await Settle(A134Number("restart", 3000));
         Step("a135 after the hang");
         if (A134Number("stophang", 0) == 1)
         {
-            A135Check(A135Unmarked() == 1, "PowerPoint finished the opening that was given up: " + A135Decks());
+            if (!A134Case.ContainsKey("restart")) A135Check(A135Unmarked() == 1, "PowerPoint finished the opening that was given up: " + A135Decks());
             if (A134Number("exit", 0) == 1) return; // (the app's end closes it: PowerPoint's end tells)
             await A134Select(form, 0);
             Call(form, "PreviewItemToLive");
-            await Until(() => Gf.PowerpointList.Count >= decks, 30_000);
+            await Until(() => Gf.PowerpointList.Count >= decks, 15_000);
             A135Check(A135Unmarked() == 0 && OfficeLib.PowerPoint.LeftOpenCount == 0 && Gf.PowerpointList.Count == decks, $"the next show start closed it, and all files are opened ({Gf.PowerpointList.Count} of {decks}): {OfficeLib.PowerPoint.LeftOpenCount} remembered; {A135Decks()}");
             GoLiveMethod().Invoke(form, [false]);
             await Settle(3000);
