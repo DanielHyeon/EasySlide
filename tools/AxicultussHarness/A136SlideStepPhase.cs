@@ -18,7 +18,7 @@ namespace Harness;
 
 internal static partial class Program
 {
-    private const int A136Film = 2, A136Green = 3, A136Wipe = 4, A136Clicks = 5, A136Yellow = 6, A136Blue = 7, A136Last = 8;
+    private const int A136Film = 2, A136Green = 3, A136Wipe = 4, A136Clicks = 5, A136Yellow = 6, A136Blue = 7, A136Films = 8, A136Pairs = 13, A136Last = 19;
 
     private static void A136Check(bool pass, string what)
     {
@@ -29,7 +29,8 @@ internal static partial class Program
     private static void A136Note(string what) => Log("A136", "NOTE " + what);
 
     // 1 red; 2 a video of 6 s that plays by itself; 3 green (or white: the edited deck); 4 cyan with a wipe of 2 s;
-    // 5 three clicks (red, green, white over black); 6 yellow; 7 blue; 8 red.
+    // 5 three clicks (red, green, white over black); 6 yellow; 7 blue; 8 to 12 as 2 (PowerPoint plays such a video only at the
+    // first visit of its slide, so each check has its own); 13 to 18 as 2 and 6 in turn; 19 red.
     private static void A136MakeDeck(string path, string clip, int third = 0x00FF00)
     {
         File.Copy(Path.Combine(AppContext.BaseDirectory, "..\\..\\..\\..\\AxicultusHarness\\Media\\a128 h264.mp4"), clip, true);
@@ -45,9 +46,13 @@ internal static partial class Program
             return slide;
         }
         Add(0x0000FF);
-        var film = Add(0x000000);
-        var video = film.Shapes.AddMediaObject2(clip, MsoTriState.msoFalse, MsoTriState.msoTrue, 0, 0, width, height);
-        film.TimeLine.MainSequence.AddEffect(video, MsoAnimEffect.msoAnimEffectMediaPlay, MsoAnimateByLevel.msoAnimateLevelNone, MsoAnimTriggerType.msoAnimTriggerAfterPrevious);
+        void Film()
+        {
+            var film = Add(0x000000);
+            var video = film.Shapes.AddMediaObject2(clip, MsoTriState.msoFalse, MsoTriState.msoTrue, 0, 0, width, height);
+            film.TimeLine.MainSequence.AddEffect(video, MsoAnimEffect.msoAnimEffectMediaPlay, MsoAnimateByLevel.msoAnimateLevelNone, MsoAnimTriggerType.msoAnimTriggerAfterPrevious);
+        }
+        Film();
         Add(third);
         var wiped = Add(0xFFFF00);
         wiped.SlideShowTransition.EntryEffect = PpEntryEffect.ppEffectWipeLeft;
@@ -61,6 +66,8 @@ internal static partial class Program
         }
         Add(0x00FFFF);
         Add(0xFF0000);
+        for (int slide = A136Films; slide < A136Pairs; slide++) Film();
+        for (int slide = A136Pairs; slide < A136Last; slide += 2) { Film(); Add(0x00FFFF); }
         Add(0x0000FF);
         deck.SaveCopyAs(path, PpSaveAsFileType.ppSaveAsOpenXMLPresentation, MsoTriState.msoFalse);
         deck.Saved = MsoTriState.msoTrue;
@@ -68,6 +75,21 @@ internal static partial class Program
     }
 
     private static string A136Where() => $"show slide {Gf.LivePP.ReadRunSlideNumber()?.ToString() ?? "none"}, app slide {Gf.OutputItem.CurSlide}/{Gf.LiveItem.CurSlide}";
+
+    // The windows at the first reading point of the output, from the top.
+    private static string A136Windows()
+    {
+        var area = Gf.OutputScreen.Bounds;
+        int x = area.Left + area.Width / 4, y = area.Top + area.Height / 2;
+        var found = new List<string>();
+        Native.EnumWindows((window, _) =>
+        {
+            if (Native.IsWindowVisible(window) && GetWindowRect(window, out var r) && x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom)
+                found.Add($"{Native.ClassOf(window)} '{Native.TextOf(window)}' {r.Left},{r.Top} {r.Right - r.Left}x{r.Bottom - r.Top}{(OfficeLib.PowerPoint.IsTopMostWindow(window) ? " topmost" : "")}");
+            return found.Count < 6;
+        }, IntPtr.Zero);
+        return string.Join(" | ", found);
+    }
 
     private static Task<bool> A136At(int slide) => Until(() => Gf.LivePP.ReadRunSlideNumber() == slide && Gf.LiveItem.CurSlide == slide && Gf.OutputItem.CurSlide == slide, 6000);
 
@@ -119,7 +141,9 @@ internal static partial class Program
             Next();
             await Settle(1500);
             A136Check(await A136At(A136Green), "a step on from the video: " + A136Where());
-            var (app, toldApp) = A136Wiped(await A135See(4500, none, Next));
+            long handled = 0;
+            var (app, toldApp) = A136Wiped(await A135See(4500, none, () => { long at = Stopwatch.GetTimestamp(); Next(); handled = (long)Stopwatch.GetElapsedTime(at).TotalMilliseconds; }));
+            A136Note($"the step's handler with the transition: {handled} ms");
             bool there = await A136At(A136Wipe);
             Step("a136 transition by PowerPoint");
             InPowerPoint(view => view.GotoSlide(A136Green));
@@ -133,12 +157,56 @@ internal static partial class Program
             Jump(1);
             await Settle(1500);
             A136Check(await A136At(1), "a chosen slide number, back to 1: " + A136Where());
-            (whole, told) = A136Played(await A135See(9000, none, () => Jump(A136Film)));
-            A136Check(whole && await A136At(A136Film), $"a chosen slide number: the video plays once to its end: {told}; {A136Where()}");
+            (whole, told) = A136Played(await A135See(9000, none, () => Jump(A136Films)));
+            A136Check(whole && await A136At(A136Films), $"a chosen slide number: the video plays once to its end: {told}; {A136Where()}");
             Jump(A136Green);
             await Settle(1500);
             (app, toldApp) = A136Wiped(await A135See(4500, none, () => Jump(A136Wipe)));
             A136Check(Math.Abs(app - own) <= 150 && await A136At(A136Wipe), $"a chosen slide number: the whole transition: {toldApp}; {A136Where()}");
+
+            Step("a136 step on in a transition");
+            // The next step while the transition still runs, at three moments: as two steps in PowerPoint alone (there a step
+            // early in a transition only finishes it).
+            foreach (int wait in new[] { 200, 700, 1200 })
+            {
+                Jump(A136Green);
+                await Settle(3500);
+                long begun = Stopwatch.GetTimestamp();
+                Next();
+                long first = (long)Stopwatch.GetElapsedTime(begun).TotalMilliseconds;
+                await Settle(wait);
+                begun = Stopwatch.GetTimestamp();
+                Next();
+                long second = (long)Stopwatch.GetElapsedTime(begun).TotalMilliseconds;
+                await Settle(500);
+                string soon = $"{A136Where()}, not responding {OfficeLib.PowerPointGate.NotResponding}";
+                await Settle(3000);
+                string end = A136Where();
+                int? shown = Gf.LivePP.ReadRunSlideNumber();
+                bool agree = shown is { } slide && await A136At(slide);
+                Jump(A136Green);
+                await Settle(3500);
+                InPowerPoint(view => view.Next());
+                await Settle((int)first + wait);
+                InPowerPoint(view => view.Next());
+                await Settle(3500);
+                int? alone = Gf.LivePP.ReadRunSlideNumber();
+                A136Check(agree && shown == alone, $"the next step {wait} ms after a step with a transition does as in PowerPoint alone (slide {alone}): handlers {first} and {second} ms; 0.5 s later {soon}; at the end {end}");
+            }
+
+            Step("a136 step on from a playing video");
+            for (int i = 0; i < 3; i++)
+            {
+                int slide = A136Pairs + 2 * i, wait = 700 + 1000 * i;
+                Jump(slide);
+                await Settle(wait);
+                long begun = Stopwatch.GetTimestamp();
+                Next();
+                long handler = (long)Stopwatch.GetElapsedTime(begun).TotalMilliseconds;
+                string at = A136Where();
+                A136Check(await A136At(slide + 1), $"a step {wait} ms into a video leaves its slide {slide}: handler {handler} ms; {at}; at the end {A136Where()}");
+                await Settle(1500);
+            }
 
             Step("a136 rotation");
             // As the show window's DoRotate: its own item first, then the message to the main form.
@@ -147,11 +215,11 @@ internal static partial class Program
             await Settle(1500);
             (whole, told) = A136Played(await A135See(9000, none, () =>
             {
-                Gf.LiveItem.CurSlide = A136Film;
+                Gf.LiveItem.CurSlide = A136Films + 1;
                 Call(show, "MoveToSlideLiveItem", Gf.LiveItem, KeyDirection.Refresh);
                 form.Remote_SlideChanged();
             }));
-            A136Check(whole && await A136At(A136Film), $"the rotation's step: the video plays once to its end: {told}; {A136Where()}");
+            A136Check(whole && await A136At(A136Films + 1), $"the rotation's step: the video plays once to its end: {told}; {A136Where()}");
 
             Step("a136 clicks");
             Jump(A136Clicks);
@@ -192,11 +260,11 @@ internal static partial class Program
             A136Note("END " + string.Join("; ", ends));
 
             Step("a136 black");
-            foreach (var (name, turn) in new (string, Action<bool>)[] { ("Black", on => form.LiveBlack(on)), ("Clear", on => Call(form, "LiveClear", on)) })
+            foreach (var (name, slideNo, turn) in new (string, int, Action<bool>)[] { ("Black", A136Films + 2, on => form.LiveBlack(on)), ("Clear", A136Films + 3, on => Call(form, "LiveClear", on)) })
             {
                 Jump(1);
                 await Settle(1000);
-                Jump(A136Film);
+                Jump(slideNo);
                 await Settle(1500);
                 var under = await A135See(1500, none, () => turn(true));
                 string slide = A136Where();
@@ -205,7 +273,7 @@ internal static partial class Program
             }
             Jump(1);
             await Settle(1000);
-            Jump(A136Film);
+            Jump(A136Films + 4);
             await Settle(1500);
             var alert = await A135See(3000, none, form.QueryShowActive);
             form.QueryShowActive();
@@ -225,7 +293,7 @@ internal static partial class Program
             string row = Gf.LiveItem.Type;
             await A134Select(form, 4);
             seen = await A135See(4000, none, () => Call(form, "PreviewItemToLive"));
-            A136Check(row == "D" && seen[^1] is (_, "red", "red") && await A136At(1), $"a song and back to the deck: {A135Told(seen)}; {A136Where()}");
+            A136Check(row == "D" && seen[^1] is (_, "red", "red") && await A136At(1), $"a song and back to the deck: {A135Told(seen)}; {A136Where()}; windows there: {A136Windows()}");
 
             Step("a136 edited deck");
             Jump(A136Green);
