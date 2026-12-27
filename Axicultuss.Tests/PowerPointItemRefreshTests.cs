@@ -1,0 +1,50 @@
+#nullable enable
+using System;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Axicultus.Module;
+using Xunit;
+
+namespace Axicultus.Tests;
+
+/// <summary>a137: the main form redraws the preview and output items when another list is opened or a format button is
+/// pressed. A PowerPoint item has no lyrics: its slide count and verse marks come from its file and stay.</summary>
+[Collection("Image rendering globals")]
+public sealed class PowerPointItemRefreshTests
+{
+    [Theory]
+    [InlineData(true, false)] // the output: another list, the panel's buttons
+    [InlineData(false, false)] // the preview, the same
+    [InlineData(false, true)] // the preview, a default format button
+    public void ARefreshKeepsThePowerPointItemsSlides(bool output, bool keepShownLine) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        const BindingFlags part = BindingFlags.Instance | BindingFlags.NonPublic;
+        var (width, height, border) = (Gf.OutputScreen.BufferWidth, Gf.OutputScreen.BufferHeight, Gf.OutputScreen.TopBorderSize);
+        var item = new SongSettings();
+        using var lines = item.LyricsAndNotationsList;
+        try
+        {
+            (Gf.OutputScreen.BufferWidth, Gf.OutputScreen.BufferHeight) = (320, 180);
+            Gf.InitializeVerseHeadings();
+            item.Initialise();
+            (item.Type, item.OutputStyleScreen, item.TotalSlides, item.CurSlide) = ("P", output, 19, 5);
+            item.Slide = new int[20, 5];
+            item.SongVerses[2] = 7;
+            item.Slide[7, 0] = 2;
+            // (the main form cannot be made in a test: one without its constructor)
+            var form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain));
+            GC.SuppressFinalize(form);
+            var refresh = typeof(FrmMain).GetMethod("RefreshSlidesFonts", part, [typeof(SongSettings), typeof(ImageTransitionControl.TransitionAction), typeof(bool)])!;
+
+            // It ends with drawing the slide, which such a form cannot do.
+            Record.Exception(() => refresh.Invoke(form, [item, ImageTransitionControl.TransitionAction.None, keepShownLine]));
+
+            Assert.True(item.Lyrics[3].FS_Font != null, "the refresh came past the fonts");
+            Assert.Equal((19, 5, 7, 2), (item.TotalSlides, item.CurSlide, item.SongVerses[2], item.Slide[7, 0]));
+        }
+        finally
+        {
+            (Gf.OutputScreen.BufferWidth, Gf.OutputScreen.BufferHeight, Gf.OutputScreen.TopBorderSize) = (width, height, border);
+        }
+    });
+}

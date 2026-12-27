@@ -235,6 +235,11 @@ public partial class FrmMain
     private bool RefreshSlidesFonts(SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction, bool keepShownLine = false)
     {
         SetItemFontSettings(InItem);
+        if (InItem.Type == "P")
+        {
+            // No lyrics to cut into slides: the slide count and the verse marks are the file's and stay (a137).
+            return ShowSlide(InItem, TransitionAction);
+        }
         if (keepShownLine)
         {
             Gf.FormatKeepingShownLine(InItem);
