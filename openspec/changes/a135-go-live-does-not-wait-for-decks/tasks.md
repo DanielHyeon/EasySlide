@@ -155,7 +155,7 @@ Review 3 said merge, with two LOW findings: this notice, and the sentences about
 
 The row of a broken deck sent with another deck live was told with "could not be started: Cannot find opened Presentation: 1, C:\...\wor…". The status bar cuts a notice to its width, and there the long path comes before the file's name. That rule stays. The notice that names the file came only after the last file of the list was tried.
 
-Now the file of a row that is sent is told at once with the existing text that names the file. In that show it is not told again: not by the notice for the whole list, not by the notice that the item did not start, not when the row is sent again. Files that fail while the app is idle still get one notice for the whole list. When the row of such a file is sent later, the notice names it, where before the cut-off one came. When the sent file is the last one of the list and others had failed before it, one notice gives the number and the name of the sent file, because the bar shows the newest notice only. A PowerPoint that does not answer is still no failure of the file.
+Now the file of a row that is sent is told at once with the existing text that names the file. The notice for the whole list does not tell it again, nor does the notice that the item did not start. (In this round it was also not told when the row was sent again: replaced in round 5.) Files that fail while the app is idle still get one notice for the whole list. When the row of such a file is sent later, the notice names it, where before the cut-off one came. When the sent file is the last one of the list and others had failed before it, one notice gives the number and the name of the sent file, because the bar shows the newest notice only. A PowerPoint that does not answer is still no failure of the file.
 
 Unit tests: two new ones and one line more in an older one, 20 passed in the two classes. Five product lines changed or taken out one at a time: each fails a test. That the notice "could not be started" stays away is seen by the harness only. Builds of Axicultuss, Axicultuss.Tests and Axicultus, Debug and Release: 0 errors.
 
@@ -164,14 +164,37 @@ Harness, Release (`decks=6,row=deck,bad=1` and `decks=11,row=song,bad=1`), no FA
 | | Before | Now |
 |---|---|---|
 | The row of the broken file is sent, a deck was live | `오류(1): PowerPoint 항목을 시작하지 못했습니다: Cannot find opened Presentation: 1, C:\Users\…\iso\wor…` after 206 ms | `오류(1): 송출할 PowerPoint 파일을 열지 못했습니다: a134 deck 02.pptx` after 208 ms |
-| Sent again; then the next deck; then a song, all other files opened | sent again: `오류(2)`, cut off; the notice that names the file comes at the end | no new notice, the count stays 1 |
+| Sent again; then the next deck; then a song, all other files opened | sent again: `오류(2)`, cut off; the notice that names the file comes at the end | no new notice, the count stays 1 (round 5: one more at the second sending) |
 | It failed while a song was live, and its row is sent later | `오류(1)` with its name; at the sending the cut-off one (by code) | `오류(1)` with its name; at the sending `오류(2)` with its name |
+
+## Round 5: a sent row that shows nothing is never silent (2026-12-28)
+
+Review 4 said merge, and found that "told once in a show" made three silences: a file repaired in the show (R4-1), PowerPoint gone (R4-2), and a told file that opens later but whose slide show does not start (R4-3). That rule is gone, with its memory in the set of the missing files.
+
+- Every sending of a row whose file does not open gives one notice with the file's name. What holds back "could not be started" lives in the report of that one sending.
+- The file is tried again at each sending, once, with the limits of a sent row. A file repaired in the show is shown when its row is sent again.
+- When PowerPoint itself is gone, the file is not called broken: the app attaches to PowerPoint again and opens the file. While nobody waits for a file, it is as before: the file counts as not opened, so the timer does not try for ever.
+- Unchanged: a missing file is told once, with "not found".
+
+Harness, Release, all judged lines PASS (`bad=1` with `row=deck` and `row=song`, `gone=1`):
+
+| Sent | Notices | Shown |
+|---|---|---|
+| Broken deck 02, twice | `송출할 PowerPoint 파일을 열지 못했습니다: a134 deck 02.pptx` at each | no |
+| 02 repaired, sent again | none | yes |
+| Deck 03 broken, sent; then a deck without slides in its place, sent | with its name; then `PowerPoint 항목을 시작하지 못했습니다: Error: 3, C:\…\a134 deck 03.pptx` | no |
+| A song after that | none; all 6 files open | yes |
+| PowerPoint ended in a song's show; good decks 01, 01, 04, 04 sent | none | yes, each time |
+
+Unit tests: 35 passed in the two classes, with the orders of review 4 as cases. 13 product lines changed or taken out one at a time: 12 fail a test, the three of the group notice among them that no test held in round 4. Not held: the line that clears the mark after a sending (each new failure overwrites it). Builds of Axicultuss, Axicultuss.Tests and Axicultus, Debug and Release: 0 errors.
 
 **Known, and not changed**
 
 - **A file that needs more than 3 s to open** (a slow network or PC). Measured with PowerPoint standing still for 4.5 s in such a file with a song live: the operator window stands still for 3.4 s. Then "PowerPoint is not responding" appears. The file itself opens when its row is sent. PowerPoint's first, late copy is closed, so the file is opened twice, one after the other. The other files stay unopened too, until a PowerPoint row was sent and then a row that is none. A deck sent while PowerPoint still did not answer (one run, its file was open already) did not start; sent again about 3 s later it was shown within 1.3 s.
 - **A service that goes from deck to deck opens nothing ahead.** Each deck opens when it is sent, so the audience waits for it: see the table; for a slow file as long as it takes, up to the 30 s of a sent row. On the base this time was spent before the show.
 - **A file that cannot be opened is told later than on the base,** which told it before the show. With a song live: after the last file was tried (about 2 s after Go Live). In a list of decks only: when its own row is sent, with its name (see "Round 4"). When its row is not sent, no notice comes in such a list.
+- **PowerPoint ends in the show.** Files that are tried while nobody waits for them are still told as not opened, though they are good. They open when their rows are sent. With one monitor the item runs once, not twice: by code the first sending then gives "could not be started" and the second one shows the deck. When PowerPoint ends in the middle of an opening, the file is still blamed. After PowerPoint ended, the pictures of the slides in the operator window can be missing.
+- **A missing file is told once in a show.** Sent again it is silent. Also when it came back in the meantime and does not open or start (by code, the same on the base).
 - **PowerPoint is not running at Go Live:** it is started after the show window is up. The operator window stood still three times, 0.7 s at most, and all 11 files were open after 2.2 s. The start has the usual limits (30 s; 60 s when PowerPoint must be started), not the 3 s.
 - **An own copy that stays because it cannot be told whose it is.** A reload of a changed live deck that is given up in its middle (`PowerPoint.LiveReload.cs`, the same on the base) leaves an untitled copy without a mark, and does not remember it. Alone it is never closed. Together with an opening that was given up there are then two such copies for one remembered, and neither is closed. PowerPoint stays until it ends by itself. By code, not seen.
 - **A third program** (not Axicultus) that has an untitled copy without a window open in the same PowerPoint: it could be closed, but only when fewer of our own copies are left than openings were given up. With both there, nothing is closed.
