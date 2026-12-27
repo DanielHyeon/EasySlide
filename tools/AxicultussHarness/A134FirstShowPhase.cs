@@ -310,6 +310,8 @@ internal static partial class Program
             if (A134Number("change", 0) == 1) { await A135Change(form); return; }
             if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
             if (A134Number("alert", 0) == 1 || A134Number("film", 0) == 1) { await A135Smooth(form); return; }
+            if (A134Number("stay", 0) > 0) { await A135Stay(form); return; }
+            if (A134Number("look", 0) > 0) { await A135Look(form); return; }
             if (A134Number("shapes", 0) + A134Number("pause", 0) > 0) { await A135Slow(form); return; }
             if (A134Number("hang", 0) == 1) { await A135Hang(form); return; }
             if (A134Case.ContainsKey("stopat")) { await A135StopEarly(form); return; }
