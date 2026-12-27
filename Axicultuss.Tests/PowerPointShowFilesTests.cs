@@ -54,6 +54,7 @@ public sealed class PowerPointShowFilesTests : IDisposable
     public void Dispose()
     {
         Gf.ResetPowerPointShowState();
+        Gf.LiveItem.Type = "";
         for (int i = 1; i <= Gf.TotalWorshipListItems; i++) (Gf.WorshipSongs[i].Type, Gf.WorshipSongs[i].IdString) = ("", "");
         Gf.TotalWorshipListItems = 0;
     }
@@ -72,6 +73,21 @@ public sealed class PowerPointShowFilesTests : IDisposable
     {
         Queue(@"C:\a.pptx", @"C:\b.pptx");
         Queue(@"C:\c.pptx");
+        Assert.Equal([@"C:\c.pptx"], Files);
+    }
+
+    [Fact]
+    public void WhileADeckIsLive_NothingIsOpenedAhead_ButARowThatIsSent()
+    {
+        Queue(@"C:\a.pptx", @"C:\b.pptx", @"C:\c.pptx");
+        Gf.LiveItem.Type = "P";
+        gfFileHelpers.OpenNextPowerpointFile();
+        Assert.Equal(3, Files.Count);
+        gfFileHelpers.OpenPowerpointFileNow(@"C:\b.pptx");
+        Assert.Equal([@"C:\a.pptx", @"C:\c.pptx"], Files);
+        Assert.Equal(1, FailuresToTell); // not yet: the others are still to be tried
+        Gf.LiveItem.Type = "D";
+        gfFileHelpers.OpenNextPowerpointFile();
         Assert.Equal([@"C:\c.pptx"], Files);
     }
 

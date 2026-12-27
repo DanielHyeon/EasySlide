@@ -484,9 +484,13 @@ static class gfFileHelpers
 
     private static string NextFileToOpen() => filesToOpen.Find(f => !slowFiles.Contains(f));
 
-    /// <summary>One step of the opening while nothing else is to be done: PowerPoint attached, then a file a call.</summary>
+    /// <summary>
+    /// One step of the opening while nothing else is to be done: PowerPoint attached, then a file a call. Not while a
+    /// PowerPoint row is live, also under the black screen: a slow file would take the slide presses of the live deck.
+    /// </summary>
     internal static void OpenNextPowerpointFile()
     {
+        if (Gf.LiveItem.Type == "P") return;
         string path = NextFileToOpen();
         if (path == null) return;
         if (!attachedForFiles)
