@@ -378,6 +378,15 @@ internal static partial class Program
         }
     }
 
+    // A134Select waits for the preview of the row; this does not.
+    private static void A135SelectNow(FrmMain form, int row)
+    {
+        var list = Field<ListView>(form, "WorshipListItems")!;
+        list.SelectedItems.Clear();
+        list.Items[row].Selected = list.Items[row].Focused = true;
+        Call(form, "WorshipListIndexChanged");
+    }
+
     // Only decks are sent: when is the operator told of the file that is no deck?
     private static async Task A135BadFileDecksOnly(FrmMain form)
     {
@@ -388,11 +397,7 @@ internal static partial class Program
         Call(form, "PreviewItemToLive");
         await Settle(5000);
         A135Check(Notice().Length == 0 && Gf.PowerpointList.Count == 1, $"5 s with the first deck live: nothing is told ('{Notice()}'), {Gf.PowerpointList.Count} file(s) open");
-        // (no preview comes of this row, so not A134Select)
-        var list = Field<ListView>(form, "WorshipListItems")!;
-        list.SelectedItems.Clear();
-        list.Items[5].Selected = list.Items[5].Focused = true;
-        Call(form, "WorshipListIndexChanged");
+        A135SelectNow(form, 5); // (no preview comes of this row)
         await Settle(3000);
         A134($"the bad file selected: slides {Gf.PreviewItem.TotalSlides}, told '{Notice()}'");
         string before = Notice();
@@ -711,6 +716,7 @@ internal static partial class Program
         bool deckLive = A134Row() > 3;
         if (pause == 0) A135SlowDeck(slow);
         await A134Select(form, row);
+        await A134Select(form, 4);
         await A134Select(form, A134Row());
         await Settle(1500);
         Step("a135 slow file");
@@ -765,7 +771,7 @@ internal static partial class Program
             {
                 // The deck that is open already, sent while PowerPoint may still stand still.
                 sentDuring = true;
-                await A134Select(form, 4);
+                A135SelectNow(form, 4);
                 long sentAt = clock.ElapsedMilliseconds;
                 Call(form, "PreviewItemToLive");
                 long handler = clock.ElapsedMilliseconds - sentAt;
