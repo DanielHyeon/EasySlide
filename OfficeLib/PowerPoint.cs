@@ -1707,34 +1707,36 @@ namespace OfficeLib
                     return InCurSlide;
                 }
 
+                // Read once: each call takes PowerPoint tens of ms while a transition or a video plays.
+                SlideShowView view = slideShowWindow.View;
                 switch (InKey)
 				{
 					case OfficeLibKeys.Left:
-                        slideShowWindow.View.First();
+                        view.First();
                         InCurSlide = 1;
                         break;
 					case OfficeLibKeys.Up:
-						slideShowWindow.View.Previous();
-						InCurSlide = slideShowWindow.View.Slide.SlideIndex;
+						view.Previous();
+						InCurSlide = view.Slide.SlideIndex;
                         break;
 					case OfficeLibKeys.Down:
-						slideShowWindow.View.Next();
-						if (slideShowWindow.View.State == PpSlideShowState.ppSlideShowDone)
+						view.Next();
+						if (view.State == PpSlideShowState.ppSlideShowDone)
 						{
-							slideShowWindow.View.Last();
+							view.Last();
                             InCurSlide = -1;
 						}
 						else
 						{
-							InCurSlide = slideShowWindow.View.Slide.SlideIndex;
+							InCurSlide = view.Slide.SlideIndex;
                         }
                         break;
 					case OfficeLibKeys.Right:
-						slideShowWindow.View.Last();
+						view.Last();
 						InCurSlide = InCurMaxSlide;
                         break;
 					case OfficeLibKeys.None:
-						slideShowWindow.View.GotoSlide(InSlideNo, MsoTriState.msoFalse);                        
+						view.GotoSlide(InSlideNo, MsoTriState.msoFalse);                        
                         InCurSlide = InSlideNo;
                         break;
 					case OfficeLibKeys.Space:
@@ -1742,7 +1744,7 @@ namespace OfficeLib
 						if (InCurSlide == -1)
 							return InCurSlide;
 
-                        if (slideShowWindow.View.State == PpSlideShowState.ppSlideShowDone)
+                        if (view.State == PpSlideShowState.ppSlideShowDone)
 						{
 							//slideShowWindow.View.Last();
                             InCurSlide = -1;
@@ -1751,23 +1753,28 @@ namespace OfficeLib
 						{
 
                             slideShowWindow.Activate();
-                            slideShowWindow.View.Next();
+                            view.Next();
 
-                            if (slideShowWindow.View.State == PpSlideShowState.ppSlideShowDone)
+                            if (view.State == PpSlideShowState.ppSlideShowDone)
 							{
 								InCurSlide = -1;
                             }
 							else
 							{
-								if (InCurSlide != slideShowWindow.View.Slide.SlideIndex)
+								if (InCurSlide != view.Slide.SlideIndex)
 								{
-                                    InCurSlide = slideShowWindow.View.Slide.SlideIndex;
+                                    InCurSlide = view.Slide.SlideIndex;
                                 }
                             }
                         }
                         break;
 					case OfficeLibKeys.F5:
-						slideShowWindow.View.GotoSlide(InCurSlide, MsoTriState.msoFalse);
+						// The step or the choice of this slide has moved the show already, as a rule. Going to the slide it
+						// is on would end that slide's automatic video or its transition (a136).
+						if (GoToSlideNeeded(view.State, () => view.Slide.SlideIndex, InCurSlide))
+						{
+							view.GotoSlide(InCurSlide, MsoTriState.msoFalse);
+						}
                         break;
 				}
             }
@@ -1797,6 +1804,13 @@ namespace OfficeLib
             }
 			return InCurSlide;
 		}
+
+		/// <summary>
+		/// False only for a running show that is on the slide already. A paused, black or ended show is asked to go
+		/// there: that brings it back to a slide (an ended one has no slide to read).
+		/// </summary>
+		internal static bool GoToSlideNeeded(PpSlideShowState state, Func<int> shownSlide, int slide) =>
+			state != PpSlideShowState.ppSlideShowRunning || shownSlide() != slide;
 
 		/// <summary>
 		/// After an error while moving: looks the run's slide show up again (FindRunSlideShow). True only for
