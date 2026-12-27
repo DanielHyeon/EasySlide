@@ -443,8 +443,8 @@ static class gfFileHelpers
     private const int IdleOpenLimitMs = 3000;
 
     /// <summary>
-    /// Notes the worship list's PowerPoint files for the show (show start, and mid-show when the list changes). Makes no
-    /// PowerPoint call: the main form's timer opens them one at a time (OpenNextPowerpointFile), and a row that is sent
+    /// Notes the worship list's PowerPoint files for the show (show start, and mid-show when the list changes). Opens
+    /// none: the main form's timer opens them one at a time (OpenNextPowerpointFile), and a row that is sent
     /// before its turn opens its own (OpenPowerpointFileNow). A file that is open already is looked at again and stays.
     /// </summary>
     public static void QueuePowerpointFiles()
@@ -454,6 +454,8 @@ static class gfFileHelpers
         slowFiles.Clear();
         attachedForFiles = false;
         ReportFailedFiles();
+        // It did not answer in the last show: asked again here (300 ms at most), else the timer waits until a row asks.
+        if (PowerPointGate.NotResponding && filesToOpen.Count > 0) PowerPointGate.Enter(PowerPointCallWeight.Light, "the show's files")?.Dispose();
     }
 
     // Row 0 is the item sent from outside the list. A deck that is listed twice is one file.
