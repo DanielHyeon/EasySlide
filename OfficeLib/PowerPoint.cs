@@ -184,6 +184,11 @@ namespace OfficeLib
 							ReleaseProxy(presentation);
 						}
 					}
+					else if (!isShowCopyOpen && PowerPointCallLimit.CurrentAbandoned)
+					{
+						// PowerPoint may still finish it: a copy without a window, which nobody would ever see (a135).
+						cancelledOpens.Add((this, null));
+					}
 					ReleaseProxy(openTarget);
 					return PowerPointCallLimit.CurrentAbandoned ? NotRespondingText : "Error Loading: " + showCopyName;
 				}
@@ -2590,7 +2595,7 @@ namespace OfficeLib
             {
                 if (!showCopy && PowerPointCallLimit.CurrentAbandoned && untitled == MsoTriState.msoFalse)
                 {
-                    cancelledTitledOpens.Add((this, path));
+                    cancelledOpens.Add((this, path));
                 }
                 // Nothing opened through it is kept.
                 ReleaseProxy(collection);
@@ -2680,17 +2685,19 @@ namespace OfficeLib
         // then released, when PowerPoint answers again (CloseLeftOpenPresentations). UI thread only.
         private static readonly List<_Presentation> presentationsToClose = new List<_Presentation>();
 
-        // Titled temporary opens that were cancelled with no presentation returned (see OpenTemporary).
-        private static readonly List<(PowerPoint Wrapper, string Path)> cancelledTitledOpens = new List<(PowerPoint, string)>();
+        // Opens that were cancelled with no presentation returned: titled temporary ones (see OpenTemporary), and the show's
+        // untitled copies (Path null).
+        private static readonly List<(PowerPoint Wrapper, string Path)> cancelledOpens = new List<(PowerPoint, string)>();
 
         /// <summary>How many presentations wait to be closed when PowerPoint answers again.</summary>
-        public static int LeftOpenCount => presentationsToClose.Count + cancelledTitledOpens.Count;
+        public static int LeftOpenCount => presentationsToClose.Count + cancelledOpens.Count;
 
         /// <summary>
         /// PowerPoint answers again (PowerPointGate, or the show-end package after its own check): closes the
         /// temporary presentations given-up groups left open, so a hidden PowerPoint is not kept running by them
         /// (QuitPowerPointApp quits only when nothing is open). A cancelled titled open is closed only when a
-        /// presentation with exactly that FullName has no window (a document the user opened has one). Call inside a
+        /// presentation with exactly that FullName has no window (a document the user opened has one); a cancelled show
+        /// copy, when an untitled one has no window and no mark (Open marks every copy it returns). Call inside a
         /// limited group; whatever is not done when the group is given up stays for the next time.
         /// </summary>
         public static int CloseLeftOpenPresentations()
@@ -2726,14 +2733,14 @@ namespace OfficeLib
                     ReleaseOpenedThrough(left[i]);
                 }
             }
-            (PowerPoint Wrapper, string Path)[] opens = cancelledTitledOpens.ToArray();
-            cancelledTitledOpens.Clear();
+            (PowerPoint Wrapper, string Path)[] opens = cancelledOpens.ToArray();
+            cancelledOpens.Clear();
             foreach ((PowerPoint wrapper, string path) in opens)
             {
                 Application app = wrapper.prePowerPointApp;
                 if (PowerPointCallLimit.CurrentAbandoned)
                 {
-                    cancelledTitledOpens.Add((wrapper, path));
+                    cancelledOpens.Add((wrapper, path));
                     continue;
                 }
                 if (app == null || app.IsDisposed)
@@ -2747,11 +2754,15 @@ namespace OfficeLib
                     for (int i = presentations.Count; i >= 1 && !PowerPointCallLimit.CurrentAbandoned; i--)
                     {
                         Presentation candidate = presentations[i];
-                        if (string.Equals(candidate.FullName, path, StringComparison.OrdinalIgnoreCase) && candidate.Windows.Count == 0)
+                        string fullName = candidate.FullName;
+                        if ((path == null
+                                ? !fullName.Contains('\\') && !fullName.Contains('/') && HasShowCopyMark(candidate, "")
+                                : string.Equals(fullName, path, StringComparison.OrdinalIgnoreCase))
+                            && candidate.Windows.Count == 0)
                         {
                             candidate.Close();
                             closedCount++;
-                            Console.WriteLine($"Closed a windowless presentation of {path} left by a cancelled open");
+                            Console.WriteLine($"Closed the windowless presentation {fullName} left by a cancelled open");
                         }
                         PowerPointCallLimit.Progress();
                     }
@@ -2766,7 +2777,7 @@ namespace OfficeLib
                 }
                 if (PowerPointCallLimit.CurrentAbandoned)
                 {
-                    cancelledTitledOpens.Add((wrapper, path));
+                    cancelledOpens.Add((wrapper, path));
                 }
             }
             return closedCount;
