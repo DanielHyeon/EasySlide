@@ -1447,11 +1447,19 @@ public partial class FrmMain : Form
     {
         if (InMode == UsageMode.Worship)
         {
-            SetMainDefaultBackScreen();
-            SetWorshipPraiseListColWidth();
-            UpdateDefaultFields();
-            UpdateDisplayPanelFields();
-            UpdateDisplayPanelData(RefreshSlides: true);
+            Gf.Show.ListLoading = true;
+            try
+            {
+                SetMainDefaultBackScreen();
+                SetWorshipPraiseListColWidth();
+                UpdateDefaultFields();
+                UpdateDisplayPanelFields();
+                UpdateDisplayPanelData(RefreshSlides: true);
+            }
+            finally
+            {
+                Gf.Show.ListLoading = false;
+            }
             if (WorshipListItems.Items.Count > 0 && Gf.PreviewItem.Source == ItemSource.WorshipList)
             {
                 WorshipListItems.Items[0].Selected = true;
@@ -2414,8 +2422,17 @@ public partial class FrmMain : Form
             {
                 if (Gf.Show.Running)
                 {
-                    MainPptFor(InItem).ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, OfficeLibKeys.None, InItem.CurSlide);
-                    Gf.ReportPowerpointNavigation(MainPPT, InItem);
+                    PowerPoint show = MainPptFor(InItem);
+                    if (Gf.Show.ListLoading)
+                    {
+                        show.RefreshRunShowState();
+                        Gf.ReportPowerpointShowEnded(show, InItem);
+                    }
+                    else
+                    {
+                        show.ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, OfficeLibKeys.None, InItem.CurSlide);
+                        Gf.ReportPowerpointNavigation(show, InItem);
+                    }
                     ShowDualMonitorPP_Preview(InItem);
                     if (InItem.CurSlide < 1)
                     {

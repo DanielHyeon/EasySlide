@@ -82,6 +82,10 @@ internal sealed class LiveShowState
 	// Set by the show window after it showed an item change: the main window takes the focus back (dual monitor).
 	public bool SongChangeShown;
 
+	// Another list is being loaded: a deck's show that runs is not told to go to the slide it is on, which would end its video or
+	// transition (a137).
+	public bool ListLoading;
+
 	// "Restart current item": asked (RestartCurrentItem) and carried out once (RestartItemActioned).
 	public bool RestartCurrentItem;
 	public bool RestartItemActioned;

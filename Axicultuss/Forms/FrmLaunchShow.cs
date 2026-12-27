@@ -579,8 +579,16 @@ namespace Axicultus;
 				// is an earlier item's.
 				if (Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.None)
 				{
-					Gf.LivePP.ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, (OfficeLibKeys)Keys.None, InItem.CurSlide);
-					Gf.ReportPowerpointNavigation(Gf.LivePP, InItem);
+					if (Gf.Show.ListLoading)
+					{
+						Gf.LivePP.RefreshRunShowState();
+						Gf.ReportPowerpointShowEnded(Gf.LivePP, InItem);
+					}
+					else
+					{
+						Gf.LivePP.ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, (OfficeLibKeys)Keys.None, InItem.CurSlide);
+						Gf.ReportPowerpointNavigation(Gf.LivePP, InItem);
+					}
 					if (Gf.LivePowerPointEnded)
 					{
 						PaintEndedPowerPointItem();
