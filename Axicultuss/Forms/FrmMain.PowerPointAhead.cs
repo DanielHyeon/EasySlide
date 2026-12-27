@@ -32,12 +32,16 @@ public partial class FrmMain
     // a135: the running show's PowerPoint files are opened one a tick, so a key or a click waits for one file at most.
     // A timer's message comes only when nothing else waits for this thread.
     private readonly System.Windows.Forms.Timer _showFilesTimer = new() { Interval = 100 };
+    private long _showFileOpenedAt;
 
     // Not before the show window stands and its item is drawn. An alert's text goes on (a file takes less than a step of
     // it). While PowerPoint does not answer nothing is asked here: the item that is sent next asks (RunPowerpointSong),
     // and the rest follows when it answered.
     private void OpenShowFile()
     {
+        // COM puts the ticks that come during a call back into the queue, all at once: only a tick of its own time counts, so
+        // what the global keys posted in the meantime goes before the next file.
+        if (Environment.TickCount64 - _showFileOpenedAt < 20) return;
         if (gfFileHelpers.HasPowerpointFilesToOpen && !MainFormClosing && Gf.Show.Running
             && LiveShow is { Visible: true, StartInitCompleted: true, TransitionPending: false }
             && PowerPointCallLimit.Current == null && !PowerPointGate.NotResponding && !IdleWork.InputWaiting())
@@ -46,6 +50,7 @@ public partial class FrmMain
             // The show was ended while PowerPoint was opening the file (a message sent to the app gets in between): its end
             // did not see this copy.
             if (!Gf.Show.Running) Gf.ClearUpPowerpointWindows();
+            _showFileOpenedAt = Environment.TickCount64;
         }
     }
 
