@@ -36,6 +36,13 @@ Base: branch `fix/a135-go-live-opens-decks-without-window` at dc2b6653. App: Axi
 - [x] 5.3 Unit tests of the item loaded again; the mutants of review 2 (M3, M4, M5) are caught.
 - [x] 5.4 A list change does not ask PowerPoint to go to the slide it is on. Black, Clear, the reference alert, the display keys, the camera and Go Live: not touched.
 
+## 6 Round 4: whose list (review 3, the user's decision)
+
+- [x] 6.1 The show stops only when the live item's own list is emptied (decision (b) of the user).
+- [x] 6.2 The list the live item was sent from is remembered: a copied list is another list.
+- [x] 6.3 A file, clip or list file put in at or before the live row moves the live row's number.
+- [x] 6.4 Unit tests: the request flag ends with the load; the step by row number; the mark that comes back.
+
 ## State
 
 Harness: `a134` phase with `A134_CASE=decks=6,change=1,listkeys=1` (`tools/AxicultussHarness/A137ListKeysPhase.cs`), two screens, isolated copy.
@@ -160,3 +167,52 @@ All read on the audience's screen; the case is 14 PASS / 20 FAIL on the old code
 **Checks.** One run each on this head, Release: `listkeys=1` 25/0, `listkeys=2` 53/0, `listkeys=3` 34/0 (twice), `change=1` 4/0, `ahead=1` 8/0, `showkeys` 13/0, `chordswitch` 15/0, `editeddeck` 41/0, `liveview` 99/0. No run said that real data changed. Unit tests of the touched classes 71 passed, 1 skipped (Release and Debug). Builds of the three projects in Debug and Release: 0 errors. `listkeys=2` and `listkeys=3` end with exit 17 for the PowerPoint left behind (round 2, Known).
 
 **Not checked.** A single-monitor show in a run (its branch of `LoadItemToLive` by code); a real drag; the drop, praise book, song list and Bible passage ways in a run (by code: the same method); a real service list.
+
+## State, round 4
+
+Harness: `A134_CASE=decks=6,change=1,listkeys=4` (`A137ListEdited`, its `Lists`), as for round 3. "Old" is round 3's product (`3dfa6e80`) with this harness. 25 PASS / 36 FAIL on the old code, 61/0 with the fix.
+
+**What names a list (6.2).** The list's name, `Gf.OpenLists.WorshipList`. Every worship list is one file `<name>.json` in one fixed folder (`Gf.Paths.WorshipDir`), so a name cannot be there twice. The full path would hold the same and nothing more. There is no unsaved list: a new list is a file before it is opened. "Save as" in the list manager writes another file and does not open it, so the open list stays the same list. A rename moves the file: the list manager then changes the remembered name too (one line). Nothing is saved in a list or settings file.
+- Set in one place, at the send: `FrmMain.SetOutputRow` (row, source, list), called by the two ways to send, `CopyPreviewToOutput` and `LoadWorshipListItemToOutput`.
+- Read in one place: `Gf.IsFromOpenList`, which `Gf.IsRowOfOpenList` asks first. The three users of the helper are as in round 3.
+- A list that is deleted and made or restored again under its name counts as the same list; the id of the row is still compared.
+
+**Emptied lists (6.1).** `UpdateOutputCurItemNo` with no rows: the show stops only when `IsFromOpenList(OutputItem)`.
+
+| Way a list becomes empty while something is live | Before | Now |
+|---|---|---|
+| Remove (button, Delete key), one row or several at once: the live item's own list | the show stops | the same (measured: all at once; one by one) |
+| The same, another list | the show stops | goes on, the keys work (measured) |
+| The same, a copy of the live item's list | the show stops | goes on (measured) |
+| The same, the live item is not from the list: song list, Bible, files, praise book | the show stops | goes on (measured: song list, praise book; the others by code: the same number 0) |
+| "Clear list" in the menu (moves the file to the trash), any list | goes on | the same (measured with the menu's own steps; the menu asks first) |
+| A new list, an empty list file opened, a list deleted in the manager and another opened | goes on | the same (by code; review 3 measured the empty list) |
+| A picture dropped on a list that is empty already (sets its background) | the show stops, any list | stops only for the live item's own list (by code) |
+
+There is no "cut" and no "paste" in the list, and a drag of rows cannot empty it. In an emptied other list "next item" does nothing; after a row is put in it goes to row 1.
+
+**A praise book item, found on the way.** It carries its row in the BOOK as its number, and the app took that for a row of the worship list: worship row n got the live mark, and removing row n sent its neighbour (measured, old: the song of row 4 of the book was replaced by a deck). It is now never a row of a worship list and no worship row is marked for it. "Next item" after it goes on at row n + 1 as before, or at row 1 after an edit of the list.
+
+**Its own list cleared by the menu and filled again.** The old start row marked a row that was not live; two moves and a removal sent another item (measured, old). Now no row is marked.
+
+**A copied list (review 3, finding 1).** Old: the deck's row 5 removed in the copy sends its neighbour at once; a one-row copy emptied stops the show. Now the deck stays and the keys work.
+
+**Its own list opened again (finding 3).** The live item is still in its row: the mark comes back at the next edit (measured). The file was changed meanwhile and the item is in another row: no row is marked, the number stays the old one, the deck and its keys stay, removing the live item's real row sends nothing, "next item" goes to row 1 (measured; written in the spec). The same after an edit that itself moves the row, when that is the first edit after the list was opened again. A row put in before it there is such an edit.
+
+**Files put in before the live row (6.3, finding 2).** `AddExternalFileToWorshipList` calls `UpdateOutputCurItemNo` after the save, as the song and Bible ways do; also for the rows of a list file. It covers files, clips, info screens, the add button, the file dialog and the drop.
+
+| Deck of row 5 live, its own list open | Old | Now |
+|---|---|---|
+| A deck or a clip put in at row 1, "next item" | the live deck again from its first slide | row 7, the item after it |
+| The same, "previous item" | row 4, one too far | row 5, the item before it |
+| A list file of two rows put in at row 1 | "next item": row 6, "previous item": row 4 | row 8, row 6 |
+| One file put in at the live row and removed again | the live deck jumps from slide 4 to slide 1 | nothing changes |
+| Two files put in at the live row, the first removed | the second file goes out at once | nothing changes |
+
+**Unit tests (6.4).** `LiveItemOfAnotherListTests` has 22 now. Mutants, each fails: the name not compared (4 tests), an empty list always stops (3), the list set for a praise book item too (1), never set (2), the start row not cleared (1), the start row not restored (1), `ListLoading` never cleared (1), `Remote_SlideChanged` by row number (1), and round 3's six. `listkeys=2` also asks that a request made after a list change is sent. The call after a file is put in and the rename have no unit test: the first has the harness case, the rename opens a dialog and is by code only.
+
+**Known (finding 4 added).** These still ask PowerPoint for the slide it is on, which ends a running video or transition: Black, Clear, the reference alert, the display keys, the session template, the default colour, the panel button, the panel font, camera off, Go Live.
+
+**Checks.** One run each on this product, Release: `listkeys=1` 25/0, `listkeys=2` 54/0 (one line more), `listkeys=3` 34/0, `listkeys=4` 61/0, `change=1` 4/0, `ahead=1` 8/0, `showkeys` 13/0, `chordswitch` 15/0, `editeddeck` 41/0, `liveview` 99/0. The 24 same-list readings of round 3 are equal to those of `b8b49532`, all 24; so are the three of the own list emptied, against `3dfa6e80`. No run said that real data changed. `listkeys=2`, `3` and `4` end with exit 17 for the PowerPoint left behind (round 2, Known). Unit tests of the touched classes 82 passed, 1 skipped (Release and Debug). Builds of the three projects in Debug and Release: 0 errors.
+
+**Not checked.** The rename in a run; a picture dropped on an empty list; a single-monitor show; a real drag; a real service list; together with a136 (the reviewer does it).
