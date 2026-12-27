@@ -31,7 +31,7 @@ internal static partial class Program
     // 1 red; 2 a video of 6 s that plays by itself; 3 green (or white: the edited deck); 4 cyan with a wipe of 2 s;
     // 5 three clicks (red, green, white over black); 6 yellow; 7 blue; 8 to 12 as 2 (PowerPoint plays such a video only at the
     // first visit of its slide, so each check has its own); 13 to 18 as 2 and 6 in turn; 19 red.
-    private static void A136MakeDeck(string path, string clip, int third = 0x00FF00)
+    private static void A136MakeDeck(string path, string clip, int third = 0x00FF00, bool loop = false)
     {
         File.Copy(Path.Combine(AppContext.BaseDirectory, "..\\..\\..\\..\\AxicultusHarness\\Media\\a128 h264.mp4"), clip, true);
         using var documents = Gf.LivePP.prePowerPointApp.Presentations;
@@ -50,6 +50,7 @@ internal static partial class Program
         {
             var film = Add(0x000000);
             var video = film.Shapes.AddMediaObject2(clip, MsoTriState.msoFalse, MsoTriState.msoTrue, 0, 0, width, height);
+            if (loop) video.AnimationSettings.PlaySettings.LoopUntilStopped = MsoTriState.msoTrue;
             film.TimeLine.MainSequence.AddEffect(video, MsoAnimEffect.msoAnimEffectMediaPlay, MsoAnimateByLevel.msoAnimateLevelNone, MsoAnimTriggerType.msoAnimTriggerAfterPrevious);
         }
         Film();
@@ -178,6 +179,8 @@ internal static partial class Program
                 begun = Stopwatch.GetTimestamp();
                 Next();
                 long second = (long)Stopwatch.GetElapsedTime(begun).TotalMilliseconds;
+                // (the gate refuses a step with an error: the last slide alone does not tell that)
+                string error = Gf.MainFormPPT.LastNavigationError?.Message ?? "none";
                 await Settle(500);
                 string soon = $"{A136Where()}, not responding {OfficeLib.PowerPointGate.NotResponding}";
                 await Settle(3000);
@@ -191,7 +194,7 @@ internal static partial class Program
                 InPowerPoint(view => view.Next());
                 await Settle(3500);
                 int? alone = Gf.LivePP.ReadRunSlideNumber();
-                A136Check(agree && shown == alone, $"the next step {wait} ms after a step with a transition does as in PowerPoint alone (slide {alone}): handlers {first} and {second} ms; 0.5 s later {soon}; at the end {end}");
+                A136Check(error == "none" && agree && shown == alone, $"the next step {wait} ms after a step with a transition is taken (error {error}) and does as in PowerPoint alone (slide {alone}): handlers {first} and {second} ms; 0.5 s later {soon}; at the end {end}");
             }
 
             Step("a136 step on from a playing video");
@@ -246,7 +249,8 @@ internal static partial class Program
             }
             handlers.Sort(); screens.Sort();
             A136Note($"STEP TIME of 20 steps, min/median/max: the handler {handlers[0]:0.0}/{handlers[10]:0.0}/{handlers[^1]:0.0} ms, the new slide on the screen {screens[0]}/{screens[10]}/{screens[^1]} ms");
-            A136Check(screens[0] >= 0 && await A136At(A136Yellow), "20 steps there and back: " + A136Where());
+            // (the limits are about twice what the base and the fix take)
+            A136Check(screens[0] >= 0 && handlers[10] < 150 && screens[10] < 80 && await A136At(A136Yellow), $"20 steps there and back, medians {handlers[10]:0} ms (under 150) and {screens[10]} ms (under 80): {A136Where()}");
 
             Step("a136 end of the show");
             Jump(A136Last);
@@ -257,7 +261,9 @@ internal static partial class Program
                 seen = await A135See(1500, none, () => form.MoveToSlide(Gf.OutputItem, key));
                 ends.Add($"{key}: {seen[^1].Left}, {A136Where()}, ended {Gf.LivePowerPointEnded}");
             }
-            A136Note("END " + string.Join("; ", ends));
+            int before = A136Last - 1;
+            string[] wanted = [$"NextOne: red, show slide {A136Last}, app slide {A136Last}/{A136Last}, ended False", $"SpaceOne: dark, show slide none, app slide {A136Last}/{A136Last}, ended False", $"Refresh: red, show slide {A136Last}, app slide {A136Last}/{A136Last}, ended False", $"PrevOne: yellow, show slide {before}, app slide {before}/{before}, ended False"];
+            A136Check(ends.SequenceEqual(wanted), "the end of the show, as on the base: " + string.Join("; ", ends));
 
             Step("a136 black");
             foreach (var (name, slideNo, turn) in new (string, int, Action<bool>)[] { ("Black", A136Films + 2, on => form.LiveBlack(on)), ("Clear", A136Films + 3, on => Call(form, "LiveClear", on)) })
@@ -278,13 +284,15 @@ internal static partial class Program
             var alert = await A135See(3000, none, form.QueryShowActive);
             form.QueryShowActive();
             A136Note($"REFERENCE ALERT 1.5 s into the video: {A135Told(alert)}; {A136Where()}");
-            Jump(A136Green);
-            await Settle(1000);
-            form.LiveBlack(true);
-            await Settle(700);
-            form.LiveBlack(false);
-            seen = await A135See(1000, none, () => { });
-            A136Check(seen[^1] is (_, "green", "green") && await A136At(A136Green), $"Black and back on slide 3: {A135Told(seen)}; {A136Where()}");
+            foreach (var (name, turn) in new (string, Action<bool>)[] { ("Black", on => form.LiveBlack(on)), ("Clear", on => Call(form, "LiveClear", on)) })
+            {
+                Jump(A136Green);
+                await Settle(1000);
+                seen = await A135See(700, none, () => turn(true));
+                string during = A135Told(seen);
+                seen = await A135See(1000, none, () => turn(false));
+                A136Check(seen[^1] is (_, "green", "green") && await A136At(A136Green), $"{name} and back on slide 3: {during}; off again: {A135Told(seen)}; {A136Where()}");
+            }
 
             Step("a136 another row");
             await A134Select(form, 0);
