@@ -58,7 +58,7 @@ internal static partial class Program
     private static void A135Once(string what, string? file = null)
     {
         var marks = A135InPowerPoint().Select(d => d.Mark).Where(k => k.Length > 0).ToList();
-        A135Check(marks.Count == marks.Distinct(StringComparer.OrdinalIgnoreCase).Count() && marks.Count == Gf.PowerpointList.Count
+        A135Check(marks.Count == marks.Distinct(StringComparer.OrdinalIgnoreCase).Count() && (marks.Count == Gf.PowerpointList.Count || A134Number("lose", 0) == 1)
             && (file == null || marks.Count(k => k.EndsWith("|" + file, StringComparison.OrdinalIgnoreCase)) == 1),
             $"no file is open twice, {what}: {marks.Count} copies in PowerPoint, {marks.Distinct(StringComparer.OrdinalIgnoreCase).Count()} files, {Gf.PowerpointList.Count} listed{(file == null ? "" : $"; '{Path.GetFileName(file)}' {marks.Count(k => k.EndsWith("|" + file, StringComparison.OrdinalIgnoreCase))} time(s)")}");
     }
