@@ -46,6 +46,10 @@ internal sealed class LiveShowState
 	// The worship list item the output shows (1-based; 0 before the first item or for an item from elsewhere).
 	public int StartPresAt;
 
+	// The worship list the output item was sent from ("" for an item from elsewhere): the row number is a row of that list only (a137).
+	// The name is enough: every list is a file of one folder, and saving under another name does not open the new list.
+	public string OutputList = "";
+
 	// The congregation screen is blacked out, or cleared to its background, by the operator.
 	public bool Black;
 	public bool Clear;

@@ -2785,7 +2785,8 @@ public partial class FrmMain : Form
     {
         if (ResetWorshipShowIcons())
         {
-            if (Gf.OutputItem.CurItemNo > 0)
+            // (a praise book item has a number too: its row in the book)
+            if (Gf.OutputItem.CurItemNo > 0 && Gf.OutputItem.Source == ItemSource.WorshipList)
             {
                 try
                 {
@@ -2872,10 +2873,8 @@ public partial class FrmMain : Form
         if (Gf.Show.Running && !MaySendPreview()) return false;
         Gf.OutputItem.InMainItemText = Gf.PreviewItem.InMainItemText;
         Gf.OutputItem.InSubItemItem1Text = Gf.PreviewItem.InSubItemItem1Text;
-        Gf.OutputItem.Source = Gf.PreviewItem.Source;
-        Gf.OutputItem.CurItemNo = Gf.PreviewItem.CurItemNo;
+        SetOutputRow(Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source);
         Gf.OutputItem.ListEntryText = Gf.PreviewItem.ListEntryText;
-        Gf.Show.StartPresAt = ((Gf.OutputItem.CurItemNo > 0) ? Gf.OutputItem.CurItemNo : Gf.Show.StartPresAt);
         Gf.OutputItem.OutputStyleScreen = true;
         if (Gf.Show.Running)
         {

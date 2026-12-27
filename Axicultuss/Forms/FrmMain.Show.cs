@@ -151,6 +151,13 @@ public partial class FrmMain
     {
         if (WorshipListItems.Items.Count == 0)
         {
+            if (Gf.Show.Running && !Gf.IsFromOpenList(Gf.OutputItem))
+            {
+                // Another list than the live item's was emptied, or the item is not from a list: the show goes on (a137).
+                Gf.Show.StartPresAt = 0;
+                ValidateWorshipListItems(ShowErrorMessage: false);
+                return;
+            }
             if (Gf.Show.Running)
             {
                 GoLive(InStatus: false);
@@ -191,6 +198,8 @@ public partial class FrmMain
                 // item alone (the next slide key sent that list's row 1); its own list, opened again, gets its mark back (a137).
                 if (!OutputIsRowOfOpenList())
                 {
+                    // (its own list, cleared by the menu and filled again: the old number would mark a row that is not live)
+                    Gf.Show.StartPresAt = 0;
                     break;
                 }
                 if (Gf.Show.StartPresAt == 0)
@@ -966,6 +975,14 @@ public partial class FrmMain
         return LoadWorshipListItemToOutput(Selecteditem, SlideNo, NotifyLiveShow: true);
     }
 
+    // The row the output item is sent from, and its list (0 and "" for an item from elsewhere; StartPresAt then keeps the last row).
+    private static void SetOutputRow(int row, ItemSource source)
+    {
+        (Gf.OutputItem.CurItemNo, Gf.OutputItem.Source) = (row, source);
+        Gf.Show.OutputList = source == ItemSource.WorshipList ? Gf.OpenLists.WorshipList : "";
+        if (row > 0) Gf.Show.StartPresAt = row;
+    }
+
     public bool LoadWorshipListItemToOutput(int Selecteditem, int SlideNo, bool NotifyLiveShow)
     {
         if (WorshipListItems.Items.Count == 0)
@@ -984,9 +1001,7 @@ public partial class FrmMain
         string idString = WorshipListItems.Items[Selecteditem].SubItems[1].Text;
         string formatData = WorshipListItems.Items[Selecteditem].SubItems[2].Text;
         string InTitle = WorshipListItems.Items[Selecteditem].SubItems[0].Text;
-        Gf.OutputItem.CurItemNo = Selecteditem + 1;
-        Gf.Show.StartPresAt = Gf.OutputItem.CurItemNo;
-        Gf.OutputItem.Source = ItemSource.WorshipList;
+        SetOutputRow(Selecteditem + 1, ItemSource.WorshipList);
         Gf.OutputItem.ListEntryText = gfFileHelpers.EntryText(WorshipListItems.Items[Selecteditem]);
         Gf.OutputItem.OutputStyleScreen = true;
         LoadItem(Gf.OutputItem, idString, formatData, SlideNo, ref InTitle, ScrollToCaret: true);
