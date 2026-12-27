@@ -16,11 +16,11 @@ Axicultuss는 SHALL 운영자가 Live를 누르면 목록의 다른 PowerPoint �
 - **THEN** 그 줄의 파일만 먼저 열리고 슬라이드 쇼가 시작된다
 - **AND** 첫 슬라이드가 보일 때까지의 시간은 고치기 전보다 길지 않다
 
-#### Scenario: No file is opened ahead while a PowerPoint row is live
+#### Scenario: PowerPoint 줄이 송출 중이면 다른 파일을 미리 열지 않는다
 
-- **WHEN** a PowerPoint row is live, also under Black, Clear or Hide, and other files of the list are not open yet
-- **THEN** none of them is opened until its own row is sent, so a slow file takes no slide press of the live deck
-- **AND** when a row that is no PowerPoint row goes live, the files that are left are opened one at a time
+- **WHEN** PowerPoint 줄이 송출 중이고(Black, Clear, Hide 상태도 포함한다) 목록의 다른 파일이 아직 열리지 않았다
+- **THEN** 그 파일들은 저마다 자기 줄을 보낼 때까지 하나도 열리지 않으므로, 여는 데 오래 걸리는 파일이 송출 중인 덱의 슬라이드 넘김 입력을 빼앗지 않는다
+- **AND** PowerPoint 줄이 아닌 줄이 송출되면 남은 파일이 한 개씩 열린다
 
 #### Scenario: 아직 열리지 않은 PowerPoint 줄을 보낸다
 

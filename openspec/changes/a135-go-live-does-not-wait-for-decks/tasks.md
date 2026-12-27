@@ -99,7 +99,7 @@ These times are of the state before the review; the judged cases were run again 
 
 **Alert and video during the opening.** A scrolling alert: longest gap between two pictures 188 ms, 162 ms with all files open before (its step is 150 ms). So nothing is held back for it. A video in the live slide: nothing is opened then.
 
-**C1.** `PowerPointShowFilesTests` (8 tests, 11 since round 3), `CancelledShowCopyTests` (6 tests, 7 since round 3) and MediaKeyTests, OnAirTests, LivePowerPointReloadTests, PowerPointSlideBufferTests, ReferenceAlertTimeTests, AlertStateTests, ImageRenderingTests, LicenceWiringTests, LicenceRefusalTests, MonitorPresentationTests, LiveViewTests: 291 passed, 1 skipped in round 2; in round 3 only the first two classes were run: 18 passed. Each test of the queue was seen failing with its product line taken out, but for two: the row whose file is open, and a sent row that takes its own file off the queue. Axicultuss, Axicultus and Axicultuss.Tests: Debug and Release 0 errors. The whole suite was not run.
+**C1.** `PowerPointShowFilesTests` (8 tests, 11 since round 3), `CancelledShowCopyTests` (6 tests, 7 since round 3) and MediaKeyTests, OnAirTests, LivePowerPointReloadTests, PowerPointSlideBufferTests, ReferenceAlertTimeTests, AlertStateTests, ImageRenderingTests, LicenceWiringTests, LicenceRefusalTests, MonitorPresentationTests, LiveViewTests: 291 passed, 1 skipped in round 2; in round 3 only the first two classes were run: 18 passed. Each test of the queue was seen failing with its product line taken out, but for two: the row whose file is open, and a sent row that takes its own file off the queue. The tests cover the methods `AskAtOnce` and `LeaveForItsRow`, not that the app calls them (see "Second review", 9). Axicultuss, Axicultus and Axicultuss.Tests: Debug and Release 0 errors. The whole suite was not run.
 
 **C2.** Base against new: `editeddeck` 41/41 PASS, `onair` 5/5, `showkeys` 13/13, `liveview` 99/99, no FAIL. One line changed: the list of PowerPoint's visible windows in `editeddeck` no longer has editing windows (the aim of the change). `slidesahead` fails on both, because the harness window was not the active one while the PC was in use: it says nothing about this change.
 
@@ -116,9 +116,9 @@ These times are of the state before the review; the judged cases were run again 
 **Second review.**
 
 8. **A show started within 2 s of PowerPoint coming back opened no file ahead.** The gate asks PowerPoint once in 2 s, and the stop of the last show had just asked. The start of a show now asks at once. Harness (`restart=300`): 0 of 11 files open after 15 s before, 11 of 11 after.
-9. **Tests added,** each seen failing with its line taken out: the notice when the last file takes too long, the question at the show's start, the process look (that the name looked for is the WPF app's is by code and harness).
+9. **Tests added,** each seen failing with its line taken out: the notice when the last file takes too long, the question at the show's start, the process look (that the name looked for is the WPF app's is by code and harness). The lines taken out were lines inside the methods. The tests do not cover that the app calls them: the call of `AskAtOnce` in `Start_Presentation` (`FrmMain.Show.cs`) is seen only by the harness case `restart=300`, the call of `LeaveForItsRow` in `OpenNextPowerpointFile` (`gfFileHelpers.cs`) by nothing.
 
-**Without a check:** a file that takes too long as the last of the list in the app itself (unit test only), the single-monitor start (C4).
+**Without a check:** the call of `LeaveForItsRow` in the app; a file that takes too long as the last of the list in the app itself (unit test only), the single-monitor start (C4).
 
 ## Round 3: nothing is opened ahead while a deck is live (2026-12-27)
 
@@ -149,11 +149,29 @@ Go Live again with 11 decks (song: 4 a side; deck row: 12 for rounds 2 and 3, 4 
 
 On a deck row round 3 is behind round 2 by about 40 ms in the median (8, 37 and 47 ms in the three pairs of runs). The cause was not looked for.
 
+## Round 4: the notice of a broken file names it when its row is sent (2026-12-27)
+
+Review 3 said merge, with two LOW findings: this notice, and the sentences about the tests above.
+
+The row of a broken deck sent with another deck live was told with "could not be started: Cannot find opened Presentation: 1, C:\...\wor…". The status bar cuts a notice to its width, and there the long path comes before the file's name. That rule stays. The notice that names the file came only after the last file of the list was tried.
+
+Now the file of a row that is sent is told at once with the existing text that names the file. In that show it is not told again: not by the notice for the whole list, not by the notice that the item did not start, not when the row is sent again. Files that fail while the app is idle still get one notice for the whole list. When the row of such a file is sent later, the notice names it, where before the cut-off one came. When the sent file is the last one of the list and others had failed before it, one notice gives the number and the name of the sent file, because the bar shows the newest notice only. A PowerPoint that does not answer is still no failure of the file.
+
+Unit tests: two new ones and one line more in an older one, 20 passed in the two classes. Five product lines changed or taken out one at a time: each fails a test. That the notice "could not be started" stays away is seen by the harness only. Builds of Axicultuss, Axicultuss.Tests and Axicultus, Debug and Release: 0 errors.
+
+Harness, Release (`decks=6,row=deck,bad=1` and `decks=11,row=song,bad=1`), no FAIL:
+
+| | Before | Now |
+|---|---|---|
+| The row of the broken file is sent, a deck was live | `오류(1): PowerPoint 항목을 시작하지 못했습니다: Cannot find opened Presentation: 1, C:\Users\…\iso\wor…` after 206 ms | `오류(1): 송출할 PowerPoint 파일을 열지 못했습니다: a134 deck 02.pptx` after 208 ms |
+| Sent again; then the next deck; then a song, all other files opened | sent again: `오류(2)`, cut off; the notice that names the file comes at the end | no new notice, the count stays 1 |
+| It failed while a song was live, and its row is sent later | `오류(1)` with its name; at the sending the cut-off one (by code) | `오류(1)` with its name; at the sending `오류(2)` with its name |
+
 **Known, and not changed**
 
 - **A file that needs more than 3 s to open** (a slow network or PC). Measured with PowerPoint standing still for 4.5 s in such a file with a song live: the operator window stands still for 3.4 s. Then "PowerPoint is not responding" appears. The file itself opens when its row is sent. PowerPoint's first, late copy is closed, so the file is opened twice, one after the other. The other files stay unopened too, until a PowerPoint row was sent and then a row that is none. A deck sent while PowerPoint still did not answer (one run, its file was open already) did not start; sent again about 3 s later it was shown within 1.3 s.
 - **A service that goes from deck to deck opens nothing ahead.** Each deck opens when it is sent, so the audience waits for it: see the table; for a slow file as long as it takes, up to the 30 s of a sent row. On the base this time was spent before the show.
-- **A file that cannot be opened is told later than on the base,** which told it before the show. With a song live: after the last file was tried (about 2 s after Go Live). In a list of decks only: when its own row is sent (206 ms: "could not start the PowerPoint item"). The notice that names the file comes when no other file is left to try: after a row that is no deck went live, or at once when the broken file is the last one not opened yet. When the show ends before, it does not come.
+- **A file that cannot be opened is told later than on the base,** which told it before the show. With a song live: after the last file was tried (about 2 s after Go Live). In a list of decks only: when its own row is sent, with its name (see "Round 4"). When its row is not sent, no notice comes in such a list.
 - **PowerPoint is not running at Go Live:** it is started after the show window is up. The operator window stood still three times, 0.7 s at most, and all 11 files were open after 2.2 s. The start has the usual limits (30 s; 60 s when PowerPoint must be started), not the 3 s.
 - **An own copy that stays because it cannot be told whose it is.** A reload of a changed live deck that is given up in its middle (`PowerPoint.LiveReload.cs`, the same on the base) leaves an untitled copy without a mark, and does not remember it. Alone it is never closed. Together with an opening that was given up there are then two such copies for one remembered, and neither is closed. PowerPoint stays until it ends by itself. By code, not seen.
 - **A third program** (not Axicultus) that has an untitled copy without a window open in the same PowerPoint: it could be closed, but only when fewer of our own copies are left than openings were given up. With both there, nothing is closed.
@@ -162,3 +180,11 @@ On a deck row round 3 is behind round 2 by about 40 ms in the median (8, 37 and 
 - After a run in which a video was played by the app's command, or in which a call to PowerPoint was given up in the middle, a PowerPoint without a window stays and ends by itself 6 to 12 minutes after the app is closed (measured: 363, 371 and 709 s). PowerPoint has nothing open then: the harness looked. So it is a reference left by the call that was given up, not a deck. For the video it is the same on the base. After a given-up call the base leaves a PowerPoint with a window instead.
 - A step to the next slide ends an automatic video or a transition almost at once (the show window asks for the same slide again). The same on the base.
 - After PowerPoint did not answer, the rest of the files wait until PowerPoint is asked again: by the next PowerPoint row, at once when one is live, or by the next show start; and then until a row that is no PowerPoint row is live.
+- **A song sent while the app holds PowerPoint for "not responding"** leaves the rest of the files unopened, also when PowerPoint is well again (1 of 6 open after 8 s), until a deck or the next song is sent.
+- **PowerPoint that answers at the show's start and stands still at once after it** makes the step that attaches to it wait up to 30 s, not 3 s (forced: Go Live on a deck 30.2 s; Go Live on a song 171 ms, then the operator window stood still for 30.0 s). By code the base waits the same 30 s, before the show window.
+- **Another list chosen while a deck is live:** the "next slide" key does nothing until a row is sent again. The same on the base. It goes into a change of its own, a137.
+- **The unit test of `AskAtOnce`** asks whatever PowerPoint runs on the PC, so its result can depend on the machine.
+
+## Follow-up, outside this change
+
+- A check that finds broken decks before they are sent, for example while nothing is live. In a list of decks only, a broken file is told when its row is sent. Noted on the user's word of 2026-12-27; no work is ordered.
