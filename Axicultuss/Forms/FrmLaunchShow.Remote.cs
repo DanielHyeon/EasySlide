@@ -55,7 +55,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				LoadWorshipListItemToLive(Gf.OutputScreen.Dual ? Gf.OutputItem.CurItemNo : Gf.LiveItem.CurItemNo, Gf.OutputItem.CurSlide, Gf.Show.LastItemTransition, ReLoadIfCaptureDevice);
+				LoadItemToLive(Gf.OutputScreen.Dual ? Gf.OutputItem : Gf.LiveItem, Gf.OutputItem.CurSlide, Gf.Show.LastItemTransition, ReLoadIfCaptureDevice);
 			}
 			Gf.Show.SongChangeShown = true;
 		}
@@ -77,7 +77,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				LoadWorshipListItemToLive(Gf.OutputItem.CurItemNo, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored);
+				LoadItemToLive(Gf.OutputItem, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored, ReLoadIfCaptureDevice: false);
 			}
 		}
 

@@ -933,6 +933,10 @@ public partial class FrmMain
         if (!Licence.Allows(LicenceAction.EditLists)) return false;
         WriteDebugLog($"RemoveWorshipListSong() called - Current count: {WorshipListItems.Items.Count}");
         bool removedOutputItem = false;
+        // Another list than the live item's can be open: its row of the live item's number is another item (a137). A marked row
+        // is the live item's own, a gap item's too.
+        bool outputRowIsHere = !Gf.Show.Running || OutputIsRowOfOpenList()
+            || WorshipListItems.Items.Cast<ListViewItem>().Any(row => row.SubItems[6].Text == "O");
         int lastRemovedIndex = -1;
         if (WorshipListItems.Items.Count == 0)
         {
@@ -956,7 +960,7 @@ public partial class FrmMain
         {
             return true;
         }
-        if (RemovedRowsIncludeOutput(Gf.OutputItem.CurItemNo, removedRows))
+        if (outputRowIsHere && RemovedRowsIncludeOutput(Gf.OutputItem.CurItemNo, removedRows))
         {
             removedOutputItem = true;
         }
@@ -980,7 +984,7 @@ public partial class FrmMain
         }
         ShowStatusBarSummary();
         WorshipListIndexChanged();
-        UpdateOutputCurItemNo();
+        UpdateOutputCurItemNo(removedOutputItem);
         if (removedOutputItem)
         {
             CopyPreviewToOutput();

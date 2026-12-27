@@ -471,6 +471,11 @@ namespace Axicultus;
 			}
 		}
 
+		/// <summary>Whether the list open now still has this item in the item's row (CurItemNo): after another list is chosen that
+		/// row is another item's, or there is none. idOfRow gives the id of a row (1 is the first). (a137)</summary>
+		internal static bool IsRowOfOpenList(SongSettings item, int rows, Func<int, string> idOfRow) =>
+			item.CurItemNo > 0 && item.CurItemNo <= rows && idOfRow(item.CurItemNo) == item.Type + item.ItemID;
+
 		public static void LoadIndividualData(SongSettings InItem, string InIDString, string InFormatString, int StartingSlide)
 		{
 			string InTitle = "";

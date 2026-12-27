@@ -143,7 +143,11 @@ public partial class FrmMain
         else if (WorshipListItems.SelectedItems.Count > 0) WorshipListIndexChanged();
     }
 
-    private void UpdateOutputCurItemNo()
+    // Whether the live row's number still tells the live item in the list open now.
+    private bool OutputIsRowOfOpenList() =>
+        Gf.IsRowOfOpenList(Gf.OutputItem, WorshipListItems.Items.Count, row => WorshipListItems.Items[row - 1].SubItems[1].Text);
+
+    private void UpdateOutputCurItemNo(bool outputRowRemoved = false)
     {
         if (WorshipListItems.Items.Count == 0)
         {
@@ -180,6 +184,19 @@ public partial class FrmMain
             if (Gf.Show.StartPresAt > WorshipListItems.Items.Count)
             {
                 Gf.Show.StartPresAt = WorshipListItems.Items.Count;
+            }
+            if (Gf.Show.Running && Gf.OutputItem.CurItemNo != 0 && !outputRowRemoved)
+            {
+                // No row is marked: the list was loaded after the live item was sent. An edit of another list leaves the live
+                // item alone (the next slide key sent that list's row 1); its own list, opened again, gets its mark back (a137).
+                if (!OutputIsRowOfOpenList())
+                {
+                    break;
+                }
+                if (Gf.Show.StartPresAt == 0)
+                {
+                    Gf.Show.StartPresAt = Gf.OutputItem.CurItemNo;
+                }
             }
             if (Gf.OutputItem.CurItemNo != 0)
             {
