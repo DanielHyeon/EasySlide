@@ -220,7 +220,7 @@ internal static partial class Program
         }
         A135Limit("window", visible, $"the output window with {decks} files in the list, {what}");
         A135Limit("first", A134Case.ContainsKey("send") ? slideShow - posted : slideShow, $"the slide show from the command, {what}");
-        if (decks > 0 && Gf.PowerpointList.Count == decks) A135Once(what, Gf.LiveItem.Type == "P" ? Gf.LiveItem.ItemID[1..] : null);
+        if (decks > 0 && Gf.PowerpointList.Count == decks) A135Once(what, Gf.LiveItem.Type == "P" ? Gf.WorshipSongs[Gf.LiveItem.CurItemNo].IdString[1..] : null);
         if (posted >= 0)
             A134($"SENT {what}: row {A134Number("sendrow", 0)} posted {posted}, taken {begun}, back {sent}, slide show {slideShow}, from the post {slideShow - posted}; live item '{Gf.LiveItem.Title}' {Gf.LiveItem.CurSlide}/{Gf.LiveItem.TotalSlides}");
         A134($"FOREGROUND {what}: {(foreground.Count == 0 ? "the app's own windows only" : string.Join("; ", foreground))}");

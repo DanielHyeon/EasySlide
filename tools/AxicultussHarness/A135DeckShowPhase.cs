@@ -6,7 +6,7 @@
 // hang=1: PowerPoint (this run's own) is suspended hangat=<ms> after the second file is open, and goes on again later; with it
 // stophang=1 the show is stopped while it stands still, stranger=1 another program's copy (untitled, no window, no mark) is open,
 // wpf=1 a process with the WPF app's name runs. shapes=<n>: the second deck has so many hidden shapes that it opens slowly.
-// pause=<ms>: PowerPoint stands still so long in the opening of the third file (hangat=, as above): a slow file.
+// pause=<ms>: PowerPoint stands still so long in the opening of a later file (hangat=, as above): a slow file.
 // change=1: during a song's show a deck is added to the list and sent, then another list with other decks is opened.
 // big=<MB>: the second deck holds a video of that size (with heart=1: how long such a file keeps the window).
 // bad=1: the second deck is no PowerPoint file. alert=1: an alert scrolls from the show's start on; film=1: the first deck starts
@@ -615,10 +615,16 @@ internal static partial class Program
         }
         Volatile.Write(ref stop, true);
         var waits = await beat;
-        string[] told = [.. AppLogSince(log).Split('\n').Where(l => l.Contains("PowerPoint gate", StringComparison.Ordinal) || l.Contains("not opened", StringComparison.Ordinal)).Select(l => l.Trim())];
+        string[] told = [.. AppLogSince(log).Split('\n').Where(l => l.Contains("PowerPoint gate", StringComparison.Ordinal) || l.Contains("not opened", StringComparison.Ordinal)).Where(l => !l.Contains("skipped", StringComparison.Ordinal)).Select(l => l.Trim())];
         A134($"SLOW: Go Live {live} ms; not responding from {known} to {again} ms; longest wait {waits.Max(w => w.Wait)} ms; over 200 ms: {string.Join(", ", waits.Where(w => w.Wait > 200).Select(w => w.Wait + " at " + w.At))}; steps taken {taken}, skipped {skipped}: {string.Join(", ", steps)}");
         A134($"SLOW: {Gf.PowerpointList.Count} of {decks} files open, {OfficeLib.PowerPoint.LeftOpenCount} remembered; {A135Decks()}; told: {string.Join(" | ", told)}");
         A135Check(Gf.Show.Running && told.Count(l => l.Contains("is not responding: ", StringComparison.Ordinal)) <= 1 && waits.Max(w => w.Wait) < 5500, "the show runs, one notice at most, the window stood still for one limit at most");
+        if (told.FirstOrDefault(l => l.Contains("not opened", StringComparison.Ordinal)) is { } line)
+        {
+            // (which file stood still is a matter of milliseconds)
+            int n = int.Parse(line.AsSpan(line.IndexOf("a134 deck ", StringComparison.Ordinal) + 10, 2));
+            (row, slow) = (n + 3, slow[..^7] + $"{n:00}.pptx");
+        }
         Step("a135 slow file sent");
         await A134Select(form, row);
         clock.Restart();
