@@ -12,6 +12,12 @@ PowerPoint 줄을 송출하는 중에 운영자가 운영자 창에서 다른 �
 
 같은 뿌리의 결함이 두 개 더 있다. 라이브 카메라를 끄면 송출 창이 줄 번호로 줄을 다시 읽으므로, 그사이에 다른 목록을 골랐으면 새 목록의 같은 번호 줄이 나온다. 한 모니터 쇼에서 N 키(코드 표시)를 누르면 송출 중인 덱의 슬라이드 수가 1이 된다.
 
+2차 리뷰에서 같은 상황의 오래된 결함을 더 찾았고 하네스로 다시 측정했다.
+
+- 다른 목록을 고른 뒤 그 목록을 편집하면 새 목록의 줄이 회중에게 나간다. 목록을 새로 열면 송출 중인 줄의 표시가 없다. `UpdateOutputCurItemNo`는 표시가 없으면 출력을 1번 줄로 정하므로, 다음 넘김 키가 새 목록의 1번 줄을 보낸다. 새 목록에서 번호가 같은 줄을 지우면 `RemoveWorshipListSong`이 "송출 중인 줄을 지웠다"고 보고 키 없이도 다음 줄을 바로 보낸다.
+- 찬양이나 성경 줄을 송출하는 중에 다른 목록을 고르고 기본 서식 단추를 누르면 송출 창이 줄 번호로 줄을 다시 읽어 새 목록의 줄을 보낸다(`Remote_SongChanged`).
+- 목록을 고르면 앱이 PowerPoint에 "지금 슬라이드로 가라"는 요청을 두 번 한다. 이 요청은 도는 영상이나 전환을 끝낸다.
+
 ## What Changes
 
 1. 운영자 창이 줄을 다시 그릴 때 PowerPoint 줄의 슬라이드 수와 절 표시는 바꾸지 않는다. 그 값은 파일에서 온 것이다.
@@ -19,15 +25,20 @@ PowerPoint 줄을 송출하는 중에 운영자가 운영자 창에서 다른 �
 3. 배경이 바뀌어도(다른 목록, 서식 틀, 배경 그림, 기본 배경색) 송출 창은 송출 중인 덱 위에서 투명한 채로 있다. 쇼가 끝났거나 시작하지 못한 덱의 자리에는 지금처럼 새 배경이 보인다.
 4. 라이브 카메라를 끄면 송출 중이던 줄이 그대로 돌아온다. 그 번호의 줄이 다른 줄로 바뀌어 있을 때만 줄 번호 대신 줄 자신으로 다시 읽는다.
 5. N 키는 송출 중인 덱의 슬라이드 수를 바꾸지 않는다.
+6. 송출 중인 줄이 지금 열린 목록의 줄이 아니면, 목록을 편집해도 출력은 그 줄에 남는다. 판단은 한 곳(`Gf.IsRowOfOpenList`)에서 한다. 송출 중인 줄의 목록을 다시 열고 편집하면 줄 번호와 표시가 돌아온다.
+7. 기본 서식 단추와 슬라이드 번호가 어긋난 넘김도 같은 판단을 쓴다: 그 번호의 줄이 다른 줄이면 송출 중인 줄 자신을 다시 읽는다.
+8. 목록을 고를 때는 도는 쇼에 "지금 슬라이드로 가라"는 요청을 하지 않는다. 쇼가 끝났는지만 묻는다. Black, Clear, 참고 알림, 표시 키, 카메라, Go Live의 요청은 그대로다.
 
 ## 바뀌지 않는 것
 
 - 새 목록의 줄을 보내는 방법은 그대로다.
 - 찬양, 성경, 텍스트, 미디어 줄은 지금처럼 새 목록의 배경과 서식을 받고 다시 잘린다. 찬양과 성경 줄의 넘김 키는 고치기 전에도 들었다.
 - `a135`의 규칙: PowerPoint 줄을 송출하는 중에는 목록의 다른 파일을 미리 열지 않는다. 목록이 바뀌면 대기열을 다시 채운다.
+- 송출 중인 줄의 목록이 열려 있을 때의 편집: 줄 번호가 줄을 따라가고, 송출 중인 줄을 지우면 이웃 줄이 나간다.
+- 다른 목록의 마지막 한 줄까지 지우면 쇼가 멈춘다.
 - Black/Clear, 쇼 종료, 편집한 덱을 다시 읽는 경로, 키 표, WPF 앱 Axicultus.
 
 ## Impact
 
-- 코드: `Axicultuss\Forms\FrmMain.Formats.cs`(`RefreshSlidesFonts`), `FrmLaunchShow.Remote.cs`(`Remote_BackgroundChanged`), `FrmLaunchShow.Media.cs`(`ReloadLiveItem`), `FrmLaunchShow.Keys.cs`(`ToggleShowNotations`).
-- 기준: `a135` 브랜치 `dc2b6653`. `a135`, `a136`이 먼저 `main`에 들어간다. `a136`은 이 파일을 고치지 않는다.
+- 코드: `Axicultuss\Forms\FrmMain.Formats.cs`(`RefreshSlidesFonts`), `FrmLaunchShow.Remote.cs`(`Remote_BackgroundChanged`), `FrmLaunchShow.Media.cs`(`ReloadLiveItem`), `FrmLaunchShow.Keys.cs`(`ToggleShowNotations`), `FrmMain.Show.cs`(`UpdateOutputCurItemNo`), `FrmMain.WorshipList.cs`(`RemoveWorshipListSong`), `FrmMain.Logic.cs`와 `FrmLaunchShow.cs`(`ShowSlide`), `Global\gfUtility.cs`(`IsRowOfOpenList`), `Global\LiveShowState.cs`(`ListLoading`).
+- 기준: `a135` 브랜치 `dc2b6653`. `a135`, `a136`이 먼저 `main`에 들어간다. `a136`도 `FrmMain.Show.cs`, `FrmMain.Logic.cs`, `FrmLaunchShow.cs`를 고치지만 자리가 달라 자동으로 합쳐진다. 겹치는 것은 하네스의 `A134FirstShowPhase.cs`와 `README.md`뿐이다(양쪽을 모두 둔다).
