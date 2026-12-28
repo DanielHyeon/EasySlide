@@ -94,7 +94,7 @@ public sealed class LiveItemOfAnotherListTests
     [Theory]
     [InlineData("Sunday", ItemSource.WorshipList, "", 0, true, "")] // its own list is emptied: the show stops
     [InlineData("another", ItemSource.WorshipList, "", 0, false, "")] // another list is: it goes on
-    [InlineData("Sunday", ItemSource.SongsList, "", 0, false, "")]
+    [InlineData("Sunday", ItemSource.SongsList, "", 3, false, "")] // (and "next item" starts at row 1 of what is put in then)
     [InlineData("Sunday", ItemSource.PraiseBook, "", 0, false, "")] // (its number is its row in the book)
     [InlineData("Sunday", ItemSource.WorshipList, "x,own,x", 0, false, "2")] // its own list opened again: the mark comes back
     [InlineData("another", ItemSource.WorshipList, "x,own,x", 0, false, "")] // a copy of it
@@ -128,6 +128,96 @@ public sealed class LiveItemOfAnotherListTests
             Gf.Show.Running = false;
             (Gf.Show.OutputList, Gf.OpenLists.WorshipList, Gf.Show.StartPresAt, Gf.Show.AdHocItemPresent, Gf.Show.PowerPointShowMayBeUp, Gf.TotalWorshipListItems) = before;
             Gf.OutputItem.Initialise();
+        }
+    });
+
+    /// <summary>A row put in before the live one, or taken away: the show window's number goes with the output's, when both have the same
+    /// item. With two numbers the next slide key loads the live item again.</summary>
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(7, 7)] // the show window has another item: its number stays
+    public void TheShowWindowsRowMovesWithTheOutputs(int live, int wanted) => WithAList("x,x,own,x", (form, list) =>
+    {
+        list.Items[2].SubItems[6].Text = "O";
+        Gf.LiveItem.CurItemNo = live;
+        typeof(FrmMain).GetMethod("UpdateOutputCurItemNo", any)!.Invoke(form, [false]);
+        Assert.Equal((3, 3, wanted), (Gf.Show.StartPresAt, Gf.OutputItem.CurItemNo, Gf.LiveItem.CurItemNo));
+    });
+
+    /// <summary>What is sent tells the start row, but an item from elsewhere keeps the last one.</summary>
+    [Fact]
+    public void TheSentRowIsTheStartRow() => WithAList("", (_, _) =>
+    {
+        Assert.Equal((2, 2, "Sunday"), (Gf.Show.StartPresAt, Gf.OutputItem.CurItemNo, Gf.Show.OutputList));
+        typeof(FrmMain).GetMethod("SetOutputRow", any)!.Invoke(null, [0, ItemSource.SongsList]);
+        Assert.Equal((2, 0, ""), (Gf.Show.StartPresAt, Gf.OutputItem.CurItemNo, Gf.Show.OutputList));
+    });
+
+    // The item of row 2 of "Sunday" is on the output and live, that list is open with these rows.
+    private static void WithAList(string rows, Action<FrmMain, ListView> check) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var before = (Gf.Show.OutputList, Gf.OpenLists.WorshipList, Gf.Show.StartPresAt, Gf.Show.AdHocItemPresent, Gf.Show.PowerPointShowMayBeUp, Gf.TotalWorshipListItems);
+        using var list = new ListView();
+        foreach (string row in rows.Split(',', StringSplitOptions.RemoveEmptyEntries)) list.Items.Add(new ListViewItem([row, "T" + row, "", "", "", "", "", ""]));
+        var form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain));
+        GC.SuppressFinalize(form);
+        typeof(FrmMain).GetField("WorshipListItems", any)!.SetValue(form, list);
+        try
+        {
+            Gf.OutputItem.Initialise();
+            Gf.LiveItem.Initialise();
+            (Gf.OpenLists.WorshipList, Gf.Show.StartPresAt) = ("Sunday", 0);
+            typeof(FrmMain).GetMethod("SetOutputRow", any)!.Invoke(null, [2, ItemSource.WorshipList]);
+            (Gf.OutputItem.Type, Gf.OutputItem.ItemID, Gf.Show.Running) = ("T", "own", true);
+            check(form, list);
+        }
+        finally
+        {
+            Gf.Show.Running = false;
+            (Gf.Show.OutputList, Gf.OpenLists.WorshipList, Gf.Show.StartPresAt, Gf.Show.AdHocItemPresent, Gf.Show.PowerPointShowMayBeUp, Gf.TotalWorshipListItems) = before;
+            Gf.OutputItem.Initialise();
+            Gf.LiveItem.Initialise();
+        }
+    });
+
+    /// <summary>The list manager's rename, in a folder of its own: the live item's list keeps being its list, another list's rename changes nothing.</summary>
+    [Theory]
+    [InlineData("Sunday", "Easter")]
+    [InlineData("another", "Sunday")]
+    public void ARenamedListIsStillTheLiveItemsList(string renamed, string wanted) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        string folder = Directory.CreateTempSubdirectory("a137").FullName + Path.DirectorySeparatorChar;
+        var before = (Gf.Paths.WorshipDir, Gf.OpenLists.Mode, Gf.OpenLists.WorshipList, Gf.Show.OutputList);
+        try
+        {
+            File.WriteAllText(folder + renamed + ".json", "{}");
+            (Gf.Paths.WorshipDir, Gf.OpenLists.Mode, Gf.OpenLists.WorshipList, Gf.Show.OutputList) = (folder, UsageMode.Worship, "Sunday", "Sunday");
+            using var manager = new FrmManageItemLists();
+            var lists = (ListView)typeof(FrmManageItemLists).GetField("ItemList", any)!.GetValue(manager)!;
+            typeof(FrmManageItemLists).GetField("CurFile", any)!.SetValue(manager, "Sunday");
+            _ = lists.Handle;
+            lists.Items.Clear();
+            lists.Items.Add(renamed).Selected = true;
+            using var answer = new Timer { Interval = 50 };
+            answer.Tick += (_, _) =>
+            {
+                if (Application.OpenForms.OfType<FrmUpdateFileName>().FirstOrDefault() is not { } dialog) return;
+                answer.Stop();
+                ((TextBox)typeof(FrmUpdateFileName).GetField("tbFileName", any)!.GetValue(dialog)!).Text = "Easter";
+                typeof(FrmUpdateFileName).GetMethod("BtnOK_Click", any)!.Invoke(dialog, [null, EventArgs.Empty]);
+            };
+            answer.Start();
+
+            // (the list of files it fills after that is not made in a test)
+            var filling = Record.Exception(() => typeof(FrmManageItemLists).GetMethod("RenameBtn_Click", any)!.Invoke(manager, [null, EventArgs.Empty]));
+
+            Assert.True(File.Exists(folder + "Easter.json"), filling?.ToString() ?? "the file has its old name");
+            Assert.Equal(wanted, Gf.Show.OutputList);
+        }
+        finally
+        {
+            (Gf.Paths.WorshipDir, Gf.OpenLists.Mode, Gf.OpenLists.WorshipList, Gf.Show.OutputList) = before;
+            Directory.Delete(folder, true);
         }
     });
 

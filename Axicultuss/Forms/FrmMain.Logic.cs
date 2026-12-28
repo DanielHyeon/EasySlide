@@ -2785,8 +2785,7 @@ public partial class FrmMain : Form
     {
         if (ResetWorshipShowIcons())
         {
-            // (a praise book item has a number too: its row in the book)
-            if (Gf.OutputItem.CurItemNo > 0 && Gf.OutputItem.Source == ItemSource.WorshipList)
+            if (OutputIsListRow)
             {
                 try
                 {
