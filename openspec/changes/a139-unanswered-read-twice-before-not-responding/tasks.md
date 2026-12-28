@@ -25,9 +25,10 @@ Found (read in the code of 69d726a0):
 ## 2 Change
 
 - [x] 2.1 A short read given up before `Served`: the first time PowerPoint is Busy (short reads rest for `ReprobeIntervalMs`, commands run, no state change, no notice); the second time in a row it is "not responding" as now.
-- [x] 2.2 "In a row" ends when PowerPoint answers: a group that completes without being given up, or a probe that answers.
+- [x] 2.2 "In a row" ends when PowerPoint answers: a group that completes without being given up. (Round 2: an answer of the window alone does not end it.)
 - [x] 2.3 What 1.2 names is cleared when PowerPoint answers again, by the clean-up that is there (`Recover`); nothing is released or closed while it is not known that PowerPoint serves calls.
 - [x] 2.4 Unchanged, each by a test: a read stopped after `Served` (a136); a command or a heavy group given up while Busy is "not responding" at once; the skip and the asking again while "not responding"; the limits' values.
+- [ ] 2.6 (Round 2, not in the branch, waits for a decision, see State) A command after an unanswered read asks the window first (300 ms).
 - [x] 2.5 The class remarks of `PowerPointGate`, and the sentences of a136's proposal and spec that state the old rule, say what a139 changed.
 
 ## 3 Checks
@@ -39,6 +40,8 @@ Found (read in the code of 69d726a0):
 - [ ] 3.5 Independent review (the manager starts it).
 
 ## State
+
+**Round 2 (below) replaces what round 1 says about the window's answer.**
 
 Round 1 done; 3.5 (review) is open. Product change: `OfficeLib\PowerPointGate.cs` only. The read itself did not have to change.
 
@@ -54,5 +57,13 @@ A stand-still of 10 s: told after 418-848 ms on the base (7), after 2762-3190 ms
 Reruns, PASS/FAIL as on the base: step=1 27/0, step=2 27/0, still 4/0, restart 6/0, lose 6/0, showkeys 13/0, onair 5/0, editeddeck 41/0, liveview 99/0. The limits of step=2 were raised for the new rule (1.5 to 4.5 s, 3.5 to 6.5 s). Unit tests: `PowerPointGateBusyTests` 23, with three neighbour classes 73 passed; the whole suite was not run.
 
 **Known behaviours.**
-- PowerPoint's window answers but no call is served (step=2): asking again finds the window, "answers again" is told, and the row of reads starts again, so for about 2.3 s commands run. A step 2.3 s after the notice held the window for the 5 s limit in 14 of 14 rounds; on the base it was refused at once in 7 of 7. This follows from "a probe that answers ends the row" (2.2), and it is against the sentence of the spec's second scenario that everything after the notice is as before. For a PowerPoint that is really suspended the sentence holds. Open for a decision.
 - A row sent within 1 s of the last answer, before any read went unanswered, is not probed and can hold the window for 30 s in a real hang (still=1): as on the base.
+
+**Round 2.** Only a group that completes ends the row, not an answer of the window. The mark is also set with each "not responding", whatever set it, so after "answers again" by the window alone the next unanswered read tells at once.
+
+Measured (Release):
+- The window answers but no call is served (step=2): a step 2.3 s after the notice returns after 16 ms in 7 of 7 rounds (round 1: 5.0-5.1 s in 14 of 14; base 16-17 ms). The notice comes after 2996-3267 ms, 4754 ms when the read rested before.
+- Late once, 200/400/700/1000 ms, a deck 0.5 s later: 12 of 12 shown, no notice. A stand-still of 10 s: told after 2954-3299 ms; a deck sent while Busy holds the window 3.2-3.3 s; a step while Busy still 5.0 s (that is 2.6). Afterwards the next deck is shown and stepped on, 7 of 7.
+- Reruns as on the base: step=1 27/0, step=2 27/0, still 4/0, restart 6/0, lose 6/0, showkeys 13/0, onair 5/0. step=2's limits stay as in round 1. Unit tests: the gate's 26, with three neighbour classes 76 passed.
+
+**2.6 is stopped and open.** It does what was wanted in a real hang (a step while Busy holds the window 335-343 ms instead of 5.0 s), but a PowerPoint that is late cannot be told from one that hangs in 300 ms. A step sent while PowerPoint stood still for 1.0 or 1.5 s, just after the first unanswered read: 7 of 10 refused with the notice, against 0 of 10 in round 1 and now, and 10 of 10 on the base. After such a refusal rows are refused for up to 2 s too. Decks sent at that moment: 10 of 10 shown with and without it, 0 of 10 on the base. The specification's scenario "a step while Busy in a PowerPoint that stands still" (0.5 s) is therefore not met by the branch.
