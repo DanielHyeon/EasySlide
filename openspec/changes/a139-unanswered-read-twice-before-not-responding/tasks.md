@@ -32,12 +32,27 @@ Found (read in the code of 69d726a0):
 
 ## 3 Checks
 
-- [ ] 3.1 Unit tests of the gate only (`--filter "...&Category!=RealChurchFiles&Category!=Slow"`); say that the whole suite was not run. New tests for 2.1-2.4 with the tests' clock (`Now`, `Ask`, `ForgetTimes`); see each fail without the change. No test may start PowerPoint.
-- [ ] 3.2 Harness, two screens: the measurement of a136's join again (PowerPoint suspended for 200, 400, 700 and 1000 ms, a deck sent 0.5 s after it goes on, 3 times each): base against the change, shown or not, notice or not. A PowerPoint suspended for 10 s: when the notice comes (base against the change), and that the app works again when it goes on.
-- [ ] 3.3 Reruns against the base, line by line: `A134_CASE` step=1, step=2, still=1, restart=300, lose=1, and the phases `showkeys`, `onair`, `editeddeck`, `liveview`.
-- [ ] 3.4 Builds of Axicultuss, Axicultus and Axicultuss.Tests in Debug and Release, 0 errors.
+- [x] 3.1 Unit tests of the gate only (`--filter "...&Category!=RealChurchFiles&Category!=Slow"`); say that the whole suite was not run. New tests for 2.1-2.4 with the tests' clock (`Now`, `Ask`, `ForgetTimes`); see each fail without the change. No test may start PowerPoint.
+- [x] 3.2 Harness, two screens: the measurement of a136's join again (PowerPoint suspended for 200, 400, 700 and 1000 ms, a deck sent 0.5 s after it goes on, 3 times each): base against the change, shown or not, notice or not. A PowerPoint suspended for 10 s: when the notice comes (base against the change), and that the app works again when it goes on.
+- [x] 3.3 Reruns against the base, line by line: `A134_CASE` step=1, step=2, still=1, restart=300, lose=1, and the phases `showkeys`, `onair`, `editeddeck`, `liveview`.
+- [x] 3.4 Builds of Axicultuss, Axicultus and Axicultuss.Tests in Debug and Release, 0 errors.
 - [ ] 3.5 Independent review (the manager starts it).
 
 ## State
 
-Nothing done yet.
+Round 1 done; 3.5 (review) is open. Product change: `OfficeLib\PowerPointGate.cs` only. The read itself did not have to change.
+
+Measured (Release, two screens; PowerPoint suspended, a deck sent 0.5 s after it went on; not shown, of 3):
+
+| Stand-still | 200 ms | 400 ms | 700 ms | 1000 ms |
+|---|---|---|---|---|
+| base | 0 | 1 | 2 | 3 |
+| a139 | 0 | 0 | 0 | 0 (no notice in any of the 12) |
+
+A stand-still of 10 s: told after 418-848 ms on the base (7), after 2762-3190 ms with a139 (6, nothing sent meanwhile). A deck sent while the first read is Busy: the window is held 3.3 s and the row refused (base 1.2 s). A step then: held 5.0 s and refused (base 0.02 s). Afterwards the next deck is shown and stepped on.
+
+Reruns, PASS/FAIL as on the base: step=1 27/0, step=2 27/0, still 4/0, restart 6/0, lose 6/0, showkeys 13/0, onair 5/0, editeddeck 41/0, liveview 99/0. The limits of step=2 were raised for the new rule (1.5 to 4.5 s, 3.5 to 6.5 s). Unit tests: `PowerPointGateBusyTests` 23, with three neighbour classes 73 passed; the whole suite was not run.
+
+**Known behaviours.**
+- PowerPoint's window answers but no call is served (step=2): asking again finds the window, "answers again" is told, and the row of reads starts again, so for about 2.3 s commands run. A step 2.3 s after the notice held the window for the 5 s limit in 14 of 14 rounds; on the base it was refused at once in 7 of 7. This follows from "a probe that answers ends the row" (2.2), and it is against the sentence of the spec's second scenario that everything after the notice is as before. For a PowerPoint that is really suspended the sentence holds. Open for a decision.
+- A row sent within 1 s of the last answer, before any read went unanswered, is not probed and can hold the window for 30 s in a real hang (still=1): as on the base.
