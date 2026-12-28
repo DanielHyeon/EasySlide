@@ -204,6 +204,7 @@ internal static partial class Program
         ["a133close"] = A133ClosePhase, // (last: the app is closed during a show)
         ["a133kill"] = A133KillPhase, // (alone: it ends this process)
         ["a133after"] = A133AfterPhase, // (alone: the next run, with -KeepState)
+        ["a134"] = A134Phase, // (alone: it measures the first show of the process)
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
@@ -390,6 +391,7 @@ internal static partial class Program
         var probe = new TextBlock { DataContext = new object() };
         probe.SetBinding(TextBlock.TextProperty, "HarnessProbeMissingProperty");
 
+        if (phases.Contains("a134")) await A134Early();
         await Idle(6000);
         Summary("after-startup");
         // The caption tab strip is there from the app's start (no menu), over the output column, the live tab shown.

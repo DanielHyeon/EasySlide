@@ -104,7 +104,7 @@ internal unsafe partial class Gf
 		/// reported; it is logged once per session. A run that did not start is reported in both monitor modes
 		/// (in single monitor mode only that is collected: nothing is raised there).
 		/// </summary>
-		private static void ReportSlideShowRaiseError(PowerPoint InPPT, string itemPath, string runFailure)
+		private static void ReportSlideShowRaiseError(PowerPoint InPPT, string itemPath, string runFailure, bool fileNotOpened = false)
 		{
 			if (raiseReport.PostedAtUtc != DateTime.MinValue && (DateTime.UtcNow - raiseReport.PostedAtUtc).TotalMilliseconds > ReportPostLostAfterMs)
 			{
@@ -126,7 +126,7 @@ internal unsafe partial class Gf
 					FrmMain.WriteDebugLog("RunPowerpointSong: slide show not brought to the front on purpose: " + InPPT.SlideShowRaiseSkipped + " (logged once per session)");
 				}
 			}
-			else if (InPPT.SlideShowRaiseError == null && InPPT.CurrentSlideShowWindow != IntPtr.Zero)
+			else if (runFailure == null && InPPT.SlideShowRaiseError == null && InPPT.CurrentSlideShowWindow != IntPtr.Zero)
 			{
 				raiseReport.RaisedWindow = InPPT.CurrentSlideShowWindow;
 			}
@@ -137,6 +137,7 @@ internal unsafe partial class Gf
 			if (runFailure != null)
 			{
 				raiseReport.RunFailure = runFailure;
+				raiseReport.FileNotOpened = fileNotOpened;
 			}
 			if (raiseReport.PostedAtUtc != DateTime.MinValue)
 			{
@@ -169,7 +170,9 @@ internal unsafe partial class Gf
 			string runFailure = raiseReport.RunFailure;
 			IntPtr raisedWindow = raiseReport.RaisedWindow;
 			string itemPath = raiseReport.ItemPath;
+			bool fileNotOpened = raiseReport.FileNotOpened;
 			raiseReport.ItemPath = null;
+			raiseReport.FileNotOpened = false;
 			raiseReport.Error = null;
 			raiseReport.RunFailure = null;
 			raiseReport.RaisedWindow = IntPtr.Zero;
@@ -181,7 +184,12 @@ internal unsafe partial class Gf
 			{
 				FrmMain.WriteDebugLogThrottled("RunPowerpointSong: start the slide show", new InvalidOperationException(runFailure));
 				// A missing file has already been reported for this item in this show (ValidatePowerpointItem).
-				if (!showNotices.MissingFile.Contains(itemPath ?? ""))
+				bool missingFileTold = showNotices.MissingFile.Contains(itemPath ?? "");
+				if (fileNotOpened)
+				{
+					gfFileHelpers.ReportFailedFiles(itemPath, tellSent: !missingFileTold);
+				}
+				else if (!missingFileTold)
 				{
 					FrmMain.ReportErrorNotice(UiText.Format("gfPowerPoint", "ItemNotStarted", runFailure));
 				}
@@ -270,6 +278,7 @@ internal unsafe partial class Gf
 		internal static void ResetPowerPointShowState()
 		{
 			showNotices.Clear();
+			gfFileHelpers.ForgetPowerpointFiles();
 			PowerPointRuns.LiveRun = LivePowerPointRun.None;
 		}
 
@@ -288,6 +297,8 @@ internal unsafe partial class Gf
 		{
 			return showNotices.PreloadFailure.Add(path ?? "");
 		}
+
+		internal static bool PreloadFailed(string path) => showNotices.PreloadFailure.Contains(path ?? "");
 
 		/// <summary>
 		/// After a slide movement on a PowerPoint item: logs (throttled) an error the movement caught and reports
@@ -471,12 +482,6 @@ internal unsafe partial class Gf
 			return RunPowerpointSong(InItem, InPPT, StartingSlide, ShowResult: false);
 		}
 
-		/// <summary>
-		/// The show's pre-load did not open the PowerPoint files (PowerPoint did not answer, or stopped answering):
-		/// they are opened when a PowerPoint item is run (fix-ppt-show-call-timeout P5).
-		/// </summary>
-		internal static bool PowerPointPreloadPending;
-
 		private static bool powerPointGateHooked;
 
 		/// <summary>
@@ -502,12 +507,13 @@ internal unsafe partial class Gf
 
 		public static int RunPowerpointSong(SongSettings InItem, PowerPoint InPPT, int StartingSlide, bool ShowResult)
 		{
-			if (PowerPointPreloadPending && Show.Running)
+			// The item's other run just now (main form or show window) could not open the file: not tried twice at one sending.
+			bool fileNotOpened = raiseReport.FileNotOpened && string.Equals(raiseReport.ItemPath, InItem.Path, StringComparison.OrdinalIgnoreCase);
+			if (Show.Running && !fileNotOpened)
 			{
-				// The show's files were not opened: the existing mid-show pre-load opens them now (skipped again,
-				// at once, while PowerPoint does not answer; this item then does not start).
-				FrmMain.WriteDebugLog("RunPowerpointSong: the PowerPoint files were not pre-loaded; pre-loading them now");
-				gfFileHelpers.PreLoadPowerpointFiles(LivePP, WorshipSongs);
+				// Its turn may not have come yet (a135), or PowerPoint did not answer then (skipped again, at once,
+				// while it still does not; this item then does not start).
+				fileNotOpened = gfFileHelpers.OpenPowerpointFileNow(InItem.Path);
 			}
 			ResetPowerpointVerses(InItem);
 			PowerPointRuns.SlideShowRunCount++;
@@ -573,7 +579,7 @@ internal unsafe partial class Gf
 					LowerSlideShowWindows("RunPowerpointSong: item not started", wait: true);
 				}
 				// Both monitor modes; one notice per item (the main form and the show window both run it).
-				ReportSlideShowRaiseError(InPPT, InItem.Path, runFailure);
+				ReportSlideShowRaiseError(InPPT, InItem.Path, runFailure, fileNotOpened);
 				InItem.CurSlide = 1;
 				return 0;
 			}
@@ -673,7 +679,8 @@ internal unsafe partial class Gf
 			ResetPowerPointShowState();
 			// No copy listed and no reference: no PowerPoint call would be made (a show of lyrics items only).
 			bool liveWork = PowerpointList.Count > 0 || LivePP.prePowerPointApp != null;
-			bool retryWork = atExit && powerPointCleanUpPending;
+			// (a presentation left by a given-up opening keeps PowerPoint from quitting, also when no wrapper is attached)
+			bool retryWork = atExit && (powerPointCleanUpPending || PowerPoint.LeftOpenCount > 0);
 			bool releaseWork = false;
 			if (atExit)
 			{
@@ -806,7 +813,7 @@ internal unsafe partial class Gf
 		/// </summary>
 		internal static void RetryPowerPointCleanUp(string where)
 		{
-			if (!powerPointCleanUpPending)
+			if (!powerPointCleanUpPending && PowerPoint.LeftOpenCount == 0)
 			{
 				return;
 			}
@@ -866,7 +873,7 @@ internal unsafe partial class Gf
 				}
 				PowerPoint.ReleaseHeldProxies();
 			}
-			if (pendingShowCopies.Count > 0 || atExit)
+			if (pendingShowCopies.Count > 0 || atExit || PowerPoint.LeftOpenCount > 0)
 			{
 				if (LivePP.prePowerPointApp == null)
 				{
@@ -881,6 +888,15 @@ internal unsafe partial class Gf
 					// Nothing could be checked: the kept copies stay kept for the next attempt.
 					FrmMain.WriteDebugLog(where + ": PowerPoint could not be attached again; the " + pendingShowCopies.Count + " show copy(ies) an earlier show end could not close stay kept");
 					return true;
+				}
+				if (answered && PowerPoint.LeftOpenCount > 0)
+				{
+					// The live wrapper had no application above.
+					PowerPoint.CloseLeftOpenPresentations();
+					if (PowerPointCallLimit.CurrentAbandoned)
+					{
+						return false;
+					}
 				}
 				if (pendingShowCopies.Count > 0)
 				{
@@ -901,7 +917,7 @@ internal unsafe partial class Gf
 						FrmMain.ReportErrorNotice(message);
 					}
 				}
-				else
+				else if (atExit)
 				{
 					// App exit with no copy kept: only the quit was left (PowerPoint stopped answering at it).
 					LivePP.QuitPowerPointApp(LivePP.prePowerPointApp);
