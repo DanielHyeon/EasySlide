@@ -6,9 +6,9 @@ Known from a136 round 4 (`D:\claude-work\easislides\a136\report.txt`, "JOIN 2" J
 
 ## 1 Plan (before any product change)
 
-- [ ] 1.1 Verse markers from the file: read the notes of a .pptx without PowerPoint and compare with `ParseVersesFromPresentation` on decks with markers, without notes, with a notes page without a body placeholder, with a chorus on two slides, and with hidden slides. Say what is used to read the file (what the project already has; no new package).
-- [ ] 1.2 Where the one-slide-a-turn work lives. `BuildScreenDumps` already ends before its next slide when its callback says so, and `ExportSlidesAhead` starts it again later: use that way if it fits. Name every caller that needs the pictures or the markers at once (the sending of the deck, the verse buttons, the preview) and say what each gets while the work is not done.
-- [ ] 1.3 If the plan needs more than about 200 product lines, a change of the sending path that is more than "the sending goes first", or the markers cannot be read from the file: stop, write the grounds and the numbers in the report, and hand back before 2.
+- [x] 1.1 Verse markers from the file: read the notes of a .pptx without PowerPoint and compare with `ParseVersesFromPresentation` on decks with markers, without notes, with a notes page without a body placeholder, with a chorus on two slides, and with hidden slides. Say what is used to read the file (what the project already has; no new package).
+- [x] 1.2 Where the one-slide-a-turn work lives. `BuildScreenDumps` already ends before its next slide when its callback says so, and `ExportSlidesAhead` starts it again later: use that way if it fits. Name every caller that needs the pictures or the markers at once (the sending of the deck, the verse buttons, the preview) and say what each gets while the work is not done.
+- [x] 1.3 If the plan needs more than about 200 product lines, a change of the sending path that is more than "the sending goes first", or the markers cannot be read from the file: stop, write the grounds and the numbers in the report, and hand back before 2.
 
 ## 2 Change
 
@@ -28,4 +28,9 @@ Known from a136 round 4 (`D:\claude-work\easislides\a136\report.txt`, "JOIN 2" J
 
 ## State
 
-Nothing done yet.
+Round 1: task 1 is done, stopped at 1.3 before any product change. Report: `D:\claude-work\easislides\a138\report.txt`.
+
+- 1.1: the markers, the slide count and the slide shape read from the .pptx (System.IO.Compression, System.Xml.Linq) are the same as PowerPoint's on 12 decks, one of them made with the cases above.
+- 1.2: the way of `BuildScreenDumps` and its callback does not fit: each start opens the file again (0.4 to 0.65 s in a video) and begins at slide 1. The file has to stay open between the turns. The preview and the sent deck get the slide count and the markers at once, the pictures one by one.
+- 1.3: a draft, kept outside the branch (`a138\round1\draft.patch`), adds about 347 lines, 205 of them statements; the limit is about 200. Measured on a copy, one run: longest hold 0.23 to 0.32 s for 1 to 29 slides, longest stand of the video 0.03 to 0.19 s over the video alone.
+- A step out of a playing video holds the window 1.2 to 1.3 s with and without this work (two moves of the show). The spec's 0.7 s for a slide key needs a definition: the new slide on the screen, or the wait that this work adds.
