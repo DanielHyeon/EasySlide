@@ -656,6 +656,10 @@ public sealed partial class BibleViewModel : ObservableObject
         return BuildSelection(selectionStart, selectionLength);
     }
 
+    /// <summary>The same passage in other versions, with their names in the title (FrmEditBibleItem).</summary>
+    internal BibleSelection ChangeVersions(string title, string idString, BibleVersion region1, BibleVersion? region2)
+        => _repository.ChangeSelectionVersions(title, idString, region1, region2);
+
     // 현재 불러온 본문(_currentResult)에서 (장,절)에 해당하는 구절 위치를 찾는다. 없으면 null.
     private BibleVerseLocation? FindLocation(int chapter, int verse)
     {

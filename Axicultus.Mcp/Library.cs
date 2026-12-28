@@ -70,6 +70,13 @@ public static class Library
     /// <summary>The song folder (<see cref="SongFolderName"/>) as library_find finds it, or null with the reason in <paramref name="missing"/>.</summary>
     internal static string? SongFolder(DataRoot root, List<string> missing) => Folder(root, root.ReadSettings()?.SongFolder, "songFolder", SongFolderName, missing);
 
+    /// <summary>The hymn and song folders that are known on this PC.</summary>
+    internal static IEnumerable<string> Folders(DataRoot root)
+    {
+        var settings = root.ReadSettings();
+        return new[] { Folder(root, settings?.HymnFolder, "hymnFolder", HymnFolderName, []), Folder(root, settings?.SongFolder, "songFolder", SongFolderName, []) }.OfType<string>();
+    }
+
     private static string? Folder(DataRoot root, string? configured, string setting, string name, List<string> missing)
     {
         if (!string.IsNullOrWhiteSpace(configured))

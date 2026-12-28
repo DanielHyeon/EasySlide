@@ -24,4 +24,5 @@
   <data name="NameRequired" xml:space="preserve"><value>폴더 이름을 입력하세요.</value></data>
   <data name="NameTaken" xml:space="preserve"><value>이미 있는 폴더 이름입니다. 다른 이름을 입력하세요.</value></data>
   <data name="NoFreeFolder" xml:space="preserve"><value>새 폴더를 만들 자리가 없습니다. 폴더는 40개까지입니다. 곡이 없는 폴더를 '사용 안 함'으로 바꾼 뒤 다시 시도하세요.</value></data>
+  <data name="SaveChangesPrompt" xml:space="preserve"><value>{0}의 변경 내용을 저장하시겠습니까?</value></data>
 </root>

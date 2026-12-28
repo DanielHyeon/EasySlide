@@ -486,7 +486,7 @@ public partial class WorshipListPanel : UserControl
         var data = BeginRowDrag();
         try
         {
-            DragDrop.DoDragDrop(QueueList, data, DragDropEffects.Move);
+            AppDragDrop.DoDragDrop(QueueList, data, DragDropEffects.Move);
         }
         finally
         {

@@ -803,6 +803,62 @@ public partial class MainViewModelTests
         ItemMediaOptions.Read(rig.Vm.DefaultMediaFormat).Should().Be(new ItemMediaOptions(Volume: 30));
     }
 
+    // The list is saved at each change of a default (as FrmMain): also a list that carried no media default, and also when the
+    // value the operator confirms is the one the settings held already from the list before.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ListDefaultSetByHand_OnAListWithoutOne_IsToBeSaved(bool theValueOfTheListBefore)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, MutedList, "");
+        await OpenNextListAsync(folder, rig, "21=1>", "");
+        rig.Vm.HasPendingWorshipListSave.Should().BeFalse("opening a list is no edit");
+        var options = theValueOfTheListBefore ? ItemMediaOptions.Read(rig.Vm.DefaultMediaFormat) : new ItemMediaOptions(Volume: 30);
+
+        rig.Vm.SetDefaultMedia(rig.Vm.DefaultMediaPath, options);
+
+        rig.Vm.HasPendingWorshipListSave.Should().BeTrue();
+    }
+
+    // A default the settings file did not take holds for this run all the same: it is the list's, and the list is to be saved with it.
+    [Fact]
+    public async Task ListDefaultSetByHand_WhenTheSettingsFileIsNotWritten_IsTheListsAllTheSame()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, MutedList, "");
+        await OpenNextListAsync(folder, rig, "21=1>", "");
+        using (new FileStream(Path.Combine(folder.Root, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            rig.Settings.Set(AxicultusSettingKeys.MediaMuted, true).Should().Match<SettingsResult>(r => !r.Succeeded && r.HoldsForThisRun, "the rig");
+            rig.Vm.SetDefaultMedia(null, new ItemMediaOptions(Volume: 30));
+        }
+
+        rig.Vm.HasPendingWorshipListSave.Should().BeTrue();
+        rig.Vm.GetSessionFormat().Should().Contain("52=30>");
+    }
+
+    // A list with an empty header gets a header at the first change of a default format (SaveListWithChangedFormat). From its next
+    // opening it is no longer the list before that decides: the list says that it has no default media, or holds the one set by hand.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ListWithAnEmptyHeader_SavedAfterAChangedDefaultFormat_TakesNothingFromTheListBefore(bool mediaSetByHand)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, MutedList, "");
+        await OpenNextListAsync(folder, rig, "", "");
+        PlayFirstRow(rig).Should().Be((70, 0, true, false, false, (string?)null), "pinned: the default of the list before");
+
+        if (mediaSetByHand) rig.Vm.SetDefaultMedia(null, new ItemMediaOptions(Volume: 30));
+        else rig.Vm.DefaultPanelHeight = rig.Vm.DefaultPanelHeight == 13 ? 17 : 13;
+        rig.Vm.HasPendingWorshipListSave.Should().BeTrue();
+        if (!mediaSetByHand) PlayFirstRow(rig).Should().Be((70, 0, true, false, false, (string?)null), "until the list is opened again");
+        await SaveOpenAnotherAndReopenAsync(rig, "next");
+
+        PlayFirstRow(rig).Should().Be((mediaSetByHand ? 30 : 80, 0, false, false, true, (string?)null));
+    }
+
     [Theory]
     [InlineData("21=1>")]
     [InlineData("50=2>51=own.mp4>52=30>53=20>54=1>56=main>")]

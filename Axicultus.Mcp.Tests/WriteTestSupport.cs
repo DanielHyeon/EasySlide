@@ -43,6 +43,30 @@ public sealed class WriteRoot : IDisposable
         return path;
     }
 
+    /// <summary>Runs <paramref name="act"/> while a writing tool of this server holds <paramref name="file"/>.</summary>
+    public async Task WhileHeld(string file, Action act)
+    {
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var first = Task.Factory.StartNew(() => Jobs.Run("text_write", null, file, () =>
+        {
+            Jobs.HoldFile(file);
+            held.Set();
+            release.Wait();
+            return 0;
+        }), TaskCreationOptions.LongRunning);
+        try
+        {
+            Xunit.Assert.True(held.Wait(TimeSpan.FromSeconds(30)));
+            act();
+        }
+        finally
+        {
+            release.Set();
+            await first;
+        }
+    }
+
     public void Dispose() => Folder.Dispose();
 
     // The tools keep the instance they were built with; a test may swap the refit afterwards.

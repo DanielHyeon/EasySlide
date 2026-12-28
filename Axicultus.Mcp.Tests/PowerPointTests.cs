@@ -108,7 +108,7 @@ public class PowerPointTests
             presentation.Save();
             return 0;
         });
-        return PowerPointRefit.Read(File.ReadAllBytes(copy), [new ShrinkTarget(slide, shapeId, autofit)]).Single();
+        return PowerPointRefit.Read(copy, [new ShrinkTarget(slide, shapeId, autofit)]).Single();
     }
 
     private static DocumentFormat.OpenXml.Drawing.NormalAutoFit? NormAutofit(string deck, int slide, uint shapeId)
@@ -186,7 +186,7 @@ public class PowerPointTests
                 File.Copy(RealSermon, control);
                 var typed = Control(host, control, 9, TitleTag, "spAutoFit", text);
                 Assert.Equal(typed with { PowerPoint = PowerPointHost.OnPrivateDesktopPath }, fit);
-                Assert.Equal(typed, PowerPointRefit.Read(File.ReadAllBytes(deck), [new ShrinkTarget(9, TitleTag, "spAutoFit")]).Single());
+                Assert.Equal(typed, PowerPointRefit.Read(deck, [new ShrinkTarget(9, TitleTag, "spAutoFit")]).Single());
                 Assert.NotEqual(1015663, typed.Box!.Height); // the stored size was for the old text
             }
             finally { NothingLeft(host); }
@@ -202,6 +202,7 @@ public class PowerPointTests
 
     // Task 2.5 (the PowerPoint part): decks changed by every operation open in PowerPoint with the expected slides and text.
     [PowerPointFact]
+    [Trait("Category", "RealChurchFiles")]
     public void EditedDecksOpenInPowerPointWithTheExpectedSlides()
     {
         var (root, host, deck) = Sermon();
@@ -337,6 +338,7 @@ public class PowerPointTests
     }
 
     [PowerPointFact(NeedsSundayDeck = "설교-주일오전(원본).ppt")]
+    [Trait("Category", "RealChurchFiles")]
     public void RenderDrawsAnOldPptToo()
     {
         var (folder, deck) = RenderSource(Path.Combine(Real.SundayDecks, "설교-주일오전(원본).ppt"));

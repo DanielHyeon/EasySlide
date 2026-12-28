@@ -721,7 +721,7 @@ public class WebToolsTests
         FileStream? held = null;
         var tools = new WebTools(web.Root.Root, web.Root.Jobs)
         {
-            AfterLibraryFileWritten = target =>
+            AfterAddedFileWritten = target =>
             {
                 switch (kind)
                 {

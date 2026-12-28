@@ -21,6 +21,39 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     /// <summary>The WPF app's settings file (another one in tests).</summary>
     internal string WpfSettingsFile { get; init; } = DefaultWpfSettingsFile;
 
+    /// <summary>The working folder Axicultuss saved, null when it saved none (another one in tests).</summary>
+    internal Func<string?> WinFormsSavedFolder { get; init; } = () => AppSetting("config", "root_directory");
+
+    /// <summary>Where the apps' default working folders are looked for (other ones in tests).</summary>
+    internal string Documents { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    internal string Drive { get; init; } = @"C:\";
+
+    public string OtherApp => App == Wpf ? WinForms : Wpf;
+
+    /// <summary>The working folder of the other app as that app resolves it, asked for each time (its settings may change while the
+    /// server runs), or why there is none. With --data-root it is not looked for: nothing outside that folder is read. A
+    /// folder off this PC's drives is not used: backup_restore could not put its files back.</summary>
+    internal (DataRoot? Root, string? Reason) Other()
+    {
+        if (!MachineSettings) return (null, $"This server works only on the folder given with --data-root; {OtherApp} is not looked for.");
+        // (a folder on the drive may be an earlier install's; which one the app will use is known when it has started)
+        if (OtherApp == Wpf && !File.Exists(WpfSettingsFile))
+            return (null, $"The working folder of {Wpf} is not known: it has not started on this PC yet ({WpfSettingsFile} is not there).");
+        try
+        {
+            // (named: false: a fallback that is the WPF app's own folder is no folder of Axicultuss)
+            string folder = OtherApp == WinForms ? WinFormsWorkingFolder(WinFormsSavedFolder(), Drive, named: false, WpfSettingsFile)
+                : WpfWorkingFolder(WpfSettingsFile, Documents, Drive);
+            if (LocalPathProblem(folder) is { } problem) return (null, $"The working folder of {OtherApp} is not used: {problem}");
+            return Directory.Exists(folder) ? (new(folder, machineSettings: true, OtherApp) { WpfSettingsFile = WpfSettingsFile }, null)
+                : (null, $"The working folder of {OtherApp}, {folder}, does not exist.");
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or NotSupportedException)
+        {
+            return (null, $"The working folder of {OtherApp} is not known: {ex.Message}");
+        }
+    }
+
     private static string DefaultWpfSettingsFile => System.IO.Path.Combine(
         ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)), "settings.json");
 
@@ -93,8 +126,8 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
 
     /// <summary>The WPF app's working folder as its SettingsService gives it: General.WorkingFolder of its settings file;
     /// while that is not saved or is the default (Axicultus under Documents) and the folder on the drive (C:\Axicultus, or
-    /// C:\EasiSlides) is there, that one (ApplyLegacyWorkingFolderFallback; compared as its PathsEqual: full paths, case
-    /// ignored, nothing trimmed off the end). Without a settings file the app has not started yet: its first start takes
+    /// C:\EasiSlides) is there, that one, unless the saved default holds a song database
+    /// (ApplyLegacyWorkingFolderFallback; compared as its PathsEqual: full paths, case ignored, nothing trimmed off the end). Without a settings file the app has not started yet: its first start takes
     /// over an earlier profile's file (WpfProfileUpgrade) or the working folder Axicultuss saved, when that folder is there
     /// (<paramref name="winFormsRoot"/>; LegacySettingsBootstrap), so which folder it will use is not known: refused.</summary>
     internal static string WpfWorkingFolder(string settingsFile, string documents, string drive, string? winFormsRoot = null)
@@ -119,7 +152,7 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
         }
         saved = string.IsNullOrWhiteSpace(saved) ? usual : saved.Trim();
         bool isUsual = System.IO.Path.GetFullPath(saved).Equals(System.IO.Path.GetFullPath(usual), StringComparison.OrdinalIgnoreCase);
-        return Directory.Exists(onDrive) && isUsual ? onDrive : saved;
+        return isUsual && ProductStorage.DriveFolderReplacesDefault(usual, onDrive, File.Exists(settingsFile)) ? onDrive : saved;
     }
 
     /// <summary>A string of the WPF app's settings file (plain values under a section); null when it is not there.</summary>
@@ -255,6 +288,28 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
         return copy.ToArray();
     }
 
+    /// <summary>How deep an element of a file may stand: PowerPoint and Hangul stay far below it.</summary>
+    internal const int MaxDepth = 256;
+
+    /// <summary>Refuses XML whose elements stand in each other without end: whoever loads or walks it calls itself for each level, and a full stack
+    /// ends the server without a word. What is no XML is left to its reader.</summary>
+    internal static void RefuseDeep(byte[] xml, string what)
+    {
+        if (TooDeep(xml)) throw new InvalidDataException($"{what} is nested deeper than {MaxDepth} levels, which no program writes; the file is refused.");
+    }
+
+    internal static bool TooDeep(byte[] xml)
+    {
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(new MemoryStream(xml), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+            while (reader.Read())
+                if (reader.Depth > MaxDepth) return true;
+        }
+        catch (System.Xml.XmlException) { }
+        return false;
+    }
+
     /// <summary>Reads <paramref name="source"/> to its end into <paramref name="destination"/> (Stream.Null only counts).</summary>
     public static void Drain(Stream source, string what, Stream destination)
     {
@@ -271,11 +326,14 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     /// <summary>The whole file, opened so that an app writing it at the same time is not blocked.</summary>
     public static byte[] ReadShared(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var stream = OpenShared(path);
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         return copy.ToArray();
     }
+
+    /// <summary>The file to read block by block, for one that may be large; shared as <see cref="ReadShared"/> does.</summary>
+    public static FileStream OpenShared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     /// <summary>A JSON file's bytes without a UTF-8 BOM (Notepad may write one; the JSON reader does not take it).</summary>
     public static byte[] ReadJson(string path)
@@ -292,6 +350,16 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
         catch (JsonException ex) { throw new McpException($"The settings file {SettingsFile} is not valid JSON: {ex.Message}"); }
     }
 
+    /// <summary>Whether the server offers design_draft and design_apply: only where service-prep.json has designTools as JSON
+    /// true. No file, one that cannot be read and any other value ("true", 1) mean off. Read once, when the server starts;
+    /// apart from <see cref="ReadSettings"/>, so a mistyped value never stops the other tools.</summary>
+    public bool DesignToolsOn()
+    {
+        try { return File.Exists(SettingsFile) && JsonSerializer.Deserialize<DesignSwitch>(ReadJson(SettingsFile), McpSettings.Options)?.DesignTools is { ValueKind: JsonValueKind.True }; }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private sealed record DesignSwitch(JsonElement? DesignTools);
 }
 
 /// <summary>Admin\Mcp\service-prep.json (names case-insensitive): the hymn folder (<see cref="Library.HymnFolderName"/>, searched by number

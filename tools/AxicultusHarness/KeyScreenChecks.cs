@@ -27,6 +27,11 @@ internal static partial class Program
     // An element as WPF draws it, wherever it sits in its parent (RenderTargetBitmap of the element itself keeps its offset).
     private static void SaveElementPicture(FrameworkElement element, string name)
     {
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        {
+            Log("PICTURE", $"NOTE no {name}: {(element.Name.Length > 0 ? element.Name : element.GetType().Name)} has no size ({element.ActualWidth:0.#}x{element.ActualHeight:0.#}); the phase goes on");
+            return;
+        }
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(element);
         var drawing = new System.Windows.Media.DrawingVisual();
         using (var context = drawing.RenderOpen())

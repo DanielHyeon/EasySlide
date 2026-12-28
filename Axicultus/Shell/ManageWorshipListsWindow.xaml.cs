@@ -39,7 +39,7 @@ public partial class ManageWorshipListsWindow : Window
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
-        await _viewModel.SaveWorshipListAsync(NameBox.Text);
+        await _viewModel.SaveWorshipListAsync(NameBox.Text, name => Replace("ListExists", name));
         RefreshSavedLists();
     }
 

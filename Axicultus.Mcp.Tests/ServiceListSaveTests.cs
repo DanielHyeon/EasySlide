@@ -322,6 +322,7 @@ public class ServiceListSaveTests
 
     // A copy of the real Sunday list: every row kept but one hymn deck swapped; the other rows and the header stay byte for byte.
     [RealFilesFact(nameof(Real.SundayList))]
+    [Trait("Category", "RealChurchFiles")]
     public void TheRealSundayListKeepsItsRowsByteForByte()
     {
         using var root = new WriteRoot();
@@ -345,6 +346,7 @@ public class ServiceListSaveTests
     // Copies of every real list (most are version 1): every row kept and a heading added. The header and the kept rows
     // read back with the same values (format strings exactly as the apps read them from the original).
     [RealFilesFact(nameof(Real.Lists))]
+    [Trait("Category", "RealChurchFiles")]
     public void EveryRealListKeepsItsValuesWhenSaved()
     {
         using var root = new WriteRoot();

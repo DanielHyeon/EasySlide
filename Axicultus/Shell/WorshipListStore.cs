@@ -34,7 +34,9 @@ public sealed record WorshipListItemDto(
     int? SourceFolderNo = null,
     int Capo = 0,
     // The stored chords of a song (MSC). A list saved before this field has none until the song is read again.
-    string? Notations = null);
+    string? Notations = null,
+    // The format is the .esi file's, not the row's own: a row taken back follows its file's look (a120).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FormatIsFiles = false);
 
 /// <summary>예배 순서(워십 리스트)를 이름으로 저장/불러오기/삭제한다(레거시 FrmManageItemLists 대응 — G2).</summary>
 public interface IWorshipListStore
@@ -61,6 +63,13 @@ public interface IWorshipListStore
         => await LoadSessionAsync(name, cancellationToken).ConfigureAwait(false);
 
     IReadOnlyList<string> ListNames();
+
+    /// <summary>The saved list a save under <paramref name="name"/> would write over, by its name in the folder; null: none.</summary>
+    string? SavedName(string name) => ListNames().FirstOrDefault(saved => string.Equals(saved, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What the next save under the name may find: the list as it is now, which it then replaces, or no file. Anything
+    /// else there is another program's (<see cref="ServiceListChangedException"/>). Stores without files do not check.</summary>
+    void ExpectAtNextSave(string name, bool replace) { }
 
     void Delete(string name);
 
@@ -124,7 +133,9 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
     }
 
     /// <summary>The folder the lists are in (created when missing). Throws IOException when the working folder cannot be reached.</summary>
-    public string ListDirectory()
+    public string ListDirectory() => ListDirectory(_settings?.Current.General.WorkingFolder);
+
+    private string ListDirectory(string? workingFolder)
     {
         if (_settings is null)
         {
@@ -132,7 +143,6 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
             return _directory;
         }
 
-        var workingFolder = _settings.Current.General.WorkingFolder;
         if (string.IsNullOrWhiteSpace(workingFolder)) throw new IOException(UiText.Get("WorshipListStore", "NoWorkingFolder"));
         // As Axicultuss sets its list folder once at start (Gf.Paths.WorshipDir): the .esw import and the move of the
         // profile's lists run once per working folder, not at every save.
@@ -160,10 +170,12 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         // Read on the caller's thread: the library's folders belong to the UI.
         var folders = rows.Select(item => item.SourceFolderNo).OfType<int>().Distinct()
             .ToDictionary(no => no, no => FolderName?.Invoke(no) ?? "");
+        // The folder this list belongs to: the operator may choose another one before the write begins.
+        var workingFolder = _settings?.Current.General.WorkingFolder;
         // The file work (a working folder on a NAS too) stays off the UI thread.
         return Task.Run(() =>
         {
-            var path = ResolvePath(name);
+            var path = ResolvePath(name, ListDirectory(workingFolder));
             try
             {
                 var existing = File.Exists(path) ? ServiceListDocument.ReadJson(File.ReadAllText(path)) : null;
@@ -219,6 +231,32 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         try { directory = ListDirectory(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
         return [.. Directory.GetFiles(directory, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    // The file system says what is the same name. A name or a folder that cannot be used is told by the save itself.
+    public string? SavedName(string name)
+    {
+        try
+        {
+            var path = ResolvePath(name);
+            if (!File.Exists(path)) return null;
+            var typed = Path.GetFileNameWithoutExtension(path);
+            return ListNames().FirstOrDefault(saved => string.Equals(saved, typed, StringComparison.OrdinalIgnoreCase)) ?? typed;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public void ExpectAtNextSave(string name, bool replace)
+    {
+        try
+        {
+            var path = ResolvePath(name);
+            string? stamp = null;
+            try { if (replace) stamp = ServiceListDocument.Stamp(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { stamp = ""; } // (not known, so no file is that one)
+            lock (_stamps) _stamps[path] = stamp;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { } // (as above)
     }
 
     public Task<string?> LoadLegacyXmlAsync(string name, CancellationToken cancellationToken = default)
@@ -333,7 +371,9 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         }
     }
 
-    private string ResolvePath(string name) => StoreFileNaming.ResolveJsonPath(ListDirectory(), name, UiText.Get("WorshipListStore", "Kind"));
+    private string ResolvePath(string name) => ResolvePath(name, ListDirectory());
+
+    private static string ResolvePath(string name, string directory) => StoreFileNaming.ResolveJsonPath(directory, name, UiText.Get("WorshipListStore", "Kind"));
 
     /// <summary>"name (WPF)", then "name (WPF 2)"...: the first name <paramref name="taken"/> does not hold.</summary>
     internal static string FreeCopyName(string name, Func<string, bool> taken)
@@ -348,7 +388,9 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
 
     // Axicultuss writes its registration id into every list and finds songs by id only in lists that carry it
     // (FrmMain.WorshipListIDOK); a list without it is matched by title and folder.
-    internal static string? AxicultussSystemId()
+    internal static Func<string?> AxicultussSystemId { get; set; } = ReadAxicultussSystemId; // (the tests set it: they read no registry)
+
+    private static string? ReadAxicultussSystemId()
     {
         try
         {
@@ -368,7 +410,7 @@ internal static class WorshipListEntries
     public static ServiceListEntry ToEntry(LiveQueueItem item, ServiceListDocument? existing = null, string folder = "")
     {
         var (itemId, title, text) = Reference(item);
-        var format = item.FormatData ?? "";
+        var format = item.FormatData == item.FileFormatData ? "" : item.FormatData ?? ""; // (the .esi file's look is not the row's own)
         var entry = new ServiceListEntry(itemId, title, itemId.StartsWith('D') ? folder : "", item.UseIndividualFormatting ? format : "")
         {
             Text = text,

@@ -208,14 +208,20 @@ public class MainWindowCollapsedTests
 
     // a118: the same table in the WinForms app's tests.
     [Theory]
-    [InlineData(0, 340, 900, 340)] // never dragged
-    [InlineData(200, 340, 900, 340)] // narrower than the least
-    [InlineData(500, 340, 900, 500)]
-    [InlineData(1200, 340, 900, 900)] // wider than the room
-    [InlineData(500, 340, 300, 340)] // less room than the least
-    [InlineData(900, 340, 900, 900)] // just the room
+    [InlineData(0, Least, 900, 340)] // never dragged: the default
+    [InlineData(Least + 20, Least, 900, Least + 20)] // a121: narrower than the default
+    [InlineData(Least, Least, 900, Least)]
+    [InlineData(Least - 1, Least, 900, Least)] // narrower than the least
+    [InlineData(500, Least, 900, 500)]
+    [InlineData(1200, Least, 900, 900)] // wider than the room
+    [InlineData(500, Least, 300, 340)] // less room than the default: it keeps the default
+    [InlineData(0, Least, 300, 340)]
+    [InlineData(Least + 20, Least, 100, Least + 20)]
+    [InlineData(900, Least, 900, 900)] // just the room
     public void ThePanelsWidth_IsTheDraggedOne_NotUnderTheLeast_NorOverTheRoom(double wanted, double least, double room, double shown)
         => MainWindow.ItemSettingsWidth.Shown(wanted, least, room).Should().Be(shown);
+
+    private const double Least = MainWindow.ItemSettingsWidth.Least;
 
     [Fact]
     public void ThePanelsEdge_IsAThumbRightOfThePages_ShownWithTheOpenPanelOnly()
@@ -239,15 +245,15 @@ public class MainWindowCollapsedTests
     public void AChangeOfTheLiveSidesHeightAlone_LeavesTheDraggedWidth()
         => Code("MainWindow.LiveView.cs").Should().Contain("ClassicRightConsole.SizeChanged += (_, e) => { if (e.WidthChanged) FitItemSettingsWidth(); };");
 
-    // a118: a dragged width neither grows the window nor raises its least width (a086 reckons with the least width), and the
+    // a118: a dragged width neither grows the window nor raises its least width (a086 reckons with the default width, also when it was dragged narrower), and the
     // width shown is reckoned from the live side's column alone, not from the panel's own width (a resize without end).
     [Fact]
     public void ADraggedWidth_LeavesTheWindowsWidths_AndIsReckonedFromTheLiveSideAlone()
     {
         string code = Code("MainWindow.LiveView.cs");
         foreach (string method in new[] { "GrowForOpenPanel()", "FitMinWidthToItemSettingsPanel()" })
-            Body(method).Should().Contain("ItemSettingsLeastWidth").And.NotContain("ItemSettingsPanel.ActualWidth").And.NotContain("ItemSettingsBody", method);
-        code.Should().Contain("double panelAtStart = ItemSettingsLeastWidth;");
+            Body(method).Should().Contain("ItemSettingsDefaultWidth").And.NotContain("ItemSettingsPanel.ActualWidth").And.NotContain("ItemSettingsBody", method);
+        code.Should().Contain("double panelAtStart = ItemSettingsDefaultWidth;");
         Body("SetItemSettingsWidth(double wanted)").Should().Contain("ClassicRightColumn.ActualWidth")
             .And.NotContain("ItemSettingsPanel.ActualWidth").And.NotContain("ItemSettingsBody.ActualWidth").And.NotContain("ItemSettingsPanelHost.ActualWidth");
 

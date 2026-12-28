@@ -12,9 +12,10 @@ namespace Axicultus.Mcp;
 
 /// <summary>One piece of PowerPoint work (a089 task 3.0). refit: Copy is the copy PowerPoint saves, Targets its boxes; render:
 /// Copy is opened read-only, the pictures go to Folder (Slides: "3,5-7" or all). OnAirMark: the mark the helper looks at.
-/// AppRunning: whether the server saw Axicultuss, Axicultus or Easislides running (the helper's rules use the server's view).</summary>
+/// AppRunning: whether the server saw Axicultuss, Axicultus or Easislides running (the helper's rules use the server's view).
+/// Ask: PowerPoint's alerts stay on, so a deck it wants to repair stops at its question (tests only; never on the normal desktop).</summary>
 public sealed record PowerPointJob(string Job, string Copy, IReadOnlyList<ShrinkTarget>? Targets = null, string? Folder = null, string? Slides = null, string? OnAirMark = null,
-    bool? AppRunning = null);
+    bool? AppRunning = null, bool? Ask = null);
 
 /// <summary>refit: the shrink boxes still overflowing when the copy was saved; render: the deck's slide count, the pictures'
 /// height and the slides drawn (Folder\slide-NNN.png).</summary>
@@ -86,7 +87,7 @@ public sealed partial class PowerPointHost
         string way = $"PowerPoint on the normal desktop, because {why}";
         Console.Error.WriteLine($"Axicultus.Mcp: {way}");
         try { return (Run((app, session) => Execute((object)app, session, job)), way); }
-        catch (PowerPointRefusedException ex) { throw new PowerPointRefusedException($"{ex.Message} ({way}.)"); }
+        catch (PowerPointRefusedException ex) { throw new PowerPointRefusedException($"{ex.Message} ({way}.)", ex.TimedOut); }
     }
 
     /// <summary>The job's work, the same in the helper and in the server. Paths go through GetFullPath: PowerPoint opens a path
@@ -149,7 +150,7 @@ public sealed partial class PowerPointHost
                 if (!writing.Wait(limit))
                 {
                     cleaned = true;
-                    throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log));
+                    throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log), timedOut: true);
                 }
             }
             catch (AggregateException ex) when (ex.InnerException is IOException io) { notTaken = $"the PowerPoint helper did not take the request ({io.Message})"; }
@@ -165,7 +166,7 @@ public sealed partial class PowerPointHost
                 if (left <= TimeSpan.Zero || !lines.TryTake(out string? line, left))
                 {
                     cleaned = true;
-                    if (!lines.IsCompleted) throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log));
+                    if (!lines.IsCompleted) throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log), timedOut: true);
                     helper.WaitForExit(TimeSpan.FromSeconds(10));
                     string ended = $"the PowerPoint helper ended without an answer (exit code {(helper.HasExited ? helper.ExitCode : "?")})";
                     if (powerPoint is null)
@@ -472,6 +473,7 @@ public sealed partial class PowerPointHost
             var result = host.Run((app, session) =>
             {
                 Send(new(PowerPoint: session.Pid));
+                if (job.Ask == true) app.DisplayAlerts = 2; // ppAlertsAll
                 return Execute((object)app, session, job);
             });
             Send(new(Done: result));
@@ -513,15 +515,8 @@ public sealed partial class PowerPointHost
         if (!full.StartsWith(folder, StringComparison.OrdinalIgnoreCase) || full.IndexOf(':', 2) >= 0)
             throw new PowerPointRefusedException($"'{path}' is not in the server's temp folder {folder}");
         // A folder on the way that is a junction or link may point anywhere: refused like a path outside.
-        for (string? at = full; at is not null && at.Length >= folder.Length - 1; at = Path.GetDirectoryName(at))
-        {
-            try
-            {
-                if (File.GetAttributes(at).HasFlag(FileAttributes.ReparsePoint))
-                    throw new PowerPointRefusedException($"'{path}' is not in the server's temp folder {folder} ('{at}' is a link to another place)");
-            }
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
-        }
+        if (JobStore.LinkUnder(full, folder) is { } link)
+            throw new PowerPointRefusedException($"'{path}' is not in the server's temp folder {folder} ('{link}' is a link to another place)");
     }
 
     // --- desktops, windows and the helper's start ---

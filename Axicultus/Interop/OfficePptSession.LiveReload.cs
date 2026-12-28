@@ -105,6 +105,7 @@ public sealed partial class OfficePptSession
         using var window = FindShowWindow(windows, deck.Presentation.FullName);
         using var view = window?.View;
         if (view == null) return PowerPointOutputPosition.ShowGone;
+        OrderOutputShow();
         if (!IsShowingSlide(view.State)) return null;
         using var current = view.Slide;
         var position = new PowerPointOutputPosition(current.SlideIndex, deck.Count, deck.Version);
@@ -114,15 +115,18 @@ public sealed partial class OfficePptSession
         if (expected.Handle == 0 && now >= deck.NextHandleCheck)
         {
             deck.NextHandleCheck = now + 10000;
-            var handle = OfficeLib.PowerPoint.FindSlideShowWindow(window, () => deck.Presentation.Name, out _);
+            var handle = OfficeLib.PowerPoint.FindSlideShowWindow(window, () => deck.Presentation.Name, out var reason);
+            // (told only here, not at the start: a saved deck's new window can be found a moment later)
+            if (handle == 0 && expected.Topmost && Audience?.Invoke()?.Shows(expected.Path) == true) OutputShowError = reason;
             if (handle != 0 && stillCurrent())
             {
+                _outputShow = expected with { Handle = handle };
                 if (expected.Bounds is { } bounds)
                 {
                     Platform.DesktopWindowPlacement.Apply(handle, bounds);
-                    Platform.DesktopWindowPlacement.SetTopmost(handle, expected.Topmost);
+                    if (expected.Topmost) OrderOutputShow();
+                    else Platform.DesktopWindowPlacement.SetTopmost(handle, false);
                 }
-                _outputShow = expected with { Handle = handle };
             }
         }
         if (revision == null || deck.Version.Matches(revision)) return position;

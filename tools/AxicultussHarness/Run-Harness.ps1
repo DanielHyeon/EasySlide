@@ -12,7 +12,8 @@
 param(
     [string]$Phases = 'smoke',
     [string]$Name = 'smoke',
-    [int]$TimeoutSeconds = 300)
+    [int]$TimeoutSeconds = 300,
+    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug') # (Release: the a134 timings)
 trap { "SCRIPT ERROR: $_"; exit 41 }
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\HarnessSafety.ps1"
@@ -37,12 +38,12 @@ if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) { Stop-Guard 12 "n
 $callerPath = $env:Path
 try {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-    dotnet build "$PSScriptRoot\Harness.csproj" -c Debug -nologo -v quiet | Select-String -Pattern ' error ' | Select-Object -Unique -First 10
+    dotnet build "$PSScriptRoot\Harness.csproj" -c $Configuration -nologo -v quiet | Select-String -Pattern ' error ' | Select-Object -Unique -First 10
     $built = $LASTEXITCODE -eq 0
 }
 finally { $env:Path = $callerPath }
 if (-not $built) { Stop-Guard 13 'driver build failed; not launching' }
-$outDir = "$PSScriptRoot\bin\Debug\net11.0-windows7.0"
+$outDir = "$PSScriptRoot\bin\$Configuration\net11.0-windows7.0"
 $exe = "$outDir\Axicultuss.Tests.exe"
 $host_ = @(Get-ChildItem -LiteralPath $outDir -Force | Where-Object { $_.Name -eq 'Axicultuss.exe' -or $_.Name -like 'Axicultuss.runtimeconfig*.json' })
 if ($host_) { Stop-Guard 13 "the app's own host ($($host_.Name -join ', ')) is in $outDir; not launching" }
@@ -171,6 +172,9 @@ finally {
             $n = @(Select-String -LiteralPath $log -Pattern "\[$kind\]").Count
             if ($n) { Write-Host "log [$kind]: $n line(s)" }
         }
+        $notRun = @(Select-String -LiteralPath $log -CaseSensitive -Pattern '> NOTE step not run')
+        $notRun | ForEach-Object { Write-Host $_.Line }
+        if ($notRun) { Write-Host "$($notRun.Count) step(s) not run" }
     }
     if ($state -eq 'changed') { Write-Host 'REAL DATA CHANGED: do not run again before the cause is found'; exit 30 }
     if ($state -eq 'unreadable') { Write-Host 'a real folder could not be read: this run is not checked'; exit 31 }

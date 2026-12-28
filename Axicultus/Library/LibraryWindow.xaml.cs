@@ -485,7 +485,7 @@ public partial class LibraryWindow : Window
             return;
         }
 
-        DragDrop.DoDragDrop(source, item, DragDropEffects.Move);
+        AppDragDrop.DoDragDrop(source, item, DragDropEffects.Move);
         _dragSourceItem = null;
     }
 

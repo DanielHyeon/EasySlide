@@ -498,7 +498,7 @@ Check ((Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.md") -Raw)
 Check ((Get-Content -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\backgrounds\bg-01.jpg') -Raw) -eq 'background v2' -and (Test-Path -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\service-prep.json')) -and $r.Log -match '배경 그림과 service-prep\.json: 파일 2 개를 넣음' -and $r.Log -match 'service-prep\.json 의 hymnFolder 폴더가 이 PC에 없습니다: Q:\\없는 폴더') 'server data: backgrounds and service-prep.json put into Admin\Mcp, the missing hymn folder named'
 Write-Bytes (Join-Path $c 'Axicultuss\Admin\Mcp\service-prep.json') '{"scoreEngine":"musescore"}'
 # The same package again, the PC's own recipe changed meanwhile: nothing replaced.
-Write-Bytes (Join-Path $c "Axicultuss\$recipeRel.json") '{ "tablesContaining": [ "words v2" ], "editableFiles": ["D:\\own.txt"] }'
+Write-Bytes (Join-Path $c "Axicultuss\$recipeRel.json") '{ "tablesContaining": [ "words v2" ], "editableFiles": ["D:\\own.txt"], "serviceFolder": "D:\\own", "redesignFiles": ["D:\\own.pptx"] }'
 Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and $r.Log -match '이미 같은 버전입니다' -and (Get-ServerFolders $c).Count -eq 1 -and (Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.json") -Raw) -match 'own\.txt' -and $r.Log -notmatch '설치 파일의 것과 다릅니다') "server: same version left as it is, the PC's recipe kept, its own file paths no difference (exit $($r.Code))"
@@ -594,6 +594,14 @@ Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ General = @{ Wo
 $onDrive = Join-Path $c 'Drive\Axicultus'
 $r = Invoke-Install $c $wpfPkg @('-Yes', '-AxicultussTarget', (Join-Path $c 'Drive\Axicultuss'), '-AxicultusTarget', $onDrive) -moreEnv $noStubs -NoTargets
 Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $onDrive "$recipeRel.md")) -and -not (Test-Path (Join-Path $docs 'Admin')) -and (Get-Content -LiteralPath (Join-Path $c 'Roaming\Axicultus\settings.json') -Raw) -match 'DOCUMENTS') "WPF setup: the saved default folder under Documents gives way to the install folder on the drive, the recipes go there (exit $($r.Code))"
+# ... but not when it holds a song database: the app stays in it, so the recipes go there (a120).
+$c = New-Case '22d2 쓰는 문서 폴더'; New-FakeDotnet $c
+$docs = Join-Path $c 'Documents\Axicultus'
+Write-Bytes (Join-Path $docs 'Admin\Database\AxicultusDb.db') 'the songs in use'
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ General = @{ WorkingFolder = $docs } } | ConvertTo-Json -Depth 5)
+$onDrive = Join-Path $c 'Drive\Axicultus'
+$r = Invoke-Install $c $wpfPkg @('-Yes', '-AxicultussTarget', (Join-Path $c 'Drive\Axicultuss'), '-AxicultusTarget', $onDrive) -moreEnv $noStubs -NoTargets
+Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $docs "$recipeRel.md")) -and -not (Test-Path (Join-Path $onDrive "$recipeRel.md"))) "WPF setup: the saved default folder with a song database stays in use, the recipes go there (exit $($r.Code))"
 $c = New-Case '22e 폴더 없는 설정'; New-FakeDotnet $c
 $docs = Join-Path $c 'Documents\Axicultus'; [void][IO.Directory]::CreateDirectory($docs)
 Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') '{"General":{"Language":"ko-KR"}}'
@@ -835,7 +843,7 @@ if (-not $SkipExe -and $runtimesHere) {
                 $emptyLists = @(Get-ChildItem -LiteralPath (Join-Path $mcpDir 'recipes') -Filter *.json -ErrorAction SilentlyContinue | Where-Object { @((Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).editableFiles).Count }).Count -eq 0
                 $gotData = Get-TreeHashes (Join-Path $mcpDir 'backgrounds')
                 $dataDiff = @($wantData.Keys | Where-Object { $gotData[$_] -ne $wantData[$_] })
-                Check (@($mcpHere | Where-Object { $_ -like 'recipes\*' }).Count -eq 6 -and -not @($mcpHere | Where-Object { $_ -notlike 'recipes\*' -and $_ -notlike 'backgrounds\*' -and $_ -ne 'service-prep.json' }).Count -and $wantData.Count -gt 0 -and -not $dataDiff.Count -and $emptyLists) "real exe: $app\Admin\Mcp holds the six recipe files, this PC's backgrounds and service-prep.json only, no recipe with this PC's paths ($($mcpHere.Count) files)"
+                Check (@($mcpHere | Where-Object { $_ -like 'recipes\*' }).Count -eq 11 -and -not @($mcpHere | Where-Object { $_ -notlike 'recipes\*' -and $_ -notlike 'backgrounds\*' -and $_ -ne 'service-prep.json' }).Count -and $wantData.Count -gt 0 -and -not $dataDiff.Count -and $emptyLists) "real exe: $app\Admin\Mcp holds the eleven recipe files, this PC's backgrounds and service-prep.json only, no recipe with this PC's paths ($($mcpHere.Count) files)"
             }
             # The package's models are the files the app itself fetched on this PC (the singing models, Kiwi unpacked).
             $wantModels = Get-TreeHashes (Join-Path $env:LOCALAPPDATA 'Axicultus'); foreach ($k in @($wantModels.Keys)) { if ($k.EndsWith('.part') -or $k -match '\\__pycache__\\' -or -not ($k.StartsWith('Singing\') -or $k.StartsWith('Kiwi\') -or $k.StartsWith('Engines\homr-1.0.0\') -or $k.StartsWith('Engines\MuseScore-4.6.5\'))) { $wantModels.Remove($k) } }

@@ -311,7 +311,8 @@ public partial class MainWindow
     {
         if (item is null) return "";
         var hash = new HashCode();
-        hash.Add(item); // by reference: an edit (text, format) replaces the row; picking a page does not
+        hash.Add(item); // by reference: an edit (text, format) replaces the row, a text file's new text its pages; picking a page does not
+        hash.Add(item.FormatData); // (an info screen's row takes its file's new look in place)
         foreach (var page in pages)
         {
             hash.Add(page.PageIndex);

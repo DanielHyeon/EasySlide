@@ -52,6 +52,7 @@ public sealed class LicenceSourceTests
         ["LoadWorshipListAsync"] = "opens a list",
         ["SetCurrentWorshipList"] = "the notes of a list that was opened or saved",
         ["ApplySessionFormat"] = "the look of a list that was opened; ApplySessionTemplateAsync asks",
+        ["LeaveListOfFormerFolder"] = "takes the name off a list of another working folder, so that no list is written",
         ["SaveWorshipListAsTemplateAsync"] = "writes a new template file and changes no list; ApplySessionTemplateAsync asks",
     };
 
@@ -127,7 +128,8 @@ public sealed class LicenceSourceTests
     [InlineData("MainWindow.xaml.cs", "CMenuSongs_AddShow_Click", "RefuseListEdit()", "AddSelectedLibrarySongsToWorshipList(")]
     [InlineData("MainWindow.xaml.cs", "AddExternalFile_Click", "RefuseListEdit()", "OpenFileDialog")]
     [InlineData("MainWindow.xaml.cs", "ImportLegacyWorshipList_Click", "RefuseListEdit()", "OpenFileDialog")]
-    [InlineData("MainWindow.xaml.cs", "OpenSelectedWorshipTextItemEditor", "RefuseListEdit()", "new WorshipTextItemEditorWindow")]
+    [InlineData("MainWindow.xaml.cs", "OpenSelectedWorshipTextItemEditor", "RefuseListEdit()", "MayEditText(")]
+    [InlineData("MainWindow.xaml.cs", "OpenSelectedWorshipPassageEditorAsync", "RefuseListEdit()", "PassageEditorOf(")]
     [InlineData("MainWindow.xaml.cs", "LoadPreviewItemTemplate_Click", "RefusePreviewEdit()", "OpenFileDialog")]
     [InlineData("MainWindow.xaml.cs", "LoadPreviewItemTemplate_Click", "RefusalOf(() => applied = ", "IndividualTemplateApplyFailed")]
     [InlineData("MainWindow.xaml.cs", "OpenBible_Click", "RefuseListEdit()", "GetRequiredService<BibleWindow>")]

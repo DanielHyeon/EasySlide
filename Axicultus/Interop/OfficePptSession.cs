@@ -748,10 +748,12 @@ public sealed partial class OfficePptSession : IDisposable
         // The show is running from here on: it is the output show before it is placed, so a placement that fails
         // still leaves a show the caller can see (HasOutputShow) and stop.
         _outputShow = new(path, handle, bounds, topmost);
+        OutputShowError = null;
         if (handle != 0 && bounds != null)
         {
             Platform.DesktopWindowPlacement.Apply(handle, bounds);
-            Platform.DesktopWindowPlacement.SetTopmost(handle, topmost);
+            if (topmost) OrderOutputShow();
+            else Platform.DesktopWindowPlacement.SetTopmost(handle, false);
         }
         else if (previousWindow != null)
         {
@@ -761,6 +763,56 @@ public sealed partial class OfficePptSession : IDisposable
             window.Width = previousWindow.Width;
             window.Height = previousWindow.Height;
         }
+    }
+
+    /// <summary>a133: the app's output window and what is to be seen in it, null while there is none on a monitor of its own.</summary>
+    internal Func<Rendering.PowerPointAudience?>? Audience { get; set; }
+    /// <summary>Why the show is not over the output window although it should be; null when all is well.</summary>
+    internal string? OutputShowError { get; private set; }
+
+    internal Task OrderOutputShowAsync() => RunLimitedAsync(() => { OrderOutputShow(); return true; }, PptCall.Blackout);
+
+    // On the audience's own monitor the show and the output window are both topmost: this puts the show over the
+    // output window, or takes it down when something else is to be seen there. Without such an output window (it is closed,
+    // or was moved to the operator's monitor) the show is not topmost: it could cover the operator window.
+    // Nothing is moved while the order is right.
+    private void OrderOutputShow()
+    {
+        if (_outputShow is { Handle: 0, Topmost: true }) return; // (no window to order; the poll looks for it again)
+        if (_outputShow is not { Topmost: true } show) { OutputShowError = null; return; }
+        Rendering.PowerPointAudience? audience;
+        do
+        {
+            // The show was ended in PowerPoint: there is nothing to order.
+            if (!Axicultus.Interop.DesktopWindows.GetWindowRect(show.Handle, out _)) { OutputShowError = null; return; }
+            audience = Audience?.Invoke();
+            string? error = null;
+            try
+            {
+                bool here = audience != null && Platform.DesktopWindowPlacement.OnSameMonitor(show.Handle, audience.Window);
+                if (!here)
+                {
+                    if (OfficeLib.PowerPoint.IsTopMostWindow(show.Handle)) Platform.DesktopWindowPlacement.Lower(show.Handle);
+                    if (audience?.Shows(show.Path) == true) error = "the slide show is not on the output monitor";
+                }
+                else if (Platform.DesktopWindowPlacement.IsOver(show.Handle, audience!.Window) is var over && !audience.Shows(show.Path))
+                {
+                    if (over) Platform.DesktopWindowPlacement.Lower(show.Handle);
+                }
+                else if (!over && !audience.PlayerOver)
+                {
+                    // PowerPoint takes HWND_TOPMOST only from a window that is not topmost.
+                    Platform.DesktopWindowPlacement.SetTopmost(show.Handle, false);
+                    error = OfficeLib.PowerPoint.RaiseSlideShowWindow(show.Handle);
+                    if (error == null && !Platform.DesktopWindowPlacement.IsOver(show.Handle, audience.Window))
+                        error = "the slide show window stayed behind the output window";
+                }
+            }
+            catch (System.ComponentModel.Win32Exception ex) { error = ex.Message; }
+            OutputShowError = error;
+        }
+        // The operator can have changed what is live while PowerPoint's window was moved.
+        while (!Equals(audience, Audience?.Invoke()));
     }
 
     private void MinimizeEditors(Presentation deck)
@@ -835,9 +887,19 @@ public sealed partial class OfficePptSession : IDisposable
         _outputShow = null;
     }
 
-    public Task CloseAsync() => RunLimitedAsync(() =>
+    public Task CloseAsync()
+    {
+        // Posted, before PowerPoint is asked anything: a show that cannot be closed must not stay over the other windows.
+        OfficeLib.PowerPoint.LowerRaisedSlideShowWindows(wait: false);
+        return RunLimitedAsync(CloseAll, PptCall.Close);
+    }
+
+    private bool CloseAll()
     {
         _outputShow = null;
+        OutputShowError = null;
+        // (a start that was still waiting for its turn raised its window after the call above)
+        OfficeLib.PowerPoint.LowerRaisedSlideShowWindows(wait: false);
         if (_ppt is null) return true;
 
         CloseExportDecks();
@@ -886,7 +948,7 @@ public sealed partial class OfficePptSession : IDisposable
         GC.WaitForPendingFinalizers();
         GC.Collect();
         return true;
-    }, PptCall.Close);
+    }
 
     /// <summary>
     /// PowerPoint is single-instance, so the process behind this session may be the operator's own. As

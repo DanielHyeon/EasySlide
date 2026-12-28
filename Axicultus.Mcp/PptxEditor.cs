@@ -17,34 +17,42 @@ namespace Axicultus.Mcp;
 /// (refused when the first has no marL written); KeepWords writes latinLnBrk="0" on every paragraph (no wrap inside a word);
 /// ShrinkOnOverflow gives a box that does not fit itself to its text "shrink text on overflow" (normAutofit), and PowerPoint
 /// then computes its shrink as for any such box; a box with normAutofit or spAutoFit is left as it is.
+/// Pictures (a122): insert_picture: Slide, Picture (the file), Box, AltText. replace_picture: Slide, ShapeId, Picture, AltText.
+/// move_picture: Slide, ShapeId, Box. remove_picture: Slide, ShapeId. picture_slide: After, Picture, Caption, AltText.
+/// Box is in EMU, as the file writes places (360000 = 1 cm).
 /// </summary>
 public sealed record PptxOperation(string Op, int? Slide = null, uint? ShapeId = null, JsonElement[]? Paragraphs = null, int? After = null, int? To = null,
-    bool? BodyUnderFirst = null, bool? KeepWords = null, bool? ShrinkOnOverflow = null);
+    bool? BodyUnderFirst = null, bool? KeepWords = null, bool? ShrinkOnOverflow = null,
+    string? Picture = null, ShapeBox? Box = null, string? AltText = null, string? Caption = null);
 
 public sealed record ShapeText(uint Id, string Name, IReadOnlyList<string> Paragraphs);
 
-public sealed record SlideText(int Number, IReadOnlyList<ShapeText> Shapes);
+public sealed record SlideText(int Number, IReadOnlyList<ShapeText> Shapes, IReadOnlyList<PptxPicture>? Pictures = null);
 
 /// <summary>The set_text options applied to one shape (slide number as the deck is after the edit), each as what was written.</summary>
 public sealed record TextOptions(int Slide, uint ShapeId, IReadOnlyList<string> Applied);
 
 /// <summary>The deck as read back from the saved bytes. Refitted: the shrink values PowerPoint computed for the boxes
-/// whose text changed. Options: for which shape which set_text option was applied (null when none was asked).</summary>
+/// whose text changed. Options: for which shape which set_text option was applied (null when none was asked).
+/// PictureChanges: each picture operation in words, with what was there before and what is there now. Note: where the full copy of
+/// a large deck is kept, when this edit made one.</summary>
 public sealed record PptxEditResult(string Path, string Job, int SlideCount, IReadOnlyList<SlideText> Slides, IReadOnlyList<ShrinkFit>? Refitted,
-    IReadOnlyList<TextOptions>? Options = null);
+    IReadOnlyList<TextOptions>? Options = null, IReadOnlyList<string>? PictureChanges = null, string? Note = null);
 
 /// <summary>
-/// pptx_edit without PowerPoint (Open XML SDK). Every operation runs on a copy in memory; the copy is checked (theme,
+/// pptx_edit without PowerPoint (Open XML SDK). Every operation runs on a copy, a temp file beside the deck: the file is never
+/// whole in memory (while the copy is written, about its size of packed media is). The copy is checked (theme,
 /// masters, layouts and untouched slides byte for byte, typefaces a subset of those before, the text read back) and only
 /// then handed back to replace the file. Only the parts an operation changes are written: the package is opened without
 /// auto-save, so a part that is only looked at (a layout, for its autofit) is never re-serialized.
 /// </summary>
-public static class PptxEditor
+public static partial class PptxEditor
 {
     private static readonly string[] Protected = ["ppt/theme/", "ppt/slideMasters/", "ppt/slideLayouts/", "ppt/notesMasters/", "ppt/handoutMasters/"];
 
-    private sealed class Session(PresentationPart presentation)
+    private sealed class Session(PresentationPart presentation, string? scoresFolder = null)
     {
+        public string? ScoresFolder { get; } = scoresFolder;
         public PresentationPart Presentation { get; } = presentation;
         public List<P.SlideId> Ids => [.. Presentation.Presentation!.SlideIdList!.Elements<P.SlideId>()];
         public HashSet<SlidePart> Dirty { get; } = [];
@@ -52,6 +60,19 @@ public static class PptxEditor
         public Dictionary<(SlidePart Slide, uint Shape), List<string>> Expected { get; } = [];
         public Dictionary<(SlidePart Slide, uint Shape), string> Shrink { get; } = [];
         public Dictionary<(SlidePart Slide, uint Shape), List<string>> Options { get; } = [];
+
+        // The picture operations: where each picture must be in the saved deck and the SHA-256 of its bytes (null: as it
+        // was), the pictures removed, what was done in words, the SHA-256 of every picture given, and the parts that lost a
+        // relationship (a part goes when no other slide uses it).
+        public Dictionary<(SlidePart Slide, uint Shape), (string? Sha, ShapeBox Box)> Pictures { get; } = [];
+        public HashSet<(SlidePart Slide, uint Shape)> Removed { get; } = [];
+        public List<(SlidePart Slide, uint Shape, string Change)> Changes { get; } = [];
+        public HashSet<string> Given { get; } = [];
+        public HashSet<string> MayGo { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public bool SlideDeleted { get; set; }
+
+        public (long Width, long Height) SlideSize => Presentation.Presentation?.SlideSize is { Cx.Value: > 0, Cy.Value: > 0 } size
+            ? (size.Cx!.Value, size.Cy!.Value) : throw new McpException("The deck does not say how large its slides are.");
 
         public SlidePart At(int? number, string field = "slide")
         {
@@ -63,24 +84,33 @@ public static class PptxEditor
         public int NumberOf(SlidePart part) => Ids.FindIndex(id => id.RelationshipId?.Value == Presentation.GetIdOfPart(part)) + 1;
     }
 
-    public static (byte[] Bytes, PptxDocument ReadBack, IReadOnlyList<ShrinkFit>? Refitted, IReadOnlyList<TextOptions>? Options) Edit(string path, byte[] original, IReadOnlyList<PptxOperation> operations, IShrinkRefit refit)
+    /// <summary>Writes the edited deck to <paramref name="edited"/>, a name nothing has yet; the caller deletes it when it is not used,
+    /// also after a failure. OriginalSha: the SHA-256 of the deck as it was read. <paramref name="written"/> runs each time the file is
+    /// complete and closed, with the SHA-256 of what was written:
+    /// after the copy, after the operations (PowerPoint's refit, which can take minutes, comes then) and after the refit.</summary>
+    internal static (string OriginalSha, PptxDocument ReadBack, IReadOnlyList<ShrinkFit>? Refitted, IReadOnlyList<TextOptions>? Options) Edit(string path, string edited, IReadOnlyList<PptxOperation> operations, IShrinkRefit refit,
+        string? scoresFolder = null, List<string>? pictureChanges = null, DeckLimits? limits = null, Action<string>? written = null)
     {
         if (operations.Count == 0) throw new McpException("No operations given.");
-        PptxReader.CheckPartSizes(original);
         var untouched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var expected = new List<(int Slide, uint Shape, List<string> Texts)>();
         var shrink = new List<ShrinkTarget>();
         var options = new List<TextOptions>();
+        var pictures = new List<ExpectedPicture>();
+        HashSet<string> given, mayGo;
+        bool slideDeleted;
         int slideCount;
-        byte[] bytes;
-        using (var stream = new MemoryStream())
+        string originalSha = JobStore.Copy(path, edited), editedSha = "";
+        written?.Invoke(originalSha);
+        using (var stream = JobStore.OpenOwn(edited))
         {
-            stream.Write(original);
+            PptxReader.CheckPartSizes(stream); // the copy that is edited, not the file, which another program may change meanwhile
+            stream.Position = 0;
             using (var document = PresentationDocument.Open(stream, true, new OpenSettings { AutoSave = false }))
             {
                 var presentation = document.PresentationPart ?? throw new InvalidDataException("The file has no presentation part.");
                 if (presentation.Presentation?.SlideIdList is null) throw new InvalidDataException("The file has no slide list.");
-                var session = new Session(presentation);
+                var session = new Session(presentation, scoresFolder);
                 var before = session.Ids.Select(id => (SlidePart)presentation.GetPartById(id.RelationshipId!.Value!)).ToList();
                 for (int i = 0; i < operations.Count; i++)
                 {
@@ -102,19 +132,32 @@ public static class PptxEditor
                 options.AddRange(session.Options.Where(o => live.Contains(o.Key.Slide))
                     .Select(o => new TextOptions(session.NumberOf(o.Key.Slide), o.Key.Shape, o.Value))
                     .OrderBy(o => o.Slide).ThenBy(o => o.ShapeId));
+                pictures.AddRange(session.Pictures.Select(p => new ExpectedPicture(session.NumberOf(p.Key.Slide), p.Key.Shape, false, p.Value.Sha, p.Value.Box)));
+                pictures.AddRange(session.Removed.Select(p => new ExpectedPicture(session.NumberOf(p.Slide), p.Shape, true, null, null)));
+                pictureChanges?.AddRange(session.Changes.Select(c => $"slide {session.NumberOf(c.Slide)}, shape {c.Shape}: {c.Change}"));
+                (given, mayGo, slideDeleted) = (session.Given, session.MayGo, session.SlideDeleted);
                 slideCount = live.Count;
             }
-            bytes = stream.ToArray();
+            stream.Flush(true);
+            if (written is not null) editedSha = JobStore.ShaOf(stream); // while nobody else can write it
         }
+        limits ??= new();
+        limits.RefuseGrown(path, new FileInfo(edited).Length);
+        written?.Invoke(editedSha);
 
         IReadOnlyList<ShrinkFit>? fits = null;
         if (shrink.Count > 0)
         {
-            fits = Refit(path, bytes, shrink, refit);
-            bytes = WriteFits(bytes, fits);
+            fits = Refit(path, edited, shrink, refit, limits);
+            // Both writes hold about the deck's size; the first is freed before the second (300 MB: a peak of 690 MB without it).
+            if (new FileInfo(edited).Length > limits.Large) GC.Collect();
+            string refitted = WriteFits(edited, fits);
+            written?.Invoke(refitted);
         }
-        var readBack = Check(path, original, bytes, untouched, expected, slideCount);
-        return (bytes, readBack, fits, options.Count > 0 ? options : null);
+        PptxDocument readBack;
+        try { readBack = Check(path, path, edited, untouched, expected, slideCount, pictures, given, slideDeleted ? null : mayGo); }
+        catch (Exception ex) when (ex is not OutOfMemoryException && JobStore.ShaOf(path) != originalSha) { throw JobStore.ChangedMeanwhile(path); } // compared with another deck
+        return (originalSha, readBack, fits, options.Count > 0 ? options : null);
     }
 
     private static string Entry(Uri uri) => uri.OriginalString.TrimStart('/');
@@ -134,7 +177,14 @@ public static class PptxEditor
             case "duplicate_slide": Duplicate(session, op); break;
             case "delete_slide": Delete(session, op); break;
             case "move_slide": Move(session, op); break;
-            default: throw new McpException($"'{op.Op}' is not an operation (set_text, duplicate_slide, delete_slide, move_slide).");
+            case "insert_picture": InsertPicture(session, op); break;
+            case "replace_picture": ReplacePicture(session, op); break;
+            case "move_picture": MovePicture(session, op); break;
+            case "remove_picture": RemovePicture(session, op); break;
+            case "picture_slide": PictureSlide(session, op); break;
+            default:
+                throw new McpException($"'{op.Op}' is not an operation (set_text, duplicate_slide, delete_slide, move_slide, " +
+                                       "insert_picture, replace_picture, move_picture, remove_picture, picture_slide).");
         }
     }
 
@@ -173,6 +223,10 @@ public static class PptxEditor
         foreach (var key in session.Expected.Keys.Where(k => k.Slide == part).ToList()) session.Expected.Remove(key);
         foreach (var key in session.Shrink.Keys.Where(k => k.Slide == part).ToList()) session.Shrink.Remove(key);
         foreach (var key in session.Options.Keys.Where(k => k.Slide == part).ToList()) session.Options.Remove(key);
+        foreach (var key in session.Pictures.Keys.Where(k => k.Slide == part).ToList()) session.Pictures.Remove(key);
+        session.Removed.RemoveWhere(k => k.Slide == part);
+        session.Changes.RemoveAll(c => c.Slide == part);
+        session.SlideDeleted = true;
         if (part.NotesSlidePart is { } notes) part.DeletePart(notes);
         session.Presentation.DeletePart(part);
     }
@@ -209,7 +263,14 @@ public static class PptxEditor
         // A box whose text changed earlier in the call has its stale fit removed; the copy's needs PowerPoint's new fit too.
         foreach (var ((slide, shapeId), autofit) in session.Shrink.Where(s => s.Key.Slide == source).ToList()) session.Shrink[(copy, shapeId)] = autofit;
         foreach (var ((slide, shapeId), applied) in session.Options.Where(s => s.Key.Slide == source).ToList()) session.Options[(copy, shapeId)] = applied;
+        foreach (var ((slide, shapeId), picture) in session.Pictures.Where(s => s.Key.Slide == source).ToList()) session.Pictures[(copy, shapeId)] = picture;
+        ListSlide(session, copy, after);
+    }
 
+    // The new slide part in the presentation's slide list, after slide number after (0: first).
+    private static void ListSlide(Session session, SlidePart copy, int after)
+    {
+        var ids = session.Ids;
         uint id = Math.Max(255u, ids.Max(i => i.Id?.Value ?? 0)) + 1;
         var slideId = new P.SlideId { Id = id, RelationshipId = session.Presentation.GetIdOfPart(copy) };
         var list = session.Presentation.Presentation!.SlideIdList!;
@@ -272,6 +333,10 @@ public static class PptxEditor
             built.Add(paragraph);
             texts.Add(text);
         }
+        // The caption picture_slide made, while its picture is there.
+        if (shape.NonVisualShapeProperties!.NonVisualDrawingProperties!.Name?.Value == $"Caption {shapeId}" && part.Slide.Descendants<P.Picture>().Any() &&
+            shape.ShapeProperties?.Transform2D?.Extents is { Cx.Value: var width, Cy.Value: var height })
+            CheckCaption(session, texts, width, height);
         var applied = ApplyOptions(op, built, where);
         body.RemoveAllChildren<A.Paragraph>();
         foreach (var paragraph in built) body.Append(paragraph);
@@ -427,15 +492,17 @@ public static class PptxEditor
     /// during a refit) is removed at the next refit.</summary>
     internal static string RefitRoot => Path.Combine(Path.GetTempPath(), "axicultus-mcp-refit");
 
-    private static IReadOnlyList<ShrinkFit> Refit(string path, byte[] bytes, List<ShrinkTarget> targets, IShrinkRefit refit)
+    private static IReadOnlyList<ShrinkFit> Refit(string path, string edited, List<ShrinkTarget> targets, IShrinkRefit refit, DeckLimits limits)
     {
         RenderTools.RemoveOld(RefitRoot, "*");
+        long length = new FileInfo(edited).Length;
+        limits.RefuseNoRoom("the refit by PowerPoint", "Nothing was saved.", length > limits.Large, (RefitRoot, 2 * length)); // this copy and the one PowerPoint saves
         string folder = Path.Combine(RefitRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
         {
             string copy = Path.Combine(folder, Path.GetFileName(path));
-            File.WriteAllBytes(copy, bytes);
+            JobStore.Copy(edited, copy);
             IReadOnlyList<ShrinkFit> fits;
             try { fits = refit.Refit(copy, targets); }
             catch (ShrinkRefitException ex)
@@ -460,10 +527,9 @@ public static class PptxEditor
         }
     }
 
-    private static byte[] WriteFits(byte[] bytes, IReadOnlyList<ShrinkFit> fits)
+    private static string WriteFits(string edited, IReadOnlyList<ShrinkFit> fits)
     {
-        using var stream = new MemoryStream();
-        stream.Write(bytes);
+        using var stream = JobStore.OpenOwn(edited);
         using (var document = PresentationDocument.Open(stream, true, new OpenSettings { AutoSave = false }))
         {
             var session = new Session(document.PresentationPart!);
@@ -498,14 +564,18 @@ public static class PptxEditor
                 part.Slide!.Save();
             }
         }
-        return stream.ToArray();
+        stream.Flush(true);
+        return JobStore.ShaOf(stream);
     }
 
     // The edited copy against the original: theme, masters and layouts (and their relationships) byte for byte, untouched
-    // slides and their notes byte for byte, no typeface that was not in the file before, and the text read back. Internal:
+    // slides and their notes byte for byte, no typeface that was not in the file before, and the text read back; every
+    // picture and other binary part as it was (or let go), new ones only as given, relationships and content types that hold
+    // together, and each picture where it was put. mayGo null: a slide was deleted, so any part may go with it. Internal:
     // tests hand it a bad copy, which no operation produces.
-    internal static PptxDocument Check(string path, byte[] original, byte[] edited, HashSet<string> untouched,
-        List<(int Slide, uint Shape, List<string> Texts)> expected, int slideCount)
+    internal static PptxDocument Check(string path, string original, string edited, HashSet<string> untouched,
+        List<(int Slide, uint Shape, List<string> Texts)> expected, int slideCount,
+        IReadOnlyList<ExpectedPicture>? pictures = null, IReadOnlySet<string>? given = null, IReadOnlySet<string>? mayGo = null)
     {
         var before = Entries(original);
         var after = Entries(edited);
@@ -522,6 +592,9 @@ public static class PptxEditor
         var added = Typefaces(after).Except(fontsBefore).ToList();
         if (added.Count > 0) Fail($"typefaces that were not in the file: {string.Join(", ", added)}");
 
+        CheckBinaries(original, edited, given ?? new HashSet<string>(), mayGo, Fail);
+        if (LooseEnds(edited).Except(LooseEnds(original), StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } loose) Fail(loose);
+
         var readBack = PptxReader.Read(edited, path);
         if (readBack.Slides.Count != slideCount) Fail($"{readBack.Slides.Count} slides read back, {slideCount} expected");
         foreach (var (slide, shapeId, texts) in expected)
@@ -529,14 +602,19 @@ public static class PptxEditor
             var shape = readBack.Slides[slide - 1].Shapes.FirstOrDefault(s => s.Id == shapeId);
             if (shape is null || !shape.Paragraphs.Select(p => p.Text).SequenceEqual(texts)) Fail($"slide {slide} shape {shapeId} does not read back as written");
         }
+        CheckPictures(edited, pictures ?? [], Fail);
         return readBack;
     }
 
-    private static Dictionary<string, byte[]> Entries(byte[] package)
+    private static bool IsXml(string name) => name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase);
+
+    private static ZipArchive Zip(string package) => new(DataRoot.OpenShared(package), ZipArchiveMode.Read);
+
+    private static Dictionary<string, byte[]> Entries(string package)
     {
-        using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
+        using var zip = Zip(package);
         var entries = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in zip.Entries.Where(e => e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))
+        foreach (var entry in zip.Entries.Where(e => IsXml(e.FullName)))
         {
             using var stream = entry.Open();
             entries[entry.FullName] = DataRoot.ReadCapped(stream, entry.FullName);

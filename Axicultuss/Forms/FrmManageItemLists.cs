@@ -327,6 +327,7 @@ namespace Axicultus;
 				{
 					WorshipListsChanged = true;
 					Gf.OpenLists.WorshipList = CurFile;
+					if (Gf.Show.OutputList == selectedName) Gf.Show.OutputList = frmUpdateFileName.ListName; // (still the live item's list, a137)
 				}
 				else
 				{

@@ -75,7 +75,7 @@ public sealed partial class SettingsWindowViewModel
         if (!IsEditing) return true;
         var result = ((SettingsService)_settings).CommitEdit();
         ApplyResult(result, UiText.Get("SettingsWindow", "SettingsSaved"));
-        if (!result.Succeeded) return false;
+        if (!result.Succeeded && !result.HoldsForThisRun) return false; // (in use though not saved: the status line tells it)
         if (_applicationSettings.Current.Appearance.Theme != _appearanceOnOpen?.Theme)
             _theme.ApplyTheme(_applicationSettings.Current.Appearance.Theme);
         if (_applicationSettings.Current.Appearance.InterfaceSize != _appearanceOnOpen?.InterfaceSize)

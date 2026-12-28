@@ -297,7 +297,10 @@ namespace Axicultus;
 		private void ToggleShowNotations()
 		{
 			Gf.Show.NotationsToggled = ((Gf.Show.NotationsToggled <= 0) ? 1 : 0);
-			Gf.FormatKeepingShownLine(Gf.LiveItem); // a071: the slides are cut again; the show stays on its line
+			if (Gf.LiveItem.Type != "P") // (a deck's slides are its file's, a137)
+			{
+				Gf.FormatKeepingShownLine(Gf.LiveItem); // a071: the slides are cut again; the show stays on its line
+			}
 			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 

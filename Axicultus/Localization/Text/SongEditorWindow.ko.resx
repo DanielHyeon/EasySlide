@@ -128,4 +128,5 @@
   <data name="StatusNotations" xml:space="preserve"><value>코드 표기</value></data>
   <data name="PlainLyrics" xml:space="preserve"><value>일반 가사</value></data>
   <data name="NoLyrics" xml:space="preserve"><value>가사 없음</value></data>
+  <data name="SaveChangesPrompt" xml:space="preserve"><value>{0}의 변경 내용을 저장하시겠습니까?</value></data>
 </root>

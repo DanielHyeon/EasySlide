@@ -42,6 +42,8 @@
   <data name="SelectList" xml:space="preserve"><value>Select a worship list first.</value></data>
   <data name="PraiseBookTitle" xml:space="preserve"><value>Save as praise book</value></data>
   <data name="PraiseBookPrompt" xml:space="preserve"><value>Name of the praise book for the songs of '{0}':</value></data>
+  <data name="ListExists" xml:space="preserve"><value>WorshipList '{0}' already exists. Overwrite it?
+What it holds now will be lost.</value></data>
   <data name="PraiseBookExists" xml:space="preserve"><value>The praise book '{0}' is already there. Replace it?</value></data>
   <data name="TemplateExists" xml:space="preserve"><value>The template '{0}' is already there. Replace it?</value></data>
 </root>

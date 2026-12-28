@@ -34,9 +34,8 @@ public class PowerPointHelperReviewTests
     internal static string LongDeck(TempFolder folder)
     {
         string deck = folder.File("long.pptx");
-        var (longer, _, _, _) = PptxEditor.Edit(deck, File.ReadAllBytes(PowerPointTests.RealSermon),
+        PptxEditor.Edit(PowerPointTests.RealSermon, deck,
             [.. Enumerable.Repeat(new PptxOperation("duplicate_slide", 1, After: 1), 100)], new ShrinkRefitUnavailable());
-        File.WriteAllBytes(deck, longer);
         return deck;
     }
 

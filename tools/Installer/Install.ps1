@@ -165,17 +165,19 @@ function Get-WorkFolder([string]$app, [string]$target, [bool]$newSettings) {
             if (-not $value) { $value = $usual }
             $onDrive = Select-ProductFolder $driveRoot
             if ($target -eq (Join-Path $driveRoot 'Axicultus')) { $onDrive = $target }
-            if ([IO.Path]::GetFullPath($value) -eq [IO.Path]::GetFullPath($usual) -and ($onDrive -eq $target -or (Test-Path -LiteralPath $onDrive -PathType Container))) { $value = $onDrive }
+            # (a120: a saved default folder with a song database in it is the one in use and stays)
+            $inUse = @('AxicultusDb.db', 'EasiSlidesDb.db' | Where-Object { Test-Path -LiteralPath (Join-Path $usual "Admin\Database\$_") -PathType Leaf }).Count
+            if (-not $inUse -and [IO.Path]::GetFullPath($value) -eq [IO.Path]::GetFullPath($usual) -and ($onDrive -eq $target -or (Test-Path -LiteralPath $onDrive -PathType Container))) { $value = $onDrive }
         }
         $folder = Get-FullPath ([Environment]::ExpandEnvironmentVariables($value))
     } catch { return $null }
     if ($folder -eq $target -or (Test-Path -LiteralPath $folder -PathType Container)) { $folder }
 }
 
-# A recipe's settings as text, without editableFiles (each PC's own).
+# A recipe's settings as text, without editableFiles, serviceFolder and redesignFiles (each PC's own).
 function Get-RecipeSettings([string]$path) {
     $j = [IO.File]::ReadAllText($path) | ConvertFrom-Json
-    $j.PSObject.Properties.Remove('editableFiles')
+    foreach ($own in 'editableFiles', 'serviceFolder', 'redesignFiles') { $j.PSObject.Properties.Remove($own) }
     ConvertTo-Json $j -Depth 20 -Compress
 }
 

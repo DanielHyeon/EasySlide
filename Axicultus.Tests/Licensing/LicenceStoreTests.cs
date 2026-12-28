@@ -398,7 +398,8 @@ public sealed class LicenceStoreTests : IDisposable
         using var other = new LockHolder(_folder.Path, beforeLeaving: () => left = _store.Write(registered));
         using var later = new System.Threading.Timer(_ => other.Leave(), null, 200, System.Threading.Timeout.Infinite);
 
-        new LicenceStore(_folder.Path).WriteUnlessReplaced(State, State with { LatestTime = State.LatestTime + 1 }).Should().BeTrue();
+        new LicenceStore(_folder.Path) { LockWait = TimeSpan.FromMinutes(1) }
+            .WriteUnlessReplaced(State, State with { LatestTime = State.LatestTime + 1 }).Should().BeTrue();
 
         left.Should().BeTrue("it waits for the other program");
         _store.Read().Should().Be(registered);

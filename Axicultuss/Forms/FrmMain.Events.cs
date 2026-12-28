@@ -108,7 +108,7 @@ public partial class FrmMain : Form
     private void panelPreviewTop_Resize(object sender, EventArgs e)
     {
         int groupLeft = panelPreviewTop.Width - IndgroupBox1.Width;
-        groupLeft = ((groupLeft > 0) ? (groupLeft / 2) : 0);
+        groupLeft = ((groupLeft > 0) ? (groupLeft / 2) : 0) + IndPanel.AutoScrollPosition.X; // (scrolled sideways in a narrow panel, a121)
         IndgroupBox1.Left = groupLeft;
         IndgroupBox2.Left = groupLeft;
         IndgroupBox3.Left = groupLeft;

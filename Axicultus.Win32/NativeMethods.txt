@@ -55,6 +55,7 @@ MonitorFromPoint
 MSLLHOOKSTRUCT
 PostMessageW
 PostThreadMessageW
+QueryDosDeviceW
 RegisterDeviceNotificationW
 RestoreDC
 SaveDC
@@ -86,3 +87,4 @@ SystemParametersInfoW
 ToAscii
 UnhookWindowsHookEx
 UnregisterDeviceNotification
+WNetGetConnectionW

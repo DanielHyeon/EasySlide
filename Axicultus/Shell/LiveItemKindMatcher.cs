@@ -74,6 +74,14 @@ public static class LiveItemKindMatcher
             || item.Id.StartsWith("text-file:", StringComparison.OrdinalIgnoreCase)
             || (IsNotice(InferLegacyKind(item)) && ResolveExternalTextContentPath(item) != null);
 
+    /// <summary>
+    /// The items whose own look, transitions included, the item settings panel can set: a song, a Bible passage or a text
+    /// file, with a text. The panel, the edits of all rows and the output (whose transitions count) ask here.
+    /// </summary>
+    internal static bool IsPerItemFormattable(LiveQueueItem item)
+        => (IsSong(item.Kind) || IsBible(item.Kind) || IsExternalTextFileItem(item))
+            && !string.IsNullOrWhiteSpace(item.Lyrics);
+
     internal static string InferLegacyKind(LiveQueueItem item)
     {
         if (!string.IsNullOrWhiteSpace(item.Kind)

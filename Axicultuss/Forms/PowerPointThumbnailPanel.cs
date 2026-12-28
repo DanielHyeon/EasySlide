@@ -98,6 +98,22 @@ internal sealed class PowerPointThumbnailPanel : FlowLayoutPanel
         ScrollControlIntoView(SlideAt(current - 1));
     }
 
+    /// <summary>The picture of a slide has just been made (a138): the first one gives all thumbnails the deck's height.</summary>
+    internal void ShowMade(int slide)
+    {
+        if (selectedSlide == 0 || slide > Controls.Count)
+            return;
+        if (deckSlideSize.IsEmpty)
+        {
+            int current = selectedSlide;
+            ResetSelection();
+            Display(imagePrefix, current, displayToolTip);
+            return;
+        }
+        SlideAt(slide - 1).BuildImageThumbnail(slide - 1, renderedWidth, ImageCanvas.PowerPointThumbnailHeight(renderedWidth, deckSlideSize),
+            SlideImageManifest.ImagePath(imagePrefix, slide), selectedSlide, BackColor, displayToolTip, true);
+    }
+
     // Thumbnail width for three per row: the vertical scroll bar's place is always kept (the rows do not change when it
     // comes or goes), then the panel's padding and three thumbnails' margins.
     internal static int ThumbnailWidth(int innerWidth, int scrollBarWidth, int padding, int margins) =>
