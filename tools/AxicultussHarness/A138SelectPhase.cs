@@ -1,11 +1,13 @@
 // a138, cases of the a134 phase (A134_CASE decks=11,select=<n>): decks without pictures selected while the live deck plays a video
 // without end. 1: how long the window's thread is held, the video, the pictures, the slide keys, the verse buttons. 2: the work is
 // broken off: another row, the row sent, the file saved again, PowerPoint suspended, the show's end. 3: the app is closed during
-// the work (the run's own check of a PowerPoint left). 4: the time of a selection while no show runs (NOTE only). [A138] PASS/FAIL lines.
+// the work (the run's own check of a PowerPoint left). 4: the time of a selection while no show runs (NOTE only). 5: a sent deck
+// gets the rest of its pictures whatever is selected after it. 6: the work ended while PowerPoint stands still. [A138] PASS/FAIL lines.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -37,6 +39,16 @@ internal static partial class Program
     private static int A138Open() { using var all = Gf.PreviewPPT.prePowerPointApp.Presentations; return all.Count; }
     // Without its pictures: the file has another time.
     private static void A138Select(FrmMain form, int deck) { File.SetLastWriteTimeUtc(A138Deck(deck), DateTime.UtcNow); A135SelectNow(form, 3 + deck); }
+    // Without its pictures: they are deleted, the file is not touched (a touched live deck is exported again by its reload).
+    private static void A138Fresh(FrmMain form, int deck)
+    {
+        A135SelectNow(form, 4);
+        foreach (string prefix in new[] { Gf.PreviewSlideImages.Prefix, Gf.OutputSlideImages.Prefix })
+        {
+            string of = Gf.PowerpointImagePrefix(new SongSettingsBase { Path = A138Deck(deck), Title = $"a134 deck {deck:00}" }, prefix);
+            foreach (string file in Directory.GetFiles(Path.GetDirectoryName(of)!)) if (file.StartsWith(of, StringComparison.OrdinalIgnoreCase)) File.Delete(file);
+        }
+    }
     private static Task<bool> A138At(FrmMain form, int made) => Until(() => A138Made(form) >= made, 15_000);
     private static Task<bool> A138Done(FrmMain form) => Until(() => A138Made(form) < 0, 60_000);
     private static string[] A138Hashes(string prefix, int slides) => [.. Enumerable.Range(1, slides).Select(i => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(SlideImageManifest.ImagePath(prefix, i)))))];
@@ -131,6 +143,8 @@ internal static partial class Program
             A135SelectNow(form, 4);
             await Settle(3000);
             if (which == 1) await A138Times(form, told);
+            else if (which == 5) await A138SentRest(form, clock);
+            else if (which == 6) await A138Silent(form, told, clock);
             else await A138BrokenOff(form, told, clock);
         }
         finally
@@ -336,5 +350,105 @@ internal static partial class Program
         await Settle(300);
         A135SelectNow(form, 7);
         A138Check(A138Recorded(prefix, 4, 29), "selected again without a show: all 29 pictures at once");
+    }
+
+    private static async Task A138SentRest(FrmMain form, Stopwatch clock)
+    {
+        string whole = A138Deck(10) + ".whole";
+        foreach (string way in new[] { "nothing", "the next row, a deck without pictures,", "the next row by F11", "the next row by F11, a deck that only PowerPoint can read,", "a deck and then a song" })
+        {
+            Step("a138 sent, then " + way);
+            await A138Video(form);
+            A138Fresh(form, 9);
+            A138Fresh(form, 10);
+            bool old = way.Contains("only PowerPoint");
+            if (old)
+            {
+                File.Copy(A138Deck(10), whole, true);
+                using var zip = ZipFile.Open(A138Deck(10), ZipArchiveMode.Update);
+                var entry = zip.GetEntry("_rels/.rels")!;
+                string text;
+                using (var reader = new StreamReader(entry.Open())) text = reader.ReadToEnd();
+                entry.Delete();
+                using var writer = new StreamWriter(zip.CreateEntry("_rels/.rels").Open());
+                writer.Write(text.Replace("ppt/presentation.xml", "PPT/presentation.xml"));
+            }
+            int open = A138Open();
+            A135SelectNow(form, 12);
+            await A138At(form, 5);
+            int made = A138Made(form);
+            clock.Restart();
+            if (way.Contains("F11")) Call(form, "Menu_PreviewGoLiveNext_Click", form, EventArgs.Empty);
+            else
+            {
+                Call(form, "PreviewItemToLive");
+                if (way != "nothing") A135SelectNow(form, 13);
+                if (way.EndsWith("song")) { await A138At(form, 3); A135SelectNow(form, 0); }
+            }
+            string output = Gf.OutputSlideImages.FullPath, next = Gf.PreviewItem.Path;
+            bool there = await Until(() => A138Recorded(output, 9, 29) && A138Made(form) < 0, 25_000);
+            long all = clock.ElapsedMilliseconds;
+            await Settle(300);
+            var panel = Field<PowerPointThumbnailPanel>(form, "flowLayoutOutputPowerPoint")!;
+            foreach (ImageCanvas canvas in panel.Controls) canvas.CalculateImage();
+            int shown = panel.Controls.Cast<ImageCanvas>().Count(canvas => canvas.ImageDone);
+            bool second = way is "nothing" || way.EndsWith("song") || A138Recorded(Gf.PreviewSlideImages.FullPath, 10, 12);
+            A138Check(made is >= 5 and < 29 && there && shown == 29 && second && Gf.OutputItem.TotalSlides == 29 && Gf.OutputSlideImages.FullPath == output && A138Open() <= open + 1,
+                $"sent at {made} of 29, then {way}: the output has {A138Pictures(output)} pictures, {shown} shown, record {A138Recorded(output, 9, 29)}, after {all} ms; preview '{Path.GetFileName(next)}' complete {second}; {A138Open()} files open ({open} before)");
+            GoLiveMethod().Invoke(form, [false]);
+            await Settle(3000);
+            if (old) File.Move(whole, A138Deck(10), true);
+        }
+    }
+
+    private static async Task A138Silent(FrmMain form, List<string> told, Stopwatch clock)
+    {
+        using var powerPoint = Process.GetProcessesByName("POWERPNT").Single();
+        void Stop() { _ = NtSuspendProcess(powerPoint.Handle); _ = Task.Run(() => { Thread.Sleep(12_000); _ = NtResumeProcess(powerPoint.Handle); }); }
+        IDisposable? Slides() => typeof(FrmMain).GetField("_slideWork", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(form) is { } work
+            ? work.GetType().GetField("slides", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(work) as IDisposable : null;
+        bool Released(IDisposable? slides) => slides == null || ((NetOffice.COMObject)slides).IsDisposed;
+
+        foreach (bool known in new[] { false, true })
+        {
+            Step("a138 another row while PowerPoint stands still, known " + known);
+            await A138Video(form);
+            int open = A138Open();
+            A138Fresh(form, 4);
+            A135SelectNow(form, 7);
+            await A138At(form, 5);
+            told.Clear();
+            var slides = Slides();
+            int made = A138Made(form);
+            Stop();
+            if (known) await Until(() => PowerPointGate.NotResponding, 9000);
+            clock.Restart();
+            A135SelectNow(form, 4);
+            long took = clock.ElapsedMilliseconds;
+            var holds = await A136Holds(form, Settle(14_000 - (known ? 5000 : 0)));
+            await Settle(1000);
+            A138Check(took < 2500 && holds.DefaultIfEmpty().Max() < 2500 && A138Open() == open && PowerPoint.LeftOpenCount == 0 && PowerPoint.HeldProxyCount == 0 && Released(slides),
+                $"another row while PowerPoint stands still for 12 s at {made} of 29, {(known ? "known already" : "not known yet")}: {took} ms, longest hold after it {holds.DefaultIfEmpty().Max()} ms (limit 2500); {A138Open()} files open ({open} before), {PowerPoint.LeftOpenCount} to close, {PowerPoint.HeldProxyCount} held, slides released {Released(slides)}; states [{string.Join(" | ", told)}]");
+        }
+        long without = 0;
+        foreach (bool work in new[] { false, true })
+        {
+            Step("a138 the show ends while PowerPoint stands still, work " + work);
+            await A138Video(form);
+            A138Fresh(form, 4);
+            if (work) { A135SelectNow(form, 7); await A138At(form, 5); } else await Settle(1500);
+            var slides = Slides();
+            int made = A138Made(form);
+            Stop();
+            clock.Restart();
+            GoLiveMethod().Invoke(form, [false]);
+            long took = clock.ElapsedMilliseconds;
+            if (!work) without = took;
+            await Settle(16_000);
+            // (the next show's start closes what this end left)
+            await A138Video(form);
+            A138Check(took <= without + 700 && PowerPoint.LeftOpenCount == 0 && PowerPoint.HeldProxyCount == 0 && Released(slides),
+                $"the show ended while PowerPoint stands still, {(work ? $"at {made} of 29" : "no work")}: {took} ms ({without} without a work); after the next start {PowerPoint.LeftOpenCount} to close, {PowerPoint.HeldProxyCount} held, slides released {Released(slides)}");
+        }
     }
 }
