@@ -143,10 +143,24 @@ public partial class FrmMain
         else if (WorshipListItems.SelectedItems.Count > 0) WorshipListIndexChanged();
     }
 
-    private void UpdateOutputCurItemNo()
+    // Whether the output item's number is a row of a worship list (a praise book item has a number too: its row in the book). (a137)
+    private static bool OutputIsListRow => Gf.OutputItem.CurItemNo > 0 && Gf.OutputItem.Source == ItemSource.WorshipList;
+
+    // Whether the live row's number still tells the live item in the list open now.
+    private bool OutputIsRowOfOpenList() =>
+        Gf.IsRowOfOpenList(Gf.OutputItem, WorshipListItems.Items.Count, row => WorshipListItems.Items[row - 1].SubItems[1].Text);
+
+    private void UpdateOutputCurItemNo(bool outputRowRemoved = false)
     {
         if (WorshipListItems.Items.Count == 0)
         {
+            if (Gf.Show.Running && !Gf.IsFromOpenList(Gf.OutputItem))
+            {
+                // Another list than the live item's was emptied, or the item is not from a list: the show goes on (a137).
+                Gf.Show.StartPresAt = 0;
+                ValidateWorshipListItems(ShowErrorMessage: false);
+                return;
+            }
             if (Gf.Show.Running)
             {
                 GoLive(InStatus: false);
@@ -165,6 +179,8 @@ public partial class FrmMain
                     Gf.Show.StartPresAt = rowIndex + 1;
                     if (Gf.OutputItem.CurItemNo != 0)
                     {
+                        // (the show window's number too: with two numbers the next slide key loads the live item again)
+                        if (Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo) Gf.LiveItem.CurItemNo = Gf.Show.StartPresAt;
                         Gf.OutputItem.CurItemNo = Gf.Show.StartPresAt;
                     }
                     WorshipListItems.Items[rowIndex].EnsureVisible();
@@ -180,6 +196,21 @@ public partial class FrmMain
             if (Gf.Show.StartPresAt > WorshipListItems.Items.Count)
             {
                 Gf.Show.StartPresAt = WorshipListItems.Items.Count;
+            }
+            if (Gf.Show.Running && Gf.OutputItem.CurItemNo != 0 && !outputRowRemoved)
+            {
+                // No row is marked: the list was loaded after the live item was sent. An edit of another list leaves the live
+                // item alone (the next slide key sent that list's row 1); its own list, opened again, gets its mark back (a137).
+                if (!OutputIsRowOfOpenList())
+                {
+                    // (its own list, cleared by the menu and filled again: the old number would mark a row that is not live)
+                    Gf.Show.StartPresAt = 0;
+                    break;
+                }
+                if (Gf.Show.StartPresAt == 0)
+                {
+                    Gf.Show.StartPresAt = Gf.OutputItem.CurItemNo;
+                }
             }
             if (Gf.OutputItem.CurItemNo != 0)
             {
@@ -225,7 +256,7 @@ public partial class FrmMain
                 Focus();
                 Gf.Show.SongChangeShown = false;
             }
-            if (Gf.OutputItem.CurItemNo > 0)
+            if (OutputIsListRow)
             {
                 try
                 {
@@ -949,6 +980,14 @@ public partial class FrmMain
         return LoadWorshipListItemToOutput(Selecteditem, SlideNo, NotifyLiveShow: true);
     }
 
+    // The row the output item is sent from, and its list (0 and "" for an item from elsewhere; StartPresAt then keeps the last row).
+    private static void SetOutputRow(int row, ItemSource source)
+    {
+        (Gf.OutputItem.CurItemNo, Gf.OutputItem.Source) = (row, source);
+        Gf.Show.OutputList = source == ItemSource.WorshipList ? Gf.OpenLists.WorshipList : "";
+        if (row > 0) Gf.Show.StartPresAt = row;
+    }
+
     public bool LoadWorshipListItemToOutput(int Selecteditem, int SlideNo, bool NotifyLiveShow)
     {
         if (WorshipListItems.Items.Count == 0)
@@ -967,9 +1006,7 @@ public partial class FrmMain
         string idString = WorshipListItems.Items[Selecteditem].SubItems[1].Text;
         string formatData = WorshipListItems.Items[Selecteditem].SubItems[2].Text;
         string InTitle = WorshipListItems.Items[Selecteditem].SubItems[0].Text;
-        Gf.OutputItem.CurItemNo = Selecteditem + 1;
-        Gf.Show.StartPresAt = Gf.OutputItem.CurItemNo;
-        Gf.OutputItem.Source = ItemSource.WorshipList;
+        SetOutputRow(Selecteditem + 1, ItemSource.WorshipList);
         Gf.OutputItem.ListEntryText = gfFileHelpers.EntryText(WorshipListItems.Items[Selecteditem]);
         Gf.OutputItem.OutputStyleScreen = true;
         LoadItem(Gf.OutputItem, idString, formatData, SlideNo, ref InTitle, ScrollToCaret: true);
@@ -1727,6 +1764,7 @@ public partial class FrmMain
         {
             Gf.Show.StartPresAt = nextNonRotateItem;
             InItem.CurItemNo = Gf.Show.StartPresAt;
+            if (InItem == Gf.OutputItem) SetOutputRow(nextNonRotateItem, ItemSource.WorshipList); // (a row of the list open now)
             Gf.Show.LaunchStartPresAt = Gf.Show.StartPresAt;
             LoadItem(InItem, "G1", "", 0);
             if (Gf.Show.Running)

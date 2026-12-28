@@ -339,6 +339,17 @@ public sealed class PowerPointShowFilesTests : IDisposable
     }
 
     [Fact]
+    public void ADeckOfAnotherList_IsOpenedWhenItIsAboutToRun()
+    {
+        Queue(@"C:\a.pptx");
+        gfFileHelpers.AddPowerpointFile(@"c:\A.pptx"); // (there already)
+        gfFileHelpers.AddPowerpointFile(@"C:\not in the list.pptx");
+        Assert.Equal([@"C:\a.pptx", @"C:\not in the list.pptx"], Files);
+        gfFileHelpers.OpenPowerpointFileNow(@"C:\not in the list.pptx");
+        Assert.Equal([@"C:\a.pptx"], Files);
+    }
+
+    [Fact]
     public void ARowWhoseFileIsOpen_IsLookedAtAgain_ItsCopyMayBeGone()
     {
         Queue();

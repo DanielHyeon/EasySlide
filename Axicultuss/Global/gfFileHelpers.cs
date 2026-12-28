@@ -479,6 +479,12 @@ static class gfFileHelpers
         failedFiles.Clear();
     }
 
+    /// <summary>The file of an item that is about to run and is in no row of the open list (a137): OpenPowerpointFileNow then opens it.</summary>
+    internal static void AddPowerpointFile(string path)
+    {
+        if (!filesToOpen.Contains(path, StringComparer.OrdinalIgnoreCase)) filesToOpen.Add(path);
+    }
+
     internal static bool HasPowerpointFilesToOpen => NextFileToOpen() != null;
 
     private static string NextFileToOpen() => filesToOpen.Find(f => !slowFiles.Contains(f));

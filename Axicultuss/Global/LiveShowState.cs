@@ -46,6 +46,10 @@ internal sealed class LiveShowState
 	// The worship list item the output shows (1-based; 0 before the first item or for an item from elsewhere).
 	public int StartPresAt;
 
+	// The worship list the output item was sent from ("" for an item from elsewhere): the row number is a row of that list only (a137).
+	// The name is enough: every list is a file of one folder, and saving under another name does not open the new list.
+	public string OutputList = "";
+
 	// The congregation screen is blacked out, or cleared to its background, by the operator.
 	public bool Black;
 	public bool Clear;
@@ -81,6 +85,10 @@ internal sealed class LiveShowState
 
 	// Set by the show window after it showed an item change: the main window takes the focus back (dual monitor).
 	public bool SongChangeShown;
+
+	// Another list is being loaded: a deck's show that runs is not told to go to the slide it is on, which would end its video or
+	// transition (a137).
+	public bool ListLoading;
 
 	// "Restart current item": asked (RestartCurrentItem) and carried out once (RestartItemActioned).
 	public bool RestartCurrentItem;

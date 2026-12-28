@@ -1447,11 +1447,19 @@ public partial class FrmMain : Form
     {
         if (InMode == UsageMode.Worship)
         {
-            SetMainDefaultBackScreen();
-            SetWorshipPraiseListColWidth();
-            UpdateDefaultFields();
-            UpdateDisplayPanelFields();
-            UpdateDisplayPanelData(RefreshSlides: true);
+            Gf.Show.ListLoading = true;
+            try
+            {
+                SetMainDefaultBackScreen();
+                SetWorshipPraiseListColWidth();
+                UpdateDefaultFields();
+                UpdateDisplayPanelFields();
+                UpdateDisplayPanelData(RefreshSlides: true);
+            }
+            finally
+            {
+                Gf.Show.ListLoading = false;
+            }
             if (WorshipListItems.Items.Count > 0 && Gf.PreviewItem.Source == ItemSource.WorshipList)
             {
                 WorshipListItems.Items[0].Selected = true;
@@ -2414,8 +2422,17 @@ public partial class FrmMain : Form
             {
                 if (Gf.Show.Running)
                 {
-                    MainPptFor(InItem).ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, OfficeLibKeys.None, InItem.CurSlide);
-                    Gf.ReportPowerpointNavigation(MainPPT, InItem);
+                    PowerPoint show = MainPptFor(InItem);
+                    if (Gf.Show.ListLoading)
+                    {
+                        show.RefreshRunShowState();
+                        Gf.ReportPowerpointShowEnded(show, InItem);
+                    }
+                    else
+                    {
+                        show.ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, OfficeLibKeys.None, InItem.CurSlide);
+                        Gf.ReportPowerpointNavigation(show, InItem);
+                    }
                     ShowDualMonitorPP_Preview(InItem);
                     if (InItem.CurSlide < 1)
                     {
@@ -2768,7 +2785,7 @@ public partial class FrmMain : Form
     {
         if (ResetWorshipShowIcons())
         {
-            if (Gf.OutputItem.CurItemNo > 0)
+            if (OutputIsListRow)
             {
                 try
                 {
@@ -2855,10 +2872,8 @@ public partial class FrmMain : Form
         if (Gf.Show.Running && !MaySendPreview()) return false;
         Gf.OutputItem.InMainItemText = Gf.PreviewItem.InMainItemText;
         Gf.OutputItem.InSubItemItem1Text = Gf.PreviewItem.InSubItemItem1Text;
-        Gf.OutputItem.Source = Gf.PreviewItem.Source;
-        Gf.OutputItem.CurItemNo = Gf.PreviewItem.CurItemNo;
+        SetOutputRow(Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source);
         Gf.OutputItem.ListEntryText = Gf.PreviewItem.ListEntryText;
-        Gf.Show.StartPresAt = ((Gf.OutputItem.CurItemNo > 0) ? Gf.OutputItem.CurItemNo : Gf.Show.StartPresAt);
         Gf.OutputItem.OutputStyleScreen = true;
         if (Gf.Show.Running)
         {

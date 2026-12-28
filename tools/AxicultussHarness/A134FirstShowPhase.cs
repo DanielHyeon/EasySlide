@@ -5,7 +5,7 @@
 // quiet=1 no reading of the screen, times=<n> how many times the show is started, send=<ms> another row sent that long after the
 // command (sendrow=<n>, the last one without it), heart=1 how long the window's thread is away until every file is open, gone=1 the
 // run's PowerPoint is ended before the first command, settled=<ms>: send= counts from this long after the command's end (deck to deck,
-// [A134] NOTE FIRST: the picture on the screen). window=, first= (the slide show), wait= <ms>: limits, judged. More: a135.
+// [A134] NOTE FIRST: the picture on the screen). window=, first= (the slide show), wait= <ms>: limits, judged. More: a135, a137.
 // The list is the one open at the app's start, so no list of the copy (whose rows name real decks) is opened.
 // No OS input: the button's handler is called.
 using System;
@@ -71,7 +71,13 @@ internal static partial class Program
                 File.Copy(rows[i].Title, other, true);
                 rows[i] = rows[i] with { Title = other };
             }
+            if (A134Number("listkeys", 0) >= 3) (rows[0], rows[1]) = (rows[1], rows[0]);
             (format with { Items = rows }).Save(Path.Combine(lists, A134List + "b.json"));
+        }
+        if (A134Number("listkeys", 0) >= 2)
+        {
+            A137Paint(Path.Combine(lists, A134List + ".json"), "#FF0000FF");
+            A137Paint(Path.Combine(lists, A134List + "b.json"), "#FFFFFF00");
         }
         RegUtil.SaveRegValue("config", "current_session", A134List);
         A134($"case {string.Join(",", A134Case.Select(p => p.Key + "=" + p.Value))}; {rows.Count} rows; build {(typeof(FrmMain).Assembly.GetCustomAttributes(typeof(DebuggableAttribute), false) is [DebuggableAttribute { IsJITOptimizerDisabled: true }] ? "Debug" : "Release")}");
@@ -326,6 +332,9 @@ internal static partial class Program
             if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
             if (A134Number("step", 0) == 1) { await A136Step(form); return; }
             if (A134Number("step", 0) == 2) { await A136Busy(form); return; }
+            if (A134Number("listkeys", 0) == 1) { await A137ListKeys(form); return; }
+            if (A134Number("listkeys", 0) == 2) { await A137ListSeen(form); return; }
+            if (A134Number("listkeys", 0) >= 3) { await A137ListEdited(form); return; }
             if (A134Number("change", 0) == 1) { await A135Change(form); return; }
             if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
             if (A134Number("gone", 0) == 1 || A134Number("still", 0) == 1) { await A135BadFileDecksOnly(form); return; }

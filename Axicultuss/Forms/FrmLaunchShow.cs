@@ -154,7 +154,8 @@ namespace Axicultus;
 			}
 			else
 			{
-				LoadWorshipListItemToLive((!Gf.Show.AdHocItemPresent) ? Gf.Show.StartPresAt : 0, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored);
+				// The item on the output pane, also when another list was opened since it was put there (a137).
+				LoadItemToLive(Gf.OutputItem, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored, ReLoadIfCaptureDevice: false);
 			}
 			if (!Gf.Show.Running)
 			{
@@ -579,8 +580,16 @@ namespace Axicultus;
 				// is an earlier item's.
 				if (Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.None)
 				{
-					Gf.LivePP.ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, (OfficeLibKeys)Keys.None, InItem.CurSlide);
-					Gf.ReportPowerpointNavigation(Gf.LivePP, InItem);
+					if (Gf.Show.ListLoading)
+					{
+						Gf.LivePP.RefreshRunShowState();
+						Gf.ReportPowerpointShowEnded(Gf.LivePP, InItem);
+					}
+					else
+					{
+						Gf.LivePP.ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, (OfficeLibKeys)Keys.None, InItem.CurSlide);
+						Gf.ReportPowerpointNavigation(Gf.LivePP, InItem);
+					}
 					if (Gf.LivePowerPointEnded)
 					{
 						PaintEndedPowerPointItem();
@@ -639,7 +648,8 @@ namespace Axicultus;
 			case KeyDirection.PrevOne:
 				if (Gf.Show.LaunchStartPresAt <= Gf.TotalWorshipListItems)
 				{
-					LoadWorshipListItemToLive(Gf.Show.AdHocItemPresent ? Gf.Show.LaunchStartPresAt : (Gf.Show.LaunchStartPresAt - ((!(InItem.Type == "G")) ? 1 : 0)), SlideNo, ImageTransitionControl.TransitionAction.AsStored);
+					// (an item from elsewhere with no row sent from the open list: row 1, as "next item" and the output pane; an empty list has none) (a137)
+					LoadWorshipListItemToLive(Gf.Show.AdHocItemPresent ? Math.Max(Math.Min(1, Gf.TotalWorshipListItems), Gf.Show.LaunchStartPresAt) : (Gf.Show.LaunchStartPresAt - ((!(InItem.Type == "G")) ? 1 : 0)), SlideNo, ImageTransitionControl.TransitionAction.AsStored);
 				}
 				break;
 			case KeyDirection.NextOne:

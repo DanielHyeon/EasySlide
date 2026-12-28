@@ -99,13 +99,30 @@ namespace Axicultus;
 
 		private void ReloadLiveItem()
 		{
+			// (as Remote_SongChanged: in a dual show the main form's output item is the one to show; LiveItem may be stale)
+			SongSettings item = Gf.OutputScreen.Dual ? Gf.OutputItem : Gf.LiveItem;
 			string title = "";
 			if (Gf.LiveItem.Type == "G")
 				LoadItem(Gf.LiveItem, "G1", "", 0, ref title, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
 			else
-				// (as Remote_SongChanged: in a dual show the main form's output item is the one to show; LiveItem may be stale)
-				LoadWorshipListItemToLive(Gf.OutputScreen.Dual ? Gf.OutputItem.CurItemNo : Gf.LiveItem.CurItemNo,
-					Gf.OutputScreen.Dual ? Gf.OutputItem.CurSlide : Gf.LiveItem.CurSlide, ImageTransitionControl.TransitionAction.None);
+				LoadItemToLive(item, item.CurSlide, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
+		}
+
+		// The item from its row of the list; when another list is open now, whose row of that number is another item, as it is (a137).
+		private void LoadItemToLive(SongSettings item, int slide, ImageTransitionControl.TransitionAction transition, bool ReLoadIfCaptureDevice)
+		{
+			if (item.Type == "G" || string.IsNullOrEmpty(item.ItemID) || (item.CurItemNo < 1 && item.Source != ItemSource.WorshipList)
+				|| Gf.IsRowOfOpenList(item, Gf.TotalWorshipListItems, row => Gf.WorshipSongs[row].IdString))
+			{
+				LoadWorshipListItemToLive(item.CurItemNo, slide, transition, ReLoadIfCaptureDevice);
+				return;
+			}
+			string title = item.Title;
+			(Gf.LiveItem.CurItemNo, Gf.LiveItem.Source, Gf.LiveItem.ListEntryText) = (item.CurItemNo, item.Source, item.ListEntryText);
+			(Gf.LiveItem.OutputStyleScreen, Gf.LiveItem.AtLiveScreen) = (true, true);
+			if (item.Type == "P")
+				gfFileHelpers.AddPowerpointFile(item.ItemID);
+			LoadItem(Gf.LiveItem, item.Type + item.ItemID, item.Format.FormatString, slide, ref title, transition, ReLoadIfCaptureDevice);
 		}
 
 		private static MonitorPlacement ResolveLiveMedia(string itemMonitor) =>
