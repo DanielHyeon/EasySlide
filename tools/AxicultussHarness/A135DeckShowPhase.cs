@@ -259,8 +259,7 @@ internal static partial class Program
 
             Step("a135 video");
             var positions = new List<(long At, int Position)>();
-            // The step itself ends an automatic video at once (after View.Next the show window asks for the same slide again, on
-            // the base too): the app's own command for an animation or a video plays it.
+            // The step plays the automatic video already (a136); here the app's own command for an animation or a video plays it.
             await A135See(1500, foreground, () => form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne));
             var video = await A135See(5000, foreground, () => { form.PlayPowerPointAnimation(2); if (A134Number("read", 1) == 1) A135Positions(positions); });
             A135Check((positions.Count == 0 || positions[^1].Position - positions[0].Position > 2500) && video.Zip(video.Skip(1)).Count(p => p.First.Left != p.Second.Left) >= 8 && await A135On(2), $"slide 2: the video runs: its positions {string.Join(", ", positions.Select(p => p.At + ":" + p.Position))}; the picture {A135Told(video)}");
@@ -273,7 +272,7 @@ internal static partial class Program
             Step("a135 transition");
             var transition = await A135See(4000, foreground, () => form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne));
             A135Check(transition[^1] is (_, "magenta", "magenta") && await A135On(4),
-                $"slide 4 comes with the step (which ends the transition, as the video's): {A135Told(transition)}; show slide {Gf.LivePP.ReadRunSlideNumber()}, app slide {Gf.LiveItem.CurSlide}");
+                $"slide 4 comes with the step and its transition: {A135Told(transition)}; show slide {Gf.LivePP.ReadRunSlideNumber()}, app slide {Gf.LiveItem.CurSlide}");
             Step("a135 transition by PowerPoint");
             using (var windows = Gf.PreviewPPT.prePowerPointApp.SlideShowWindows)
             {

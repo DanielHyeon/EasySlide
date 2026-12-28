@@ -270,7 +270,7 @@ public partial class FrmMain
     // positively established by the lookup; a busy PowerPoint changes nothing.
     private void NoticeEndedSlideShow()
     {
-        if (!Gf.Show.Running || checkingLivePowerPoint || PowerPointCallLimit.Current != null || Gf.LivePP.RunShowLost) return;
+        if (!Gf.Show.Running || checkingLivePowerPoint || PowerPointGate.Busy || PowerPointCallLimit.Current != null || Gf.LivePP.RunShowLost) return;
         Gf.LivePP.RefreshRunShowState();
         Gf.ReportPowerpointShowEnded(Gf.LivePP, Gf.LiveItem);
     }

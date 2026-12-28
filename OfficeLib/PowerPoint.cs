@@ -1063,6 +1063,12 @@ namespace OfficeLib
 			if (gate == null) return null;
 			try
 			{
+				// Asked first for the gate: proof that PowerPoint serves calls, and how long one takes. While a video or a
+				// transition plays it is 35 to 65 ms, and the nine calls below would only hold the window for the whole cap.
+				// Twice: one answer can have come just before PowerPoint stopped serving.
+				_ = prePowerPointApp?.Version;
+				_ = prePowerPointApp?.Version;
+				if (!gate.Served(calls: 2, callsLeft: 9)) return null;
 				using RunPresentation run = FindRunPresentation();
 				if (run == null) return null;
 				var view = run.Presentation.SlideShowWindow.View;
@@ -1710,34 +1716,36 @@ namespace OfficeLib
                     return InCurSlide;
                 }
 
+                // Read once: each call takes PowerPoint tens of ms while a transition or a video plays.
+                SlideShowView view = slideShowWindow.View;
                 switch (InKey)
 				{
 					case OfficeLibKeys.Left:
-                        slideShowWindow.View.First();
+                        view.First();
                         InCurSlide = 1;
                         break;
 					case OfficeLibKeys.Up:
-						slideShowWindow.View.Previous();
-						InCurSlide = slideShowWindow.View.Slide.SlideIndex;
+						view.Previous();
+						InCurSlide = view.Slide.SlideIndex;
                         break;
 					case OfficeLibKeys.Down:
-						slideShowWindow.View.Next();
-						if (slideShowWindow.View.State == PpSlideShowState.ppSlideShowDone)
+						view.Next();
+						if (view.State == PpSlideShowState.ppSlideShowDone)
 						{
-							slideShowWindow.View.Last();
+							view.Last();
                             InCurSlide = -1;
 						}
 						else
 						{
-							InCurSlide = slideShowWindow.View.Slide.SlideIndex;
+							InCurSlide = view.Slide.SlideIndex;
                         }
                         break;
 					case OfficeLibKeys.Right:
-						slideShowWindow.View.Last();
+						view.Last();
 						InCurSlide = InCurMaxSlide;
                         break;
 					case OfficeLibKeys.None:
-						slideShowWindow.View.GotoSlide(InSlideNo, MsoTriState.msoFalse);                        
+						view.GotoSlide(InSlideNo, MsoTriState.msoFalse);                        
                         InCurSlide = InSlideNo;
                         break;
 					case OfficeLibKeys.Space:
@@ -1745,7 +1753,7 @@ namespace OfficeLib
 						if (InCurSlide == -1)
 							return InCurSlide;
 
-                        if (slideShowWindow.View.State == PpSlideShowState.ppSlideShowDone)
+                        if (view.State == PpSlideShowState.ppSlideShowDone)
 						{
 							//slideShowWindow.View.Last();
                             InCurSlide = -1;
@@ -1754,23 +1762,24 @@ namespace OfficeLib
 						{
 
                             slideShowWindow.Activate();
-                            slideShowWindow.View.Next();
+                            view.Next();
 
-                            if (slideShowWindow.View.State == PpSlideShowState.ppSlideShowDone)
+                            if (view.State == PpSlideShowState.ppSlideShowDone)
 							{
 								InCurSlide = -1;
                             }
 							else
 							{
-								if (InCurSlide != slideShowWindow.View.Slide.SlideIndex)
+								if (InCurSlide != view.Slide.SlideIndex)
 								{
-                                    InCurSlide = slideShowWindow.View.Slide.SlideIndex;
+                                    InCurSlide = view.Slide.SlideIndex;
                                 }
                             }
                         }
                         break;
 					case OfficeLibKeys.F5:
-						slideShowWindow.View.GotoSlide(InCurSlide, MsoTriState.msoFalse);
+						int slide = InCurSlide;
+						GoToSlideUnlessShown(view.State, () => view.Slide.SlideIndex, slide, () => view.GotoSlide(slide, MsoTriState.msoFalse));
                         break;
 				}
             }
@@ -1799,6 +1808,19 @@ namespace OfficeLib
 				LastCallNotRunning = false;
             }
 			return InCurSlide;
+		}
+
+		/// <summary>
+		/// The step or the choice of a slide has moved the show already, as a rule: going to the slide a running show is
+		/// on would end that slide's automatic video or its transition (a136). A paused, black or ended show is asked to
+		/// go there: that brings it back to a slide (an ended one has no slide to read).
+		/// </summary>
+		internal static void GoToSlideUnlessShown(PpSlideShowState state, Func<int> shownSlide, int slide, Action go)
+		{
+			if (state != PpSlideShowState.ppSlideShowRunning || shownSlide() != slide)
+			{
+				go();
+			}
 		}
 
 		/// <summary>
