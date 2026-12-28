@@ -44,3 +44,19 @@ Round 2: direction B is built (the manager accepted about 350 lines); 2.1 to 3.4
 - 3.3: the same PASS lines as on the base, no FAIL.
 - When PowerPoint hangs during a turn, the window is held as before: a picture is given up after 5 s, then the work goes on when PowerPoint answers.
 - A deck saved again during the work: the preview keeps the first version's pictures, without a record, until the row is selected again.
+
+Round 3 (after review 1; the user limited it to the two HIGH findings):
+
+- H1 repaired: the deck on the output gets all its pictures and its record whatever row is selected after it. When another row's work ends, the output deck's work is started again; a next row that only PowerPoint can read (.ppt) no longer ends it. Harness select=5.
+- H2 repaired: the end of the work asks PowerPoint first (1 s at most, not at all when it is known not to respond) and closes the file before anything is released; the show's end closes the file in its own clean-up. Harness select=6.
+
+Follow-up, not repaired (review 1):
+
+- M1: a live deck saved with other content within a few seconds of its sending can keep old pictures under the new version's valid record, until the file is saved again (seen in 1 of 3 tries). Cure: end the work of that file before `BuildScreenOutDumps` in `FrmMain.PowerPointReload.cs`.
+- M2: "sent at 5 of 29" in select=2 does not test the work: the touched file makes the reload export all pictures. select=5 tests it.
+- L1: a notes page whose body stands before the slide's picture, or after another placeholder, in the file: its verse marker is not seen. No real deck had it.
+- L2: a note that is only a field: the file's stored value is read, PowerPoint gives the current one.
+- L3: `CopyToOutput` has no retry when another program holds the picture for a moment.
+- L4: after an opening of a show copy was given up, `CloseCancelledOpens` can take the work's file for it and close it: the work ends with part of the pictures (by code).
+- L5: after the show's end the preview keeps the pictures made so far until the row is selected or sent again.
+- After three turns given up by a PowerPoint that does not answer, the sent deck's pictures wait until another row's work ends or it is sent again.
