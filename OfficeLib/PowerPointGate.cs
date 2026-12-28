@@ -35,8 +35,9 @@ namespace OfficeLib
 	///   proof that PowerPoint serves calls: the first calls of the same read were answered (Served) (a136). A read given up
 	///   before that is "Busy" the first time, as a healthy PowerPoint can be late once, and "not responding" the second
 	///   time in a row, also when PowerPoint's window answers then: a window can answer while no call is served. In a
-	///   row: no group completed and no probe answered in between. A heavy group that comes after the first one is
-	///   always probed (a139).
+	///   row: no group completed in between. An answer of the window alone does not end the row, nor does it after "not
+	///   responding": the next read without an answer is then "not responding" at once. Until a group completes, a
+	///   heavy group is always probed (a139).
 	/// - Every other group that is given up, or a failed probe, puts PowerPoint in the "not responding" state (also set from
 	///   the show-end package, NoteNotResponding). While it is set, a group asks again (ReprobeMs) at most every
 	///   ReprobeIntervalMs and is skipped at once otherwise (Enter returns null: the caller returns its existing
@@ -70,10 +71,14 @@ namespace OfficeLib
 		private static long lastAnswerMs = long.MinValue / 2;
 		// When a short read was last stopped by a PowerPoint that serves calls, or was the first in a row without an answer.
 		private static long busySinceMs = long.MinValue / 2;
-		// When a short read was last given up before its first calls were answered, as the first in a row.
-		private static long unansweredReadMs = long.MinValue / 2;
+		// The last short read had no answer, or PowerPoint was "not responding", and no group has completed since.
+		private static bool unanswered;
 		// Called by the tests only: the times above were read from their clock and mean nothing on the real one.
-		internal static void ForgetTimes() => unansweredReadMs = busySinceMs = lastAnswerMs = lastProbeMs = long.MinValue / 2;
+		internal static void ForgetTimes()
+		{
+			busySinceMs = lastAnswerMs = lastProbeMs = long.MinValue / 2;
+			unanswered = false;
+		}
 
 		/// <summary>True while PowerPoint is believed not to answer (see the class remarks).</summary>
 		public static bool NotResponding { get; private set; }
@@ -84,9 +89,6 @@ namespace OfficeLib
 		/// operator's commands still run (a136).
 		/// </summary>
 		public static bool Busy => Now() - busySinceMs < ReprobeIntervalMs;
-
-		// A short read had no answer, and PowerPoint has not answered since.
-		private static bool ReadUnanswered => unansweredReadMs > lastAnswerMs;
 
 		/// <summary>The state changed: (notResponding, reason). Raised on the UI thread.</summary>
 		public static event Action<bool, string> StateChanged;
@@ -158,7 +160,7 @@ namespace OfficeLib
 			int stallMs;
 			if (weight == PowerPointCallWeight.Heavy)
 			{
-				if (!ReadUnanswered && Now() - lastAnswerMs < RecentAnswerMs)
+				if (!unanswered && Now() - lastAnswerMs < RecentAnswerMs)
 				{
 					// A group completed (or a probe answered) a moment ago: not asked again; the stall limit applies.
 					stallMs = HeavyStallMs;
@@ -243,11 +245,13 @@ namespace OfficeLib
 				if (served && Ask(ReprobeMs).Answer == PowerPoint.PowerPointAnswer.Answers && Recover(""))
 				{
 					busySinceMs = Now();
+					unanswered = false;
 					return;
 				}
-				if (!served && capMs > 0 && weight == PowerPointCallWeight.Light && !ReadUnanswered)
+				if (!served && capMs > 0 && weight == PowerPointCallWeight.Light && !unanswered)
 				{
-					unansweredReadMs = busySinceMs = Now();
+					unanswered = true;
+					busySinceMs = Now();
 					OnTrace("PowerPoint gate: '" + what + "' had no answer in " + elapsed + " ms (not responding if the next one has none)");
 					return;
 				}
@@ -256,6 +260,7 @@ namespace OfficeLib
 				return;
 			}
 			lastAnswerMs = Now();
+			unanswered = false;
 			if (tooSlow)
 			{
 				busySinceMs = lastAnswerMs;
@@ -296,6 +301,7 @@ namespace OfficeLib
 
 		private static void SetState(bool notResponding, string reason)
 		{
+			unanswered |= notResponding;
 			if (NotResponding == notResponding)
 			{
 				return;

@@ -159,14 +159,40 @@ public sealed class PowerPointGateBusyTests : IDisposable
         Assert.False(PowerPointGate.NotResponding);
     });
 
-    [Fact]
-    public void WhenItAnswersAgain_TheRowStartsAgain() => OnUiThread((later, _) =>
+    // Its window can answer while it serves no call: only a group that completes ends the row.
+    [Theory]
+    [InlineData("two reads")]
+    [InlineData("a heavy group")]
+    [InlineData("the show end")]
+    public void WhenOnlyTheWindowAnswersAgain_TheNextReadWithoutAnAnswerIsNotRespondingAtOnce(string noticed) => OnUiThread((later, _) =>
     {
-        NotRespondingAfterTwoReads(later);
+        if (noticed == "two reads") NotRespondingAfterTwoReads(later);
+        else if (noticed == "a heavy group") GivenUpHeavy();
+        else PowerPointGate.NoteNotResponding("test");
+        Assert.True(PowerPointGate.NotResponding);
         later(PowerPointGate.ReprobeIntervalMs);
-        GivenUpRead(served: false); // (asked again first: the window answers)
+        Assert.Equal(2, CountChanges(() => GivenUpRead(served: false))); // (asked again first: "answers again", and back)
+        Assert.True(PowerPointGate.NotResponding);
+        Assert.False(PowerPointGate.Busy);
+        later(PowerPointGate.ReprobeIntervalMs);
+        Command(taken: true);
+        GivenUpRead(served: false);
         Assert.True(PowerPointGate.Busy);
         Assert.False(PowerPointGate.NotResponding);
+    });
+
+    [Fact]
+    public void AfterAReadWithoutAnAnswer_EachHeavyGroupAsks_UntilAGroupCompletes() => OnUiThread((_, _) =>
+    {
+        int asked = 0;
+        PowerPointGate.Ask = _ => { asked++; return (PowerPoint.PowerPointAnswer.Answers, "test"); };
+        GivenUpRead(served: false);
+        GivenUpHeavy(); // (the window answered, the calls did not)
+        PowerPointGate.AskAtOnce();
+        using (PowerPointGate heavy = Heavy()) Assert.NotNull(heavy);
+        Assert.Equal(3, asked); // (once by the first, by the second for the state and for itself)
+        using (PowerPointGate heavy = Heavy()) Assert.NotNull(heavy);
+        Assert.Equal(3, asked);
     });
 
     // Not the 30 s of a heavy group that PowerPoint answered a moment ago.
@@ -279,6 +305,13 @@ public sealed class PowerPointGateBusyTests : IDisposable
     {
         using PowerPointGate read = Read(capMs: 50);
         if (served) read.Served(calls: 2, callsLeft: 0);
+        Thread.Sleep(80);
+        Assert.True(PowerPointCallLimit.Current.Expired());
+    }
+
+    private static void GivenUpHeavy()
+    {
+        using PowerPointGate heavy = Heavy(capMs: 50);
         Thread.Sleep(80);
         Assert.True(PowerPointCallLimit.Current.Expired());
     }
