@@ -23,9 +23,12 @@
 - 목록의 덱 그림을 한가할 때 미리 만드는 동작(`a092`)과, 덱을 송출하는 동안에는 다른 파일을 미리 열지 않는 조건(`a135`).
 - `IdleOpenLimitMs`(3000), PowerPointGate의 규칙과 제한 시간, 미디어 키 표(`MediaKeys.cs`), WPF 앱 Axicultus의 동작.
 - 그림이 이미 있는 덱을 고르거나 송출하는 동작.
+- 파일에서 읽을 수 없는 덱(.ppt, 암호가 있는 파일, 깨진 파일)을 고를 때의 동작. 지금처럼 한 번에 만들고, 동영상이 나오는 동안에는 운영자 창이 멈춘다.
+- 송출 중인 덱 자체를 고쳐서 다시 읽는 경로. 그 덱의 동영상이 나오는 동안에는 지금처럼 한 번에 다시 만든다.
+- 동영상이 나오는 슬라이드에서 동영상이 있는 다음 슬라이드로 넘길 때 운영자 창이 1.2~1.3초 잡히는 동작(이 변경과 상관없이 있는 값, 1라운드 측정). 따로 다룬다.
 
 ## Impact
 
-- 코드: `Axicultuss\Forms\FrmMain.Logic.cs`(`BuildAllPowerpointScreenDumps`와 그 호출자), `Axicultuss\Forms\FrmMain.PowerPointAhead.cs`(한 번에 한 장씩 만드는 기존 방식), `OfficeLib\PowerPoint.cs`(`BuildScreenDumps`, 절 표시 읽기). 정확한 범위는 구현 1단계에서 정한다.
+- 코드: `Axicultuss\Forms\FrmMain.Logic.cs`(`BuildAllPowerpointScreenDumps`와 그 호출자), `Axicultuss\Forms\FrmMain.PowerPointAhead.cs`(한 번에 한 장씩 만드는 기존 방식), `OfficeLib\PowerPoint.cs`(`BuildScreenDumps`, 절 표시 읽기). 1라운드 초안의 크기는 7개 파일, 약 350줄이다(파일을 턴 사이에 열어 두는 코드와 덱 파일을 읽는 코드가 대부분이다).
 - 기준: `a136` 브랜치의 머리 `69d726a0`. `a135`, `a136`이 먼저 `main`에 들어가야 한다.
 - 회중 화면: 그림 한 장을 만드는 동안 동영상이 평소보다 0.2~0.3초 더 멈출 수 있다(`a136` 4라운드 측정: 가장 긴 멈춤 0.44~0.53초, 평소 0.26초). 이 값을 줄일 수 없으면 숫자와 함께 보고한다.

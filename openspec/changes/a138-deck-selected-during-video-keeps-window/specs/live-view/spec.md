@@ -13,7 +13,7 @@ Axicultuss는 SHALL PowerPoint 쇼가 실행 중일 때 운영자가 슬라이�
 #### Scenario: 그림을 만드는 동안 슬라이드를 넘긴다
 
 - **WHEN** 그림을 만드는 동안 운영자가 넘김 키를 누른다
-- **THEN** 쇼는 0.7초 안에 다음 슬라이드로 넘어간다
+- **THEN** 그림을 만드는 작업 때문에 넘김이 늦어지는 시간은 0.4초를 넘지 않는다
 - **AND** 넘김 키가 하나도 빠지지 않는다
 - **AND** PowerPoint가 응답하지 않는다는 알림이 나오지 않는다
 
@@ -50,7 +50,7 @@ Axicultuss는 SHALL 그림을 한 장씩 만드는 도중에 운영자가 다른
 
 ### Requirement: 절 표시를 덱 파일에서 읽는다
 
-Axicultuss는 SHALL 한 장씩 만드는 경로에서 슬라이드 메모의 절 표시를 PowerPoint 호출 없이 덱 파일에서 읽는다. 결과는 PowerPoint로 읽은 결과와 같다. 파일에서 읽을 수 없는 덱(.ppt, 암호가 있는 파일, 깨진 파일)은 PowerPoint로 읽는다.
+Axicultuss는 SHALL 한 장씩 만드는 경로에서 슬라이드 메모의 절 표시를 PowerPoint 호출 없이 덱 파일에서 읽는다. 결과는 PowerPoint로 읽은 결과와 같다. 파일에서 읽을 수 없는 덱(.ppt, 암호가 있는 파일, 깨진 파일)은 지금처럼 PowerPoint로 읽고 그림도 한 번에 만든다.
 
 #### Scenario: 절 표시가 있는 덱
 
