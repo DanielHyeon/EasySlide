@@ -12,17 +12,17 @@ Known from a136 round 4 (`D:\claude-work\easislides\a136\report.txt`, "JOIN 2" J
 
 ## 2 Change
 
-- [ ] 2.1 While a PowerPoint show runs, a selected deck without pictures gets them one slide a turn; the window's thread is free between the turns. No turn holds it longer than 0.7 s, the opening too.
-- [ ] 2.2 The preview shows the pictures as they come.
-- [ ] 2.3 Another row selected, the show ended, the app closed: the rest is not made, the file this work opened is closed, its COM objects are released. The deck sent: the sending goes first and is as with all pictures.
-- [ ] 2.4 Unchanged, each checked by a run or a test: a deck selected while no show runs (same path, not slower: min/median/max of 10); pictures made ahead at idle (a092); nothing opened ahead while a deck is live (a135); `IdleOpenLimitMs` 3000; the gate's rules.
+- [x] 2.1 While a PowerPoint show runs, a selected deck without pictures gets them one slide a turn; the window's thread is free between the turns. No turn holds it longer than 0.7 s, the opening too.
+- [x] 2.2 The preview shows the pictures as they come.
+- [x] 2.3 Another row selected, the show ended, the app closed: the rest is not made, the file this work opened is closed, its COM objects are released. The deck sent: the sending goes first and is as with all pictures.
+- [x] 2.4 Unchanged, each checked by a run or a test: a deck selected while no show runs (same path, not slower: min/median/max of 10); pictures made ahead at idle (a092); nothing opened ahead while a deck is live (a135); `IdleOpenLimitMs` 3000; the gate's rules.
 
 ## 3 Checks
 
-- [ ] 3.1 Unit tests of the changed part only (`--filter "...&Category!=RealChurchFiles&Category!=Slow"`); say that the whole suite was not run. The marker reader has tests of its own; see each new test fail without the change.
-- [ ] 3.2 Harness, two screens, a full-screen video playing: longest hold of the window's thread and time from a slide key to the new slide while the pictures are made (decks of 1, 4, 12 and 29 slides; before and after); no key lost; no "not responding" notice; longest stand of the projected video against the same video without the work; all pictures there at the end. The cases of 2.3 as PASS/FAIL lines.
-- [ ] 3.3 Reruns against the base, line by line: `A134_CASE` step=1, step=2, change=1, ahead=1, and the phases `showkeys`, `editeddeck`, `liveview`.
-- [ ] 3.4 Builds of Axicultuss, Axicultus and Axicultuss.Tests in Debug and Release, 0 errors.
+- [x] 3.1 Unit tests of the changed part only (`--filter "...&Category!=RealChurchFiles&Category!=Slow"`); say that the whole suite was not run. The marker reader has tests of its own; see each new test fail without the change.
+- [x] 3.2 Harness, two screens, a full-screen video playing: longest hold of the window's thread and time from a slide key to the new slide while the pictures are made (decks of 1, 4, 12 and 29 slides; before and after); no key lost; no "not responding" notice; longest stand of the projected video against the same video without the work; all pictures there at the end. The cases of 2.3 as PASS/FAIL lines.
+- [x] 3.3 Reruns against the base, line by line: `A134_CASE` step=1, step=2, change=1, ahead=1, and the phases `showkeys`, `editeddeck`, `liveview`.
+- [x] 3.4 Builds of Axicultuss, Axicultus and Axicultuss.Tests in Debug and Release, 0 errors.
 - [ ] 3.5 Independent review (the manager starts it).
 - [ ] 3.6 By hand in the installed Axicultuss on the real second screen: a deck with a video live, a deck added to the list selected during the video.
 
@@ -34,3 +34,13 @@ Round 1: task 1 is done, stopped at 1.3 before any product change. Report: `D:\c
 - 1.2: the way of `BuildScreenDumps` and its callback does not fit: each start opens the file again (0.4 to 0.65 s in a video) and begins at slide 1. The file has to stay open between the turns. The preview and the sent deck get the slide count and the markers at once, the pictures one by one.
 - 1.3: a draft, kept outside the branch (`a138\round1\draft.patch`), adds about 347 lines, 205 of them statements; the limit is about 200. Measured on a copy, one run: longest hold 0.23 to 0.32 s for 1 to 29 slides, longest stand of the video 0.03 to 0.19 s over the video alone.
 - A step out of a playing video holds the window 1.2 to 1.3 s with and without this work (two moves of the show). The spec's 0.7 s for a slide key needs a definition: the new slide on the screen, or the wait that this work adds.
+
+Round 2: direction B is built (the manager accepted about 350 lines); 2.1 to 3.4 are done, 3.5 and 3.6 are open. Report: `a138\report.txt`, "ROUND 2".
+
+- Product: 352 lines added, 10 removed. The deck's notes are read from the file (`OfficeLib\SlideNotesFile.cs`), the pictures are made one a turn (`OfficeLib\PowerPoint.SlideImageWork.cs`, `FrmMain.PowerPointAhead.cs`). `PowerPointGate.cs` is not changed.
+- 3.1: 41 tests of the four changed classes pass; 17 mutations of the product code each fail a test. The whole suite was not run.
+- 3.2: harness `A134_CASE` decks=11,select=1 to 4 (`A138SelectPhase.cs`), all PASS. Longest hold 0.23 to 0.44 s for 1 to 29 slides (base 1.8 to 28.3 s); 12 slide keys during the work, delayed 0/46/196 ms by it (min/median/max), none lost.
+- 2.4: 12 slides selected 10 times with no show: 569/596/745 ms (base 598/605/1174 ms).
+- 3.3: the same PASS lines as on the base, no FAIL.
+- When PowerPoint hangs during a turn, the window is held as before: a picture is given up after 5 s, then the work goes on when PowerPoint answers.
+- A deck saved again during the work: the preview keeps the first version's pictures, without a record, until the row is selected again.
