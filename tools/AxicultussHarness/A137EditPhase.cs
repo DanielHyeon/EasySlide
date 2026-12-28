@@ -243,6 +243,9 @@ internal static partial class Program
                 int[] before = A137Shot();
                 void Same(string what) => A137Check(Gf.Show.Running && Gf.LiveItem.Title == title && Gf.OutputItem.Title == title && A134Alike(before, A137Shot()) > 0.99, $"SEEN {what}: {A134Alike(before, A137Shot()):0.000} of the picture is as before; {Rows()}");
                 A137Check(Gf.PreviewItem.Source != ItemSource.WorshipList && Gf.LiveItem.Type == "D", $"'{title}' is sent from {Gf.OutputItem.Source}; {Rows()}");
+                var icons = new HashSet<int>();
+                for (int i = 0; i < 12; i++) { icons.UnionWith(list.Items.Cast<ListViewItem>().Select(r => r.ImageIndex)); await Settle(150); }
+                A137Check(!icons.Any(i => i is 1 or 3 or 5 or 7 or 9 or 11 or 29), $"no row of the list blinks as live (icons {string.Join(",", icons.Order())})");
                 Remove(3);
                 await Settle(2000);
                 Same("row 4 removed");
@@ -284,6 +287,9 @@ internal static partial class Program
                 await Live(4, "");
                 await A137See("put in at row 1", "red", () => Do("AddExternalFileToWorshipList", path, 0), whole: true);
                 On("the live row's number", 5 + count);
+                int loads = Gf.PowerPointRuns.LiveLoadSerial;
+                await A137See("the first key after it", "magenta", () => Key(KeyDirection.LastOne));
+                A137Check(Gf.PowerPointRuns.LiveLoadSerial == loads, $"the live item is not loaded again for it ({Gf.PowerPointRuns.LiveLoadSerial - loads} loads); " + Rows());
                 Item(KeyDirection.PrevOne);
                 await Settle(2000);
                 On("'previous item'", 4 + count);
@@ -293,6 +299,84 @@ internal static partial class Program
                 await Settle(2000);
                 On("'next item'", 6 + count);
             }
+
+            foreach (int row in new[] { 4, 1, 0 })
+                foreach (var (what, edit) in new (string, Action)[] { ("a song put in after row 1", () => { list.SelectedItems.Clear(); list.Items[0].Selected = true; Do("AddSongToWorshipList", "10245"); }), ("a row before it removed", () => Remove(0)), ("moved up", () => { list.SelectedItems.Clear(); list.Items[row].Selected = true; Do("MoveSongUp"); }) })
+                {
+                    if (row == 0 && what != "a song put in after row 1") continue;
+                    Step($"a137 lists: row {row + 1} live, {what}, the first key");
+                    await Live(row, "");
+                    string title = Gf.LiveItem.Title;
+                    edit();
+                    await Settle(500);
+                    int loads = Gf.PowerPointRuns.LiveLoadSerial;
+                    Key(KeyDirection.LastOne);
+                    await Settle(1500);
+                    A137Check(Gf.PowerPointRuns.LiveLoadSerial == loads && Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo && Gf.LiveItem.Title == title && Gf.OutputItem.Title == title && Gf.LiveItem.CurSlide == Gf.LiveItem.TotalSlides,
+                        $"the live item is on its last slide and was not loaded again ({Gf.PowerPointRuns.LiveLoadSerial - loads} loads); {A137Screen()} is seen; {Rows()}");
+                }
+
+            Step("a137 lists: the show has ended, another list, Go Live");
+            async Task Again(string open, Action? more = null)
+            {
+                GoLiveMethod().Invoke(form, [false]);
+                await Settle(4000);
+                if (open != Gf.OpenLists.WorshipList) { sessions.SelectedItem = open; await Settle(1500); }
+                more?.Invoke();
+                GoLiveMethod().Invoke(form, [true]);
+                await Settle(3000);
+            }
+            void Pane(string what, string title) => A137Check(Gf.Show.Running && Gf.OutputItem.Title == title && Gf.LiveItem.Title == title && Gf.LiveItem.Type == Gf.OutputItem.Type, $"{what}: '{title}' wanted on the pane and live; {Rows()}");
+            await Live(4, "");
+            await Again(A134List + "b");
+            Pane("a deck", "a134 deck 01");
+            await A137See("the show starts with the pane's deck", "red", () => { });
+            await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            await A137See("the new list emptied", "magenta", RemoveAll, whole: true);
+            await Live(4, "");
+            await Again(A134List + "b", () => { RemoveAll(); Do("AddSongToWorshipList", "10245"); });
+            Pane("the new list emptied and filled before", "a134 deck 01");
+            await A137See("its key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            await Live(4, "");
+            await Again(A134List);
+            On("in its own list", 5);
+            await A137See("its own list: the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            await Live(1, "");
+            string passage = Gf.LiveItem.Title;
+            await Again(A134List + "b");
+            Pane("a Bible row", passage);
+            Key(KeyDirection.LastOne);
+            await Settle(1500);
+            Pane("the key 'last'", passage);
+
+            Step("a137 lists: a gap item of another list, that list emptied");
+            var gap = Gf.Flow.GapItemOption;
+            Gf.Flow.GapItemOption = GapType.Default;
+            await Live(4, "b");
+            form.GotoNextNonRotateItem(Gf.OutputItem);
+            await Settle(2000);
+            Log("A137", "NOTE " + Rows());
+            A137Check(Gf.OutputItem.Type == "G", "a gap item is live; " + Rows());
+            RemoveAll();
+            await Settle(3000);
+            A137Check(!Gf.Show.Running, "the list whose gap was live is emptied: the show stops; " + Rows());
+            Gf.Flow.GapItemOption = gap;
+
+            // Left for the user's decision (review 4, finding 4): told, not judged.
+            Step("a137 lists: an item from elsewhere, another list, 'previous item'");
+            await Live(4, "");
+            await A134Select(form, 0);
+            (Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source) = (0, ItemSource.SongsList);
+            Call(form, "PreviewItemToLive");
+            await Settle(2000);
+            sessions.SelectedItem = A134List + "b";
+            await Settle(1500);
+            Item(KeyDirection.PrevOne);
+            await Settle(2000);
+            Log("A137", $"OPEN 'previous item': the pane and the audience have {(Gf.OutputItem.Title == Gf.LiveItem.Title ? "the same item" : "two items")}; {Rows()}");
+            Key(KeyDirection.FirstOne);
+            await Settle(2000);
+            Log("A137", "OPEN then a slide key: " + Rows());
 
             Step("a137 lists: files put in at the live row's place, the first removed");
             foreach (string[] more in new string[][] { [file], [file, file2] })
