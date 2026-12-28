@@ -111,7 +111,7 @@ namespace Axicultus;
 		// The item from its row of the list; when another list is open now, whose row of that number is another item, as it is (a137).
 		private void LoadItemToLive(SongSettings item, int slide, ImageTransitionControl.TransitionAction transition, bool ReLoadIfCaptureDevice)
 		{
-			if (item.Type == "G" || string.IsNullOrEmpty(item.ItemID) || item.CurItemNo < 1
+			if (item.Type == "G" || string.IsNullOrEmpty(item.ItemID) || (item.CurItemNo < 1 && item.Source != ItemSource.WorshipList)
 				|| Gf.IsRowOfOpenList(item, Gf.TotalWorshipListItems, row => Gf.WorshipSongs[row].IdString))
 			{
 				LoadWorshipListItemToLive(item.CurItemNo, slide, transition, ReLoadIfCaptureDevice);
@@ -119,6 +119,7 @@ namespace Axicultus;
 			}
 			string title = item.Title;
 			(Gf.LiveItem.CurItemNo, Gf.LiveItem.Source, Gf.LiveItem.ListEntryText) = (item.CurItemNo, item.Source, item.ListEntryText);
+			(Gf.LiveItem.OutputStyleScreen, Gf.LiveItem.AtLiveScreen) = (true, true);
 			LoadItem(Gf.LiveItem, item.Type + item.ItemID, item.Format.FormatString, slide, ref title, transition, ReLoadIfCaptureDevice);
 		}
 

@@ -154,7 +154,8 @@ namespace Axicultus;
 			}
 			else
 			{
-				LoadWorshipListItemToLive((!Gf.Show.AdHocItemPresent) ? Gf.Show.StartPresAt : 0, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored);
+				// The item on the output pane, also when another list was opened since it was put there (a137).
+				LoadItemToLive(Gf.OutputItem, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored, ReLoadIfCaptureDevice: false);
 			}
 			if (!Gf.Show.Running)
 			{
