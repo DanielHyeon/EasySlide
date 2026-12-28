@@ -38,7 +38,7 @@ public sealed class SlideNotesFileTests : IDisposable
         for (int i = 0; i < notes.Length; i++)
         {
             Part($"ppt/slides/slide{File_(i)}.xml", $"<p:sld {Names}{(i == 1 ? " show=\"0\"" : "")}/>"); // (the second slide is hidden)
-            var links = new List<string> { Link("rId1", "hyperlink", "https://example.org/notesSlide", " TargetMode=\"External\"") };
+            var links = new List<string> { Link("rId1", "hyperlink", "http://[", " TargetMode=\"External\"") };
             // (one of them from the package's root)
             if (notes[i] != null) links.Add(Link("rId2", "notesSlide", i == 0 ? "/ppt/notesSlides/note0.xml" : $"../notesSlides/note{i}.xml"));
             Part($"ppt/slides/_rels/slide{File_(i)}.xml.rels", Relations(links));
