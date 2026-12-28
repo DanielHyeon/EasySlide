@@ -316,7 +316,8 @@ public sealed class PowerPointGateBusyTests : IDisposable
         Assert.True(PowerPointCallLimit.Current.Expired());
     }
 
-    // The gate works on an STA thread only. Its state is static: each test starts later than the last one and ends in "answers".
+    // The gate works on an STA thread only. Its state is static: each test starts later than the last one, and begins and ends in "answers"
+    // with a completed group (other classes leave "not responding").
     private static long start = 1_000_000;
 
     private static void OnUiThread(Action<Action<int>, Action<PowerPoint.PowerPointAnswer>> test) => OnStaThread(() =>
@@ -325,13 +326,16 @@ public sealed class PowerPointGateBusyTests : IDisposable
         var window = PowerPoint.PowerPointAnswer.Answers;
         PowerPointGate.Now = () => now;
         PowerPointGate.Ask = _ => (window, "test");
-        try { test(ms => now += ms, answer => window = answer); }
-        finally
+        void Clean()
         {
             window = PowerPoint.PowerPointAnswer.Answers;
+            PowerPointGate.AskAtOnce();
+            PowerPointGate.Enter(PowerPointCallWeight.Light, "clean")?.Dispose();
             now += 10 * PowerPointGate.ReprobeIntervalMs;
-            PowerPointGate.Enter(PowerPointCallWeight.Light, "end")?.Dispose();
         }
+        Clean();
+        try { test(ms => now += ms, answer => window = answer); }
+        finally { Clean(); }
     });
 
     private static void OnStaThread(Action test)
