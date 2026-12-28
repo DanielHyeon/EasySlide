@@ -74,11 +74,7 @@ namespace OfficeLib
 		// The last short read had no answer, or PowerPoint was "not responding", and no group has completed since.
 		private static bool unanswered;
 		// Called by the tests only: the times above were read from their clock and mean nothing on the real one.
-		internal static void ForgetTimes()
-		{
-			busySinceMs = lastAnswerMs = lastProbeMs = long.MinValue / 2;
-			unanswered = false;
-		}
+		internal static void ForgetTimes() => busySinceMs = lastAnswerMs = lastProbeMs = long.MinValue / 2;
 
 		/// <summary>True while PowerPoint is believed not to answer (see the class remarks).</summary>
 		public static bool NotResponding { get; private set; }
