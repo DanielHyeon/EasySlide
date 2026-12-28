@@ -40,10 +40,7 @@ PowerPoint 줄을 송출하는 중에 운영자가 운영자 창에서 다른 �
 11. 파일, 미디어, 안내 화면, 목록 파일을 넣은 뒤에도 찬양을 넣은 뒤처럼 줄 번호가 송출 중인 줄을 따라간다. 송출 창의 줄 번호도 함께 바뀌므로 첫 넘김 키가 항목을 다시 읽지 않는다.
 12. 쇼는 운영자 창의 출력에 있는 항목으로 시작한다. 출력이 비어 있으면 지금처럼 1번 줄로 시작한다.
 13. 쇼가 끝날 때는 PowerPoint를 끝내지 않고 쇼의 사본만 닫는다. PowerPoint는 앱이 끝날 때 끝낸다. 끝내라는 요청을 받은 PowerPoint가 남아 있다가 다음 쇼의 사본을 몇 초 뒤에 닫는 일이 있었다.
-
-## 사용자가 정할 것
-
-목록에서 보내지 않은 항목을 송출하는 중에 다른 목록을 고르고 "이전 줄"을 누르면 운영자 창에는 1번 줄이 보이고 회중 화면에는 그 항목이 남는다. 다음 넘김 키가 1번 줄을 보낸다. 예전부터 그랬다. 새 목록에는 "이전"이 될 줄이 없으므로 (A) 양쪽 모두 1번 줄을 보내거나 (B) 양쪽 모두 아무 일도 하지 않는 것 중 하나를 골라야 한다.
+14. 목록에서 보내지 않은 항목을 송출하는 중에 다른 목록을 고르고 "이전 줄"을 누르면 운영자 창의 출력과 회중 화면 모두 열린 목록의 1번 줄을 보인다. "다음 줄"과 같은 규칙이다(A안, 사용자 결정, 2026-12-28). 지금까지는 운영자 창만 1번 줄로 바뀌고 회중 화면에는 그 항목이 남았다.
 
 ## 바뀌지 않는 것
 
@@ -56,5 +53,5 @@ PowerPoint 줄을 송출하는 중에 운영자가 운영자 창에서 다른 �
 
 ## Impact
 
-- 코드: `Axicultuss\Forms\FrmMain.Formats.cs`(`RefreshSlidesFonts`), `FrmLaunchShow.Remote.cs`(`Remote_BackgroundChanged`), `FrmLaunchShow.Media.cs`(`ReloadLiveItem`), `FrmLaunchShow.Keys.cs`(`ToggleShowNotations`), `FrmMain.Show.cs`(`UpdateOutputCurItemNo`, `SetOutputRow`), `FrmMain.WorshipList.cs`(`RemoveWorshipListSong`, `AddExternalFileToWorshipList`), `FrmManageItemLists.cs`(이름 바꾸기), `FrmMain.Logic.cs`(`CopyPreviewToOutput`, `UpdateWorshipShowIcons`, `ShowSlide`), `FrmLaunchShow.cs`(`ShowSlide`, `InitForm`), `Global\gfFileHelpers.cs`(`AddPowerpointFile`), `Global\gfPowerPoint.cs`(`EndPowerPointShow`), `Global\gfUtility.cs`(`IsRowOfOpenList`), `Global\LiveShowState.cs`(`ListLoading`, `OutputList`).
+- 코드: `Axicultuss\Forms\FrmMain.Formats.cs`(`RefreshSlidesFonts`), `FrmLaunchShow.Remote.cs`(`Remote_BackgroundChanged`), `FrmLaunchShow.Media.cs`(`ReloadLiveItem`), `FrmLaunchShow.Keys.cs`(`ToggleShowNotations`), `FrmMain.Show.cs`(`UpdateOutputCurItemNo`, `SetOutputRow`), `FrmMain.WorshipList.cs`(`RemoveWorshipListSong`, `AddExternalFileToWorshipList`), `FrmManageItemLists.cs`(이름 바꾸기), `FrmMain.Logic.cs`(`CopyPreviewToOutput`, `UpdateWorshipShowIcons`, `ShowSlide`), `FrmLaunchShow.cs`(`ShowSlide`, `InitForm`, `MoveToLiveItem`), `Global\gfFileHelpers.cs`(`AddPowerpointFile`), `Global\gfPowerPoint.cs`(`EndPowerPointShow`), `Global\gfUtility.cs`(`IsRowOfOpenList`), `Global\LiveShowState.cs`(`ListLoading`, `OutputList`).
 - 기준: `a135` 브랜치 `dc2b6653`. `a135`, `a136`이 먼저 `main`에 들어간다. `a136`도 `FrmMain.Show.cs`, `FrmMain.Logic.cs`, `FrmLaunchShow.cs`를 고치지만 자리가 달라 자동으로 합쳐진다. 겹치는 것은 하네스의 `A134FirstShowPhase.cs`와 `README.md`뿐이다(양쪽을 모두 둔다).

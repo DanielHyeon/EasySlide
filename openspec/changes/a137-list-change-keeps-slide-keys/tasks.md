@@ -48,7 +48,7 @@ Base: branch `fix/a135-go-live-opens-decks-without-window` at dc2b6653. App: Axi
 - [x] 7.1 A row put in before the live one, or taken away: the first slide key does not load the live item again.
 - [x] 7.2 A praise book item's number blinks no row of the worship list. A gap item belongs to the open list.
 - [x] 7.3 Go Live after another list was opened: the pane and the audience have the same item, and the slide keys act on it.
-- [ ] 7.4 "Previous item" with an item from elsewhere live and another list open: the user decides (see State, round 5).
+- [x] 7.4 "Previous item" with an item from elsewhere live and another list open: decided, A (user, 2026-12-28), done in round 6.
 - [x] 7.5 Tests for the empty list's start row, the start row at a send, and the rename.
 - [x] 7.6 Found by the reruns: a deck left the screen some seconds after a show had ended and the next one had begun.
 
@@ -258,7 +258,7 @@ The slide that is reached is the same. For songs and Bible passages this is old 
 | The new list emptied then | not the deck | the show goes on with the deck |
 | In its own list | row 5 | the same |
 
-**Open, for the user (7.4, review 4 finding 4).** An item from elsewhere is live, another list is opened, "previous item". Now (measured, as before a137): the pane shows row 1, the audience keeps the item, the next slide key sends row 1. There is no last row in the new list, so what "previous" means is a choice:
+**The question put to the user (7.4, review 4 finding 4); decided: A, 2026-12-28, see round 6.** An item from elsewhere is live, another list is opened, "previous item". Now (measured, as before a137): the pane shows row 1, the audience keeps the item, the next slide key sends row 1. There is no last row in the new list, so what "previous" means is a choice:
 - A: it sends row 1 of the open list, to both. The same as "next item" there, and as "previous item" with a list row of another list live. One line in `FrmLaunchShow.MoveToLiveItem`. Tried and measured in a scratch copy: pane and audience both have row 1, and a slide key stays there.
 - B: nothing happens, on both; "next item" sends row 1. One condition in `FrmMain.MoveToOutputItem`. Not tried.
 A praise book item after an edit of the list is the same case.
@@ -272,3 +272,11 @@ Fix: a show's end closes its copies and does not quit; the app's end quits as be
 Unit tests of the touched classes: 123 passed, 1 skipped (Release and Debug). The mutants were run before the last two product changes (`AddPowerpointFile`, the quit), whose lines they do not touch. Builds of the three projects in Debug and Release: 0 errors.
 
 **Not checked.** Why the closed copy came up more with the new code than with the old; the PowerPoint left behind when the user works in the same PowerPoint between two shows; a single-monitor show; a praise book item at the start of a show in a run; rows that really rotate; a real drag; a real service list; together with a136 (the reviewer does it).
+
+## State, round 6
+
+**Finding 4 (7.4): A, decided by the user, 2026-12-28.** With an item from elsewhere live and another list open, "previous item" shows row 1 of the open list on the output pane and on the audience's screen, as "next item" does; a slide key then acts on that row. One line in `FrmLaunchShow.MoveToLiveItem`: an item from elsewhere with no row sent from the open list (start row 0) goes to row 1. The line tried in round 5 also sent an empty list to "row 1"; this one leaves an empty list as before.
+
+**The other states, by code (the unit test covers all but the last two).** A row, row 1 or a gap of the open list is live: that branch is not touched. An item from elsewhere with the same list open: the row sent before it, as before; if no row was sent from that list yet, row 1 now, where the pane went already. A praise book item with another list open: the same rule. No show running: the method is not called.
+
+**Checks.** Harness `listkeys=4`, Release: 97/0 (exit 17 for the PowerPoint left behind, round 2, Known). The case alone on `e057fed2`: "previous item" fails its first two lines (pane row 1, the audience keeps the song), "next item" passes. Unit tests of `LiveItemOfAnotherListTests`: 33 passed (Release and Debug); without the line exactly one fails (the decided case). Builds of the three projects in Debug and Release: 0 errors. No wider reruns (the user's decision).
