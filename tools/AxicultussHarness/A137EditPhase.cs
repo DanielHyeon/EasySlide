@@ -333,10 +333,12 @@ internal static partial class Program
             await A137See("the show starts with the pane's deck", "red", () => { });
             await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
             await A137See("the new list emptied", "magenta", RemoveAll, whole: true);
+            first[1] = Bytes(b with { Items = [.. b.Items.Take(3)] });
             await Live(4, "");
-            await Again(A134List + "b", () => { RemoveAll(); Do("AddSongToWorshipList", "10245"); });
+            await Again(A134List + "b", () => { RemoveAll(); Do("AddSongToWorshipList", "10245"); }); // (a list of three rows: the pane keeps row 5's deck)
             Pane("the new list emptied and filled before", "a134 deck 01");
             await A137See("its key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            first[1] = firstB;
             await Live(4, "");
             await Again(A134List);
             On("in its own list", 5);
@@ -353,10 +355,10 @@ internal static partial class Program
             var gap = Gf.Flow.GapItemOption;
             Gf.Flow.GapItemOption = GapType.Default;
             await Live(4, "b");
+            Gf.Show.StartPresAt = 2; // (as if rows 1 and 2 changed by themselves: the gap is then row 2's; with no such row it is before row 1 and has no number)
             form.GotoNextNonRotateItem(Gf.OutputItem);
             await Settle(2000);
-            Log("A137", "NOTE " + Rows());
-            A137Check(Gf.OutputItem.Type == "G", "a gap item is live; " + Rows());
+            A137Check(Gf.OutputItem.Type == "G" && Gf.OutputItem.CurItemNo == 2, "a gap item is live; " + Rows());
             RemoveAll();
             await Settle(3000);
             A137Check(!Gf.Show.Running, "the list whose gap was live is emptied: the show stops; " + Rows());
