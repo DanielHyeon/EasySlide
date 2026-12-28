@@ -43,6 +43,15 @@ Base: branch `fix/a135-go-live-opens-decks-without-window` at dc2b6653. App: Axi
 - [x] 6.3 A file, clip or list file put in at or before the live row moves the live row's number.
 - [x] 6.4 Unit tests: the request flag ends with the load; the step by row number; the mark that comes back.
 
+## 7 Round 5: the show window's number, the start of the show (review 4)
+
+- [x] 7.1 A row put in before the live one, or taken away: the first slide key does not load the live item again.
+- [x] 7.2 A praise book item's number blinks no row of the worship list. A gap item belongs to the open list.
+- [x] 7.3 Go Live after another list was opened: the pane and the audience have the same item, and the slide keys act on it.
+- [ ] 7.4 "Previous item" with an item from elsewhere live and another list open: the user decides (see State, round 5).
+- [x] 7.5 Tests for the empty list's start row, the start row at a send, and the rename.
+- [x] 7.6 Found by the reruns: a deck left the screen some seconds after a show had ended and the next one had begun.
+
 ## State
 
 Harness: `a134` phase with `A134_CASE=decks=6,change=1,listkeys=1` (`tools/AxicultussHarness/A137ListKeysPhase.cs`), two screens, isolated copy.
@@ -216,3 +225,50 @@ There is no "cut" and no "paste" in the list, and a drag of rows cannot empty it
 **Checks.** One run each on this product, Release: `listkeys=1` 25/0, `listkeys=2` 54/0 (one line more), `listkeys=3` 34/0, `listkeys=4` 61/0, `change=1` 4/0, `ahead=1` 8/0, `showkeys` 13/0, `chordswitch` 15/0, `editeddeck` 41/0, `liveview` 99/0. The 24 same-list readings of round 3 are equal to those of `b8b49532`, all 24; so are the three of the own list emptied, against `3dfa6e80`. No run said that real data changed. `listkeys=2`, `3` and `4` end with exit 17 for the PowerPoint left behind (round 2, Known). Unit tests of the touched classes 82 passed, 1 skipped (Release and Debug). Builds of the three projects in Debug and Release: 0 errors.
 
 **Not checked.** The rename in a run; a picture dropped on an empty list; a single-monitor show; a real drag; a real service list; together with a136 (the reviewer does it).
+
+## State, round 5
+
+Harness: `listkeys=4`, with new lines. "Old" is `a87e5a39` with the same steps: 69 PASS / 19 FAIL (twice); now 89/0 (twice; one line more, for 7.6).
+
+**The first key (7.1).** `UpdateOutputCurItemNo` moved the output's number and not the show window's; `Remote_SlideChanged` then found two rows and loaded the live item again. Now the show window's number moves too, when both had the same number. With another item in the show window (two numbers) it stays, and the next key loads the output's item as before. An item from elsewhere has 0 and a praise book item has no marked row: neither gets there. The live row itself removed: no row is marked, its neighbour is sent as before.
+
+| First key ("last") after the edit, live item loaded again | Old | Now |
+|---|---|---|
+| Deck live: a deck, a clip, a list file, a song put in before; a row before removed; moved up | 1 load each | 0 each |
+| Bible row live: a song put in before; a row before removed; moved up | 1 load each | 0 each |
+| Song live: a row put in after it | 0 | 0 |
+
+The slide that is reached is the same. For songs and Bible passages this is old behaviour that changes: only the second load is gone. Review 4 measured the time: 1.37 s to 0.5 s.
+
+**The blinking row (7.2).** `TimerFlasher_Tick` and `UpdateWorshipShowIcons` ask one question now, `OutputIsListRow`. Old: the row with the book's number blinked (icon 29); now none.
+
+**The gap item (7.2).** "Next non-rotating item" sets a gap item with a row of the open list. It could be wrong in one case only: another list was opened, its first rows change by themselves, and that list is emptied while the gap is live. The show then went on although its own list was emptied. One line, through `SetOutputRow`, for the output item only (the key works on the preview as well). Measured with the start row set by hand. A gap before row 1 has no number and belongs to no list, as before.
+
+**The start of the show (7.3, review 4 finding 3).** `FrmLaunchShow.InitForm` loaded "row StartPresAt" of the open list; that is row 1 after a list was opened. It loads the pane's item through `LoadItemToLive` now, as the camera and the format button do: from its row when that is the item, else the item itself. This is the rule the start already had for the licence ("the item the show starts with: the one on the output, or with none there the first row of the order"). It covers a praise book item too, by code.
+- The deck's file is noted among the files to open (`gfFileHelpers.AddPowerpointFile`), because the queue holds only the open list's files. Without it a run ended with "Cannot find opened Presentation" and the new list's background; an earlier full run had passed by chance (row 0 still held that deck).
+- `LoadItemToLive` takes an item of a worship list whose number is 0 as it is (its number is lost when a shorter list is emptied with no show).
+- "Next item" then goes to row 1 of the open list, as after every list change.
+- A row whose content was changed in place with no show (another passage in the same row) starts as the pane shows it, not as the row is now. By code.
+- Single monitor: the start is the same method; when such a show ends, the pane is filled from the open list's row 1, as before. By code.
+
+| Deck of row 5 was live, show ended, another list opened, Go Live | Old | Now |
+|---|---|---|
+| Audience | row 1 of the new list | the deck, as on the pane |
+| Key "last" | not the deck's last slide | the deck's last slide |
+| The new list emptied then | not the deck | the show goes on with the deck |
+| In its own list | row 5 | the same |
+
+**Open, for the user (7.4, review 4 finding 4).** An item from elsewhere is live, another list is opened, "previous item". Now (measured, as before a137): the pane shows row 1, the audience keeps the item, the next slide key sends row 1. There is no last row in the new list, so what "previous" means is a choice:
+- A: it sends row 1 of the open list, to both. The same as "next item" there, and as "previous item" with a list row of another list live. One line in `FrmLaunchShow.MoveToLiveItem`. Tried and measured in a scratch copy: pane and audience both have row 1, and a slide key stays there.
+- B: nothing happens, on both; "next item" sends row 1. One condition in `FrmMain.MoveToOutputItem`. Not tried.
+A praise book item after an edit of the list is the same case.
+
+**PowerPoint closed the live deck's copy (7.6).** In 4 of 5 runs of `listkeys=4` the live deck gave way to the background some seconds after the show had begun, with no key and no list row involved. A watcher found PowerPoint alive with 0 presentations while the app still listed the copy. The old code did not show it in 2 runs of the same steps, so what makes it come up here more often is the timing; that is not proved. Cause: each show's end told PowerPoint to quit (`QuitPowerPointApp`) while the preview's and the main form's references kept it running; that same PowerPoint closed a later copy, which has no window (a135). A script without the app did the same: with the quit 2 of 26 copies closed by themselves, without it 0 of 12 (few, so support and not proof).
+Fix: a show's end closes its copies and does not quit; the app's end quits as before. `EndPowerPointShow` in `gfPowerPoint.cs`, `OfficeLib` untouched. Without the quit: 5 runs, no loss (3 in a scratch copy, 2 on this head). PowerPoint ran on between shows before too (one process a run). It matters for a135 as well, whose copies have no window.
+
+**Unit tests (7.5).** `LiveItemOfAnotherListTests` has 27. New mutants, each fails one: the show window's number not moved, moved always, the start row kept for an emptied list, not set at a send, the rename not carried along, carried along for every rename. The rename test runs the list manager's own button and dialog in a temporary folder. Round 4's fourteen still fail. The start of the show, the blinking and the gap item: harness lines.
+
+**Checks.** On this head, Release: `listkeys=1` 25/0, `listkeys=2` 54/0, `listkeys=3` 34/0, `listkeys=4` 89/0 (twice), `change=1` 4/0, `ahead=1` 8/0, `showkeys` 13/0, `chordswitch` 15/0, `editeddeck` 41/0, `liveview` 99/0. Same as round 4 but for the new lines. The 24 same-list readings: 22 equal, in 2 only the live row's number differs (5 -> 4 and 5 -> 6, now the same as the output's). No run said that real data changed. `listkeys=2, 3, 4` end with exit 17 for the PowerPoint left behind (round 2, Known).
+Unit tests of the touched classes: 123 passed, 1 skipped (Release and Debug). The mutants were run before the last two product changes (`AddPowerpointFile`, the quit), whose lines they do not touch. Builds of the three projects in Debug and Release: 0 errors.
+
+**Not checked.** Why the closed copy came up more with the new code than with the old; the PowerPoint left behind when the user works in the same PowerPoint between two shows; a single-monitor show; a praise book item at the start of a show in a run; rows that really rotate; a real drag; a real service list; together with a136 (the reviewer does it).

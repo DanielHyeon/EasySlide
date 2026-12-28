@@ -22,6 +22,7 @@ PowerPoint 줄을 송출하는 중에 운영자가 운영자 창에서 다른 �
 
 - 줄이 같은 복사본 목록(예: 지난주 목록을 복사한 이번 주 목록)을 송출 중인 줄의 목록으로 잘못 본다. 복사본에서 같은 번호의 줄을 지우면 이웃 줄이 바로 나간다.
 - 송출 중인 줄이나 그 앞에 파일, 미디어, 목록 파일을 넣으면 줄 번호가 따라가지 않는다. "다음 줄"은 송출 중인 덱을 처음부터 다시 보내고, "이전 줄"은 한 줄 더 앞을 보낸다. 송출 중인 줄의 자리에 파일 두 개를 넣고 첫째를 지우면 둘째 파일이 바로 회중에게 나간다.
+- 4차 리뷰: 송출 중인 줄 앞에 줄을 넣거나 지우면 첫 넘김 키가 송출 중인 항목을 처음부터 다시 읽는다. 쇼를 끝내고 다른 목록을 고른 뒤 Go Live를 누르면 회중에게는 새 목록의 1번 줄이 나가고 운영자 창에는 전의 항목이 남는다.
 - 사용자의 결정(b): 비워진 목록이 송출 중인 항목의 목록일 때만 쇼를 멈춘다.
 
 ## What Changes
@@ -36,7 +37,13 @@ PowerPoint 줄을 송출하는 중에 운영자가 운영자 창에서 다른 �
 8. 목록을 고를 때는 도는 쇼에 "지금 슬라이드로 가라"는 요청을 하지 않는다. 쇼가 끝났는지만 묻는다. Black, Clear, 참고 알림, 표시 키, 카메라, Go Live의 요청은 그대로다.
 9. 송출한 줄의 목록 이름을 기억하고(`Gf.Show.OutputList`), 열린 목록의 이름과 같을 때만 송출 중인 줄의 목록으로 본다. 목록은 모두 한 폴더의 파일이라 이름이 겹치지 않는다. 목록의 이름을 바꾸면 기억한 이름도 바뀐다. 목록 파일이나 설정에 저장하는 것은 없다.
 10. 목록이 비워지면 송출 중인 줄의 목록일 때만 쇼를 멈춘다. 다른 목록이거나 목록에서 보내지 않은 항목이면 쇼는 이어진다. 찬양집에서 보낸 항목은 예배 목록의 줄에 송출 표시를 하지 않는다.
-11. 파일, 미디어, 안내 화면, 목록 파일을 넣은 뒤에도 찬양을 넣은 뒤처럼 줄 번호가 송출 중인 줄을 따라간다.
+11. 파일, 미디어, 안내 화면, 목록 파일을 넣은 뒤에도 찬양을 넣은 뒤처럼 줄 번호가 송출 중인 줄을 따라간다. 송출 창의 줄 번호도 함께 바뀌므로 첫 넘김 키가 항목을 다시 읽지 않는다.
+12. 쇼는 운영자 창의 출력에 있는 항목으로 시작한다. 출력이 비어 있으면 지금처럼 1번 줄로 시작한다.
+13. 쇼가 끝날 때는 PowerPoint를 끝내지 않고 쇼의 사본만 닫는다. PowerPoint는 앱이 끝날 때 끝낸다. 끝내라는 요청을 받은 PowerPoint가 남아 있다가 다음 쇼의 사본을 몇 초 뒤에 닫는 일이 있었다.
+
+## 사용자가 정할 것
+
+목록에서 보내지 않은 항목을 송출하는 중에 다른 목록을 고르고 "이전 줄"을 누르면 운영자 창에는 1번 줄이 보이고 회중 화면에는 그 항목이 남는다. 다음 넘김 키가 1번 줄을 보낸다. 예전부터 그랬다. 새 목록에는 "이전"이 될 줄이 없으므로 (A) 양쪽 모두 1번 줄을 보내거나 (B) 양쪽 모두 아무 일도 하지 않는 것 중 하나를 골라야 한다.
 
 ## 바뀌지 않는 것
 
@@ -49,5 +56,5 @@ PowerPoint 줄을 송출하는 중에 운영자가 운영자 창에서 다른 �
 
 ## Impact
 
-- 코드: `Axicultuss\Forms\FrmMain.Formats.cs`(`RefreshSlidesFonts`), `FrmLaunchShow.Remote.cs`(`Remote_BackgroundChanged`), `FrmLaunchShow.Media.cs`(`ReloadLiveItem`), `FrmLaunchShow.Keys.cs`(`ToggleShowNotations`), `FrmMain.Show.cs`(`UpdateOutputCurItemNo`, `SetOutputRow`), `FrmMain.WorshipList.cs`(`RemoveWorshipListSong`, `AddExternalFileToWorshipList`), `FrmManageItemLists.cs`(이름 바꾸기), `FrmMain.Logic.cs`(`CopyPreviewToOutput`, `UpdateWorshipShowIcons`, `ShowSlide`), `FrmLaunchShow.cs`(`ShowSlide`), `Global\gfUtility.cs`(`IsRowOfOpenList`), `Global\LiveShowState.cs`(`ListLoading`, `OutputList`).
+- 코드: `Axicultuss\Forms\FrmMain.Formats.cs`(`RefreshSlidesFonts`), `FrmLaunchShow.Remote.cs`(`Remote_BackgroundChanged`), `FrmLaunchShow.Media.cs`(`ReloadLiveItem`), `FrmLaunchShow.Keys.cs`(`ToggleShowNotations`), `FrmMain.Show.cs`(`UpdateOutputCurItemNo`, `SetOutputRow`), `FrmMain.WorshipList.cs`(`RemoveWorshipListSong`, `AddExternalFileToWorshipList`), `FrmManageItemLists.cs`(이름 바꾸기), `FrmMain.Logic.cs`(`CopyPreviewToOutput`, `UpdateWorshipShowIcons`, `ShowSlide`), `FrmLaunchShow.cs`(`ShowSlide`, `InitForm`), `Global\gfFileHelpers.cs`(`AddPowerpointFile`), `Global\gfPowerPoint.cs`(`EndPowerPointShow`), `Global\gfUtility.cs`(`IsRowOfOpenList`), `Global\LiveShowState.cs`(`ListLoading`, `OutputList`).
 - 기준: `a135` 브랜치 `dc2b6653`. `a135`, `a136`이 먼저 `main`에 들어간다. `a136`도 `FrmMain.Show.cs`, `FrmMain.Logic.cs`, `FrmLaunchShow.cs`를 고치지만 자리가 달라 자동으로 합쳐진다. 겹치는 것은 하네스의 `A134FirstShowPhase.cs`와 `README.md`뿐이다(양쪽을 모두 둔다).
