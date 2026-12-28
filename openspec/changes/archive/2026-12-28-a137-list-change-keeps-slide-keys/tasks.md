@@ -18,7 +18,7 @@ Base: branch `fix/a135-go-live-opens-decks-without-window` at dc2b6653. App: Axi
 - [x] 3.1 A unit test of the rule, seen failing without the product line. Only the classes of the change; the whole suite was not run.
 - [x] 3.2 Harness: the new case (FAIL on the base, PASS with the fix) and the cases that touch the change.
 - [x] 3.3 Builds of Axicultuss, Axicultus and Axicultuss.Tests in Debug and Release, 0 errors.
-- [ ] 3.4 Independent review (the manager starts it). Review 1: merge after fixes; section 4.
+- [x] 3.4 Independent review (the manager starts it). Review 1: merge after fixes; section 4. Reviews 1 to 5; review 5 (a87e5a39..e057fed2): MERGE.
 - [ ] 3.5 By hand in the installed Axicultuss: a deck live, another list chosen, next / previous / last, seen on the audience's screen.
 
 ## 4 Round 2: what the audience sees (review 1)
