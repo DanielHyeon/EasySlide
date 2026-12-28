@@ -45,9 +45,11 @@ public partial class FrmMain
         if (!Gf.Show.Running || !Gf.LivePP.SlideShowWindowStands || SlideImageManifest.TryMatch(prefix, item.Path, out _)) return false;
         if (_slideWork?.Prefix != prefix || !_slideWork.IsCurrent)
         {
-            EndSlideWork();
-            _slideWork = Gf.PreviewPPT.BeginSlideImages(item.Path, prefix);
-            if (_slideWork == null) return false;
+            var work = Gf.PreviewPPT.BeginSlideImages(item.Path, prefix);
+            // A .ppt is made at once; the work of another row's deck goes on after it.
+            if (work != null || _slideWork?.Prefix == prefix) EndSlideWork();
+            if (work == null) return false;
+            _slideWork = work;
             _slideWorkTimer.Start();
         }
         item.TotalSlides = _slideWork.Count;
@@ -72,6 +74,7 @@ public partial class FrmMain
         if (!OnPreview(work) && !OnOutput(work))
         {
             EndSlideWork();
+            FinishOutput(work);
             return;
         }
         int made = work.Made;
@@ -93,7 +96,17 @@ public partial class FrmMain
                 if (work.Made == work.Count) PowerPoint.CopyPreviewImages(work.FilePath, work.Prefix, Gf.OutputSlideImages.FullPath);
             }
         }
-        if (!more) EndSlideWork();
+        if (more) return;
+        EndSlideWork();
+        FinishOutput(work);
+    }
+
+    // The deck on the output lost its turns to another row's, or its file was saved again: its pictures are made now.
+    private void FinishOutput(PowerPoint.SlideImageWork last)
+    {
+        var item = Gf.OutputItem;
+        if (item.Type != "P" || SlideImageManifest.TryMatch(Gf.OutputSlideImages.FullPath, item.Path, out _) || (OnOutput(last) && last.IsCurrent)) return;
+        if (MakeSlidesOneATurn(item)) DisplayOutputPowerPointThumbnails(item.CurSlide);
     }
 
     private static bool OnPreview(PowerPoint.SlideImageWork work) =>
