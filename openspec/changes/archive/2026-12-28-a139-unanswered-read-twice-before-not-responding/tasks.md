@@ -37,7 +37,7 @@ Found (read in the code of 69d726a0):
 - [x] 3.2 Harness, two screens: the measurement of a136's join again (PowerPoint suspended for 200, 400, 700 and 1000 ms, a deck sent 0.5 s after it goes on, 3 times each): base against the change, shown or not, notice or not. A PowerPoint suspended for 10 s: when the notice comes (base against the change), and that the app works again when it goes on.
 - [x] 3.3 Reruns against the base, line by line: `A134_CASE` step=1, step=2, still=1, restart=300, lose=1, and the phases `showkeys`, `onair`, `editeddeck`, `liveview`.
 - [x] 3.4 Builds of Axicultuss, Axicultus and Axicultuss.Tests in Debug and Release, 0 errors.
-- [ ] 3.5 Independent review (the manager starts it).
+- [x] 3.5 Independent review (the manager starts it). Review 1 (narrow, ccb44745..d7683cd5): MERGE.
 
 ## State
 
