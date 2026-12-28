@@ -178,6 +178,42 @@ internal static partial class Program
                 A137Check(Gf.Show.Running && Gf.OutputItem.CurItemNo == row && marked == row.ToString() && list.Items[row - 1].SubItems[1].Text == Gf.LiveItem.Type + Gf.LiveItem.ItemID, $"{what}: row {row} wanted; {Rows()}");
             }
 
+            // (first: no deck was sent from elsewhere yet, whose file would be opened with the list's)
+            Step("a137 lists: the show has ended, another list, Go Live");
+            async Task Again(string open, Action? more = null)
+            {
+                GoLiveMethod().Invoke(form, [false]);
+                await Settle(4000);
+                if (open != Gf.OpenLists.WorshipList) { sessions.SelectedItem = open; await Settle(1500); }
+                more?.Invoke();
+                GoLiveMethod().Invoke(form, [true]);
+                await Settle(3000);
+            }
+            void Pane(string what, string title) => A137Check(Gf.Show.Running && Gf.OutputItem.Title == title && Gf.LiveItem.Title == title && Gf.LiveItem.Type == Gf.OutputItem.Type, $"{what}: '{title}' wanted on the pane and live; {Rows()}");
+            await Live(4, "");
+            await Again(A134List + "b");
+            Pane("a deck", "a134 deck 01");
+            await A137See("the show starts with the pane's deck", "red", () => { });
+            await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            await A137See("the new list emptied", "magenta", RemoveAll, whole: true);
+            first[1] = Bytes(b with { Items = [.. b.Items.Take(3)] });
+            await Live(4, "");
+            await Again(A134List + "b", () => { RemoveAll(); Do("AddSongToWorshipList", "10245"); }); // (a list of three rows: the pane keeps row 5's deck)
+            Pane("the new list emptied and filled before", "a134 deck 01");
+            await A137See("its key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            first[1] = firstB;
+            await Live(4, "");
+            await Again(A134List);
+            On("in its own list", 5);
+            await A137See("its own list: the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
+            await Live(0, "");
+            string song = Gf.LiveItem.Title;
+            await Again(A134List + "b");
+            Pane("a song", song);
+            Key(KeyDirection.LastOne);
+            await Settle(1500);
+            Pane("the key 'last'", song);
+
             Step("a137 lists: a deck, another list emptied at once");
             await Live(4, "b");
             await A137See("all rows removed", "red", RemoveAll, whole: true);
@@ -315,41 +351,6 @@ internal static partial class Program
                     A137Check(Gf.PowerPointRuns.LiveLoadSerial == loads && Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo && Gf.LiveItem.Title == title && Gf.OutputItem.Title == title && Gf.LiveItem.CurSlide == Gf.LiveItem.TotalSlides,
                         $"the live item is on its last slide and was not loaded again ({Gf.PowerPointRuns.LiveLoadSerial - loads} loads); {A137Screen()} is seen; {Rows()}");
                 }
-
-            Step("a137 lists: the show has ended, another list, Go Live");
-            async Task Again(string open, Action? more = null)
-            {
-                GoLiveMethod().Invoke(form, [false]);
-                await Settle(4000);
-                if (open != Gf.OpenLists.WorshipList) { sessions.SelectedItem = open; await Settle(1500); }
-                more?.Invoke();
-                GoLiveMethod().Invoke(form, [true]);
-                await Settle(3000);
-            }
-            void Pane(string what, string title) => A137Check(Gf.Show.Running && Gf.OutputItem.Title == title && Gf.LiveItem.Title == title && Gf.LiveItem.Type == Gf.OutputItem.Type, $"{what}: '{title}' wanted on the pane and live; {Rows()}");
-            await Live(4, "");
-            await Again(A134List + "b");
-            Pane("a deck", "a134 deck 01");
-            await A137See("the show starts with the pane's deck", "red", () => { });
-            await A137See("the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
-            await A137See("the new list emptied", "magenta", RemoveAll, whole: true);
-            first[1] = Bytes(b with { Items = [.. b.Items.Take(3)] });
-            await Live(4, "");
-            await Again(A134List + "b", () => { RemoveAll(); Do("AddSongToWorshipList", "10245"); }); // (a list of three rows: the pane keeps row 5's deck)
-            Pane("the new list emptied and filled before", "a134 deck 01");
-            await A137See("its key 'last'", "magenta", () => Key(KeyDirection.LastOne));
-            first[1] = firstB;
-            await Live(4, "");
-            await Again(A134List);
-            On("in its own list", 5);
-            await A137See("its own list: the key 'last'", "magenta", () => Key(KeyDirection.LastOne));
-            await Live(1, "");
-            string passage = Gf.LiveItem.Title;
-            await Again(A134List + "b");
-            Pane("a Bible row", passage);
-            Key(KeyDirection.LastOne);
-            await Settle(1500);
-            Pane("the key 'last'", passage);
 
             Step("a137 lists: a gap item of another list, that list emptied");
             var gap = Gf.Flow.GapItemOption;
