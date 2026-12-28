@@ -23,7 +23,7 @@ Known from a136 round 4 (`D:\claude-work\easislides\a136\report.txt`, "JOIN 2" J
 - [x] 3.2 Harness, two screens, a full-screen video playing: longest hold of the window's thread and time from a slide key to the new slide while the pictures are made (decks of 1, 4, 12 and 29 slides; before and after); no key lost; no "not responding" notice; longest stand of the projected video against the same video without the work; all pictures there at the end. The cases of 2.3 as PASS/FAIL lines.
 - [x] 3.3 Reruns against the base, line by line: `A134_CASE` step=1, step=2, change=1, ahead=1, and the phases `showkeys`, `editeddeck`, `liveview`.
 - [x] 3.4 Builds of Axicultuss, Axicultus and Axicultuss.Tests in Debug and Release, 0 errors.
-- [ ] 3.5 Independent review (the manager starts it).
+- [x] 3.5 Independent review (the manager starts it). Review 1: merge after fixes (H1 and H2 repaired in round 3); review 2 (f6499806..fea6d4a0): MERGE.
 - [ ] 3.6 By hand in the installed Axicultuss on the real second screen: a deck with a video live, a deck added to the list selected during the video.
 
 ## State
