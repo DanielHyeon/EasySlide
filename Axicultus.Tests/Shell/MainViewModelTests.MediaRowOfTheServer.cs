@@ -62,6 +62,7 @@ public partial class MainViewModelTests
         await File.WriteAllTextAsync(path, list);
         var playback = new MediaPlaybackService(new NoOpMediaPlaybackBackend(), settings); // (what a row leaves open comes from the settings)
         using var sut = CreateSut(seedSampleQueue: false, settings: settings, playback: playback,
+            display: new FixedDisplayService(OperatorDisplay, UsualDisplay, MediaDisplay), // (a123: the state names the monitor the window is on, so the list's is connected)
             worshipLists: new WorshipListStore(Path.Combine(folder.Root, "Own"), settings));
         await sut.LoadWorshipListAsync("송구영신");
 
@@ -106,6 +107,7 @@ public partial class MainViewModelTests
                 .SaveNew(Path.Combine(lists, "list.json"));
             var playback = new MediaPlaybackService(new NoOpMediaPlaybackBackend(), settings);
             using var sut = CreateSut(seedSampleQueue: false, settings: settings, playback: playback,
+                display: new FixedDisplayService(OperatorDisplay, UsualDisplay, MediaDisplay), // (a123, as above)
                 worshipLists: new WorshipListStore(Path.Combine(folder.Root, "Own"), settings));
             await sut.LoadWorshipListAsync("list");
             sut.OutputItem = sut.Queue[0];

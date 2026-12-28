@@ -186,6 +186,7 @@ internal static partial class Program
         ["a086b"] = A086Kept,
         ["a117"] = A117Phase,
         ["a118"] = A118Phase,
+        ["a123"] = A123Phase,
         ["a120set"] = A120Set,
         ["a120kept"] = A120Kept, // (the next run, with -KeepState)
         ["a121"] = A121Phase,

@@ -589,6 +589,12 @@ public sealed class BothAppsListTests : IDisposable
         saved = Save(new ListRowInput(Kind: "media", Path: clip, Mute: true));
         Assert.Equal("47=40>52=40>54=7>", Assert.Single(Rows(File_(DataRoot.Wpf))).FormatData);
 
+        // A row there with a volume only: the flags it does not have are that list's below the given one (Axicultus since a123).
+        Lists([Deck(_a)], [new("M1", clip, "", "52=60>")]);
+        Header(DataRoot.Wpf, "54=5>");
+        saved = Save(new ListRowInput(Kind: "media", Path: clip, Repeat: true));
+        Assert.Equal("52=60>54=7>", Assert.Single(Rows(File_(DataRoot.Wpf))).FormatData);
+
         // Axicultuss takes what a row does not have from the list, whatever else the row has.
         Lists([Deck(_a)], [new("M1", clip, "", "52=20>")], DataRoot.Wpf);
         Header(DataRoot.WinForms, "52=40>54=2>");
@@ -617,11 +623,18 @@ public sealed class BothAppsListTests : IDisposable
         // An option of the row where the other app goes by a setting of its own the server does not read: told too.
         Lists([clip with { FormatData = "52=30>" }], [clip]);
         Assert.Equal(["0/0 volume 30 here, the app's own setting in Axicultus"], Told(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers));
-        // Axicultus takes nothing from the list for a row with an option of its own.
+        // Axicultus takes the flags a row does not have from its list (a123): rows that play the same are not told,
         Lists([clip with { FormatData = "54=1>" }], [clip with { FormatData = "52=50>" }]);
         Header(DataRoot.Wpf, "54=5>");
-        Assert.Equal(["0/0 repeat false here, the app's own setting in Axicultus; mute true here, the app's own setting in Axicultus"],
+        Assert.Null(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers);
+        // and a flag of that list that makes them play differently is.
+        Header(DataRoot.Wpf, "54=6>");
+        Assert.Equal(["0/0 repeat false here, true in Axicultus; mute true here, false in Axicultus"],
             Told(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers));
+        // The same row in two lists whose own flags differ plays differently too.
+        Lists([clip with { FormatData = "52=60>" }], [clip with { FormatData = "52=60>" }]);
+        Header(DataRoot.Wpf, "54=5>");
+        Assert.Equal(["0/0 mute false here, true in Axicultus"], Told(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers));
         // Neither row nor list says anything there and nothing is the row's own here: no difference is claimed.
         Lists([clip], [clip]);
         Assert.Null(server.Reader.ServiceListGet(Name).OtherApp.MediaDiffers);

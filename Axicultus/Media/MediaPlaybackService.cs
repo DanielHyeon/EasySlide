@@ -95,6 +95,8 @@ public interface IMediaPlaybackService
     MediaPlaybackSnapshot Current { get; }
 
     void Load(MediaPlaybackRequest request);
+    void ApplyItemOptions(MediaPlaybackRequest request);
+    void SetOutputDisplay(string displayId);
     void MarkSent(string? liveItemId);
     void LoadFromMediaDirectory(string fileName, TimeSpan duration, string mediaType);
     void LoadLiveCamera(TimeSpan duration, bool isWidescreen = true, string? outputDisplayId = null);
@@ -174,6 +176,28 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             return;
         }
         TryUpdate(snapshot, () => _backend.Load(snapshot));
+    }
+
+    // a123: the loaded file is now another item's: it takes that item's options and keeps its position and play state.
+    // The same options again change nothing, so what the operator set by hand stays.
+    // shortcut: two rows with equal options are not told apart, pass the row along if a hand-set volume must end with it.
+    public void ApplyItemOptions(MediaPlaybackRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!HasLoadedMedia || request.ItemOptions == _loadedItemOptions) return;
+        _loadedItemOptions = request.ItemOptions;
+        var effective = ApplyConfiguredAudioDefaults(request);
+        ApplySettings(Current with
+        {
+            Volume = Clamp(effective.Volume, 0, 100), Balance = Clamp(effective.Balance, -100, 100), IsMuted = effective.IsMuted,
+            IsRepeatEnabled = effective.IsRepeatEnabled, IsWidescreen = effective.IsWidescreen, OutputDisplayId = effective.OutputDisplayId
+        });
+    }
+
+    // a123: a file with a monitor of its own is loaded with that one; this names the monitor its window is really on.
+    public void SetOutputDisplay(string displayId)
+    {
+        if (HasLoadedMedia && Current is { PlayerDisplay: null, OutputDisplayId: not null }) Update(Current with { OutputDisplayId = displayId });
     }
 
     public void MarkSent(string? liveItemId) => Update(Current with { SentFor = liveItemId });

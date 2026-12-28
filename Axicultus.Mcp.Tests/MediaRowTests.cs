@@ -68,7 +68,7 @@ public sealed class MediaRowTests : IDisposable
     [InlineData("", ", \"repeat\": false", "54=0>")]
     [InlineData("54=7>", ", \"mute\": false", "54=6>")] // the list's own repeat and widescreen stay
     [InlineData("54=7>", ", \"repeat\": false", "54=5>")]
-    [InlineData("54=7>", ", \"volume\": 30", "52=30>54=7>")] // a row with one option takes none of the list's in Axicultus
+    [InlineData("54=7>", ", \"volume\": 30", "52=30>54=7>")] // the list's flags go into the row: an Axicultus from before a123 takes none of the list's for a row with an option
     [InlineData("50=2>51=C:\\a.mp4>55=2>61=b.jpg>54=4>", ", \"volume\": 30", "52=30>54=4>")] // nothing else of the list
     public void TheGivenOptionsAreLaidOverTheListsMediaSettings(string header, string options, string format)
     {

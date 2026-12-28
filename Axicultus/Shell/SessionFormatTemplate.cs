@@ -14,7 +14,7 @@ namespace Axicultus.Wpf.Shell;
 /// <summary>Reads and updates the session's ListHeader/FormatData in a WinForms .est template.</summary>
 internal static class SessionFormatTemplate
 {
-    internal static string Transfer(ISettingsService settings, string? original, bool load)
+    internal static string Transfer(ISettingsService settings, string? original, bool load, bool withMedia = true)
     {
         var fields = new Dictionary<int, string>();
         foreach (string field in (original ?? "").Split('>', StringSplitOptions.RemoveEmptyEntries))
@@ -121,14 +121,25 @@ internal static class SessionFormatTemplate
             if (!result.Succeeded && !result.HoldsForThisRun) throw new InvalidDataException(string.Join(" ", result.Issues.Select(issue => issue.Message)));
             return Encode();
         }
+        // a123: the setting outlives its list, so a list without media defaults does not take it. It says "none" itself: these three
+        // empty fields make the reader clear the setting of the list opened before.
+        if (!withMedia)
+        {
+            fields.TryAdd(51, "");
+            fields.TryAdd(55, "1");
+            fields.TryAdd(56, "");
+            return Encode();
+        }
         string assigned = settings.Get(DefaultMediaPath);
         var options = ItemMediaOptions.Read(settings.Get(DefaultMediaFormat));
         if (options.Mode < 0 && assigned.Length > 0) options = options with { Mode = 2, FileName = assigned };
-        fields[50] = Number(Math.Max(0, options.Mode));
-        fields[51] = options.FileName;
-        fields[52] = Number(options.Volume ?? 50);
-        fields[53] = Number(options.Balance ?? 0);
-        fields[54] = Number(options.Flags ?? 0);
+        // Not set stays not set: a written value would count as the list's own and reach the rows. Axicultuss reads 0, 50, 0 and 0.
+        void Media(int code, int? value) { if (value is int number) fields[code] = Number(number); else fields.Remove(code); }
+        Media(50, options.Mode < 0 ? null : options.Mode);
+        fields[51] = options.FileName; // (51, 55 and 56 are always there: they tell the reader that the list has no other default)
+        Media(52, options.Volume);
+        Media(53, options.Balance);
+        Media(54, options.Flags);
         fields[55] = Number(options.Camera);
         fields[56] = options.Monitor;
         return Encode();

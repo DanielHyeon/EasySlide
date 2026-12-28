@@ -246,13 +246,13 @@ public static class ListSaver
         return found.Count > 0 ? found : null;
     }
 
-    // What a media row plays with. Axicultus takes nothing from the list for a row with any option of its own; Axicultuss takes each one the row
-    // does not have, and its defaults for a list without them are fixed (ListDefaultFormat).
+    // What a media row plays with: each option the row does not have is the list's, in both apps (Axicultus since a123). For a list without
+    // them Axicultus goes by its own settings, which the server does not read, and the defaults of Axicultuss are fixed (ListDefaultFormat).
     private static (string Name, string? Value, bool Own)[] Playback(DataRoot root, ServiceListDocument document, int index)
     {
         bool wpf = root.App == DataRoot.Wpf;
         var row = ItemMediaOptions.Read(document.Items[index].FormatData);
-        var list = wpf && row != new ItemMediaOptions() ? new() : ItemMediaOptions.Read(document.FormatData);
+        var list = ItemMediaOptions.Read(document.FormatData);
         int? volume = row.Volume ?? list.Volume ?? (wpf ? null : 50), flags = row.Flags ?? list.Flags ?? (wpf ? null : 0);
         string? Flag(int bit) => flags is int all ? (all & bit) != 0 ? "true" : "false" : null;
         return [("volume", volume?.ToString(System.Globalization.CultureInfo.InvariantCulture), row.Volume is not null),
@@ -369,8 +369,8 @@ public static class ListSaver
     /// Axicultus plays a row widescreen and Axicultuss does not.</summary>
     internal static int ListFlags(DataRoot root, ItemMediaOptions list) => list.Flags ?? (root.App == DataRoot.Wpf ? 4 : 0);
 
-    // The given options as the apps write them, laid over the list's own volume, balance, flags and monitor: a row with any
-    // option of its own takes none of the list's in Axicultus, and one field holds every flag in both apps. No option: empty,
+    // The given options as the apps write them, laid over the list's own volume, balance, flags and monitor: an Axicultus from before
+    // a123 takes none of the list's for a row with any option of its own, and one field holds every flag in both apps. No option: empty,
     // and the row follows the list. Own: the format of a row that is there already; its media options, if it has any, are laid
     // over instead of the list's, and the rest of it stays.
     private static string MediaFormat(DataRoot root, ListRowInput row, ItemMediaOptions list, string own = "")
@@ -382,7 +382,7 @@ public static class ListSaver
         int? flags = under.Flags;
         if (row.Repeat is not null || row.Mute is not null)
         {
-            int all = ListFlags(root, none || root.App == DataRoot.Wpf || under.Flags is not null ? under : list); // (Axicultuss takes a missing one from the list)
+            int all = ListFlags(root, none || under.Flags is not null ? under : list); // (both apps take a missing one from the list)
             int Bit(bool? given, int bit) => given switch { true => bit, false => 0, null => all & bit };
             flags = (all & ~3) | Bit(row.Mute, 1) | Bit(row.Repeat, 2);
         }

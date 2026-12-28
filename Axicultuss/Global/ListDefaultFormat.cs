@@ -135,7 +135,7 @@ internal sealed class ListDefaultFormat
 		headerValue = Numeric(52);
 		MediaVolume = ((headerValue is < 0 or > 100) ? 50 : headerValue);
 		headerValue = Numeric(53);
-		MediaBalance = ((headerValue is not (< -100 or > 100)) ? headerValue : 0);
+		MediaBalance = ((header[53] != "" && headerValue is not (< -100 or > 100)) ? headerValue : 0); // (a missing number reads as -1)
 		headerValue = Numeric(54);
 		MediaMute = DataUtil.GetBitValue(headerValue, 1);
 		MediaRepeat = DataUtil.GetBitValue(headerValue, 2);

@@ -72,7 +72,7 @@ public sealed class LicenceSourceTests
     // The session and the audience window are reached from these methods only. "asks": RefuseSend or RefuseOutsideSend is in it.
     private static readonly Dictionary<string, string> Senders = new()
     {
-        ["PublishNotice"] = "asks", ["OpenOutput"] = "asks", ["SendLiveMessage"] = "asks", ["RefreshHiddenOutputPayload"] = "asks",
+        ["PublishNotice"] = "asks", ["OpenOutput"] = "asks", ["PlayOutputMedia"] = "asks", ["SendLiveMessage"] = "asks", ["RefreshHiddenOutputPayload"] = "asks",
         ["RefreshPreparedTextOutput"] = "its own rule (the item on air, from the order)",
         ["PublishLiveProjectionAsync"] = "PublishOutputItemAsync and PublishSelectedItemAsync ask; the gap screen is part of a show",
         ["ShowGapItemAsync"] = "part of a show that runs",
