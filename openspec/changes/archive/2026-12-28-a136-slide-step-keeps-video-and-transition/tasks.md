@@ -19,7 +19,7 @@ Base: branch `fix/a135-go-live-opens-decks-without-window`, its round 2 head 8ca
 - [x] 3.1 Unit tests of the changed part only, with `--filter "Category!=RealChurchFiles&Category!=Slow&..."`; say that the whole suite was not run. A new test for the rule of 2.1 where it can be tested without PowerPoint; see it fail without the fix.
 - [x] 3.2 Harness: the new video and transition checks as PASS/FAIL lines (FAIL on the base, PASS with the fix), and the phases `showkeys`, `onair`, `editeddeck`, `liveview` against the base, line by line.
 - [x] 3.3 Builds of Axicultuss, Axicultus and Axicultuss.Tests in Debug and Release, 0 errors.
-- [ ] 3.4 Independent review (the manager starts it). Review 1: repaired in round 2. Review 2 (aeca5f33..48542a9c): MERGE, no product defect; its findings in the tests and the documents are repaired in round 3.
+- [x] 3.4 Independent review (the manager starts it). Review 1: repaired in round 2. Review 2 (aeca5f33..48542a9c): MERGE, no product defect; its findings in the tests and the documents are repaired in round 3.
 - [ ] 3.5 By hand in the installed Axicultuss on the real second screen: a deck with an automatic video on a slide and one with a slow transition; step forward and back.
 
 ## State
