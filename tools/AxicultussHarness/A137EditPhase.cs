@@ -408,6 +408,8 @@ internal static partial class Program
             GoLiveMethod().Invoke(form, [false]);
             await Settle(4000);
             A137Check(!Gf.Show.Running && Gf.PowerpointList.Count == 0, $"after the stop {Gf.PowerpointList.Count} copies listed");
+            // (told to quit while the preview holds it, it closes the next show's copy some seconds later: seen in the step above in 4 of 5 runs)
+            A137Check(Gf.LivePP.prePowerPointApp != null, "PowerPoint was not told to quit at the show's end");
         }
     }
 }

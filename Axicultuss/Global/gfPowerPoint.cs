@@ -652,8 +652,8 @@ internal unsafe partial class Gf
 
 		/// <summary>
 		/// Show end (exitWrappers null) or app exit (the wrappers whose references are released afterwards): the
-		/// slide show windows taken off the top, the show's PowerPoint state reset, then the show's copies closed and
-		/// PowerPoint quit when nothing else is open in it, as before. At app exit also the clean-up an earlier show
+		/// slide show windows taken off the top, the show's PowerPoint state reset, then the show's copies closed; at app
+		/// exit PowerPoint is quit when nothing else is open in it. At app exit also the clean-up an earlier show
 		/// end could not do. PowerPoint is asked first whether it answers (T1); the calls run under the time limit
 		/// (T2). Returns false when PowerPoint did not answer or stopped answering: the copies are kept for a later
 		/// attempt, the wrapper's proxy is dropped, nothing waits.
@@ -702,7 +702,9 @@ internal unsafe partial class Gf
         }
         if (liveWork)
         {
-            string cleanupReport = LivePP.ClearUpPowerpointWindows(PowerpointList);
+            // PowerPoint is not quit at a show end (a137): the preview's and the main form's references keep the process, and such a
+            // PowerPoint closed the next show's copy some seconds later (it has no window): the deck left the screen.
+            string cleanupReport = LivePP.ClearUpPowerpointWindows(PowerpointList, quitWhenEmpty: atExit);
             if (!PowerPointCallLimit.CurrentAbandoned)
             {
                 ReportShowEndCloseFailures(cleanupReport);
@@ -713,7 +715,7 @@ internal unsafe partial class Gf
                     KeepShowCopiesForLater();
                     powerPointCleanUpPending = true;
                 }
-                if (cleanupReport == "")
+                if (atExit && cleanupReport == "")
                 {
                     LivePP.QuitPowerPointApp(LivePP.prePowerPointApp);
                 }
