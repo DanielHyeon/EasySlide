@@ -1,0 +1,31 @@
+# a138 tasks
+
+Base: branch `fix/a136-slide-step-keeps-video-and-transition`, head 69d726a0 (it holds a135 7ec8774a). App: Axicultuss (WinForms). Nothing in `Axicultus\` or `Axicultus.Mcp\` changes.
+
+Known from a136 round 4 (`D:\claude-work\easislides\a136\report.txt`, "JOIN 2" J-1 and "ROUND 4"; probes in `a136\round4\`): the cause, the cost of each part, and the times of "one slide a turn" (0.5 s for the opening, then 97-154 ms a slide; longest stand of the projected video 0.44-0.53 s against 0.26 s).
+
+## 1 Plan (before any product change)
+
+- [ ] 1.1 Verse markers from the file: read the notes of a .pptx without PowerPoint and compare with `ParseVersesFromPresentation` on decks with markers, without notes, with a notes page without a body placeholder, with a chorus on two slides, and with hidden slides. Say what is used to read the file (what the project already has; no new package).
+- [ ] 1.2 Where the one-slide-a-turn work lives. `BuildScreenDumps` already ends before its next slide when its callback says so, and `ExportSlidesAhead` starts it again later: use that way if it fits. Name every caller that needs the pictures or the markers at once (the sending of the deck, the verse buttons, the preview) and say what each gets while the work is not done.
+- [ ] 1.3 If the plan needs more than about 200 product lines, a change of the sending path that is more than "the sending goes first", or the markers cannot be read from the file: stop, write the grounds and the numbers in the report, and hand back before 2.
+
+## 2 Change
+
+- [ ] 2.1 While a PowerPoint show runs, a selected deck without pictures gets them one slide a turn; the window's thread is free between the turns. No turn holds it longer than 0.7 s, the opening too.
+- [ ] 2.2 The preview shows the pictures as they come.
+- [ ] 2.3 Another row selected, the show ended, the app closed: the rest is not made, the file this work opened is closed, its COM objects are released. The deck sent: the sending goes first and is as with all pictures.
+- [ ] 2.4 Unchanged, each checked by a run or a test: a deck selected while no show runs (same path, not slower: min/median/max of 10); pictures made ahead at idle (a092); nothing opened ahead while a deck is live (a135); `IdleOpenLimitMs` 3000; the gate's rules.
+
+## 3 Checks
+
+- [ ] 3.1 Unit tests of the changed part only (`--filter "...&Category!=RealChurchFiles&Category!=Slow"`); say that the whole suite was not run. The marker reader has tests of its own; see each new test fail without the change.
+- [ ] 3.2 Harness, two screens, a full-screen video playing: longest hold of the window's thread and time from a slide key to the new slide while the pictures are made (decks of 1, 4, 12 and 29 slides; before and after); no key lost; no "not responding" notice; longest stand of the projected video against the same video without the work; all pictures there at the end. The cases of 2.3 as PASS/FAIL lines.
+- [ ] 3.3 Reruns against the base, line by line: `A134_CASE` step=1, step=2, change=1, ahead=1, and the phases `showkeys`, `editeddeck`, `liveview`.
+- [ ] 3.4 Builds of Axicultuss, Axicultus and Axicultuss.Tests in Debug and Release, 0 errors.
+- [ ] 3.5 Independent review (the manager starts it).
+- [ ] 3.6 By hand in the installed Axicultuss on the real second screen: a deck with a video live, a deck added to the list selected during the video.
+
+## State
+
+Nothing done yet.
