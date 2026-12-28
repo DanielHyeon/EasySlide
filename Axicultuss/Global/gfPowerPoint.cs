@@ -645,7 +645,7 @@ internal unsafe partial class Gf
 
 		public static void ClearUpPowerpointWindows()
 		{
-			FrmMain.frmMain?.EndSlideWork();
+			FrmMain.frmMain?.EndSlideWork(leaveOpen: true);
 			bool ended = EndPowerPointShow("Show end", null);
 			// a089: the on-air mark waits for this (a copy still open may still show its slide show)
 			if (NoSlideShowLeft(ended, PowerpointList.Count, pendingShowCopies.Count))

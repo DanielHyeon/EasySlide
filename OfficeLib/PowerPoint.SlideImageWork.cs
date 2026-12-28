@@ -7,6 +7,9 @@ namespace OfficeLib;
 
 public partial class PowerPoint
 {
+    // As at the show's end.
+    private const int EndProbeMs = 1000;
+
     /// <summary>The window of the slide show this wrapper ran last still stands. No call to PowerPoint.</summary>
     public bool SlideShowWindowStands => currentSlideShowWindow != IntPtr.Zero && IsSameWindow(currentSlideShowWindow, currentSlideShowProcessId);
 
@@ -111,20 +114,24 @@ public partial class PowerPoint
         }
 
         /// <summary>The rest is not made; the file is closed (after the running turn, when a message sent to the app during
-        /// its call ends the work).</summary>
-        public void End()
+        /// its call ends the work). leaveOpen: no call to PowerPoint here, the show's end asks it first and closes the file.</summary>
+        public void End(bool leaveOpen = false)
         {
             ended = true;
             if (stepping || presentation == null) return;
-            using PowerPointGate gate = PowerPointGate.Enter(PowerPointCallWeight.Light, "close " + Path.GetFileName(FilePath));
-            if (gate != null)
+            if (!leaveOpen && !PowerPointGate.NotResponding)
             {
-                Close();
-                return;
+                if (ProbePowerPoint(EndProbeMs, out string detail) == PowerPointAnswer.NotResponding)
+                {
+                    PowerPointGate.NoteNotResponding("'close " + Path.GetFileName(FilePath) + "': PowerPoint did not answer (" + detail + ")");
+                }
+                else
+                {
+                    using PowerPointGate gate = PowerPointGate.Enter(PowerPointCallWeight.Light, "close " + Path.GetFileName(FilePath));
+                    if (gate != null) Close();
+                }
             }
-            // Not responding: closed and released when it answers again.
-            heldProxies.Add(slides);
-            presentationsToClose.Add(presentation);
+            if (presentation != null) presentationsToClose.Add(presentation); // (closed when PowerPoint answers)
             (slides, presentation) = (null, null);
         }
 
@@ -147,11 +154,12 @@ public partial class PowerPoint
             slides = presentation.Slides;
         }
 
+        // The slides are released with their presentation, after its close: a close can be given up, a release waits for
+        // PowerPoint however long that takes.
         private void Close()
         {
-            ReleaseProxy(slides);
-            slides = null;
             wrapper.ClosePresentation(ref presentation);
+            slides = null;
         }
     }
 }

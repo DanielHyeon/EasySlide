@@ -116,10 +116,10 @@ public partial class FrmMain
         Gf.OutputItem.Type == "P" && Gf.PowerpointImagePrefix(Gf.OutputItem, Gf.PreviewSlideImages.Prefix) == work.Prefix;
 
     /// <summary>The rest of the pictures is not made and the file is closed: another row, the show's end, the app's end.</summary>
-    internal void EndSlideWork()
+    internal void EndSlideWork(bool leaveOpen = false)
     {
         _slideWorkTimer.Stop();
-        _slideWork?.End();
+        _slideWork?.End(leaveOpen);
         _slideWork = null;
     }
 
