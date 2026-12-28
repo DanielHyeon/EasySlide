@@ -27,6 +27,87 @@ public partial class FrmMain
         _showFilesTimer.Tick += (_, _) => Guard("open the show's PowerPoint files", OpenShowFile);
         Disposed += (_, _) => _showFilesTimer.Dispose();
         _showFilesTimer.Start();
+        _slideWorkTimer.Tick += (_, _) => Guard("make a slide picture", MakeSlidePicture);
+        Disposed += (_, _) => _slideWorkTimer.Dispose();
+    }
+
+    // a138: while a slide show of PowerPoint stands (it may play a video), a deck without pictures gets them one a tick: a key
+    // or a click waits for one picture at most. The deck on the preview, or the one just sent: its show starts first.
+    private readonly System.Windows.Forms.Timer _slideWorkTimer = new() { Interval = 50 };
+    private PowerPoint.SlideImageWork _slideWork;
+    private long _slideMadeAt;
+
+    /// <summary>The slide count and the verse markers of the item are set, its pictures follow. False: made at once, as before
+    /// (no slide show, the pictures are there, or the file is no .pptx that can be read without PowerPoint).</summary>
+    private bool MakeSlidesOneATurn(SongSettings item)
+    {
+        string prefix = Gf.PowerpointImagePrefix(item, Gf.PreviewSlideImages.Prefix);
+        if (!Gf.Show.Running || !Gf.LivePP.SlideShowWindowStands || SlideImageManifest.TryMatch(prefix, item.Path, out _)) return false;
+        if (_slideWork?.Prefix != prefix || !_slideWork.IsCurrent)
+        {
+            EndSlideWork();
+            _slideWork = Gf.PreviewPPT.BeginSlideImages(item.Path, prefix);
+            if (_slideWork == null) return false;
+            _slideWorkTimer.Start();
+        }
+        item.TotalSlides = _slideWork.Count;
+        Gf.PreviewPPT.LoadVerses(item.Path, Gf.MAX_VERSES, Gf.DB_MAXSLIDES, ref item.SongVerses, ref item.Slide, Gf.SequenceSymbol, allowOpen: false);
+        FormatPowerPointThumbContainers(item.OutputStyleScreen ? flowLayoutOutputPowerPoint : flowLayoutPreviewPowerPoint, item.TotalSlides);
+        if (item.OutputStyleScreen)
+        {
+            PowerPoint.DropSlideImages(Gf.OutputSlideImages.FullPath, _slideWork.Count);
+            for (int slide = 1; slide <= _slideWork.Made; slide++) CopyToOutput(slide);
+        }
+        return true;
+    }
+
+    private void CopyToOutput(int slide) =>
+        System.IO.File.Copy(SlideImageManifest.ImagePath(_slideWork.Prefix, slide), SlideImageManifest.ImagePath(Gf.OutputSlideImages.FullPath, slide), true);
+
+    private void MakeSlidePicture()
+    {
+        // (the ticks that come during a call come after it all at once, as for OpenShowFile)
+        if (_slideWork is not { } work || Environment.TickCount64 - _slideMadeAt < 20 || checkingLivePowerPoint
+            || PowerPointCallLimit.Current != null || IdleWork.InputWaiting()) return;
+        if (!OnPreview(work) && !OnOutput(work))
+        {
+            EndSlideWork();
+            return;
+        }
+        int made = work.Made;
+        bool more = work.Step();
+        _slideMadeAt = Environment.TickCount64;
+        if (work != _slideWork) return; // (ended by a message during the call)
+        if (work.Made > made)
+        {
+            if (OnPreview(work))
+            {
+                flowLayoutPreviewPowerPoint.ShowMade(work.Made);
+                if (Gf.PreviewItem.CurSlide == work.Made) PP_Preview(Gf.PreviewItem);
+            }
+            if (OnOutput(work))
+            {
+                CopyToOutput(work.Made);
+                flowLayoutOutputPowerPoint.ShowMade(work.Made);
+                if (Gf.OutputItem.CurSlide == work.Made) ShowDualMonitorPP_Preview(Gf.OutputItem);
+                if (work.Made == work.Count) PowerPoint.CopyPreviewImages(work.FilePath, work.Prefix, Gf.OutputSlideImages.FullPath);
+            }
+        }
+        if (!more) EndSlideWork();
+    }
+
+    private static bool OnPreview(PowerPoint.SlideImageWork work) =>
+        Gf.PreviewItem.Type == "P" && Gf.PreviewSlideImages.FullPath == work.Prefix;
+
+    private static bool OnOutput(PowerPoint.SlideImageWork work) =>
+        Gf.OutputItem.Type == "P" && Gf.PowerpointImagePrefix(Gf.OutputItem, Gf.PreviewSlideImages.Prefix) == work.Prefix;
+
+    /// <summary>The rest of the pictures is not made and the file is closed: another row, the show's end, the app's end.</summary>
+    internal void EndSlideWork()
+    {
+        _slideWorkTimer.Stop();
+        _slideWork?.End();
+        _slideWork = null;
     }
 
     // a135: the running show's PowerPoint files are opened one a tick, so a key or a click waits for one file at most.

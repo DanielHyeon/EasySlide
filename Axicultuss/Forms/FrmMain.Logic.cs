@@ -2249,6 +2249,10 @@ public partial class FrmMain : Form
             }
         }
 
+        if (MakeSlidesOneATurn(InItem))
+        {
+            return;
+        }
         if (InItem.OutputStyleScreen)
         {
             bool outBuilt = Gf.OutputPPT.BuildScreenOutDumps(InItem.Path, filePrefix, ref InItem.TotalSlides, Gf.MAX_VERSES, Gf.DB_MAXSLIDES, ref InItem.SongVerses, ref InItem.Slide, Gf.SequenceSymbol);
