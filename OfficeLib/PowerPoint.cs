@@ -1931,6 +1931,21 @@ namespace OfficeLib
 		/// </summary>
 		private bool ParseVersesFromPresentation(_Presentation presentation, int totalSlides, ref int[] SongVerses, ref int[,] Slide, string[] SequenceSymbol)
 		{
+			return ParseVerses(slide =>
+			{
+				Placeholders placeholders = presentation.Slides[slide].NotesPage.Shapes.Placeholders;
+				if (placeholders.Count < NOTES_PLACEHOLDER_INDEX)
+				{
+					return null;
+				}
+				Shape notesBody = placeholders[NOTES_PLACEHOLDER_INDEX];
+				return notesBody.PlaceholderFormat.Type == PpPlaceholderType.ppPlaceholderBody ? notesBody.TextFrame.TextRange.Text : null;
+			}, totalSlides, ref SongVerses, ref Slide);
+		}
+
+		// noteOf: a slide's note, null when its notes page has no body.
+		internal bool ParseVerses(Func<int, string> noteOf, int totalSlides, ref int[] SongVerses, ref int[,] Slide)
+		{
 			EnsureSlideMarkerCapacity(ref Slide, totalSlides);
 			bool foundChorus = false;
 			bool complete = true;
@@ -1943,15 +1958,8 @@ namespace OfficeLib
 				PowerPointCallLimit.Progress();
 				try
 				{
-					Placeholders placeholders = presentation.Slides[i].NotesPage.Shapes.Placeholders;
-					if (placeholders.Count < NOTES_PLACEHOLDER_INDEX)
-					{
-						continue;
-					}
-					Shape notesBody = placeholders[NOTES_PLACEHOLDER_INDEX];
-					string notesText;
-					if (notesBody.PlaceholderFormat.Type == PpPlaceholderType.ppPlaceholderBody &&
-						(notesText = notesBody.TextFrame.TextRange.Text).Length == 1)
+					string notesText = noteOf(i);
+					if (notesText?.Length == 1)
 					{
 						int verseIndicator = GetVerseIndicator(notesText);
 						if (verseIndicator >= 0)
@@ -2188,7 +2196,7 @@ namespace OfficeLib
 
 		// The output images of a version whose preview images are complete: the same pictures, so they are copied, not
 		// exported again when the item is sent. Nothing is recorded when a copy fails: they are exported then.
-		internal static void CopyPreviewImages(string path, string previewPrefix, string outputPrefix)
+		public static void CopyPreviewImages(string path, string previewPrefix, string outputPrefix)
 		{
 			SlideImageManifest.SourceVersion source = SlideImageManifest.ReadSource(path);
 			if (SlideImageManifest.TryMatch(outputPrefix, path, out _) || !SlideImageManifest.TryMatch(previewPrefix, path, out int slideCount))

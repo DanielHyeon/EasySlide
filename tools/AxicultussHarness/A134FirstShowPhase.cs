@@ -335,6 +335,7 @@ internal static partial class Program
             if (A134Number("listkeys", 0) == 1) { await A137ListKeys(form); return; }
             if (A134Number("listkeys", 0) == 2) { await A137ListSeen(form); return; }
             if (A134Number("listkeys", 0) >= 3) { await A137ListEdited(form); return; }
+            if (A134Number("select", 0) > 0) { await A138Selected(form); return; }
             if (A134Number("change", 0) == 1) { await A135Change(form); return; }
             if (A134Number("bad", 0) == 1) { await A135BadFile(form); return; }
             if (A134Number("gone", 0) == 1 || A134Number("still", 0) == 1) { await A135BadFileDecksOnly(form); return; }
