@@ -70,6 +70,48 @@ public sealed class LiveItemOfAnotherListTests
         }
     });
 
+    /// <summary>"Previous item" on the audience's screen. An item from elsewhere is live (adHoc) or a row or gap of the open list.</summary>
+    [Theory]
+    [InlineData(true, 0, 3, "T", 1, false)] // another list was opened: its row 1, as "next item" (the user's rule)
+    [InlineData(true, 2, 3, "T", 2, false)] // the same list: the row sent before it
+    [InlineData(true, 0, 0, "T", 0, true)] // an empty list has no row 1: the item stays
+    [InlineData(false, 3, 3, "T", 2, false)]
+    [InlineData(false, 1, 3, "T", 1, false)]
+    [InlineData(false, 2, 3, "G", 2, false)] // the gap after row 2
+    public void ThePreviousItemOfTheShow(bool adHoc, int start, int rows, string type, int wanted, bool stays) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        string folder = Directory.CreateTempSubdirectory("a137").FullName;
+        var before = (Gf.TotalWorshipListItems, Gf.OutputScreen.Dual, Gf.Show.StartPresAt, Gf.Show.LaunchStartPresAt, Gf.Show.AdHocItemPresent);
+        var songs = Enumerable.Range(0, 4).Select(i => (Row: Gf.WorshipSongs[i], Gf.WorshipSongs[i].IdString, Gf.WorshipSongs[i].FormatString, Gf.WorshipSongs[i].Title)).ToList();
+        try
+        {
+            Gf.InitializeVerseHeadings();
+            for (int i = 0; i < 4; i++)
+            {
+                string file = Path.Combine(folder, i + ".txt");
+                File.WriteAllText(file, "row " + i);
+                (songs[i].Row.IdString, songs[i].Row.FormatString, songs[i].Row.Title) = ("T" + file, RowFormat, "row " + i);
+            }
+            (Gf.TotalWorshipListItems, Gf.OutputScreen.Dual, Gf.Show.StartPresAt, Gf.Show.LaunchStartPresAt, Gf.Show.AdHocItemPresent) = (rows, true, start, start, adHoc);
+            Gf.LiveItem.Initialise();
+            (Gf.LiveItem.Type, Gf.LiveItem.CurItemNo) = (type, adHoc ? 0 : start);
+            using var show = new FrmLaunchShow();
+
+            // (its drawing at the end needs a window that is shown)
+            var drawing = Record.Exception(() => typeof(FrmLaunchShow).GetMethod("MoveToLiveItem", any, [typeof(SongSettings), typeof(KeyDirection)])!.Invoke(show, [Gf.LiveItem, KeyDirection.PrevOne]));
+
+            Assert.True(Gf.LiveItem.ItemID == Path.Combine(folder, wanted + ".txt"), Gf.LiveItem.ItemID + " " + drawing);
+            Assert.Equal((wanted, stays), (Gf.LiveItem.CurItemNo, Gf.Show.AdHocItemPresent));
+        }
+        finally
+        {
+            (Gf.TotalWorshipListItems, Gf.OutputScreen.Dual, Gf.Show.StartPresAt, Gf.Show.LaunchStartPresAt, Gf.Show.AdHocItemPresent) = before;
+            foreach (var s in songs) (s.Row.IdString, s.Row.FormatString, s.Row.Title) = (s.IdString, s.FormatString, s.Title);
+            Gf.LiveItem.Initialise();
+            Directory.Delete(folder, true);
+        }
+    });
+
     [Theory]
     [InlineData("Sunday", 2, "Pdeck", true)]
     [InlineData("Sunday", 2, "Pother", false)]

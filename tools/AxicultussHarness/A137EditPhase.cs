@@ -365,21 +365,29 @@ internal static partial class Program
             A137Check(!Gf.Show.Running, "the list whose gap was live is emptied: the show stops; " + Rows());
             Gf.Flow.GapItemOption = gap;
 
-            // Left for the user's decision (review 4, finding 4): told, not judged.
-            Step("a137 lists: an item from elsewhere, another list, 'previous item'");
-            await Live(4, "");
-            await A134Select(form, 0);
-            (Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source) = (0, ItemSource.SongsList);
-            Call(form, "PreviewItemToLive");
-            await Settle(2000);
-            sessions.SelectedItem = A134List + "b";
-            await Settle(1500);
-            Item(KeyDirection.PrevOne);
-            await Settle(2000);
-            Log("A137", $"OPEN 'previous item': the pane and the audience have {(Gf.OutputItem.Title == Gf.LiveItem.Title ? "the same item" : "two items")}; {Rows()}");
-            Key(KeyDirection.FirstOne);
-            await Settle(2000);
-            Log("A137", "OPEN then a slide key: " + Rows());
+            // The user's rule (2026-12-28): with an item from elsewhere live and another list open, "previous item" sends row 1, as "next item" does.
+            foreach (var to in new[] { KeyDirection.PrevOne, KeyDirection.NextOne })
+            {
+                string what = to == KeyDirection.PrevOne ? "'previous item'" : "'next item'";
+                Step("a137 lists: an item from elsewhere, another list, " + what);
+                await Live(4, "");
+                await A134Select(form, 0);
+                (Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source) = (0, ItemSource.SongsList);
+                Call(form, "PreviewItemToLive");
+                await Settle(2000);
+                sessions.SelectedItem = A134List + "b";
+                await Settle(1500);
+                int[] sent = A137Shot();
+                Item(to);
+                await Settle(2000);
+                int[] row1 = A137Shot();
+                On(what, 1);
+                A137Check(A134Alike(sent, row1) < 0.99, $"SEEN the audience's picture has changed ({A134Alike(sent, row1):0.000} alike)");
+                Key(KeyDirection.LastOne);
+                await Settle(2000);
+                On("then the key 'last'", 1);
+                A137Check(Gf.LiveItem.TotalSlides > 1 && Gf.LiveItem.CurSlide == Gf.LiveItem.TotalSlides && Gf.OutputItem.CurSlide == Gf.LiveItem.CurSlide && A134Alike(row1, A137Shot()) < 0.9999, $"SEEN it moves that row's slide ({A137Now()}; {A134Alike(row1, A137Shot()):0.0000} alike)");
+            }
 
             Step("a137 lists: files put in at the live row's place, the first removed");
             foreach (string[] more in new string[][] { [file], [file, file2] })

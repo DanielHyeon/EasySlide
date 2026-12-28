@@ -648,7 +648,8 @@ namespace Axicultus;
 			case KeyDirection.PrevOne:
 				if (Gf.Show.LaunchStartPresAt <= Gf.TotalWorshipListItems)
 				{
-					LoadWorshipListItemToLive(Gf.Show.AdHocItemPresent ? Gf.Show.LaunchStartPresAt : (Gf.Show.LaunchStartPresAt - ((!(InItem.Type == "G")) ? 1 : 0)), SlideNo, ImageTransitionControl.TransitionAction.AsStored);
+					// (an item from elsewhere with no row sent from the open list: row 1, as "next item" and the output pane; an empty list has none) (a137)
+					LoadWorshipListItemToLive(Gf.Show.AdHocItemPresent ? Math.Max(Math.Min(1, Gf.TotalWorshipListItems), Gf.Show.LaunchStartPresAt) : (Gf.Show.LaunchStartPresAt - ((!(InItem.Type == "G")) ? 1 : 0)), SlideNo, ImageTransitionControl.TransitionAction.AsStored);
 				}
 				break;
 			case KeyDirection.NextOne:
