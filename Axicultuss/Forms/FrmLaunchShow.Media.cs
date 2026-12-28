@@ -120,6 +120,8 @@ namespace Axicultus;
 			string title = item.Title;
 			(Gf.LiveItem.CurItemNo, Gf.LiveItem.Source, Gf.LiveItem.ListEntryText) = (item.CurItemNo, item.Source, item.ListEntryText);
 			(Gf.LiveItem.OutputStyleScreen, Gf.LiveItem.AtLiveScreen) = (true, true);
+			if (item.Type == "P")
+				gfFileHelpers.AddPowerpointFile(item.ItemID);
 			LoadItem(Gf.LiveItem, item.Type + item.ItemID, item.Format.FormatString, slide, ref title, transition, ReLoadIfCaptureDevice);
 		}
 
