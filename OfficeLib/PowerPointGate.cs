@@ -32,9 +32,12 @@ namespace OfficeLib
 	/// - Short read (a light group with a cap of its own: the timer's read of the live slide). A PowerPoint that plays a
 	///   video or a transition serves each call, but slowly: such a read cannot finish in its cap. It is stopped, and
 	///   PowerPoint is "Busy", not "not responding": short reads rest for ReprobeIntervalMs, commands run. That needs the
-	///   proof that PowerPoint serves calls: the first calls of the same read were answered (Served). A read given up before
-	///   that is a group given up as every other, also when PowerPoint's window answers: a window can answer while no
-	///   call is served (a136).
+	///   proof that PowerPoint serves calls: the first calls of the same read were answered (Served) (a136). A read given up
+	///   before that is "Busy" the first time, as a healthy PowerPoint can be late once, and "not responding" the second
+	///   time in a row, also when PowerPoint's window answers then: a window can answer while no call is served. In a
+	///   row: no group completed in between. An answer of the window alone does not end the row, nor does it after "not
+	///   responding": the next read without an answer is then "not responding" at once. Until a group completes, a
+	///   heavy group is always probed (a139).
 	/// - Every other group that is given up, or a failed probe, puts PowerPoint in the "not responding" state (also set from
 	///   the show-end package, NoteNotResponding). While it is set, a group asks again (ReprobeMs) at most every
 	///   ReprobeIntervalMs and is skipped at once otherwise (Enter returns null: the caller returns its existing
@@ -66,8 +69,10 @@ namespace OfficeLib
 		private static long lastProbeMs = long.MinValue / 2;
 		// When a group last completed without being given up, or a probe last answered.
 		private static long lastAnswerMs = long.MinValue / 2;
-		// When a short read was last stopped by a PowerPoint that serves calls.
+		// When a short read was last stopped by a PowerPoint that serves calls, or was the first in a row without an answer.
 		private static long busySinceMs = long.MinValue / 2;
+		// The last short read had no answer, or PowerPoint was "not responding", and no group has completed since.
+		private static bool unanswered;
 		// Called by the tests only: the times above were read from their clock and mean nothing on the real one.
 		internal static void ForgetTimes() => busySinceMs = lastAnswerMs = lastProbeMs = long.MinValue / 2;
 
@@ -76,7 +81,8 @@ namespace OfficeLib
 
 		/// <summary>
 		/// True for ReprobeIntervalMs after a short read was stopped by a PowerPoint that serves calls, but slowly (it plays
-		/// a video or a transition). The timers ask it nothing then; the operator's commands still run (a136).
+		/// a video or a transition), or after a first one had no answer (a139). The timers ask it nothing then; the
+		/// operator's commands still run (a136).
 		/// </summary>
 		public static bool Busy => Now() - busySinceMs < ReprobeIntervalMs;
 
@@ -150,7 +156,7 @@ namespace OfficeLib
 			int stallMs;
 			if (weight == PowerPointCallWeight.Heavy)
 			{
-				if (Now() - lastAnswerMs < RecentAnswerMs)
+				if (!unanswered && Now() - lastAnswerMs < RecentAnswerMs)
 				{
 					// A group completed (or a probe answered) a moment ago: not asked again; the stall limit applies.
 					stallMs = HeavyStallMs;
@@ -235,6 +241,14 @@ namespace OfficeLib
 				if (served && Ask(ReprobeMs).Answer == PowerPoint.PowerPointAnswer.Answers && Recover(""))
 				{
 					busySinceMs = Now();
+					unanswered = false;
+					return;
+				}
+				if (!served && capMs > 0 && weight == PowerPointCallWeight.Light && !unanswered)
+				{
+					unanswered = true;
+					busySinceMs = Now();
+					OnTrace("PowerPoint gate: '" + what + "' had no answer in " + elapsed + " ms (not responding if the next one has none)");
 					return;
 				}
 				lastProbeMs = Now();
@@ -242,6 +256,7 @@ namespace OfficeLib
 				return;
 			}
 			lastAnswerMs = Now();
+			unanswered = false;
 			if (tooSlow)
 			{
 				busySinceMs = lastAnswerMs;
@@ -282,6 +297,7 @@ namespace OfficeLib
 
 		private static void SetState(bool notResponding, string reason)
 		{
+			unanswered |= notResponding;
 			if (NotResponding == notResponding)
 			{
 				return;

@@ -61,7 +61,11 @@ internal static partial class Program
         Step("a136 make the deck");
         A136MakeDeck(Path.Combine(folder, "a134 deck 01.pptx"), Path.Combine(folder, "a136 clip.mp4"), loop: true);
         await A134Select(form, 4);
+        // (a139: the first read without an answer rests the reads too, the second in a row tells)
+        long firstUnanswered = -1;
+        void Traced(string line) { if (firstUnanswered < 0 && line.Contains("had no answer", StringComparison.Ordinal)) firstUnanswered = clock.ElapsedMilliseconds; }
         PowerPointGate.StateChanged += Told;
+        PowerPointGate.Trace += Traced;
         try
         {
             Gf.Flow.AdvanceNextItem = false;
@@ -107,19 +111,21 @@ internal static partial class Program
                     A136Check(await Until(() => PowerPointGate.Busy, 5000), "a video plays and the slide read rests (Busy)");
                 }
                 told.Clear();
+                firstUnanswered = -1;
                 bool flood = true;
                 clock.Restart();
-                // A read that rests (Busy) asks nothing for 2 s: told by the first read after it.
+                // A read that rests (Busy) asks nothing for 2 s: the first read without an answer comes after it.
                 bool rested = PowerPointGate.Busy;
                 // (it ends by itself too: a held window must not keep it)
                 for (int i = 0; i < 4; i++)
                     new Thread(() => { while (Volatile.Read(ref flood) && clock.ElapsedMilliseconds < 15_000) A136Send(frame, 0, IntPtr.Zero, IntPtr.Zero, 0, 1000, out _); }) { IsBackground = true }.Start();
-                bool noticed = await Until(() => { rested |= PowerPointGate.Busy; return PowerPointGate.NotResponding; }, 6000);
+                bool noticed = await Until(() => { rested |= firstUnanswered < 0 && PowerPointGate.Busy; return PowerPointGate.NotResponding; }, 10_000);
                 long known = clock.ElapsedMilliseconds;
-                int limit = rested ? 3500 : 1500;
+                // The first read without an answer in 1.5 s, the rest of 2 s, the next turn of the timer (0.6 s) and its read.
+                int limit = rested ? 6500 : 4500;
                 var answer = PowerPoint.ProbePowerPoint(300, out _);
                 var (took, error) = Next();
-                A136Check(noticed && known < limit && took < 500, $"round {round}: PowerPoint's window answers ({answer}) and no call is served: told {noticed} after {known} ms (limit {limit} ms: the read {(rested ? "rested, Busy" : "did not rest")}); a step then returns after {took} ms ({error})");
+                A136Check(noticed && known < limit && took < 500, $"round {round}: PowerPoint's window answers ({answer}) and no call is served: told {noticed} after {known} ms (limit {limit} ms: the read {(rested ? "rested, Busy" : "did not rest")}; the first one had no answer at {firstUnanswered} ms); a step then returns after {took} ms ({error})");
                 await Settle(2300);
                 var later = Next();
                 A136Note($"round {round}: a step 2.3 s later: {later.Took} ms ({later.Error}); states {string.Join(" | ", told)}");
@@ -134,6 +140,7 @@ internal static partial class Program
         finally
         {
             PowerPointGate.StateChanged -= Told;
+            PowerPointGate.Trace -= Traced;
             Gf.Flow.AdvanceNextItem = advance;
             Step("a136 stop");
             if (Gf.Show.Running) GoLiveMethod().Invoke(form, [false]);
