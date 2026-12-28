@@ -182,11 +182,13 @@ public sealed class PowerPointGateBusyTests : IDisposable
     });
 
     [Theory]
-    [InlineData(PowerPointCallWeight.Light, 0, PowerPointGate.LightStallMs)]
-    [InlineData(PowerPointCallWeight.Heavy, 50, 50)]
-    public void AnotherGroupGivenUpWhileBusy_IsNotRespondingAtOnce(PowerPointCallWeight weight, int capMs, int limitMs) => OnUiThread((later, _) =>
+    [InlineData(PowerPointCallWeight.Light, 0, PowerPointGate.LightStallMs, true)]
+    [InlineData(PowerPointCallWeight.Light, 0, PowerPointGate.LightStallMs, false)]
+    [InlineData(PowerPointCallWeight.Heavy, 50, 50, true)]
+    [InlineData(PowerPointCallWeight.Heavy, 50, 50, false)]
+    public void AnotherGroupGivenUp_IsNotRespondingAtOnce(PowerPointCallWeight weight, int capMs, int limitMs, bool whileBusy) => OnUiThread((later, _) =>
     {
-        GivenUpRead(served: false);
+        if (whileBusy) GivenUpRead(served: false);
         later(100);
         using (PowerPointGate group = PowerPointGate.Enter(weight, "group", capMs))
         {
