@@ -32,9 +32,11 @@ namespace OfficeLib
 	/// - Short read (a light group with a cap of its own: the timer's read of the live slide). A PowerPoint that plays a
 	///   video or a transition serves each call, but slowly: such a read cannot finish in its cap. It is stopped, and
 	///   PowerPoint is "Busy", not "not responding": short reads rest for ReprobeIntervalMs, commands run. That needs the
-	///   proof that PowerPoint serves calls: the first calls of the same read were answered (Served). A read given up before
-	///   that is a group given up as every other, also when PowerPoint's window answers: a window can answer while no
-	///   call is served (a136).
+	///   proof that PowerPoint serves calls: the first calls of the same read were answered (Served) (a136). A read given up
+	///   before that is "Busy" the first time, as a healthy PowerPoint can be late once, and "not responding" the second
+	///   time in a row, also when PowerPoint's window answers then: a window can answer while no call is served. In a
+	///   row: no group completed and no probe answered in between. A heavy group that comes after the first one is
+	///   always probed (a139).
 	/// - Every other group that is given up, or a failed probe, puts PowerPoint in the "not responding" state (also set from
 	///   the show-end package, NoteNotResponding). While it is set, a group asks again (ReprobeMs) at most every
 	///   ReprobeIntervalMs and is skipped at once otherwise (Enter returns null: the caller returns its existing
@@ -66,19 +68,25 @@ namespace OfficeLib
 		private static long lastProbeMs = long.MinValue / 2;
 		// When a group last completed without being given up, or a probe last answered.
 		private static long lastAnswerMs = long.MinValue / 2;
-		// When a short read was last stopped by a PowerPoint that serves calls.
+		// When a short read was last stopped by a PowerPoint that serves calls, or was the first in a row without an answer.
 		private static long busySinceMs = long.MinValue / 2;
+		// When a short read was last given up before its first calls were answered, as the first in a row.
+		private static long unansweredReadMs = long.MinValue / 2;
 		// Called by the tests only: the times above were read from their clock and mean nothing on the real one.
-		internal static void ForgetTimes() => busySinceMs = lastAnswerMs = lastProbeMs = long.MinValue / 2;
+		internal static void ForgetTimes() => unansweredReadMs = busySinceMs = lastAnswerMs = lastProbeMs = long.MinValue / 2;
 
 		/// <summary>True while PowerPoint is believed not to answer (see the class remarks).</summary>
 		public static bool NotResponding { get; private set; }
 
 		/// <summary>
 		/// True for ReprobeIntervalMs after a short read was stopped by a PowerPoint that serves calls, but slowly (it plays
-		/// a video or a transition). The timers ask it nothing then; the operator's commands still run (a136).
+		/// a video or a transition), or after a first one had no answer (a139). The timers ask it nothing then; the
+		/// operator's commands still run (a136).
 		/// </summary>
 		public static bool Busy => Now() - busySinceMs < ReprobeIntervalMs;
+
+		// A short read had no answer, and PowerPoint has not answered since.
+		private static bool ReadUnanswered => unansweredReadMs > lastAnswerMs;
 
 		/// <summary>The state changed: (notResponding, reason). Raised on the UI thread.</summary>
 		public static event Action<bool, string> StateChanged;
@@ -150,7 +158,7 @@ namespace OfficeLib
 			int stallMs;
 			if (weight == PowerPointCallWeight.Heavy)
 			{
-				if (Now() - lastAnswerMs < RecentAnswerMs)
+				if (!ReadUnanswered && Now() - lastAnswerMs < RecentAnswerMs)
 				{
 					// A group completed (or a probe answered) a moment ago: not asked again; the stall limit applies.
 					stallMs = HeavyStallMs;
@@ -235,6 +243,12 @@ namespace OfficeLib
 				if (served && Ask(ReprobeMs).Answer == PowerPoint.PowerPointAnswer.Answers && Recover(""))
 				{
 					busySinceMs = Now();
+					return;
+				}
+				if (!served && capMs > 0 && weight == PowerPointCallWeight.Light && !ReadUnanswered)
+				{
+					unansweredReadMs = busySinceMs = Now();
+					OnTrace("PowerPoint gate: '" + what + "' had no answer in " + elapsed + " ms (not responding if the next one has none)");
 					return;
 				}
 				lastProbeMs = Now();

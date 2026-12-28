@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using OfficeLib;
@@ -10,7 +12,7 @@ namespace Axicultus.Tests;
 [CollectionDefinition("PowerPoint gate", DisableParallelization = true)]
 public sealed class PowerPointGateCollection;
 
-/// <summary>a136: the gate's rule for the short read of the live slide. No PowerPoint call: the clock and the probe are the test's.</summary>
+/// <summary>a136, a139: the gate's rules for the short read of the live slide. No PowerPoint call: the clock and the probe are the test's.</summary>
 [Collection("PowerPoint gate")]
 public sealed class PowerPointGateBusyTests : IDisposable
 {
@@ -94,15 +96,137 @@ public sealed class PowerPointGateBusyTests : IDisposable
         Assert.False(PowerPointGate.NotResponding);
     });
 
-    // A window can answer while no call is served.
+    // a139: a healthy PowerPoint can be late once.
     [Fact]
-    public void NoCallServed_IsNotResponding_AlsoWhenTheWindowAnswers() => OnUiThread((_, _) =>
+    public void TheFirstReadWithoutAnAnswer_IsBusy_AndCommandsRun() => OnUiThread((later, _) =>
+    {
+        int changes = CountChanges(() =>
+        {
+            GivenUpRead(served: false);
+            Assert.True(PowerPointGate.Busy);
+            Assert.False(PowerPointGate.NotResponding);
+            Assert.Null(Read(100));
+            Command(taken: true);
+            using (PowerPointGate heavy = Heavy()) Assert.NotNull(heavy);
+            later(PowerPointGate.ReprobeIntervalMs - 1);
+            Assert.Null(Read(100));
+            later(1);
+            using PowerPointGate next = Read(100);
+            Assert.NotNull(next);
+        });
+        Assert.Equal(0, changes);
+    });
+
+    // A window can answer while no call is served (OnUiThread's window answers).
+    [Fact]
+    public void TheSecondInARow_IsNotResponding_AlsoWhenTheWindowAnswers() => OnUiThread((later, _) =>
     {
         GivenUpRead(served: false);
+        later(PowerPointGate.ReprobeIntervalMs);
+        Assert.Equal(1, CountChanges(() => GivenUpRead(served: false)));
         Assert.True(PowerPointGate.NotResponding);
         Assert.False(PowerPointGate.Busy);
         Command(taken: false);
     });
+
+    [Theory]
+    [InlineData("read")]
+    [InlineData("slow read")]
+    [InlineData("read served, then given up")]
+    [InlineData("command")]
+    [InlineData("heavy")]
+    public void AnAnswerInBetween_StartsTheRowAgain(string answered) => OnUiThread((later, _) =>
+    {
+        GivenUpRead(served: false);
+        later(PowerPointGate.ReprobeIntervalMs);
+        switch (answered)
+        {
+            case "read": Read(60_000).Dispose(); break;
+            case "slow read":
+                using (PowerPointGate read = Read(100))
+                {
+                    Thread.Sleep(40);
+                    Assert.False(read.Served(calls: 2, callsLeft: 9));
+                }
+                break;
+            case "read served, then given up": GivenUpRead(served: true); break;
+            case "command": Command(taken: true); break;
+            case "heavy": Heavy().Dispose(); break;
+        }
+        later(60_000);
+        GivenUpRead(served: false);
+        Assert.True(PowerPointGate.Busy);
+        Assert.False(PowerPointGate.NotResponding);
+    });
+
+    [Fact]
+    public void WhenItAnswersAgain_TheRowStartsAgain() => OnUiThread((later, _) =>
+    {
+        NotRespondingAfterTwoReads(later);
+        later(PowerPointGate.ReprobeIntervalMs);
+        GivenUpRead(served: false); // (asked again first: the window answers)
+        Assert.True(PowerPointGate.Busy);
+        Assert.False(PowerPointGate.NotResponding);
+    });
+
+    // Not the 30 s of a heavy group that PowerPoint answered a moment ago.
+    [Fact]
+    public void AfterAReadWithoutAnAnswer_AHeavyGroupAsksFirst() => OnUiThread((later, answer) =>
+    {
+        Command(taken: true);
+        later(300);
+        GivenUpRead(served: false);
+        answer(PowerPoint.PowerPointAnswer.NotResponding);
+        Assert.Null(Heavy());
+        Assert.True(PowerPointGate.NotResponding);
+    });
+
+    [Theory]
+    [InlineData(PowerPointCallWeight.Light, 0, PowerPointGate.LightStallMs)]
+    [InlineData(PowerPointCallWeight.Heavy, 50, 50)]
+    public void AnotherGroupGivenUpWhileBusy_IsNotRespondingAtOnce(PowerPointCallWeight weight, int capMs, int limitMs) => OnUiThread((later, _) =>
+    {
+        GivenUpRead(served: false);
+        later(100);
+        using (PowerPointGate group = PowerPointGate.Enter(weight, "group", capMs))
+        {
+            Thread.Sleep(limitMs + 30);
+            Assert.True(PowerPointCallLimit.Current.Expired());
+        }
+        Assert.True(PowerPointGate.NotResponding);
+    });
+
+    // Also: what earlier groups left unreleased stays until PowerPoint answers.
+    [Fact]
+    public void WhileNotResponding_CommandsAreSkipped_AndItIsAskedAgainEachTwoSeconds() => OnUiThread((later, _) =>
+    {
+        var window = PowerPoint.PowerPointAnswer.NotResponding;
+        var asked = new List<int>();
+        PowerPointGate.Ask = timeout => { asked.Add(timeout); return (window, "test"); };
+        var held = new Proxy();
+        ((List<IDisposable>)typeof(PowerPoint).GetField("heldProxies", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!).Add(held);
+        NotRespondingAfterTwoReads(later);
+        Command(taken: false);
+        later(PowerPointGate.ReprobeIntervalMs - 1);
+        Command(taken: false);
+        Assert.Empty(asked);
+        later(1);
+        Command(taken: false);
+        Assert.Equal([PowerPointGate.ReprobeMs], asked);
+        Assert.False(held.Released);
+        window = PowerPoint.PowerPointAnswer.Answers;
+        later(PowerPointGate.ReprobeIntervalMs);
+        Command(taken: true);
+        Assert.False(PowerPointGate.NotResponding);
+        Assert.True(held.Released);
+    });
+
+    // Axicultus uses the first three too.
+    [Fact]
+    public void TheLimits() => Assert.Equal(
+        (5000, 30_000, 60_000, 30_000, 2000, 1_800_000, 300, 2000, 1000),
+        (PowerPointGate.LightStallMs, PowerPointGate.HeavyStallMs, PowerPointGate.StartStallMs, PowerPointGate.LightCapMs, PowerPointGate.HeavyProbeMs,
+            PowerPointGate.HeavyCapMs, PowerPointGate.ReprobeMs, PowerPointGate.ReprobeIntervalMs, PowerPointGate.RecentAnswerMs));
 
     [Theory]
     [InlineData(PowerPoint.PowerPointAnswer.Answers, true)]
@@ -114,6 +238,30 @@ public sealed class PowerPointGateBusyTests : IDisposable
         Assert.Equal(busy, PowerPointGate.Busy);
         Assert.Equal(!busy, PowerPointGate.NotResponding);
     });
+
+    private sealed class Proxy : IDisposable
+    {
+        public bool Released;
+        public void Dispose() => Released = true;
+    }
+
+    private static void NotRespondingAfterTwoReads(Action<int> later)
+    {
+        GivenUpRead(served: false);
+        later(PowerPointGate.ReprobeIntervalMs);
+        GivenUpRead(served: false);
+        Assert.True(PowerPointGate.NotResponding);
+    }
+
+    private static int CountChanges(Action during)
+    {
+        int changes = 0;
+        void Count(bool notResponding, string reason) => changes++;
+        PowerPointGate.StateChanged += Count;
+        try { during(); }
+        finally { PowerPointGate.StateChanged -= Count; }
+        return changes;
+    }
 
     private static PowerPointGate Read(int capMs) => PowerPointGate.Enter(PowerPointCallWeight.Light, "read", capMs);
 
