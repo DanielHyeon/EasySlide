@@ -13,5 +13,5 @@
 - [x] 2.7 Review 1 (H1, M1, L1-L4): what the live row shows or sounds is never taken away or started again; a sound file the app cannot open goes to Windows' player; the measurement ends only the player it started. Tests seen failing first; harness lines with live rows in both apps.
 - [x] 2.8 Review 2 (M1-M4, L1-L4): a late failure starts no other program; a send of the same title and "Refresh output" leave a sound started by hand alone; Axicultuss' menu plays the medium given to the row or the list, a missing linked file does not stop the sound, and the keyboard hook goes when a sound ends by itself. Tests for the six mutants that lived. Tests seen failing first; harness lines.
 - [x] 2.9 Review 3 (M1, L1, L4): Axicultus' menu goes on to the file of the title when the row or the list says "no medium"; Axicultuss asks whether a sent file is there only while a sound started by hand is in use; the menu test does not pass when nothing plays, and a paused case for "Refresh output". Tests seen failing first.
-- [ ] 3.1 Independent review of the change; findings closed.
+- [x] 3.1 Independent review of the change; findings closed.
 - [ ] 3.2 Try by hand: double click on an mp3 row and on a video row in both installed apps.
