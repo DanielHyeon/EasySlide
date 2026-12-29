@@ -63,7 +63,8 @@ internal static partial class Program
                     $"{what}: the media page's status {(connected ? "says it plays" : "does not say it plays")}: \"{page}\"");
                 Log("A140", $"NOTE {what}: player {_vm.Media.State}, media page \"{_vm.Media.PageStatusText}\", bar on: {_vm.Media.CanSeekPage}");
                 SaveWindowPicture(_main, $"a140-camera-{number}.png");
-                A140(!_vm.Media.CanSeekPage, $"{what}: the page's bar is off");
+                A140(!_vm.Media.CanSeekPage && !_vm.Media.FastForwardCommand.CanExecute(null) && !_vm.Media.FastReverseCommand.CanExecute(null), $"{what}: the page's bar, rewind and fast forward are off");
+                A140(_vm.Media.PageStopCommand.CanExecute(null), $"{what}: stop is on while it is told to play");
                 _vm.Media.Unload();
                 await Exec("StopLiveCommand", null, 1500);
             }
@@ -82,7 +83,7 @@ internal static partial class Program
             }
 
             Ctx("a140 bar");
-            var (_, sound) = A130Media(Directory.CreateDirectory(Path.Combine(_work, "a140")).FullName);
+            var (clip, sound) = A130Media(Directory.CreateDirectory(Path.Combine(_work, "a140")).FullName);
             _vm.LoadQueue([new("a140:sound", "a140 sound", LiveItemKinds.Media) { ContentPath = sound }]);
             _vm.SelectedItem = _vm.Queue[0];
             await Settle(1000);
@@ -142,9 +143,29 @@ internal static partial class Program
             media.PagePlayCommand.Execute(null);
             await Idle(1500);
             A140(media.State == MediaPlaybackState.Playing && media.Position.TotalSeconds > bar.Maximum / 4 + 0.5 && media.Position.TotalSeconds < bar.Maximum / 2, "played again, it goes on from there: " + Bar());
+            string length = media.PageDurationText;
             media.Unload();
             await Idle(300);
             A140(!bar.IsEnabled, "nothing loaded: the bar is off");
+
+            // A video sent and not played keeps the player with its first picture; the sound's row, chosen then, waits.
+            Ctx("a140 waiting");
+            _vm.LoadQueue([new("a140:video", "a140 video", LiveItemKinds.Media) { ContentPath = clip }, new("a140:sound", "a140 sound", LiveItemKinds.Media) { ContentPath = sound }]);
+            _vm.SelectedItem = _vm.Queue[0];
+            await Settle(1000);
+            await Exec("GoLiveCommand", null, 2500);
+            A140(media.State == MediaPlaybackState.Ready && media.Source == clip && !media.PageStopCommand.CanExecute(null), $"a video sent and not played: {media.State}, stop is off");
+            _vm.SelectedItem = _vm.Queue[1];
+            await Idle(2500);
+            A140(media.PageSource == sound && length != "00:00" && (media.PagePositionText, media.PageDurationText) == ("00:00", length),
+                $"the row that waits shows its length before it plays: {media.PagePositionText} / {media.PageDurationText} (loaded, the player said {length})");
+            A140(media.Source == clip && media.State == MediaPlaybackState.Ready && !bar.IsEnabled && !media.PageStopCommand.CanExecute(null), $"the sent video keeps the player: {Path.GetFileName(media.Source)}, {media.State}; bar on: {bar.IsEnabled}");
+            SaveWindowPicture(_main, "a140-waiting.png");
+            media.PagePlayCommand.Execute(null);
+            await Idle(1500);
+            A140(media.State == MediaPlaybackState.Playing && media.Source == sound && media.PageStopCommand.CanExecute(null), $"played: {Path.GetFileName(media.Source)}, {media.State}, stop is on");
+            media.Unload();
+            await Exec("StopLiveCommand", null, 1500);
 
             await A140Volume();
             await A140Balance();
