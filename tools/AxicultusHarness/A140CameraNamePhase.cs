@@ -14,6 +14,7 @@ using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Media;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
+using NAudio.CoreAudioApi;
 
 namespace Harness;
 
@@ -54,6 +55,9 @@ internal static partial class Program
                 A140(_vm.OutputMediaStatusText.Contains(name), $"{what}: the strip's status is \"{_vm.OutputMediaStatusText}\"");
                 A140(said.Any(s => s.Contains(name)), $"{what}: the status line said {string.Join(" | ", said.Select(s => $"\"{s}\""))}");
                 A140(!said.Append(_vm.OutputMediaSourceText).Append(_vm.OutputMediaStatusText).Append(_vm.Media.PageStatusText).Any(s => s.Contains("<<")), $"{what}: no inner token in any of them");
+                bool saysPlaying = _vm.OutputMediaStatusText.Contains(UiText.Get("MediaPlaybackViewModel", "Playing"));
+                A140(saysPlaying == connected && (connected || _vm.OutputMediaStatusText == _vm.StatusText),
+                    $"{what}: the strip {(connected ? "says it plays" : "does not say it plays, it says what the status line says")}: \"{_vm.OutputMediaStatusText}\"");
                 Log("A140", $"NOTE {what}: player {_vm.Media.State}, media page \"{_vm.Media.PageStatusText}\", bar on: {_vm.Media.CanSeekPage}");
                 SaveWindowPicture(_main, $"a140-camera-{number}.png");
                 A140(!_vm.Media.CanSeekPage, $"{what}: the page's bar is off");
@@ -107,6 +111,16 @@ internal static partial class Program
             await Idle(2000);
             A140(media.State == MediaPlaybackState.Playing && media.Position.TotalSeconds > let + 1 && Math.Abs(bar.Value - media.Position.TotalSeconds) < 0.1, "and goes on from there: " + Bar());
 
+            double pressed = media.Position.TotalSeconds;
+            track.Thumb.RaiseEvent(new DragStartedEventArgs(0, 0));
+            await Idle(2000);
+            double going = media.Position.TotalSeconds;
+            track.Thumb.RaiseEvent(new DragCompletedEventArgs(0, 0, false));
+            double after = media.Position.TotalSeconds;
+            await Idle(700);
+            A140(going > pressed + 1 && after >= going && media.Position.TotalSeconds > after && Math.Abs(bar.Value - media.Position.TotalSeconds) < 0.1,
+                $"the thumb pressed at {pressed:0.0} for 2 s and not moved: the sound was at {going:0.0}, at the release {after:0.0}, and goes on: " + Bar());
+
             media.PagePlayCommand.Execute(null);
             await Idle(800);
             // A click on the track writes the bar's value once, as this does.
@@ -128,6 +142,8 @@ internal static partial class Program
             media.Unload();
             await Idle(300);
             A140(!bar.IsEnabled, "nothing loaded: the bar is off");
+
+            await A140Volume();
         }
         finally
         {
@@ -138,5 +154,57 @@ internal static partial class Program
             _vm.OutputItem = null;
             _vm.LoadQueue(queue);
         }
+    }
+
+    // The meter of the speakers' device, after each program's own volume. (The meter of this process's audio session is before it: it
+    // read the same at every volume, and muted.) So it must be quiet before the tone plays.
+    private static async Task A140Volume()
+    {
+        Ctx("a140 volume");
+        string tone = Path.Combine(_work, "a140", "a140 tone.wav");
+        const int rate = 44100, count = rate * 30;
+        using (var b = new BinaryWriter(File.Create(tone)))
+        {
+            b.Write("RIFF"u8); b.Write(36 + count * 2); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write((short)1);
+            b.Write(rate); b.Write(rate * 2); b.Write((short)2); b.Write((short)16); b.Write("data"u8); b.Write(count * 2);
+            for (int i = 0; i < count; i++) b.Write((short)(0.1 * short.MaxValue * Math.Sin(2 * Math.PI * 440 * i / rate)));
+        }
+        _vm.LoadQueue([new("a140:tone", "a140 tone", LiveItemKinds.Media) { ContentPath = tone, UseIndividualFormatting = true, FormatData = "52=80>" }]);
+        _vm.SelectedItem = _vm.Queue[0];
+        await Settle(1000);
+        var media = _vm.Media;
+        var volume = Descendants(_main).OfType<Slider>().Single(s => AutomationProperties.GetName(s) == "음량");
+        A140(volume is { IsVisible: true, IsEnabled: true, Focusable: false, Value: 80 }, $"the volume beside the mute shows the row's 80: {volume.Value}, \"{media.PageVolumeText}\"");
+        using var devices = new MMDeviceEnumerator();
+        async Task<float> Peak()
+        {
+            await Idle(600);
+            using var speakers = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            float peak = 0;
+            for (int n = 0; n < 40; n++, await Task.Delay(20)) peak = Math.Max(peak, speakers.AudioMeterInformation.MasterPeakValue);
+            return peak;
+        }
+        float quiet = await Peak();
+        media.PagePlayCommand.Execute(null);
+        await Idle(1500);
+        float at80 = await Peak();
+        volume.SetCurrentValue(RangeBase.ValueProperty, 20d);
+        float at20 = await Peak();
+        SaveWindowPicture(_main, "a140-volume.png");
+        volume.SetCurrentValue(RangeBase.ValueProperty, 60d);
+        float at60 = await Peak();
+        A140(at20 > quiet * 2 && at20 < at60 * 0.7 && at60 < at80, $"the sound follows it: peak {quiet:0.0000} before it plays, {at80:0.0000} at 80, {at20:0.0000} at 20, {at60:0.0000} at 60 ({media.State}, number \"{media.PageVolumeText}\")");
+        media.PageToggleMuteCommand.Execute(null);
+        volume.SetCurrentValue(RangeBase.ValueProperty, 50d);
+        float muted = await Peak();
+        A140(muted <= Math.Max(quiet, at20 / 10) && media.IsMuted && volume.Value == 50, $"muted, it can be moved and the sound stays off: peak {muted:0.0000}, volume {volume.Value}");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (int v = 0; v < 100; v++) volume.SetCurrentValue(RangeBase.ValueProperty, (double)v);
+        Log("A140", $"NOTE 100 steps of the volume took {watch.Elapsed.TotalMilliseconds:0} ms on the UI thread");
+        media.Unload();
+        _vm.SelectedItem = null;
+        _vm.SelectedItem = _vm.Queue[0];
+        await Idle(1000);
+        A140(volume.Value == 80 && !media.IsMuted, $"loaded again: the row's own volume and sound are back ({volume.Value}, muted {media.IsMuted})");
     }
 }
