@@ -127,7 +127,12 @@ internal static partial class Program
             A140Check(bar.Enabled && Part<Control>("_mediaRewind").Enabled && volume.Enabled && volume.Value == 30 && Own() is not { InUse: true }, "not loaded: the bar is on, the volume is the row's 30, no player has it");
             await Choose(6);
             await Settle(700);
-            A140Check(Text("_mediaStatus").Contains("a140 four minutes.wav.gone") && Text("_mediaStatus") != Word("MediaStateReady") && !bar.Enabled && Own() is not { InUse: true }, "a missing file's row says so when it is chosen: " + Seen());
+            string[] stillOn = [.. Part<Control>("_mediaButtons").Controls.Cast<Control>().Append(bar).Where(part => part is ButtonBase or MediaSlider && part.Enabled).Select(part => part.Name)];
+            A140Check(Text("_mediaStatus").Contains("a140 four minutes.wav.gone") && stillOn.Length == 0 && Own() is not { InUse: true }, $"a missing file's row says so when it is chosen, and has nothing to press ({string.Join(", ", stillOn)}): " + Seen());
+            GalleryCrop(form, page, "a140-page-missing", "the media page of a file that is not there");
+            await Choose(4);
+            A140Check(!bar.Enabled && Part<Control>("_mediaPlay").Enabled && !Text("_mediaFile").Contains("<<"), $"a camera's row: its name, no bar; '{Text("_mediaCamera")}': " + Seen());
+            GalleryCrop(form, page, "a140-page-camera", "the media page of a camera's row");
             await Choose(1);
             foreach (string other in new[] { "IndradioButtonFormat", "IndradioButtonInfo" })
             {
