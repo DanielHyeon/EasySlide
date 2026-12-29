@@ -15,7 +15,7 @@ public sealed partial class WpfMediaElementPlaybackBackend
 {
     private CancellationTokenSource? _cameraSwitch;
     public string? CurrentCameraPath => _directShow?.CameraPath;
-    public string? CameraProblem => _directShow?.CameraProblem;
+    public CameraStatus? CameraStatus => _directShow?.CameraStatus;
     private void CancelSwitch() => _cameraSwitch?.Cancel();
 
     private void ObserveCamera(DirectShowVideo graph)

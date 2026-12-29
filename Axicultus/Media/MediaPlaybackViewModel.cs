@@ -122,7 +122,10 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     internal string? SentFor => _playback.Current.SentFor;
     internal string? CurrentCameraPath => _playback.CurrentCameraPath;
     /// <summary>a140: a camera that is not there does not play: its own words, for the strip and the page. (It tells no news while it is paused.)</summary>
-    internal string? CameraProblem => State == MediaPlaybackState.Playing ? _playback.CameraProblem : null;
+    internal string? CameraProblem => State == MediaPlaybackState.Playing && _playback.CameraStatus is { IsProblem: true } ? CameraStatusText : null;
+    internal string? CameraStatusText => _playback.CameraStatus?.Text(CameraName?.Invoke() ?? MediaPlaybackService.HideCameraToken(Source)) is { Length: > 0 } text ? text : null;
+    /// <summary>The loaded camera's name, as the output strip has it.</summary>
+    internal Func<string>? CameraName { get; set; }
     internal void CameraStatusChanged()
     {
         OnPropertyChanged(nameof(StatusText)); // (the output strip follows this one)

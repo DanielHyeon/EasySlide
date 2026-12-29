@@ -56,7 +56,9 @@ public class DirectShowVideoTests
             Thread.Sleep(20);
         }
         Assert.Contains(Axicultus.Wpf.Localization.UiText.Get("MainWindow", "LiveCamera") + " 99", said, StringComparison.Ordinal);
-        Assert.Equal(said, video.CameraProblem); // (the output strip says the same)
+        Assert.True(video.CameraStatus.IsProblem);
+        Assert.False(new CameraStatus("CameraConnected").IsProblem); // (a camera that came back is no problem any more)
+        Assert.False(new CameraStatus().IsProblem);
     });
 
     [Fact]

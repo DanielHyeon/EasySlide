@@ -523,25 +523,27 @@ public partial class MainViewModelTests
     [Fact]
     public void ACameraThatIsNotThere_IsNotCalledPlaying_OnTheStripOrThePage()
     {
-        var backend = new CameraBackend { CameraProblem = "waiting for camera 3" };
+        var backend = new CameraBackend { CameraStatus = new("WaitingToReconnect", "not found") };
         using var playback = new MediaPlaybackService(backend);
         using var sut = CreateSut(seedSampleQueue: false, playback: playback);
         sut.LoadQueue([CameraRow(3)]);
         string playing = UiText.Get("MediaPlaybackViewModel", "Playing");
 
         sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
-        sut.OutputMediaStatusText.Should().Be("waiting for camera 3");
-        sut.Media.PageStatusText.Should().Be("waiting for camera 3");
+        string waiting = UiText.Format("DirectShowVideo", "WaitingToReconnect", UiText.Get("MainWindow", "LiveCamera") + " 3", "not found");
+        sut.OutputMediaStatusText.Should().Be(waiting);
+        sut.Media.PageStatusText.Should().Be(waiting);
         string strip = "", page = "";
         sut.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(sut.OutputMediaStatusText)) strip = sut.OutputMediaStatusText; };
         sut.Media.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(sut.Media.PageStatusText)) page = sut.Media.PageStatusText; };
-        backend.CameraProblem = null;
+        backend.CameraStatus = new("CameraConnected");
         sut.Media.CameraStatusChanged();
         strip.Should().StartWith(playing);
         page.Should().Be(playing);
-        backend.CameraProblem = "unplugged";
+        backend.CameraStatus = new("CameraDisconnected");
         sut.Media.CameraStatusChanged();
-        (strip, page).Should().Be(("unplugged", "unplugged"));
+        string unplugged = backend.CameraStatus.Text(UiText.Get("MainWindow", "LiveCamera") + " 3");
+        (strip, page).Should().Be((unplugged, unplugged));
         sut.Media.PlayPauseCommand.Execute(null);
         sut.OutputMediaStatusText.Should().StartWith(UiText.Get("MediaPlaybackViewModel", "Paused"), "the player tells no news of a camera then");
         sut.Media.PageStatusText.Should().Be(UiText.Get("MediaPlaybackViewModel", "Paused"));
@@ -594,10 +596,74 @@ public partial class MainViewModelTests
         sut.OutputMediaStatusText.Should().EndWith("USB Capture HDMI");
     }
 
+    // Two cameras of one name change their numbers when one of them comes or goes: every text has the number of now.
+    [Fact]
+    public void TwoCamerasOfOneName_HaveTheSameNumberInEveryText()
+    {
+        var backend = new CameraBackend();
+        using var playback = new MediaPlaybackService(backend);
+        using var sut = CreateSut(seedSampleQueue: false, playback: playback);
+        sut.LoadQueue([CameraRow(2)]);
+        sut.Cameras = [new("a", "USB Video (1)", 1), new("b", "USB Video (2)", 2)];
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        (backend.CurrentCameraPath, backend.CameraStatus) = ("b", new("CameraConnected"));
+        sut.ShowCameraStatus("");
+        string page = "";
+        sut.Media.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(sut.Media.PageStatusText)) page = sut.Media.PageStatusText; };
+        void Named(string name)
+        {
+            sut.OutputMediaSourceText.Should().Be(name);
+            sut.StatusText.Should().Be(backend.CameraStatus!.Text(name));
+            if (!backend.CameraStatus.IsProblem) sut.OutputMediaStatusText.Should().EndWith("| " + name);
+            else (sut.OutputMediaStatusText, page).Should().Be((sut.StatusText, sut.StatusText));
+        }
+        Named("USB Video (2)");
+        sut.Cameras = [new("b", "USB Video", 1)];
+        Named("USB Video");
+        sut.Cameras = [new("b", "USB Video (1)", 1), new("a", "USB Video (2)", 2)];
+        Named("USB Video (1)");
+
+        backend.CameraStatus = new("CameraDisconnected");
+        sut.ShowCameraStatus("");
+        Named("USB Video (1)");
+        sut.Cameras = [new("a", "USB Video", 1)];
+        Named("USB Video (1)");
+        sut.Cameras = [new("a", "USB Video (1)", 1), new("b", "USB Video (2)", 2)]; // (it is back, the player has not connected it yet)
+        Named("USB Video (2)");
+
+        sut.StatusText = "saved";
+        sut.Cameras = [new("b", "USB Video", 1)];
+        sut.StatusText.Should().Be("saved", "it says nothing of the camera");
+    }
+
+    // The name that is kept is the loaded camera's only.
+    [Fact]
+    public void AnUnpluggedCamerasName_IsNotGivenToAnotherNumberOrDevice()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        var backend = new CameraBackend();
+        using var playback = new MediaPlaybackService(backend, settings);
+        using var sut = CreateSut(seedSampleQueue: false, settings: settings, playback: playback);
+        sut.LoadQueue([CameraRow(1), CameraRow(2)]);
+        sut.Cameras = [new("a", "Door", 1)];
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        backend.CurrentCameraPath = "a";
+        sut.Cameras = [];
+        sut.OutputMediaSourceText.Should().Be("Door");
+
+        sut.OutputItem = sut.Queue[1];
+        sut.OutputMediaSourceText.Should().Be(UiText.Get("MainWindow", "LiveCamera") + " 2", "camera 1 is the loaded one");
+        settings.Set(AxicultusSettingKeys.LiveCameraPath, "b").Succeeded.Should().BeTrue();
+        sut.LiveCameraName.Should().Be("1", "the settings' camera is another device");
+        settings.Set(AxicultusSettingKeys.LiveCameraPath, "A").Succeeded.Should().BeTrue();
+        sut.LiveCameraName.Should().Be("Door");
+    }
+
     private sealed class CameraBackend : IMediaPlaybackBackend
     {
         public string? CurrentCameraPath { get; set; }
-        public string? CameraProblem { get; set; }
+        public CameraStatus? CameraStatus { get; set; }
         public void Load(MediaPlaybackSnapshot snapshot) { }
         public void Play() { }
         public void Pause() { }

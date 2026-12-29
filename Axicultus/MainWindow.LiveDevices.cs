@@ -214,8 +214,7 @@ public partial class MainWindow
             if (e.PropertyName == nameof(CameraOwnership.Status) && !_liveDevicesClosed
                 && _services.GetRequiredService<MediaPlaybackService>().Current.SourceKind == MediaSourceKind.CaptureDevice)
             {
-                _viewModel.StatusText = ownership.Status;
-                _viewModel.Media.CameraStatusChanged();
+                _viewModel.ShowCameraStatus(ownership.Status);
                 _ = _cameraList.ReadAsync();
             }
         };

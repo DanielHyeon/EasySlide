@@ -13,6 +13,14 @@ using DirectShowLib;
 
 namespace Axicultus.Wpf.Media;
 
+/// <summary>a140: what a camera does now. The name is put in where it is read: two cameras of one name change their numbers.</summary>
+public sealed record CameraStatus(string Key = "", string Detail = "")
+{
+    /// <summary>The camera is not there, or gives nothing.</summary>
+    public bool IsProblem => Key is "CameraDisconnected" or "WaitingToReconnect";
+    public string Text(string cameraName) => Key.Length == 0 ? "" : UiText.Format("DirectShowVideo", Key, cameraName, Detail);
+}
+
 /// <summary>Displays decoded DirectShow video on a WPF image so blackout and alert overlays stay above it.</summary>
 internal sealed class DirectShowVideo : IDisposable
 {
@@ -28,14 +36,13 @@ internal sealed class DirectShowVideo : IDisposable
     private volatile bool _playing;
     private readonly bool _embeddedAudio;
     private volatile MediaPlaybackSnapshot? _cameraAudio;
-    private volatile string _cameraStatus = "";
-    private volatile string? _cameraProblem; // (set before _cameraStatus: who hears of that reads this)
+    private volatile CameraStatus _cameraStatus = new();
     // The camera is not there (unplugged, or its path not connected), as against a graph that failed (a069: told apart).
     private bool _cameraGone;
     internal Action<string>? SignalChanged { get; set; }
     internal Action? FramePresented { get; set; }
     internal Action<ImageSource?, bool>? PreviewChanged { get; set; }
-    private string? _lastSignal;
+    private CameraStatus? _lastSignal;
     private WriteableBitmap? _bitmap;
 
     private DirectShowVideo(Image surface)
@@ -65,8 +72,7 @@ internal sealed class DirectShowVideo : IDisposable
     }
 
     internal string? FileName { get; }
-    /// <summary>The camera's status while it is not connected (a140).</summary>
-    internal string? CameraProblem => _cameraProblem;
+    internal CameraStatus CameraStatus => _cameraStatus;
     internal string? CameraPath => Volatile.Read(ref _devicePath);
 
     internal void PresentOn(Image surface)
@@ -91,8 +97,7 @@ internal sealed class DirectShowVideo : IDisposable
                     ConnectCamera(deviceNumber);
                     MediaPlaybackSnapshot? previousAudio = null;
                     bool running = false;
-                    _cameraProblem = null;
-                    _cameraStatus = UiText.Format("DirectShowVideo", "CameraConnected", _cameraName);
+                    _cameraStatus = new("CameraConnected");
                     while (!token.IsCancellationRequested)
                     {
                         var audio = _cameraAudio;
@@ -122,11 +127,11 @@ internal sealed class DirectShowVideo : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    _cameraStatus = _cameraProblem = _cameraGone ? UiText.Format("DirectShowVideo", "CameraDisconnected", _cameraName) : UiText.Format("DirectShowVideo", "WaitingToReconnect", _cameraName, ex.Message);
+                    _cameraStatus = _cameraGone ? new("CameraDisconnected") : new("WaitingToReconnect", ex.Message);
                 }
                 finally
                 {
-                    try { ReleaseGraph(); } catch (COMException ex) { _cameraStatus = ex.Message; }
+                    try { ReleaseGraph(); } catch (COMException ex) { _cameraStatus = new("WaitingToReconnect", ex.Message); }
                     _frames = null;
                 }
                 if (token.WaitHandle.WaitOne(1500)) break;
@@ -322,7 +327,7 @@ internal sealed class DirectShowVideo : IDisposable
         if (_cameraStop != null && _lastSignal != _cameraStatus)
         {
             _lastSignal = _cameraStatus;
-            SignalChanged?.Invoke(_cameraStatus);
+            SignalChanged?.Invoke(_lastSignal.Text(_cameraName));
         }
         var frames = _frames;
         if (frames == null)
