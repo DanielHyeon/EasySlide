@@ -19,6 +19,7 @@
 - [x] 2.7 Axicultus: the page's controls in four fixed rows at every width; a low window scrolls the page, the wheel over a slider scrolls and changes no value, another clip's page opens at its top; the sliders and the scroll area take no keyboard focus. Tests; harness lines in `a140`.
 - [x] 2.8 Axicultus: a camera that is not connected says so on the page and the strip instead of "playing"; the number of same-named cameras follows the list of now in every text, the settings window's too, and only the name in the text changes. Tests seen failing first.
 - [x] 2.9 Axicultus: one balance law for every player, (100 - |balance|) % on the quieter side; a saved -1 is read as 0 and is not rewritten. Tests seen failing first; the law measured per channel on the DirectShow player in `a140`.
+- [x] 2.10 Axicultus: a row that waits behind another loaded clip shows its length, read apart from the player off the UI thread; rewind and fast forward are off for a camera; stop is on only while the page's clip plays or is paused. Known differences of the two apps in the spec. Tests seen failing first; harness lines in `a140`.
 - [ ] 3.1 Independent review of each app's change; findings closed.
 - [ ] 3.2 Join of the two branches; both apps side by side: page and strip look the same (pictures in the report).
 - [ ] 3.3 Try by hand in both installed apps: page buttons with an mp3 and a video, strip in a show, camera name.
