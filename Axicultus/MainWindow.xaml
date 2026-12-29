@@ -3936,6 +3936,23 @@
                                                         AutomationProperties.Name="음량" />
                                                 <TextBlock Text="{Binding Media.PageVolumeText}" Width="30" Margin="4,0,0,0" VerticalAlignment="Center" />
                                             </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,8,8" ToolTip="{loc:Text MediaAssignmentWindow.Balance}">
+                                                <TextBlock Text="{loc:Text SettingsWindow.BalanceLeft}" Margin="0,0,4,0" VerticalAlignment="Center" />
+                                                <Slider Width="90"
+                                                        Minimum="-100"
+                                                        Maximum="100"
+                                                        Value="{Binding Media.PageBalance}"
+                                                        IsEnabled="{Binding Media.CanSetPageVolume}"
+                                                        TickFrequency="10"
+                                                        IsSnapToTickEnabled="True"
+                                                        IsMoveToPointEnabled="True"
+                                                        Focusable="False"
+                                                        PreviewMouseLeftButtonUp="FocusPreviewArea_Click"
+                                                        VerticalAlignment="Center"
+                                                        AutomationProperties.Name="균형" />
+                                                <TextBlock Text="{loc:Text SettingsWindow.BalanceRight}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Media.PageBalanceText}" Width="36" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
                                             <ToggleButton IsChecked="{Binding Media.PageIsRepeatEnabled, Mode=OneWay}"
                                                           Command="{Binding Media.PageToggleRepeatCommand}"
                                                           MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"

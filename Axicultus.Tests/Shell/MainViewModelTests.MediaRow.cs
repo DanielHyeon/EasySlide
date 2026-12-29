@@ -519,6 +519,44 @@ public partial class MainViewModelTests
         rig.Settings.Get(AxicultusSettingKeys.MediaVolume).Should().Be(0.8);
     }
 
+    [Fact]
+    public async Task ThePagesBalance_IsTheLoadedRows_ReachesThePlayer_AndIsStoredNowhere_AsTheVolume()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var player = new RowRecorder();
+        using var rig = await OpenMediaListAsync(folder, player, "", "53=-20>", "53=60>");
+        string other = Path.Combine(folder.Root, "other.mp3");
+        File.WriteAllText(other, "test media placeholder");
+        rig.Vm.LoadQueue([rig.Vm.Queue[0], rig.Vm.Queue[1] with { ContentPath = other }]);
+        var media = rig.Vm.Media;
+        var told = new List<string?>();
+        media.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (media.PageBalance, media.PageBalanceText, media.CanSetPageVolume).Should().Be((-20d, "-20", true));
+        player.Calls.Clear();
+        told.Clear();
+        var settings = rig.Settings.Current;
+        media.PageBalance = -100;
+
+        player.Calls.Should().Equal("ApplySettings");
+        player.Applied!.Balance.Should().Be(-100);
+        (media.PageBalance, media.PageBalanceText).Should().Be((-100d, "-100"));
+        told.Should().Contain([nameof(media.PageBalance), nameof(media.PageBalanceText)]);
+        rig.Settings.Current.Should().BeSameAs(settings);
+        media.PageBalance = 0;
+        media.PageBalanceText.Should().Be("0");
+        media.PageBalance = 0.2;
+        player.Calls.Should().HaveCount(2, "the same whole number is no work for the player");
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[1];
+        media.PageBalance.Should().Be(60, "the other row has its own");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        media.PageBalance.Should().Be(-20, "it was not stored");
+        rig.Vm.Queue[0].FormatData.Should().Be("53=-20>");
+        rig.Settings.Get(AxicultusSettingKeys.MediaBalance).Should().Be(0);
+    }
+
     // The media fields 50, 51 and 55 go together: an item with only its own volume has the list's media in every mode.
     [Theory]
     [InlineData("50=0>51=other.mp4>", "52=60>", null)]

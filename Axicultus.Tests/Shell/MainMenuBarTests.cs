@@ -2369,6 +2369,8 @@ public class MainMenuBarTests
     [InlineData("음소거 토글")]
     [InlineData("반복 토글")]
     [InlineData("재생 위치")]
+    [InlineData("음량")]
+    [InlineData("균형")]
     public void MediaControls_KeepAccessibleNames(string name)
         => Xaml.Should().Contain($"AutomationProperties.Name=\"{name}\"", $"{name} 버튼의 접근성 이름이 남아 있어야 함");
 
@@ -2392,6 +2394,18 @@ public class MainMenuBarTests
     [InlineData("PreviewMouseLeftButtonUp=\"FocusPreviewArea_Click\"")]
     public void TheMediaPagesVolume_IsWired(string attribute)
         => SliderNamed("음량").Should().Contain(attribute);
+
+    [Theory]
+    [InlineData("Focusable=\"False\"")]
+    [InlineData("Minimum=\"-100\"")]
+    [InlineData("Maximum=\"100\"")]
+    [InlineData("Value=\"{Binding Media.PageBalance}\"")]
+    [InlineData("IsEnabled=\"{Binding Media.CanSetPageVolume}\"")]
+    [InlineData("TickFrequency=\"10\"")] // (the centre is one of 21 places: about four pixels wide)
+    [InlineData("IsSnapToTickEnabled=\"True\"")]
+    [InlineData("PreviewMouseLeftButtonUp=\"FocusPreviewArea_Click\"")]
+    public void TheMediaPagesBalance_IsWired(string attribute)
+        => SliderNamed("균형").Should().Contain(attribute);
 
     // a140: on a low window the page scrolls, with the mouse only.
     [Fact]

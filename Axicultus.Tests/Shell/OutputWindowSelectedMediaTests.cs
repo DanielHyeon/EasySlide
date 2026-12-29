@@ -1435,6 +1435,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         void Step(string name, Action act) { act(); afterEach(name); }
         Step("sent", () => s.GoLive(s.Clip));
         Step("muted", () => s.Vm.Media.ToggleMuteCommand.Execute(null));
+        Step("to the left", () => s.Playback.SetBalance(-40));
         Step("repeated", () => s.Vm.Media.ToggleRepeatCommand.Execute(null));
         Step("playing", () => s.Vm.Media.PlayPauseCommand.Execute(null));
         Step("its place", () => s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(9)));
@@ -1460,6 +1461,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     [InlineData("PageVolume")]
     [InlineData("PageVolumeText")]
     [InlineData("CanSetPageVolume")]
+    [InlineData("PageBalance")]
+    [InlineData("PageBalanceText")]
     [InlineData("PageIsMuted")]
     [InlineData("PageMuteSymbol")]
     [InlineData("PageIsRepeatEnabled")]
@@ -1521,6 +1524,9 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         (s.Vm.Media.CanSetPageVolume, s.Vm.Media.PageVolumeText).Should().Be((false, ""));
         s.Vm.Media.PageVolume = 10;
         s.Playback.Current.Volume.Should().Be(loud, "it is the live video's");
+        s.Vm.Media.PageBalanceText.Should().Be("");
+        s.Vm.Media.PageBalance = 100;
+        s.Playback.Current.Balance.Should().Be(0);
 
         s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
         s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
@@ -1530,6 +1536,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
         s.Vm.Media.PageVolume = 10;
         s.Playback.Current.Volume.Should().Be(10);
+        s.Vm.Media.PageBalance = 100;
+        s.Playback.Current.Balance.Should().Be(100);
         s.Vm.Media.PageToggleMuteCommand.Execute(null);
         s.Vm.Media.PageToggleRepeatCommand.Execute(null);
         s.Playback.Current.Should().Match<MediaPlaybackSnapshot>(now => now.IsMuted && now.IsRepeatEnabled);
