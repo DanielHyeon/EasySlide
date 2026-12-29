@@ -6400,17 +6400,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // a126: a sound file, the row's own or one linked to a song, plays here, from its start. There is one player: while it holds the camera or a video on the
-        // output, the sound goes to Windows' player as a video does, and the audience keeps its picture.
-        if (InferMediaType(mediaPath) == "Audio" && (Media.HasSoundFile || !Media.IsPlayingOrPaused || IsClipSetAside))
+        // a126: a sound file, the row's own or one linked to a song, plays here, from its start. There is one player: while the audience has
+        // something of it, and for a file it cannot open, the sound goes to Windows' player as a video does.
+        if (InferMediaType(mediaPath) == "Audio" && !IsPlayerTheAudiences)
         {
+            _rowSound = null;
             LoadOrApplyItemOptions(GetItemMediaRequest(item, mediaPath));
             if (Media.RestartCommand.CanExecute(null)) Media.RestartCommand.Execute(null);
-            StatusText = Media.State == MediaPlaybackState.Failed ? Media.StatusText : UiText.Format("MainViewModel", "MediaPlaying", Path.GetFileName(mediaPath));
-            NotifyCommandStates();
-            return;
+            if (Media.State != MediaPlaybackState.Failed)
+            {
+                _rowSound = mediaPath;
+                StatusText = UiText.Format("MainViewModel", "MediaPlaying", Path.GetFileName(mediaPath));
+                NotifyCommandStates();
+                return;
+            }
         }
 
+        OpenInWindowsPlayer(mediaPath);
+    }
+
+    // The sound file the last double click or Play Media started here, until the player's state changes: a file that cannot be
+    // decoded fails only after the press.
+    private string? _rowSound;
+
+    // The player holds the camera, a video that plays or is paused, the live row's video also when it only stands there, or the live
+    // item's own sound. (Not a sent video that waits for its row, and not a sound the operator started beside the live item.)
+    private bool IsPlayerTheAudiences => Media.HasSoundFile
+        ? Media.IsPlayingOrPaused && IsShowRunning && (OutputItem?.Id == _liveItemId ? OutputItem : LiveRow) is { } live && IsOutputMediaOf(live)
+        : !IsClipSetAside && (Media.IsPlayingOrPaused || (IsShowRunning && Media.HasSentVideo));
+
+    private void OpenInWindowsPlayer(string mediaPath)
+    {
         try
         {
             if (_worshipMediaLauncher(mediaPath))
@@ -7708,6 +7728,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             // Whichever button or key started it: a sound file shows nothing else of itself.
             if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile)
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));
+            var rowSound = _rowSound;
+            _rowSound = null;
+            if (Media.State == MediaPlaybackState.Failed && rowSound != null) OpenInWindowsPlayer(rowSound);
         }
         if (e.PropertyName == nameof(Media.StatusText) && Media.PlayerDisplay != null && Media.State == MediaPlaybackState.Failed)
             StatusText = Media.StatusText;
