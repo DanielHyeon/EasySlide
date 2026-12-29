@@ -8,5 +8,6 @@
 - [x] 2.2 Axicultuss: the same rule. Tests seen failing first.
 - [x] 2.3 Harness phase `a126`: the double click of a sound file row starts no other process and gives sound; lines for both apps.
 - [x] 2.4 Repair delays of 1.2 that are the app's own code (none known before the measurement).
+- [x] 2.5 Both apps: menu "미디어 재생" on a row that is not a media row plays a linked sound file in the app's own player (the user, 2026-12-29); a linked video goes to Windows' player as before. Tests seen failing first; harness lines.
 - [ ] 3.1 Independent review of the change; findings closed.
 - [ ] 3.2 Try by hand: double click on an mp3 row and on a video row in both installed apps.
