@@ -160,6 +160,9 @@ internal static partial class Program
             A140(media.PageSource == sound && length != "00:00" && (media.PagePositionText, media.PageDurationText) == ("00:00", length),
                 $"the row that waits shows its length before it plays: {media.PagePositionText} / {media.PageDurationText} (loaded, the player said {length})");
             A140(media.Source == clip && media.State == MediaPlaybackState.Ready && !bar.IsEnabled && !media.PageStopCommand.CanExecute(null), $"the sent video keeps the player: {Path.GetFileName(media.Source)}, {media.State}; bar on: {bar.IsEnabled}");
+            var thumb = ((Track)bar.Template.FindName("PART_Track", bar)).Thumb;
+            double at = thumb.TranslatePoint(new Point(0, 0), bar).X;
+            A140(at < thumb.ActualWidth, $"at 00:00 the bar's thumb is at the left end ({at:0} of {bar.ActualWidth:0})");
             SaveWindowPicture(_main, "a140-waiting.png");
             media.PagePlayCommand.Execute(null);
             await Idle(1500);
