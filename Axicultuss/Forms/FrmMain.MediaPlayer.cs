@@ -189,6 +189,7 @@ public partial class FrmMain
         string idValue = DataUtil.Right(idString, idString.Length - 1);
         if (itemType == "M")
         {
+            if (PlaySoundRow(idValue)) return;
             if (string.IsNullOrWhiteSpace(idValue) || !File.Exists(idValue))
             {
                 MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaFileNotFound", idValue));
@@ -281,6 +282,65 @@ public partial class FrmMain
         }
     }
 
+    // a126: a sound file row plays in the app's own player with the row's options. False: not dealt with here, it goes to
+    // Windows' player (any other file, or a sound while that player shows a video on the output).
+    private bool PlaySoundRow(string path)
+    {
+        if (!Gf.IsAudioFile(path)) return false;
+        if (!File.Exists(path))
+        {
+            string message = UiText.Format(nameof(FrmMain), "MediaFileNotFound", path);
+            WriteDebugLog(message);
+            ReportErrorNotice(message);
+            return true;
+        }
+        if (VideoOnScreen) return false;
+        try
+        {
+            EnsureMediaPlayerWindow();
+            AddHookMediaPlayer();
+            PlayUnseen(path, Gf.PreviewItem.Format);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaPlayError", ex.Message));
+        }
+        return true;
+    }
+
+    private void PlayUnseen(string path, SongFormat format = null)
+    {
+        if (_mediaPlayerWindow.PlayStandaloneFile(path, unseen: true, format) == 0)
+        {
+            StopMediaPlayer();
+            MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", path));
+        }
+        SetStatusBarMediaTimings(); // (which sound file plays)
+    }
+
+    // Create the FrmLaunchMediaPlayer instance, or reuse it
+    private void EnsureMediaPlayerWindow()
+    {
+        if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed)
+        {
+            _mediaPlayerWindow = new FrmLaunchMediaPlayer();
+            WatchOnAir(_mediaPlayerWindow);
+            _mediaPlayerWindow.PlayingUnseenChanged += (_, _) => SetStatusBarMediaTimings(); // (its end)
+
+            // Double click closes it
+            _mediaPlayerWindow.DoubleClick += (s, e) =>
+            {
+                StopMediaPlayer();
+            };
+
+            // Remove the global keyboard hook when the window closes
+            _mediaPlayerWindow.FormClosed += (s, e) =>
+            {
+                if (!Gf.Show.Running) RemoveHookMediaPlayer();
+            };
+        }
+    }
+
     private void PlayMediaOnOutputMonitor(string mediaFilePath)
     {
         var output = DisplayInfo.ResolveLaunchDisplays();
@@ -292,25 +352,7 @@ public partial class FrmMain
 
         try
         {
-            // Create the FrmLaunchMediaPlayer instance, or reuse it
-            if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed)
-            {
-                _mediaPlayerWindow = new FrmLaunchMediaPlayer();
-                WatchOnAir(_mediaPlayerWindow);
-                _mediaPlayerWindow.PlayingUnseenChanged += (_, _) => SetStatusBarMediaTimings(); // (its end)
-
-                // Double click closes it
-                _mediaPlayerWindow.DoubleClick += (s, e) =>
-                {
-                    StopMediaPlayer();
-                };
-
-                // Remove the global keyboard hook when the window closes
-                _mediaPlayerWindow.FormClosed += (s, e) =>
-                {
-                    if (!Gf.Show.Running) RemoveHookMediaPlayer();
-                };
-            }
+            EnsureMediaPlayerWindow();
 
             // Start the global keyboard hook for the media player
             AddHookMediaPlayer();
@@ -320,12 +362,7 @@ public partial class FrmMain
 
             if (Gf.IsAudioFile(mediaFilePath))
             {
-                if (_mediaPlayerWindow.PlayStandaloneFile(mediaFilePath, unseen: true) == 0)
-                {
-                    StopMediaPlayer();
-                    MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
-                }
-                SetStatusBarMediaTimings(); // (which sound file plays)
+                PlayUnseen(mediaFilePath);
                 return;
             }
 

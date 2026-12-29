@@ -277,7 +277,7 @@ public partial class FrmMain
                     }
                 }
             }
-            if (mediaPath != "" && Gf.RunProcess(mediaPath))
+            if (mediaPath != "" && (PlaySoundRow(mediaPath) || Gf.RunProcess(mediaPath)))
             {
                 WorshipListDoubleClick = true;
                 FocusOutputArea();

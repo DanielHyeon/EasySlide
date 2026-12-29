@@ -21,7 +21,7 @@ public sealed class LicenceWiringTests
     private static string Form(string file) => Read($"Axicultuss/Forms/{file}.cs");
 
     // A method from its signature to the closing brace of the same indent, without comments.
-    private static string Method(string file, string signature)
+    internal static string Method(string file, string signature)
     {
         string source = Form(file);
         var starts = Regex.Matches(source, @"^([ \t]+)[^\n/]*\b" + Regex.Escape(signature), RegexOptions.Multiline)
@@ -70,8 +70,8 @@ public sealed class LicenceWiringTests
     [InlineData("FrmMain.Show", "Menu_PreviewGoLiveNext_Click(", "if (!MaySendPreview()) return false;")]
     [InlineData("FrmMain.Show", "Menu_PreviewGoLiveNext_Click(", "else if (!Gf.Show.Running && !MayStartShow()) return false;", "CopyPreviewToOutput()")] // (the other branch)
     [InlineData("FrmMain.Show", "btnToOutputMoveNext_Click(", "!CopyPreviewToOutput()) return false;")]
-    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!CopyPreviewToOutput()) return;", "mediaPath= Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea()")] // (a media file, then return)
-    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!MaySendPreview()) return;", "mediaPath= Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea() CopyPreviewToOutput()")]
+    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!CopyPreviewToOutput()) return;", "mediaPath= PlaySoundRow() Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea()")] // (a media file, then return)
+    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!MaySendPreview()) return;", "mediaPath= PlaySoundRow() Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea() CopyPreviewToOutput()")]
     [InlineData("FrmMain.WorshipList", "PraiseBookItems_MouseDoubleClick(", "if (!" + Edit + ") return;")]
     [InlineData("FrmMain.WorshipList", "Edit_WorshipListSong()", "if (!" + Edit + ") return;")]
     [InlineData("FrmMain.WorshipList", "WorshipList_DragDrop(", "if (changes && !" + Edit + ")", "EndWorshipListDragWait() WorshipListInsertAt=")] // (the timer and the mark of the drag)

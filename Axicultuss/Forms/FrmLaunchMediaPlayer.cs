@@ -15,6 +15,7 @@ namespace Axicultus;
 
 		private string standalonePath;
 		private bool standaloneMuted;
+		private SongFormat standaloneFormat; // (the row's media options; null: as loud as the file, once)
 
 		// An audio file plays on its own with this window hidden (a116): it has no picture to put over the output.
 		private bool playingUnseen;
@@ -246,9 +247,10 @@ namespace Axicultus;
 			return 0;
 		}
 
-		internal int PlayStandaloneFile(string path, bool unseen = false)
+		internal int PlayStandaloneFile(string path, bool unseen = false, SongFormat format = null)
 		{
 			standalonePath = path;
+			standaloneFormat = format;
 			SetPlayingUnseen(unseen);
 			if (unseen)
 			{
@@ -418,7 +420,13 @@ namespace Axicultus;
 			ItemFirstPlay = true;
 			DShowPlayer.ResumeFromPreviousPosition = ResumeFromPreviousPosition;
 			DShowPlayer.OpenClip();
-			DShowPlayer.SetVolume(standalonePath == null ? Gf.LiveItem.Format.MediaVolume : 100);
+			DShowPlayer.SetVolume(standalonePath == null ? Gf.LiveItem.Format.MediaVolume : standaloneFormat?.MediaVolume ?? 100);
+			if (standalonePath != null)
+			{
+				DShowPlayer.SetBalance(standaloneFormat?.MediaBalance ?? 0);
+				DShowPlayer.LoopClip = standaloneFormat?.MediaRepeat > 0;
+				if (standaloneFormat?.MediaMute > 0) DShowPlayer.SetMute(standaloneMuted = true); // (after the volume, which ends a mute)
+			}
 			if (DShowPlayer.currentState == PlayState.Running)
 			{
 				int result = (!DShowPlayer.isVideo) ? 1 : 2;
