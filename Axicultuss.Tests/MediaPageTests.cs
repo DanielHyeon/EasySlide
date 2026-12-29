@@ -245,6 +245,42 @@ public class MediaPageTests(ITestOutputHelper output)
         Assert.Equal((1, true, 4), (most, offUi, read.Count));
     });
 
+    // A share that does not answer holds one read: after a while another file is read beside it, and never more than two.
+    [Fact]
+    public void ASlowFileDoesNotKeepTheNextOnesLengthAway() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        using var context = new Control();
+        using var gate = new ManualResetEventSlim();
+        int readers = 0, answers = 0;
+        var lengths = new MediaLengthReader(file =>
+        {
+            Interlocked.Increment(ref readers);
+            if (file.StartsWith(@"\\")) gate.Wait(10000);
+            return new(file.Length, "");
+        }, () => answers++, slow: 300);
+        void Wait(int ms) { for (var end = DateTime.Now.AddMilliseconds(ms); DateTime.Now < end; Thread.Sleep(5)) Application.DoEvents(); }
+
+        lengths.Ask(@"\\one");
+        Wait(100);
+        lengths.Ask("local");
+        Wait(100);
+        Assert.Equal((1, null), (readers, lengths.Length)); // (one at a time)
+        Assert.True(Until(() => { lengths.Ask("local"); return lengths.Length?.Seconds == 5; })); // (as the page's tick asks)
+        lengths.Ask(@"\\one");
+        Wait(400);
+        lengths.Ask(@"\\one");
+        Assert.Equal(2, readers); // (it is being read already)
+        lengths.Ask(@"\\three");
+        lengths.Ask("fourth");
+        Wait(400);
+        lengths.Ask("fourth");
+        Wait(50);
+        Assert.Equal((3, null), (readers, lengths.Length)); // (two dead ones: no third)
+        gate.Set();
+        Assert.True(Until(() => lengths.Length?.Seconds == 6));
+        Assert.Equal((4, 2), (readers, answers));
+    });
+
     // The bar of a row that is only chosen: its length is known, the place set is where its next play starts, and neither
     // player is opened, moved or stopped for it.
     [Fact]

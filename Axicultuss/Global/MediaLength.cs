@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Axicultus.Localization;
@@ -7,8 +9,8 @@ using DirectShowLib;
 
 namespace Axicultus;
 
-/// <summary>a140: a media file's length in seconds, or why it cannot be opened (then Problem is not empty).</summary>
-internal readonly record struct MediaLength(double Seconds, string Problem)
+/// <summary>a140: a media file's length in seconds, or why it cannot be opened (then Problem is not empty; Missing: it is not there).</summary>
+internal readonly record struct MediaLength(double Seconds, string Problem, bool Missing = false)
 {
     /// <summary>
     /// Opens the file in a graph of its own, as the player would, and lets it go: the graph never runs, so nothing is seen or
@@ -19,7 +21,7 @@ internal readonly record struct MediaLength(double Seconds, string Problem)
         IGraphBuilder graph = null;
         try
         {
-            if (!File.Exists(file)) return new(0, UiText.Format(nameof(FrmMain), "MediaFileNotFound", Path.GetFileName(file)));
+            if (!File.Exists(file)) return new(0, UiText.Format(nameof(FrmMain), "MediaFileNotFound", Path.GetFileName(file)), Missing: true);
             graph = (IGraphBuilder)new FilterGraph();
             DsError.ThrowExceptionForHR(graph.RenderFile(file, null));
             ((IMediaPosition)graph).get_Duration(out double seconds);
@@ -34,30 +36,34 @@ internal readonly record struct MediaLength(double Seconds, string Problem)
 }
 
 /// <summary>
-/// The length of the file asked for last, read off the UI thread, one read at a time: the files asked for while one is read are
-/// passed over but the last, and an answer for another file than the last is dropped. Used on the UI thread only.
+/// The length of the file asked for last, read off the UI thread, one file at a time: the files asked for while one is read are
+/// passed over but the last, and an answer for another file than the last is dropped. A read that takes longer than slow (in ms;
+/// a network share that does not answer) lets one more start beside it: two at most. Used on the UI thread only.
 /// </summary>
-internal sealed class MediaLengthReader(Func<string, MediaLength> read, Action answered)
+internal sealed class MediaLengthReader(Func<string, MediaLength> read, Action answered, int slow = 2000)
 {
+    private readonly Dictionary<string, long> _reading = []; // the files being read, and since when
     private string _file;
-    private bool _reading;
 
     /// <summary>The answer for the file asked for last; null while it is not known.</summary>
     internal MediaLength? Length { get; private set; }
 
-    /// <summary>Asks for a file's length; the same file again asks nothing, null forgets the file.</summary>
+    /// <summary>Asks for a file's length, again and again until it is known (a slow read gives way then); null forgets the file.</summary>
     internal async void Ask(string file)
     {
-        if (file == _file) return;
-        (_file, Length) = (file, null);
-        if (_reading) return; // (that read goes on to this file)
-        _reading = true;
-        while (_file is { } next && Length == null)
+        if (file != _file) (_file, Length) = (file, null);
+        if (file == null || Length != null || _reading.ContainsKey(file)) return;
+        long now = Environment.TickCount64;
+        if (_reading.Count == 2 || _reading.Values.Any(since => now - since < slow)) return; // (asked for again when it is done, or by the next Ask)
+        _reading[file] = now;
+        var length = await Task.Run(() => read(file));
+        _reading.Remove(file);
+        if (file == _file) Length = length;
+        else if (_file != null)
         {
-            var length = await Task.Run(() => read(next));
-            if (next == _file) Length = length;
+            Ask(_file);
+            return;
         }
-        _reading = false;
         answered();
     }
 }
