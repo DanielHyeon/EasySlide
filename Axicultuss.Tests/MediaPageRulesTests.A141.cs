@@ -417,6 +417,7 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal(0, show.MediaPlayer.ClipPosition); // (used up)
 
         // While the live clip is kept as it is, the place of the own player is not left for a later send.
+        page.Choose(page.LiveFile, 9);
         Assert.NotEqual(0, page.Own.PlayStandaloneFile(page.OwnFile, unseen: true, start: 30));
         send("M" + page.OwnFile, 1);
         Assert.False(page.Own.InUse);
@@ -429,6 +430,52 @@ public sealed partial class MediaPageRulesTests
         Assert.NotEqual(0, page.Own.PlayStandaloneFile(page.OwnFile, unseen: true, start: 30));
         send("M" + page.OwnFile, 2);
         Assert.Equal(0, show.MediaPlayer.ClipPosition);
+
+        // Another file in the row of that number too (another list was opened).
+        show.Remote_SoundStop();
+        Assert.NotEqual(0, page.Own.PlayStandaloneFile(page.OwnFile, unseen: true, start: 30));
+        send("M" + page.LiveFile, 1);
+        Assert.Equal((page.LiveFile, 0), (show.MediaPlayer.ClipFile, show.MediaPlayer.ClipPosition));
+    });
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void AnEndedClipsPlaceIsNotAnotherRows(int row, bool otherFile) => WithShow((page, show, send) =>
+    {
+        send("M" + page.LiveFile, 1);
+        Assert.True(Until(() => !show.MediaPlayer.PlayingOrPaused));
+        page.Choose(page.LiveFile, 1);
+        page.Drag("_mediaBar", 0.5);
+        page.Choose(page.OwnFile, 9);
+        send("M" + (otherFile ? page.OwnFile : page.LiveFile), row);
+        Assert.Equal((PlayState.Running, 0), (show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
+    }, seconds: 4);
+
+    // Sent with "next" it plays on from its place; stopped then, that place was used.
+    [Fact]
+    public void AnEndedClipsPlaceIsUsedOnce() => WithShow((page, show, send) =>
+    {
+        send("M" + page.LiveFile, 1);
+        Assert.True(Until(() => !show.MediaPlayer.PlayingOrPaused));
+        page.Choose(page.LiveFile, 1);
+        page.Drag("_mediaBar", 0.5);
+        send("M" + page.LiveFile, 1);
+        _ = Record.Exception(() => Call(page.Form, "MoveOnAfterSend"));
+        page.Choose(page.OwnFile, 2);
+        show.Remote_SoundStop();
+        send("M" + page.LiveFile, 1);
+        Assert.Equal((PlayState.Running, 0), (show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
+    }, seconds: 4);
+
+    // (before the page is read again)
+    [Fact]
+    public void ThePlaceIsUsedUpByTheFirstPlay() => WithPage(page =>
+    {
+        SetPlace(page, page.OwnFile, 1);
+        SetOutputItem(page.OwnFile, 1);
+        double Take() => (double)typeof(FrmMain).GetMethod("TakeMediaStart", Hidden)!.Invoke(page.Form, [Gf.OutputItem])!;
+        Assert.Equal((30.0, 0.0), (Math.Round(Take()), Take()));
     });
 
     [Theory]
@@ -527,6 +574,17 @@ public sealed partial class MediaPageRulesTests
         page.Own.Remote_StopItem();
         page.Press("_stripPlay");
         Assert.Equal(0, page.Own.ClipPosition); // (used up)
+        page.Own.Remote_StopItem();
+
+        // Sent with "next": the place that is kept is used up too.
+        SetPlace(page, page.OwnFile, 1);
+        _ = Record.Exception(() => Call(page.Form, "MoveOnAfterSend"));
+        page.Choose(page.LiveFile, 7);
+        page.Press("_stripPlay");
+        Assert.InRange(page.Own.ClipPosition, 29, 31);
+        page.Own.Remote_StopItem();
+        page.Press("_stripPlay");
+        Assert.Equal(0, page.Own.ClipPosition);
     });
 
     [Fact]

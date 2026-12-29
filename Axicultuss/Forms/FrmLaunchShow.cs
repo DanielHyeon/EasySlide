@@ -975,7 +975,6 @@ namespace Axicultus;
 			// only while there is such a sound: on a network share that is gone the question takes 20 s)
 			if (mediaBackgroundStyle != MediaBackgroundStyle.None && !missing && FrmMain.frmMain is { SoundFileInUse: true } main
 				&& (InItem.Type == "M" || Gf.MediaIsThere(Gf.Show.MediaLocation))) main.StopMediaPlayer();
-			Gf.Show.MediaRow = InItem.CurItemNo;
 			MediaBackgroundStyle playingMedia = MediaBackgroundStyle.None;
 			switch (missing ? MediaBackgroundStyle.None : mediaBackgroundStyle)
 			{
@@ -999,6 +998,7 @@ namespace Axicultus;
 				playingMedia = MediaBackgroundStyle.None;
 				break;
 			}
+			Gf.Show.MediaRow = InItem.CurItemNo; // (after the load: the place it asks for may be that of the row before, PlaceSet)
 			bool itemHasExplicitMedia = InItem.Type == "M" ||
 				!string.IsNullOrEmpty(InItem.Format.HeaderData[50]) ||
 				!string.IsNullOrEmpty(InItem.Format.HeaderData[51]) ||
