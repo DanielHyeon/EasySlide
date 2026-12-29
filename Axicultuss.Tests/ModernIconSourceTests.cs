@@ -34,6 +34,14 @@ public class ModernIconSourceTests
     [InlineData("image")] // and the live picture's
     [InlineData("panel_bottom_contract")] // a080: the fold button over the live picture
     [InlineData("panel_bottom_expand")]
+    [InlineData("play_circle")] // a140: the media page's and strip's
+    [InlineData("pause_circle")]
+    [InlineData("stop")]
+    [InlineData("fast_forward")]
+    [InlineData("rewind")]
+    [InlineData("arrow_counterclockwise")]
+    [InlineData("speaker_mute")]
+    [InlineData("speaker_2")]
     public void TheLiveViewToggleIconsRenderAt16And20(string name)
     {
         foreach (int size in new[] { 16, 20 })

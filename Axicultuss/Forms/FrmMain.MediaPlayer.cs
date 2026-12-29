@@ -284,7 +284,9 @@ public partial class FrmMain
 
     // a126: a sound file row plays in the app's own player with the row's options. False: not dealt with here, it goes to
     // Windows' player (any other file, or a sound while that player shows a video on the output).
-    private bool PlaySoundRow(string path)
+    private bool PlaySoundRow(string path) => PlaySoundFile(path, Gf.PreviewItem.Format);
+
+    private bool PlaySoundFile(string path, SongFormat format)
     {
         if (!Gf.IsAudioFile(path)) return false;
         if (!File.Exists(path))
@@ -299,7 +301,7 @@ public partial class FrmMain
         {
             EnsureMediaPlayerWindow();
             AddHookMediaPlayer();
-            PlayUnseen(path, Gf.PreviewItem.Format);
+            PlayUnseen(path, format);
         }
         catch (Exception ex)
         {
@@ -341,7 +343,8 @@ public partial class FrmMain
         }
     }
 
-    private void PlayMediaOnOutputMonitor(string mediaFilePath)
+    // format: a row's media options (the media page's, a140); none: as loud as the file, once.
+    private void PlayMediaOnOutputMonitor(string mediaFilePath, SongFormat format = null)
     {
         var output = DisplayInfo.ResolveLaunchDisplays();
         if (!output.Enabled)
@@ -362,7 +365,7 @@ public partial class FrmMain
 
             if (Gf.IsAudioFile(mediaFilePath))
             {
-                PlayUnseen(mediaFilePath);
+                PlayUnseen(mediaFilePath, format);
                 return;
             }
 
@@ -386,7 +389,7 @@ public partial class FrmMain
             // Load and play in one go. Loading paused and then calling
             // Remote_ResumeItemFromStart tore the graph down and rebuilt it,
             // which blanked the output once before the video started.
-            int result = _mediaPlayerWindow.PlayStandaloneFile(mediaFilePath);
+            int result = _mediaPlayerWindow.PlayStandaloneFile(mediaFilePath, format: format);
             if (result == 0)
             {
                 MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));

@@ -63,6 +63,20 @@ internal static class CaptureDevices
 		string.IsNullOrEmpty(path) ? null : present.Cast<CaptureDevice?>().FirstOrDefault(d => string.Equals(d!.Value.Path, path, StringComparison.OrdinalIgnoreCase));
 
 	/// <summary>
+	/// The connected device's name as the media page and strip write it (a140): Windows gives two cameras of one model the same
+	/// name, so those have their place in Windows' list after it, "name (n)". "" when it is not connected.
+	/// </summary>
+	internal static string DisplayName(IReadOnlyList<CaptureDevice> present, string? path)
+	{
+		if (Find(present, path) is not { } device) return "";
+		int place = present.ToList().IndexOf(device) + 1;
+		return device.Name.Length > 0 && present.Count(other => other.Name == device.Name) > 1 ? $"{device.Name} ({place})" : device.Name;
+	}
+
+	/// <summary>What a capture number is called while no name of its device was ever known.</summary>
+	internal static string UnknownName(int slot) => UiText.Get("FrmMain", "LiveCamera") + " " + slot;
+
+	/// <summary>
 	/// The device each item-format capture number (1-5) means: a number bound to a connected device keeps it; the other numbers
 	/// take the connected devices no number is bound to, in order. A number bound to a missing device gets none (null), so the
 	/// same list labels the format dialog's choices and resolves a number at play time.
@@ -81,7 +95,7 @@ internal static class CaptureDevices
 
 	/// <summary>
 	/// The device an item-format capture number (1-5) plays now (SlotDevices); a number not bound yet is bound to it and saved,
-	/// so it stays that device. A number bound to a missing device gives its path with no name (it is reported missing).
+	/// so it stays that device. A number bound to a missing device gives its path, named by the number (it is reported missing).
 	/// </summary>
 	internal static CaptureDevice ForSlot(int slot)
 	{
@@ -97,7 +111,7 @@ internal static class CaptureDevices
 			}
 			return device;
 		}
-		return new CaptureDevice(slot.ToString(), bound[slot - 1] ?? "");
+		return new CaptureDevice(UnknownName(slot), bound[slot - 1] ?? "");
 	}
 
 	/// <summary>

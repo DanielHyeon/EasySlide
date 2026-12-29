@@ -2069,6 +2069,7 @@ public partial class FrmMain : Form
         ShowStatusBarSummary();
         RefreshNextSlides(); // the slides under the live picture follow at once (a066)
         RefreshStripSoon();
+        RefreshMediaViews();
     }
 
     private void DisplayItemInfo(SongSettings InItem, RichTextBox InTextBox)
