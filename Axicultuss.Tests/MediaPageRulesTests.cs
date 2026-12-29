@@ -616,6 +616,118 @@ public sealed class MediaPageRulesTests : IDisposable
         Assert.Equal((volume.Left, volume.Right), (balance.Left, balance.Right));
     });
 
+    // ---- a sound started by its row (a126) ----
+
+    // The page is its page, whatever row is chosen, alone and beside a show whose item has no medium: every control acts on it and
+    // leaves it the operator's own. The page's stop ends it as the keys do; the keyboard hook goes with it unless a show runs.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASoundStartedByItsRowIsThePagesClipAndItsStopEndsIt(bool show) => WithPage(page =>
+    {
+        (Gf.Show.Running, Gf.Show.MediaLocation) = (show, "");
+        page.Choose(page.OwnFile, 1, new SongFormat { MediaVolume = 50, MediaBalance = 20 });
+        DoubleClick(page, page.OwnFile);
+        page.Choose(page.LiveFile, 2, new SongFormat { MediaVolume = 90 });
+        Assert.Equal((page.OwnFile, 50.0, 20.0), (page.Text("_mediaFile"), page.Slider("_mediaVolume").Value, page.Slider("_mediaBalance").Value));
+        Assert.False(page.Part<Control>("_mediaStrip").Visible);
+        page.Drag("_mediaVolume", 0.2);
+        page.Drag("_mediaBalance", 1);
+        page.Press("_mediaMute");
+        page.Press("_mediaRepeat");
+        page.Drag("_mediaBar", 0.5);
+        Assert.InRange(page.Own.ClipVolume, 15, 25);
+        Assert.Equal((10000, true, true), (Graph(page.Own), page.Own.ClipMuted, page.Own.ClipRepeats));
+        Assert.InRange(page.Own.ClipPosition, 30, 31);
+        page.Press("_mediaPlay");
+        Assert.Equal((PlayState.Paused, PlayState.Stopped), (page.Own.ClipState, page.Live.ClipState));
+        page.Press("_mediaPlay");
+        page.Press("_mediaRestart");
+        Assert.Equal((PlayState.Running, 0), (page.Own.ClipState, page.Own.ClipPosition));
+        page.Form.CloseMediaPlayer(); // (a send, the show's end)
+        Assert.True(page.Form.RowSoundInUse && page.Own.PlayingOrPaused);
+
+        page.Press("_mediaStop");
+        Assert.Equal((false, show), (page.Own.InUse, page.Part<bool>("_isMediaPlayerHookActive")));
+        Assert.Equal((page.LiveFile, 90.0), (page.Text("_mediaFile"), page.Slider("_mediaVolume").Value)); // (the chosen row's page again)
+    });
+
+    // What the page's play button starts ends with the next send and with the show, also after a sound started by its row, and the other way round.
+    [Fact]
+    public void ASoundThePagePlaysIsNotOneStartedByItsRow() => WithPage(page =>
+    {
+        page.Choose(page.OwnFile, 1, new SongFormat { MediaVolume = 50 });
+        page.Press("_mediaPlay");
+        Assert.Equal((page.OwnFile, false), (page.Own.UnseenFile, page.Form.RowSoundInUse));
+        DoubleClick(page, page.LiveFile);
+        Assert.True(page.Form.RowSoundInUse);
+        page.Own.Remote_StopItem();
+        page.Refresh();
+        page.Press("_mediaPlay");
+        Assert.Equal((page.OwnFile, false), (page.Own.UnseenFile, page.Form.RowSoundInUse));
+        page.Form.CloseMediaPlayer();
+        Assert.False(page.Own.InUse);
+    });
+
+    // The place set on the page is for the page's own play: a double click or the menu starts at the beginning, also of that very sound.
+    [Fact]
+    public void ADoubleClickStartsAtTheBeginningWhateverPlaceThePageHas() => WithPage(page =>
+    {
+        page.Choose(page.OwnFile, 1);
+        Assert.True(Until(() => page.On("_mediaBar")));
+        page.Drag("_mediaBar", 0.5);
+        DoubleClick(page, page.OwnFile);
+        Assert.Equal((PlayState.Running, 0, 0.0), (page.Own.ClipState, page.Own.ClipPosition, page.Part<double>("_mediaStart")));
+        page.Drag("_mediaBar", 0.5);
+        page.Press("_mediaPlay");
+        Assert.InRange(page.Own.ClipPosition, 30, 31);
+        DoubleClick(page, page.OwnFile);
+        Assert.Equal((PlayState.Running, 0), (page.Own.ClipState, page.Own.ClipPosition));
+    });
+
+    // Beside a live clip: the page is the chosen row's of the two, the strip's button and the page's stop each act on their own clip.
+    [Fact]
+    public void ASoundStartedByItsRowAndTheLiveClipAreActedOnApart() => WithPage(page =>
+    {
+        page.GoLive();
+        page.Choose(page.OwnFile, 1);
+        DoubleClick(page, page.OwnFile);
+        page.Press("_stripPlay");
+        Assert.Equal((PlayState.Running, PlayState.Paused), (page.Own.ClipState, page.Live.ClipState));
+        page.Choose(page.LiveFile, 2);
+        Assert.Equal((page.LiveFile, Word("MediaStatePaused")), (page.Text("_mediaFile"), page.Text("_mediaStatus")));
+        page.Choose(page.OwnFile, 1);
+        page.Press("_mediaStop");
+        Assert.Equal((false, PlayState.Paused, true), (page.Own.InUse, page.Live.ClipState, page.Part<bool>("_isMediaPlayerHookActive")));
+        page.Press("_stripPlay");
+        Assert.Equal(PlayState.Running, page.Live.ClipState);
+    });
+
+    // A file the player cannot open: the page tells it and starts no other program (its row's double click does).
+    [Fact]
+    public void ASoundThePageCannotPlayIsTold() => WithPage(page =>
+    {
+        var tell = Field(page.Form, "tellMediaProblem");
+        object? told = tell.GetValue(null);
+        List<string> messages = [];
+        File.WriteAllText(page.OwnFile, "no sound");
+        try
+        {
+            tell.SetValue(null, (Action<string>)messages.Add);
+            page.Choose(page.OwnFile, 1); // (its length is not read yet, so the button is on)
+            page.Press("_mediaPlay");
+            Assert.Equal([UiText.Format("FrmMain", "MediaLoadFailed", page.OwnFile)], messages);
+            Assert.False(page.Own.InUse);
+        }
+        finally { tell.SetValue(null, told); }
+    });
+
+    private static void DoubleClick(Page page, string file)
+    {
+        Assert.Equal(true, typeof(FrmMain).GetMethod("PlaySoundRow", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page.Form, [file]));
+        page.Refresh();
+    }
+
     // ---- a clip over a show ----
 
     [Theory]
