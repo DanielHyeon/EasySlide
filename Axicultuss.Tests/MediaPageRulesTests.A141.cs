@@ -229,14 +229,17 @@ public sealed partial class MediaPageRulesTests
         // Over a show whose item has no medium too; a live item's medium comes first.
         (Gf.Show.Running, Gf.Show.MediaLocation) = (true, "");
         page.Refresh();
-        Assert.Equal(page.OwnFile, page.Text("_stripSource"));
+        Assert.Equal((true, page.OwnFile), (page.Part<Control>("_mediaStrip").Visible, page.Text("_stripSource")));
         Gf.Show.Running = false;
 
         page.Key(MediaKeyAction.CloseVideo);
         page.Refresh();
         Assert.Equal(("on the output", page.LiveFile), (page.Text("_stripTitle"), page.Text("_stripSource"))); // (the output item's again)
         Assert.StartsWith(Word("MediaStripReady"), page.Text("_stripStatus"));
-        Gf.OutputItem.ItemID = "";
+        Gf.OutputItem.Type = "P"; // (a deck has no medium, whatever its options say)
+        page.Refresh();
+        Assert.False(page.Part<Control>("_mediaStrip").Visible);
+        (Gf.OutputItem.Type, Gf.OutputItem.ItemID) = ("M", "");
         page.Refresh();
         Assert.False(page.Part<Control>("_mediaStrip").Visible);
     });
@@ -253,6 +256,7 @@ public sealed partial class MediaPageRulesTests
         page.Refresh();
         Press();
         Assert.Equal((page.OwnFile, PlayState.Running, 40), (page.Own.UnseenFile, page.Own.ClipState, page.Own.ClipVolume)); // (its own options)
+        Assert.Equal(1, page.Part<int>("_mediaPlayerRow")); // (not the chosen row 7)
         Assert.StartsWith(Word("MediaStatePlaying"), page.Text("_stripStatus"));
         Press();
         Assert.Equal(PlayState.Paused, page.Own.ClipState);
@@ -348,6 +352,7 @@ public sealed partial class MediaPageRulesTests
         double Take(SongSettings item) => (double)typeof(FrmMain).GetMethod("TakeMediaStart", Hidden)!.Invoke(page.Form, [item])!;
         double start = Take(Gf.OutputItem);
         Assert.InRange(start, 29.0, 31.0);
+        Assert.Equal(0.0, Take(Gf.OutputItem)); // (used up, before the page is read again)
         Field(page.Form, "_sendStart").SetValue(page.Form, start);
         page.Choose(page.LiveFile, 2);
         Assert.Equal((start, 0.0), (Take(Gf.OutputItem), Take(Gf.OutputItem)));
