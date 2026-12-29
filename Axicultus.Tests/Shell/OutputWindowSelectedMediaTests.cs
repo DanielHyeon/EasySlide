@@ -631,7 +631,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Playback.Current.Source.Should().Be(loaded.Source);
         s.Playback.Current.State.Should().Be(loaded.State);
         s.Window.Scene.OutputMediaElement.Source.Should().BeSameAs(open);
-        (s.Vm.Media.CanSeekPage, s.Vm.Media.PageDurationSeconds, s.Vm.Media.CanSetPageVolume, s.Vm.Media.FastForwardCommand.CanExecute(null)).Should().Be((false, 0d, false, false));
+        (s.Vm.Media.CanSeekPage, s.Vm.Media.CanSetPageVolume, s.Vm.Media.FastForwardCommand.CanExecute(null)).Should().Be((false, false, false));
         using (File.Open(s.Clip2.ContentPath!, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // (let go)
     });
 

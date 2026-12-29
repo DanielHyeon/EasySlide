@@ -58,7 +58,8 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
 
     // a140: the page's position bar. While the operator drags it, it shows the hand's place; the player is moved once, at the release.
     private (string Source, double Seconds, bool Moved)? _drag;
-    public double PageDurationSeconds => Waiting is null ? Duration.TotalSeconds : 0;
+    // (1 without a length: a slider with no range draws its thumb at the right end)
+    public double PageDurationSeconds => Waiting is null && Duration > TimeSpan.Zero ? Duration.TotalSeconds : 1;
     public bool CanSeekPage => IsPageTheLoadedClips() && Duration > TimeSpan.Zero;
     public double PagePositionSeconds
     {

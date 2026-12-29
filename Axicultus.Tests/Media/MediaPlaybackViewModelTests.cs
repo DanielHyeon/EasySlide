@@ -306,6 +306,26 @@ public class MediaPlaybackViewModelTests
         sut.PageDurationText.Should().Be("00:00", "the loaded clip's");
     });
 
+    // A slider with no range draws its thumb at the right end: at 00:00 the clip looked as if it had ended.
+    [Fact]
+    public void ThePagesBar_StandsAtItsStart_WhileItHasNoLength() => StaHelper.RunOnSta(() =>
+    {
+        var service = new MediaPlaybackService();
+        var sut = new MediaPlaybackViewModel(service);
+        var bar = Bar(sut);
+        void AtStart(string when) => (bar.Value, bar.Maximum > bar.Minimum).Should().Be((0d, true), when);
+        AtStart("nothing is loaded");
+        sut.LoadLiveCamera("1");
+        AtStart("a camera");
+        sut.Load(DefaultRequest() with { Duration = TimeSpan.FromSeconds(40) });
+        sut.PagePositionSeconds = 20;
+        bar.Maximum.Should().Be(40);
+        sut.Waiting = DefaultRequest() with { Source = "other.mp4" };
+        AtStart("a clip waits");
+        sut.Waiting = null;
+        (bar.Value, bar.Maximum).Should().Be((20d, 40d));
+    });
+
     [Fact]
     public void ACamera_IsNotWound()
     {
