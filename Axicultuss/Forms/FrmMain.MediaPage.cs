@@ -23,10 +23,10 @@ public partial class FrmMain
 
     private Panel _mediaPage, _mediaStrip;
     private Label _mediaStatus, _mediaFile, _mediaTime, _mediaVolumeText, _mediaBalanceText, _mediaFolderLabel, _mediaFolder, _mediaCamera;
-    private Label _balanceLeft, _balanceRight;
+    private Label _volumeIcon, _balanceLeft, _balanceRight;
     private Label _stripTitle, _stripSource, _stripStatus;
     private MediaSlider _mediaBar, _mediaVolume, _mediaBalance;
-    private FlowLayoutPanel _mediaButtons;
+    private Panel _mediaButtons;
     private Button _mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward, _stripPlay;
     private RailToggle _mediaMute, _mediaRepeat;
     private bool? _mediaModern; // the look the page has now
@@ -74,7 +74,7 @@ public partial class FrmMain
         // The clip moves once, when the hand lets go, and only when it is still the clip the bar was of.
         _mediaBar.Released += seconds => OnPageClip("move the clip", clip => MoveClip(clip, seconds));
 
-        _mediaButtons = new FlowLayoutPanel { Name = "mediaButtons", WrapContents = true };
+        _mediaButtons = new Panel { Name = "mediaButtons" };
         _mediaRewind = PageButton("mediaRewind", "rewind", "\u23EA", "MediaRewindTip", clip => MoveClip(clip, PlaceOf(clip).Position - MediaSeekSeconds));
         _mediaPlay = PageButton("mediaPlay", "play_circle", "\u25B6", "MediaPlayPauseTip", PlayOrPause);
         _mediaRestart = PageButton("mediaRestart", "arrow_counterclockwise", "\u21BA", "MediaRestartTip", clip => PlayFrom(clip, 0));
@@ -102,21 +102,22 @@ public partial class FrmMain
             else _mediaOptions.MediaBalance = (int)Math.Round(balance);
         });
         _mediaBalanceText = MediaLabel("mediaBalanceText");
-        Label Side(string name)
-        {
-            var side = MediaLabel(name, ellipsis: false);
-            side.Text = UiText.Get(nameof(FrmMain), name);
-            return side;
-        }
+        _volumeIcon = MediaLabel("mediaVolumeIcon", ellipsis: false);
+        _balanceLeft = MediaLabel("mediaBalanceLeft", ellipsis: false);
+        _balanceRight = MediaLabel("mediaBalanceRight", ellipsis: false);
+        (_balanceLeft.Text, _balanceRight.Text) = (UiText.Get(nameof(FrmMain), "MediaBalanceLeft"), UiText.Get(nameof(FrmMain), "MediaBalanceRight"));
+        foreach (var label in new[] { _volumeIcon, _balanceLeft, _balanceRight }) label.TextAlign = label.ImageAlign = ContentAlignment.MiddleCenter;
+        _mediaVolumeText.TextAlign = _mediaBalanceText.TextAlign = ContentAlignment.MiddleRight;
+        void ShowVolumeIcon() => _volumeIcon.Image = ModernIcons.Get("speaker_2", ModernIconStyle.Regular, _volumeIcon.LogicalToDeviceUnits(16), SystemColors.ControlText);
+        ShowVolumeIcon();
+        _volumeIcon.DpiChangedAfterParent += (_, _) => ShowVolumeIcon();
         _mediaRepeat = PageToggle("mediaRepeat", "MediaLoop", "MediaLoopTip", clip =>
         {
             if (clip.Player != null) clip.Player.ToggleRepeat();
             else _mediaOptions.MediaRepeat = 1 - _mediaOptions.MediaRepeat;
         });
-        _mediaButtons.Controls.AddRange([_mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward, _mediaMute,
-            SoundGroup((_mediaVolume, 0, 90), (_mediaVolumeText, 4, 30)),
-            SoundGroup((_balanceLeft = Side("MediaBalanceLeft"), 0, 0), (_mediaBalance, 0, 90), (_balanceRight = Side("MediaBalanceRight"), 0, 0), (_mediaBalanceText, 2, 36)),
-            _mediaRepeat]);
+        _mediaButtons.Controls.AddRange([_mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward, _mediaMute, _mediaRepeat,
+            _volumeIcon, _mediaVolume, _mediaVolumeText, _balanceLeft, _mediaBalance, _balanceRight, _mediaBalanceText]);
 
         _mediaFolderLabel = MediaLabel("mediaFolderLabel");
         _mediaFolderLabel.Text = UiText.Get(nameof(FrmMain), "MediaFolder");
@@ -130,28 +131,36 @@ public partial class FrmMain
     private static Label MediaLabel(string name, bool ellipsis = true) =>
         new() { Name = name, AutoSize = false, AutoEllipsis = ellipsis, UseMnemonic = false, BackColor = Color.Transparent };
 
-    // A slider with its texts, one part of the row of buttons (it wraps as a whole); widths and gaps at 96 DPI, width 0: as wide as the text.
-    private Panel SoundGroup(params (Control Part, int Gap, int Width)[] parts)
+    // The rows of controls, none of which wraps: the five buttons, equally wide; mute and repeat; the volume; the balance.
+    // The two sliders start and end at the same place.
+    private void PlaceMediaButtons(int width)
     {
-        int left = 0, height = LogicalToDeviceUnits(28);
-        var group = new Panel { Margin = new Padding(0, 0, LogicalToDeviceUnits(8), LogicalToDeviceUnits(8)) };
-        foreach (var (part, gap, width) in parts)
+        int gap = LogicalToDeviceUnits(8), height = LogicalToDeviceUnits(28), top = 0;
+        int each = Math.Clamp((width - 4 * gap) / 5, 1, LogicalToDeviceUnits(64)), left = 0;
+        foreach (var button in new Control[] { _mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward })
         {
-            part.SetBounds(left += LogicalToDeviceUnits(gap), 0, width > 0 ? LogicalToDeviceUnits(width) : TextRenderer.MeasureText(part.Text, Font).Width, height);
-            left += part.Width;
-            if (part is Label label) label.TextAlign = ContentAlignment.MiddleLeft;
-            group.Controls.Add(part);
+            button.SetBounds(left, top, each, height);
+            left += each + gap;
         }
-        group.Size = new Size(left, height);
-        return group;
+        top += height + gap;
+        int half = Math.Max(1, (width - gap) / 2);
+        _mediaMute.SetBounds(0, top, Math.Min(half, _mediaMute.PreferredSize.Width), height);
+        _mediaRepeat.SetBounds(_mediaMute.Right + gap, top, Math.Min(half, _mediaRepeat.PreferredSize.Width), height);
+        int side = LogicalToDeviceUnits(20), number = LogicalToDeviceUnits(36), track = Math.Max(1, width - 2 * side - number);
+        foreach (var (before, slider, after, value) in new (Control, Control, Control, Control)[] { (_volumeIcon, _mediaVolume, null, _mediaVolumeText), (_balanceLeft, _mediaBalance, _balanceRight, _mediaBalanceText) })
+        {
+            top += height + gap;
+            before.SetBounds(0, top, side, height);
+            slider.SetBounds(side, top, track, height);
+            after?.SetBounds(side + track, top, side, height);
+            value.SetBounds(2 * side + track, top, number, height);
+        }
     }
 
     private Button PageButton(string name, string icon, string fallback, string tip, Action<PageClip> act)
     {
         var button = IconButton(icon, fallback, UiText.Get(nameof(FrmMain), tip), (_, _) => OnPageClip(name, act));
         button.Name = name;
-        button.Size = new Size(LogicalToDeviceUnits(36), LogicalToDeviceUnits(28));
-        button.Margin = new Padding(0, 0, LogicalToDeviceUnits(8), LogicalToDeviceUnits(8));
         button.FlatAppearance.BorderSize = 1;
         return button;
     }
@@ -160,9 +169,8 @@ public partial class FrmMain
     {
         var toggle = new RailToggle
         {
-            Name = name, Text = UiText.Get(nameof(FrmMain), text), FlatStyle = FlatStyle.Flat, UseMnemonic = false, AutoSize = true,
-            MinimumSize = new Size(0, LogicalToDeviceUnits(28)), TextImageRelation = TextImageRelation.ImageBeforeText, TextAlign = ContentAlignment.MiddleCenter,
-            Margin = new Padding(0, 0, LogicalToDeviceUnits(8), LogicalToDeviceUnits(8)),
+            Name = name, Text = UiText.Get(nameof(FrmMain), text), FlatStyle = FlatStyle.Flat, UseMnemonic = false,
+            TextImageRelation = TextImageRelation.ImageBeforeText, TextAlign = ContentAlignment.MiddleCenter,
         };
         SetTip(toggle, tip);
         toggle.Click += (_, _) => OnPageClip(name, act);
@@ -185,7 +193,8 @@ public partial class FrmMain
         int pad = LogicalToDeviceUnits(12), gap = LogicalToDeviceUnits(8), line = _mediaPage.Font.Height + 2, bar = LogicalToDeviceUnits(20);
         int width = _mediaPage.Width - 2 * pad;
         int StatusHeight() => TextRenderer.MeasureText(_mediaStatus.Text + " ", _mediaStatus.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height;
-        int Needed() => pad + StatusHeight() + 2 + line + gap + bar + 2 * line + _mediaButtons.GetPreferredSize(new Size(width, 0)).Height + 3 * line + gap + pad;
+        int buttons = LogicalToDeviceUnits(4 * 28 + 3 * 8);
+        int Needed() => pad + StatusHeight() + 2 + line + gap + bar + 2 * line + buttons + 3 * line + 2 * gap + pad;
         int needed = Needed();
         if (needed > _mediaPage.Height)
         {
@@ -204,13 +213,12 @@ public partial class FrmMain
         Down(_mediaStatus, StatusHeight(), 2);
         Down(_mediaFile, line, gap);
         Down(_mediaBar, bar, 0);
-        var buttons = _mediaButtons.GetPreferredSize(new Size(width, 0));
         int foot = start + Math.Max(needed, _mediaPage.Height) - pad;
         _mediaCamera.SetBounds(pad, foot - line, width, line);
         _mediaFolder.SetBounds(pad, foot - 2 * line - gap / 2, width, line);
         _mediaFolderLabel.SetBounds(pad, foot - 3 * line - gap / 2, width, line);
-        int row = Math.Min(width, buttons.Width);
-        _mediaButtons.SetBounds(pad + (width - row) / 2, _mediaFolderLabel.Top - gap / 2 - buttons.Height, row, buttons.Height);
+        _mediaButtons.SetBounds(pad, _mediaFolderLabel.Top - gap - buttons, width, buttons);
+        PlaceMediaButtons(width);
         _mediaTime.SetBounds(pad, top, width, Math.Max(line, _mediaButtons.Top - top));
     }
 

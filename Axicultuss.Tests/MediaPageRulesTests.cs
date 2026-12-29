@@ -298,6 +298,19 @@ public sealed class MediaPageRulesTests : IDisposable
         Assert.Equal("20", page.Text("_mediaBalanceText")); // (stored nowhere)
     });
 
+    // A row without a balance of its own read "-1" (a missing number), which the page showed and the player played.
+    [Theory]
+    [InlineData("52=30>", 0)]
+    [InlineData("52=30>53=>", 0)]
+    [InlineData("53=-1>", -1)]
+    [InlineData("53=-5>", -5)]
+    public void ARowWithoutABalanceHasTheLists(string options, int balance)
+    {
+        var item = new SongSettings { Type = "M", ItemID = "a.mp3" };
+        Gf.LoadIndividualFormatData(item, options);
+        Assert.Equal(balance, item.Format.MediaBalance);
+    }
+
     private static int Graph(FrmLaunchMediaPlayer player)
     {
         ((IBasicAudio)Get<object>(Get<object>(player, "DShowPlayer"), "basicAudio")).get_Balance(out int balance);
@@ -351,6 +364,30 @@ public sealed class MediaPageRulesTests : IDisposable
         Assert.Equal(scrolls, panel.AutoScrollPosition.Y < 0);
         page.Refresh();
         Assert.InRange(page.Part<Control>("_mediaCamera").Bottom, 1, panel.ClientSize.Height); // (the last line)
+    });
+
+    [Theory]
+    [InlineData(170)]
+    [InlineData(260)]
+    [InlineData(420)]
+    [InlineData(1000)]
+    public void TheRowsOfControlsNeverWrap(int width) => WithPage(page =>
+    {
+        page.Host.Width = width;
+        page.Choose(page.OwnFile, 1);
+        string[][] rows = [["_mediaRewind", "_mediaPlay", "_mediaRestart", "_mediaStop", "_mediaForward"], ["_mediaMute", "_mediaRepeat"],
+            ["_volumeIcon", "_mediaVolume", "_mediaVolumeText"], ["_balanceLeft", "_mediaBalance", "_balanceRight", "_mediaBalanceText"]];
+        int bottom = 0, room = page.Part<Control>("_mediaButtons").Width;
+        foreach (var row in rows.Select(names => names.Select(page.Part<Control>).ToList()))
+        {
+            Assert.True(row.All(part => part.Top == row[0].Top && part.Top >= bottom && part.Width > 0));
+            for (int i = 1; i < row.Count; i++) Assert.True(row[i].Left >= row[i - 1].Right);
+            Assert.InRange(row[^1].Right, 1, room);
+            bottom = row[0].Bottom;
+        }
+        Assert.Single(rows[0].Select(name => page.Part<Control>(name).Width).Distinct());
+        var (volume, balance) = (page.Slider("_mediaVolume"), page.Slider("_mediaBalance"));
+        Assert.Equal((volume.Left, volume.Right), (balance.Left, balance.Right));
     });
 
     // ---- a clip over a show ----
