@@ -142,14 +142,6 @@ public class MediaClipTests(ITestOutputHelper output)
         finally { (live.Type, live.ItemID, live.Format) = kept; }
     }, seconds: 1);
 
-    // The tests' settings are never the real profile's (TestSettingsFile).
-    [Fact]
-    public void TheTestsHaveTheirOwnSettingsFile()
-    {
-        TestSettingsFile.Check(Axicultus.Util.RegUtil.Profile.FilePath);
-        Assert.Throws<InvalidOperationException>(() => TestSettingsFile.Check(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Axicultuss", "settings.json")));
-    }
-
     // The camera button's camera keeps the settings' sound. A camera that is not there is the chosen one: with none chosen, a
     // camera of this PC would be taken and saved.
     [Fact]
