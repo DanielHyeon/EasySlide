@@ -225,19 +225,19 @@ public class MediaPageTests(ITestOutputHelper output)
             if (file.StartsWith("dead")) gate.Wait(20000);
             lock (read) readers--;
             return new(file.Length, "");
-        }, () => { answers++; answeredOnUi &= Environment.CurrentManagedThreadId == ui; }, settle: 100);
+        }, () => { answers++; answeredOnUi &= Environment.CurrentManagedThreadId == ui; }, settle: 200);
         void Wait(int ms) { for (var end = DateTime.Now.AddMilliseconds(ms); DateTime.Now < end; Thread.Sleep(5)) Application.DoEvents(); }
         string[] Read() { lock (read) return [.. read]; }
 
         foreach (string file in new[] { "a", "bb", "a", "ccc" })
         {
             lengths.Ask(file);
-            Wait(10);
+            Wait(60);
         }
         Assert.Empty(Read());
         Assert.True(Until(() => lengths.Length?.Seconds == 3));
         lengths.Ask("ccc"); // (known)
-        Wait(150);
+        Wait(300);
         Assert.Equal(["ccc"], Read());
 
         foreach (string file in new[] { "dead 1", "dead 2", "dead 3" })
@@ -248,12 +248,12 @@ public class MediaPageTests(ITestOutputHelper output)
         lengths.Ask("local");
         Assert.True(Until(() => lengths.Length?.Seconds == 5)); // (beside the three)
         lengths.Ask("dead 1");
-        Wait(200);
+        Wait(300);
         Assert.Single(Read(), file => file == "dead 1"); // (it is being read already)
         lengths.Ask("dead 4");
         Assert.True(Until(() => Read()[^1] == "dead 4"));
         lengths.Ask("seventh");
-        Wait(200);
+        Wait(300);
         Assert.Equal(("dead 4", null, 2), (Read()[^1], lengths.Length, answers)); // (four are read: it waits)
         gate.Set();
         Assert.True(Until(() => lengths.Length?.Seconds == 7)); // (none of the late answers is taken for it)
