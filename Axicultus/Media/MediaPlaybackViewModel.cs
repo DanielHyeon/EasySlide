@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -37,6 +38,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public string PageDurationText => Waiting is null ? DurationText : FormatTime(_waitingLength);
     // a140: the waiting clip's length is read apart from the one player, which serves the other clip.
     private TimeSpan _waitingLength;
+    private readonly HashSet<string> _reading = [];
     internal Func<string, TimeSpan> ReadLength { get; set; } = DirectShowVideo.ReadLength;
 
     partial void OnWaitingChanged(MediaPlaybackRequest? oldValue, MediaPlaybackRequest? newValue)
@@ -49,11 +51,16 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private async Task ReadWaitingLengthAsync(string file)
     {
         await Task.Delay(200); // (rows that are only stepped through are not opened)
-        if (Waiting?.Source != file) return;
+        // (four at most: a network share that does not answer can hold a read for long. The end of one comes back for the chosen row)
+        if (Waiting?.Source != file || _waitingLength > TimeSpan.Zero || _reading.Count == 4 || !_reading.Add(file)) return;
         var length = await Task.Run(() => ReadLength(file));
-        if (Waiting?.Source != file) return;
-        _waitingLength = length;
-        OnPropertyChanged(nameof(PageDurationText));
+        _reading.Remove(file);
+        if (Waiting?.Source == file)
+        {
+            _waitingLength = length;
+            OnPropertyChanged(nameof(PageDurationText));
+        }
+        else if (Waiting is { SourceKind: MediaSourceKind.File } next) _ = ReadWaitingLengthAsync(next.Source);
     }
 
     // a140: the page's position bar. While the operator drags it, it shows the hand's place; the player is moved once, at the release.
@@ -195,7 +202,9 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
 
     public void LoadLiveCamera(string displayId) => _playback.LoadLiveCamera(TimeSpan.Zero, outputDisplayId: displayId);
 
-    public void Load(MediaPlaybackRequest request) => _playback.Load(request);
+    // (the clip that waited keeps the length that was read, until the player tells its own)
+    public void Load(MediaPlaybackRequest request)
+        => _playback.Load(request.Source == Waiting?.Source && _waitingLength > TimeSpan.Zero ? request with { Duration = _waitingLength } : request);
 
     internal void ApplyItemOptions(MediaPlaybackRequest request) => _playback.ApplyItemOptions(request);
 

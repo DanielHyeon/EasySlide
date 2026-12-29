@@ -306,6 +306,76 @@ public class MediaPlaybackViewModelTests
         sut.PageDurationText.Should().Be("00:00", "the loaded clip's");
     });
 
+    // A dead network share: four reads that hang, no more. The row chosen then gets its length when one of them ends.
+    [Fact]
+    public void ReadsThatHang_AreFourAtMost_AndTheChosenRowIsReadAfterThem() => StaHelper.RunOnSta(() =>
+    {
+        System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        using var dead = new System.Threading.SemaphoreSlim(0);
+        var read = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var sut = new MediaPlaybackViewModel(new MediaPlaybackService())
+        {
+            ReadLength = file =>
+            {
+                read.Enqueue(file);
+                if (file.StartsWith("dead", StringComparison.Ordinal)) dead.Wait(20000);
+                return file.StartsWith("dead", StringComparison.Ordinal) ? TimeSpan.Zero : TimeSpan.FromSeconds(200);
+            }
+        };
+        void Choose(string source) => sut.Waiting = DefaultRequest() with { Source = source };
+        bool Pump(Func<bool> done, int milliseconds = 10000)
+        {
+            for (var end = DateTime.UtcNow.AddMilliseconds(milliseconds); !done() && DateTime.UtcNow < end; System.Threading.Thread.Sleep(5))
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+            return done();
+        }
+        try
+        {
+            for (int n = 1; n <= 4; n++)
+            {
+                Choose($"dead{n}.mp4");
+                Pump(() => read.Count == n).Should().BeTrue();
+            }
+            Choose("dead1.mp4"); // (still read: not a second time)
+            Pump(() => false, 400);
+            Choose("good.mp4");
+            Pump(() => read.Count > 4, 600).Should().BeFalse();
+            sut.PageDurationText.Should().Be("00:00");
+
+            dead.Release();
+            Pump(() => sut.PageDurationText == "03:20").Should().BeTrue("it is still the chosen row");
+            read.Should().Equal("dead1.mp4", "dead2.mp4", "dead3.mp4", "dead4.mp4", "good.mp4");
+        }
+        finally { dead.Release(10); }
+    });
+
+    // The length that was read stays until the player tells its own: it went to 00:00 and back at the play.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheWaitingClipPlayed_KeepsItsLength(bool restart) => StaHelper.RunOnSta(() =>
+    {
+        System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        var service = new MediaPlaybackService();
+        var sut = new MediaPlaybackViewModel(service) { ReadLength = _ => TimeSpan.FromSeconds(200) };
+        sut.Load(new("live.mp4", MediaSourceKind.File, TimeSpan.FromSeconds(9), "Video"));
+        sut.Waiting = new(Clip, MediaSourceKind.File, TimeSpan.Zero, "Video");
+        for (var end = DateTime.UtcNow.AddSeconds(10); sut.PageDurationText != "03:20" && DateTime.UtcNow < end; System.Threading.Thread.Sleep(5))
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+        var shown = new List<string>();
+        sut.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(sut.PageDurationText)) shown.Add(sut.PageDurationText); };
+
+        (restart ? sut.PageRestartCommand : sut.PagePlayCommand).Execute(null);
+
+        sut.State.Should().Be(MediaPlaybackState.Playing);
+        sut.PageDurationText.Should().Be("03:20");
+        shown.Should().NotContain("00:00");
+        service.ReportFilePosition(Clip, TimeSpan.Zero, TimeSpan.FromSeconds(201));
+        sut.PageDurationText.Should().Be("03:21", "the player's own");
+        sut.Load(new("next.mp4", MediaSourceKind.File, TimeSpan.Zero, "Video"));
+        sut.PageDurationText.Should().Be("00:00", "another clip");
+    });
+
     // A slider with no range draws its thumb at the right end: at 00:00 the clip looked as if it had ended.
     [Fact]
     public void ThePagesBar_StandsAtItsStart_WhileItHasNoLength() => StaHelper.RunOnSta(() =>
