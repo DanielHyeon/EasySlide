@@ -246,10 +246,11 @@ internal unsafe partial class Gf
 			return "";
 		}
 
-		public static void Play_Media(string title1, string title2)
+		// playHere: asked first with the file found; true when it dealt with it (a sound file in the app's own player).
+		public static void Play_Media(string title1, string title2, Func<string, bool> playHere = null)
 		{
 			string mediaFileName = GetMediaFileName(title1, title2);
-			if (!RunProcess(mediaFileName))
+			if (playHere?.Invoke(mediaFileName) != true && !RunProcess(mediaFileName))
 			{
 				MessageBox.Show(title2 != "" ? UiText.Format("gfMedia", "MediaNotFoundEither", title1, title2) : UiText.Format("gfMedia", "MediaNotFound", title1));
 			}

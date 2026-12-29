@@ -206,7 +206,7 @@ public partial class FrmMain
         {
             title = Gf.LookupDBTitle2(songId);
         }
-        Gf.Play_Media(songTitle, title);
+        Gf.Play_Media(songTitle, title, PlaySoundRow);
     }
 
     private void CMenuWorship_PlayOnOutput_Click(object sender, EventArgs e)
@@ -282,8 +282,9 @@ public partial class FrmMain
         }
     }
 
-    // a126: a sound file row plays in the app's own player with the row's options. False: not dealt with here, it goes to
-    // Windows' player (any other file, or a sound while that player shows a video on the output).
+    // a126: a sound file (the row's own, from the menu also one linked to a song) plays in the app's own player with the row's
+    // options. False: not dealt with here, it goes to Windows' player (any other file, or a sound while that player shows a
+    // video on the output).
     private bool PlaySoundRow(string path)
     {
         if (!Gf.IsAudioFile(path)) return false;

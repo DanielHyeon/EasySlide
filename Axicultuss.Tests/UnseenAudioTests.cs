@@ -154,6 +154,48 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Assert.InRange(body.IndexOf(ask, StringComparison.Ordinal), 0, body.LastIndexOf("Gf.RunProcess(", StringComparison.Ordinal));
     }
 
+    // The menu on a row that is no media file: its linked medium (the same-title file), a sound file here with the row's options.
+    [Fact]
+    public void ASongRowsMenuPlaysItsLinkedSoundInTheAppsPlayer() => WithSoundRow((form, player, file, play) =>
+    {
+        // (asked first: without it the menu would start Windows' player here)
+        Assert.Contains("Gf.Play_Media(songTitle, title, PlaySoundRow);", LicenceWiringTests.Method("FrmMain.MediaPlayer", "void WorshipListPlay()"));
+        string media = Gf.Paths.MediaDir;
+        using var list = new ListView();
+        typeof(FrmMain).GetField("WorshipListItems", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, list);
+        list.Items.Add(new ListViewItem([Path.GetFileNameWithoutExtension(file), "T" + Path.ChangeExtension(file, ".txt"), ""]));
+        _ = list.Handle;
+        list.Items[0].Selected = true;
+        var format = Gf.PreviewItem.Format;
+        (format.MediaVolume, format.MediaBalance, format.MediaMute, format.MediaRepeat) = (50, 20, 0, 1);
+        var live = (Gf.LiveItem.ItemID, Gf.OutputItem.ItemID, Gf.Show.Running, Gf.Show.MediaLocation);
+        try
+        {
+            Gf.Paths.MediaDir = Path.GetDirectoryName(file) + @"\";
+            typeof(FrmMain).GetMethod("WorshipListPlay", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
+        }
+        finally { Gf.Paths.MediaDir = media; }
+        Assert.Equal(live, (Gf.LiveItem.ItemID, Gf.OutputItem.ItemID, Gf.Show.Running, Gf.Show.MediaLocation));
+        if (!player.InUse) { output.WriteLine("No sound device here: playing not checked."); return; }
+        Assert.Equal(file, player.UnseenFile);
+        var clip = (DShowLib)Get(player, "DShowPlayer")!;
+        ((IBasicAudio)Get(clip, "basicAudio")!).get_Volume(out int volume);
+        Assert.InRange(volume, -760, -740);
+        Assert.True(clip.LoopClip);
+        player.Remote_StopItem();
+    });
+
+    [Fact]
+    public void TheMenuCanBePressedOnASongRow_AndItsDoubleClickPlaysNothing()
+    {
+        Assert.Contains("CMenuWorship_Play.Enabled = WorshipListItems.SelectedItems.Count == 1;", LicenceWiringTests.Method("FrmMain.WorshipList", "WorshipList_MouseUp("));
+        string body = LicenceWiringTests.Method("FrmMain.WorshipList", "WorshipListItems_DoubleClick(");
+        int media = body.IndexOf("if (Gf.PreviewItem.Type == \"M\")", StringComparison.Ordinal), send = body.IndexOf("if (Gf.Show.Running)", StringComparison.Ordinal);
+        Assert.InRange(body.IndexOf("PlaySoundRow(", StringComparison.Ordinal), media, send); // (in the media rows' own part)
+        Assert.DoesNotContain("PlaySoundRow(", body[send..]);
+        Assert.DoesNotContain("Play_Media", body);
+    }
+
     private static object? Get(object of, string field) => of.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(of);
 
     // (the main form cannot be made in a test: one without its constructor, with the parts the method uses)
