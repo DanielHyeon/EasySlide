@@ -118,7 +118,7 @@ internal static class SessionFormatTemplate
                 Set(DefaultMediaFormat, media.ApplyTo(""));
             }
             var result = settings.SetValues(pending);
-            if (!result.Succeeded) throw new InvalidDataException(string.Join(" ", result.Issues.Select(issue => issue.Message)));
+            if (!result.Succeeded && !result.HoldsForThisRun) throw new InvalidDataException(string.Join(" ", result.Issues.Select(issue => issue.Message)));
             return Encode();
         }
         // a123: the setting outlives its list, so a list without media defaults does not take it. It says "none" itself: these three

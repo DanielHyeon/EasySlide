@@ -61,6 +61,11 @@ public sealed record MediaPlaybackSnapshot(
 {
     internal OutputDisplay? PlayerDisplay { get; init; }
     internal string? CameraDevicePath { get; init; }
+    /// <summary>a128: the live item this media was sent or played for; null while it is only loaded.</summary>
+    internal string? SentFor { get; init; }
+    internal bool IsVideoFile => SourceKind == MediaSourceKind.File && MediaType != "Audio";
+    /// <summary>a video that was sent or played for its own row while another row is live: paused, it is hidden and waits for its row.</summary>
+    internal bool IsSetAside(string liveItemId) => IsVideoFile && SentFor is { } row && liveItemId.Length > 0 && row != liveItemId;
 
     public static MediaPlaybackSnapshot Empty { get; } = new(
         MediaPlaybackState.Empty,
@@ -92,6 +97,7 @@ public interface IMediaPlaybackService
     void Load(MediaPlaybackRequest request);
     void ApplyItemOptions(MediaPlaybackRequest request);
     void SetOutputDisplay(string displayId);
+    void MarkSent(string? liveItemId);
     void LoadFromMediaDirectory(string fileName, TimeSpan duration, string mediaType);
     void LoadLiveCamera(TimeSpan duration, bool isWidescreen = true, string? outputDisplayId = null);
     void Play();
@@ -157,8 +163,18 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             effectiveRequest.IsRepeatEnabled,
             effectiveRequest.IsWidescreen,
             effectiveRequest.OutputDisplayId,
-            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath };
+            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath,
+                // (the same file loaded again, by a refresh or its other row, stays its live row's)
+                SentFor = string.Equals(effectiveRequest.Source, Current.Source, StringComparison.OrdinalIgnoreCase) ? Current.SentFor : null };
 
+        // a128: a sent clip that stands still keeps its picture and its place: the file is not opened again, only its settings apply.
+        // (One in the output monitor's player is loaded: only that takes the player's window down.)
+        if (snapshot is { SentFor: not null, IsVideoFile: true, PlayerDisplay: null }
+            && Current is { PlayerDisplay: null, State: MediaPlaybackState.Ready or MediaPlaybackState.Stopped or MediaPlaybackState.Paused })
+        {
+            ApplySettings(snapshot with { State = Current.State, Position = Current.Position, Duration = Current.Duration });
+            return;
+        }
         TryUpdate(snapshot, () => _backend.Load(snapshot));
     }
 
@@ -183,6 +199,8 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
     {
         if (HasLoadedMedia && Current is { PlayerDisplay: null, OutputDisplayId: not null }) Update(Current with { OutputDisplayId = displayId });
     }
+
+    public void MarkSent(string? liveItemId) => Update(Current with { SentFor = liveItemId });
 
     internal void ReportFilePosition(string source, TimeSpan position, TimeSpan duration)
     {
@@ -245,7 +263,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             IsMuted = camera?.CameraMuted ?? Current.IsMuted, IsWidescreen = camera?.CameraWide ?? Current.IsWidescreen,
             State = MediaPlaybackState.Playing, SourceKind = MediaSourceKind.CaptureDevice,
             MediaType = "Live Camera", Source = CreateLiveCameraSource(device.CameraNumber), CameraDevicePath = device.Id,
-            Duration = TimeSpan.Zero, Position = TimeSpan.Zero, OutputDisplayId = displayId, PlayerDisplay = null, ErrorMessage = null
+            Duration = TimeSpan.Zero, Position = TimeSpan.Zero, OutputDisplayId = displayId, PlayerDisplay = null, SentFor = null, ErrorMessage = null
         };
         if (_pendingCamera != null) throw new MediaPlaybackException(UiText.Get("MediaPlaybackService", "CameraSwitching"));
         using var pending = CancellationTokenSource.CreateLinkedTokenSource(ct);

@@ -35,6 +35,7 @@ public partial class MainViewModelTests
         public int RefusedStops { get; set; }
 
         public bool HasOutputShow => Shown;
+        public string? OutputShowError { get; set; }
         public Task<int?> ReadOutputPositionAsync(string path) => Task.FromResult(Shown ? ActualSlide : null);
         public Func<PowerPointOutputPosition?>? Poll { get; set; }
         public Task<PowerPointOutputPosition?> PollOutputAsync(string path) => Task.FromResult(
@@ -125,6 +126,52 @@ public partial class MainViewModelTests
         (show.StopCount > 0 || (show.Blackouts.Count > 1 && !show.Blackouts[^1])).Should().BeTrue(
             "the native show is still up and still black: the audience sees black instead of the song " +
             $"(stops {show.StopCount}, blackouts [{string.Join(",", show.Blackouts)}])");
+    }
+
+    // a133: PowerPoint did not let its window come over the output window. The operator reads it once, not at every poll.
+    [Fact]
+    public async Task AShowThatStaysBehindTheOutputWindow_IsToldOnce()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (sut, show, _, _, _) = CreateLiveDeckSut(folder, advanceNextItem: false);
+        using var _sut = sut;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+
+        show.OutputShowError = "why";
+        await sut.SyncNativePowerPointPositionAsync();
+        sut.StatusText.Should().Be(Axicultus.Wpf.Localization.UiText.Format("MainViewModel", "SlideShowBehindOutput", "why"));
+
+        sut.StatusText = "another message";
+        await sut.SyncNativePowerPointPositionAsync();
+        sut.StatusText.Should().Be("another message");
+
+        show.OutputShowError = null;
+        await sut.SyncNativePowerPointPositionAsync();
+        show.OutputShowError = "why";
+        await sut.SyncNativePowerPointPositionAsync();
+        sut.StatusText.Should().Contain("why", "it happened again");
+    }
+
+    // No poll runs while a song is live, so nothing reads "no error" between two shows that fail with the same text.
+    [Fact]
+    public async Task TheNextShowThatStaysBehind_IsToldAgain()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (sut, show, _, deck, song) = CreateLiveDeckSut(folder, advanceNextItem: false);
+        using var _sut = sut;
+        show.OutputShowError = "why";
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        await sut.SyncNativePowerPointPositionAsync();
+        sut.StatusText.Should().Contain("why");
+
+        sut.SelectedItem = song;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.Session.Current.CurrentItemId.Should().Be(song.Id);
+        sut.SelectedItem = deck;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.StatusText.Should().NotContain("why");
+        await sut.SyncNativePowerPointPositionAsync();
+        sut.StatusText.Should().Contain("why", "it is another show");
     }
 
     // The same under Clear, which leaves the deck showing: the song that follows must not stay behind the deck.

@@ -87,6 +87,9 @@ namespace OfficeLib
 		/// </summary>
 		public const string NotRespondingText = "PowerPoint is not responding";
 
+		/// <summary>The result of Open when there is no PowerPoint to ask (closed or ended): not a failure of the file either.</summary>
+		public const string NotAvailableText = "Error: PowerPoint application not available";
+
 		public string Open(string InPowerpointFullPath, ShowCopyList PowerpointList)
 		{
 			string showCopyName = "";
@@ -106,7 +109,7 @@ namespace OfficeLib
 			catch (Exception ex)
 			{
 				Console.WriteLine($"Error accessing Presentations: {ex.Message}");
-				return PowerPointCallLimit.CurrentAbandoned ? NotRespondingText : "Error: PowerPoint application not available";
+				return PowerPointCallLimit.CurrentAbandoned ? NotRespondingText : NotAvailableText;
 			}
 			finally
 			{
@@ -129,7 +132,8 @@ namespace OfficeLib
 					{
 						var openedVersion = SlideImageManifest.ReadSource(InPowerpointFullPath);
 						openTarget = prePowerPointApp.Presentations;
-						presentation = OpenShowCopy(openTarget, InPowerpointFullPath, MsoTriState.msoTrue, IsFileOpenInPowerPoint(InPowerpointFullPath));
+						// Without an editing window (a135): the slide show needs none, and it is most of the opening's time.
+						presentation = OpenShowCopy(openTarget, InPowerpointFullPath, MsoTriState.msoFalse, IsFileOpenInPowerPoint(InPowerpointFullPath));
 						if (presentation != null)
 						{
 							// The mark that tells this copy from a user's presentation with the same "PresentationN"
@@ -182,6 +186,11 @@ namespace OfficeLib
 							catch { }
 							ReleaseProxy(presentation);
 						}
+					}
+					else if (!isShowCopyOpen && PowerPointCallLimit.CurrentAbandoned)
+					{
+						// PowerPoint may still finish it: a copy without a window, which nobody would ever see (a135).
+						RememberCancelledOpen(null);
 					}
 					ReleaseProxy(openTarget);
 					return PowerPointCallLimit.CurrentAbandoned ? NotRespondingText : "Error Loading: " + showCopyName;
@@ -1054,6 +1063,12 @@ namespace OfficeLib
 			if (gate == null) return null;
 			try
 			{
+				// Asked first for the gate: proof that PowerPoint serves calls, and how long one takes. While a video or a
+				// transition plays it is 35 to 65 ms, and the nine calls below would only hold the window for the whole cap.
+				// Twice: one answer can have come just before PowerPoint stopped serving.
+				_ = prePowerPointApp?.Version;
+				_ = prePowerPointApp?.Version;
+				if (!gate.Served(calls: 2, callsLeft: 9)) return null;
 				using RunPresentation run = FindRunPresentation();
 				if (run == null) return null;
 				var view = run.Presentation.SlideShowWindow.View;
@@ -1701,34 +1716,36 @@ namespace OfficeLib
                     return InCurSlide;
                 }
 
+                // Read once: each call takes PowerPoint tens of ms while a transition or a video plays.
+                SlideShowView view = slideShowWindow.View;
                 switch (InKey)
 				{
 					case OfficeLibKeys.Left:
-                        slideShowWindow.View.First();
+                        view.First();
                         InCurSlide = 1;
                         break;
 					case OfficeLibKeys.Up:
-						slideShowWindow.View.Previous();
-						InCurSlide = slideShowWindow.View.Slide.SlideIndex;
+						view.Previous();
+						InCurSlide = view.Slide.SlideIndex;
                         break;
 					case OfficeLibKeys.Down:
-						slideShowWindow.View.Next();
-						if (slideShowWindow.View.State == PpSlideShowState.ppSlideShowDone)
+						view.Next();
+						if (view.State == PpSlideShowState.ppSlideShowDone)
 						{
-							slideShowWindow.View.Last();
+							view.Last();
                             InCurSlide = -1;
 						}
 						else
 						{
-							InCurSlide = slideShowWindow.View.Slide.SlideIndex;
+							InCurSlide = view.Slide.SlideIndex;
                         }
                         break;
 					case OfficeLibKeys.Right:
-						slideShowWindow.View.Last();
+						view.Last();
 						InCurSlide = InCurMaxSlide;
                         break;
 					case OfficeLibKeys.None:
-						slideShowWindow.View.GotoSlide(InSlideNo, MsoTriState.msoFalse);                        
+						view.GotoSlide(InSlideNo, MsoTriState.msoFalse);                        
                         InCurSlide = InSlideNo;
                         break;
 					case OfficeLibKeys.Space:
@@ -1736,7 +1753,7 @@ namespace OfficeLib
 						if (InCurSlide == -1)
 							return InCurSlide;
 
-                        if (slideShowWindow.View.State == PpSlideShowState.ppSlideShowDone)
+                        if (view.State == PpSlideShowState.ppSlideShowDone)
 						{
 							//slideShowWindow.View.Last();
                             InCurSlide = -1;
@@ -1745,23 +1762,24 @@ namespace OfficeLib
 						{
 
                             slideShowWindow.Activate();
-                            slideShowWindow.View.Next();
+                            view.Next();
 
-                            if (slideShowWindow.View.State == PpSlideShowState.ppSlideShowDone)
+                            if (view.State == PpSlideShowState.ppSlideShowDone)
 							{
 								InCurSlide = -1;
                             }
 							else
 							{
-								if (InCurSlide != slideShowWindow.View.Slide.SlideIndex)
+								if (InCurSlide != view.Slide.SlideIndex)
 								{
-                                    InCurSlide = slideShowWindow.View.Slide.SlideIndex;
+                                    InCurSlide = view.Slide.SlideIndex;
                                 }
                             }
                         }
                         break;
 					case OfficeLibKeys.F5:
-						slideShowWindow.View.GotoSlide(InCurSlide, MsoTriState.msoFalse);
+						int slide = InCurSlide;
+						GoToSlideUnlessShown(view.State, () => view.Slide.SlideIndex, slide, () => view.GotoSlide(slide, MsoTriState.msoFalse));
                         break;
 				}
             }
@@ -1790,6 +1808,19 @@ namespace OfficeLib
 				LastCallNotRunning = false;
             }
 			return InCurSlide;
+		}
+
+		/// <summary>
+		/// The step or the choice of a slide has moved the show already, as a rule: going to the slide a running show is
+		/// on would end that slide's automatic video or its transition (a136). A paused, black or ended show is asked to
+		/// go there: that brings it back to a slide (an ended one has no slide to read).
+		/// </summary>
+		internal static void GoToSlideUnlessShown(PpSlideShowState state, Func<int> shownSlide, int slide, Action go)
+		{
+			if (state != PpSlideShowState.ppSlideShowRunning || shownSlide() != slide)
+			{
+				go();
+			}
 		}
 
 		/// <summary>
@@ -1900,6 +1931,21 @@ namespace OfficeLib
 		/// </summary>
 		private bool ParseVersesFromPresentation(_Presentation presentation, int totalSlides, ref int[] SongVerses, ref int[,] Slide, string[] SequenceSymbol)
 		{
+			return ParseVerses(slide =>
+			{
+				Placeholders placeholders = presentation.Slides[slide].NotesPage.Shapes.Placeholders;
+				if (placeholders.Count < NOTES_PLACEHOLDER_INDEX)
+				{
+					return null;
+				}
+				Shape notesBody = placeholders[NOTES_PLACEHOLDER_INDEX];
+				return notesBody.PlaceholderFormat.Type == PpPlaceholderType.ppPlaceholderBody ? notesBody.TextFrame.TextRange.Text : null;
+			}, totalSlides, ref SongVerses, ref Slide);
+		}
+
+		// noteOf: a slide's note, null when its notes page has no body.
+		internal bool ParseVerses(Func<int, string> noteOf, int totalSlides, ref int[] SongVerses, ref int[,] Slide)
+		{
 			EnsureSlideMarkerCapacity(ref Slide, totalSlides);
 			bool foundChorus = false;
 			bool complete = true;
@@ -1912,15 +1958,8 @@ namespace OfficeLib
 				PowerPointCallLimit.Progress();
 				try
 				{
-					Placeholders placeholders = presentation.Slides[i].NotesPage.Shapes.Placeholders;
-					if (placeholders.Count < NOTES_PLACEHOLDER_INDEX)
-					{
-						continue;
-					}
-					Shape notesBody = placeholders[NOTES_PLACEHOLDER_INDEX];
-					string notesText;
-					if (notesBody.PlaceholderFormat.Type == PpPlaceholderType.ppPlaceholderBody &&
-						(notesText = notesBody.TextFrame.TextRange.Text).Length == 1)
+					string notesText = noteOf(i);
+					if (notesText?.Length == 1)
 					{
 						int verseIndicator = GetVerseIndicator(notesText);
 						if (verseIndicator >= 0)
@@ -2157,7 +2196,7 @@ namespace OfficeLib
 
 		// The output images of a version whose preview images are complete: the same pictures, so they are copied, not
 		// exported again when the item is sent. Nothing is recorded when a copy fails: they are exported then.
-		internal static void CopyPreviewImages(string path, string previewPrefix, string outputPrefix)
+		public static void CopyPreviewImages(string path, string previewPrefix, string outputPrefix)
 		{
 			SlideImageManifest.SourceVersion source = SlideImageManifest.ReadSource(path);
 			if (SlideImageManifest.TryMatch(outputPrefix, path, out _) || !SlideImageManifest.TryMatch(previewPrefix, path, out int slideCount))
@@ -2589,7 +2628,7 @@ namespace OfficeLib
             {
                 if (!showCopy && PowerPointCallLimit.CurrentAbandoned && untitled == MsoTriState.msoFalse)
                 {
-                    cancelledTitledOpens.Add((this, path));
+                    RememberCancelledOpen(path);
                 }
                 // Nothing opened through it is kept.
                 ReleaseProxy(collection);
@@ -2679,18 +2718,23 @@ namespace OfficeLib
         // then released, when PowerPoint answers again (CloseLeftOpenPresentations). UI thread only.
         private static readonly List<_Presentation> presentationsToClose = new List<_Presentation>();
 
-        // Titled temporary opens that were cancelled with no presentation returned (see OpenTemporary).
-        private static readonly List<(PowerPoint Wrapper, string Path)> cancelledTitledOpens = new List<(PowerPoint, string)>();
+        // Opens that were cancelled with no presentation returned: titled temporary ones (see OpenTemporary), and the show's
+        // untitled copies (Path null). Processes: the PowerPoint that was asked.
+        private static readonly List<(PowerPoint Wrapper, string Path, HashSet<uint> Processes)> cancelledOpens = new();
+
+        internal void RememberCancelledOpen(string path) => cancelledOpens.Add((this, path, GetPowerPointProcessIds()));
 
         /// <summary>How many presentations wait to be closed when PowerPoint answers again.</summary>
-        public static int LeftOpenCount => presentationsToClose.Count + cancelledTitledOpens.Count;
+        public static int LeftOpenCount => presentationsToClose.Count + cancelledOpens.Count;
 
         /// <summary>
         /// PowerPoint answers again (PowerPointGate, or the show-end package after its own check): closes the
         /// temporary presentations given-up groups left open, so a hidden PowerPoint is not kept running by them
         /// (QuitPowerPointApp quits only when nothing is open). A cancelled titled open is closed only when a
-        /// presentation with exactly that FullName has no window (a document the user opened has one). Call inside a
-        /// limited group; whatever is not done when the group is given up stays for the next time.
+        /// presentation with exactly that FullName has no window (a document the user opened has one); a cancelled show
+        /// copy, when an untitled one has no window and no mark (Open marks every copy it returns), Axicultus does not
+        /// run, and there are no more of them than openings given up. Call inside a limited group; whatever is not done
+        /// stays for the next time.
         /// </summary>
         public static int CloseLeftOpenPresentations()
         {
@@ -2725,50 +2769,88 @@ namespace OfficeLib
                     ReleaseOpenedThrough(left[i]);
                 }
             }
-            (PowerPoint Wrapper, string Path)[] opens = cancelledTitledOpens.ToArray();
-            cancelledTitledOpens.Clear();
-            foreach ((PowerPoint wrapper, string path) in opens)
+            var opens = cancelledOpens.ToArray();
+            cancelledOpens.Clear();
+            var running = opens.Length > 0 ? GetPowerPointProcessIds() : null;
+            // The PowerPoint of an entry has exited: its presentation is gone with it.
+            foreach (var same in opens.Where(o => o.Processes.Count == 0 || o.Processes.Overlaps(running)).GroupBy(o => (o.Wrapper, o.Path)))
             {
-                Application app = wrapper.prePowerPointApp;
-                if (PowerPointCallLimit.CurrentAbandoned)
+                if (!CloseCancelledOpens(same.Key.Wrapper, same.Key.Path, same.Count(), ref closedCount))
                 {
-                    cancelledTitledOpens.Add((wrapper, path));
-                    continue;
-                }
-                if (app == null || app.IsDisposed)
-                {
-                    continue;
-                }
-                Presentations presentations = null;
-                try
-                {
-                    presentations = app.Presentations;
-                    for (int i = presentations.Count; i >= 1 && !PowerPointCallLimit.CurrentAbandoned; i--)
-                    {
-                        Presentation candidate = presentations[i];
-                        if (string.Equals(candidate.FullName, path, StringComparison.OrdinalIgnoreCase) && candidate.Windows.Count == 0)
-                        {
-                            candidate.Close();
-                            closedCount++;
-                            Console.WriteLine($"Closed a windowless presentation of {path} left by a cancelled open");
-                        }
-                        PowerPointCallLimit.Progress();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"Looking for a presentation left by a cancelled open: {ex.GetBaseException().Message}");
-                }
-                finally
-                {
-                    ReleaseProxy(presentations);
-                }
-                if (PowerPointCallLimit.CurrentAbandoned)
-                {
-                    cancelledTitledOpens.Add((wrapper, path));
+                    cancelledOpens.AddRange(same);
                 }
             }
             return closedCount;
+        }
+
+        // False: PowerPoint could not be asked, or what is there cannot be told from another program's: they wait.
+        private static bool CloseCancelledOpens(PowerPoint wrapper, string path, int waiting, ref int closedCount)
+        {
+            Application app = wrapper.prePowerPointApp;
+            // (no application: the show ended while PowerPoint did not answer; it is attached again later)
+            if (PowerPointCallLimit.CurrentAbandoned || app == null || app.IsDisposed || (path == null && ProcessRuns("Axicultus")))
+            {
+                return false;
+            }
+            Presentations presentations = null;
+            try
+            {
+                presentations = app.Presentations;
+                var found = new List<Presentation>();
+                int count = presentations.Count;
+                for (int i = 1; i <= count && !PowerPointCallLimit.CurrentAbandoned; i++)
+                {
+                    Presentation candidate = presentations[i];
+                    string fullName = candidate.FullName;
+                    if ((path == null
+                            ? !fullName.Contains('\\') && !fullName.Contains('/') && HasShowCopyMark(candidate, "")
+                            : string.Equals(fullName, path, StringComparison.OrdinalIgnoreCase))
+                        && candidate.Windows.Count == 0)
+                    {
+                        found.Add(candidate);
+                    }
+                    PowerPointCallLimit.Progress();
+                }
+                if (path == null && !AreOwnCopies(waiting, found.Count))
+                {
+                    return false;
+                }
+                foreach (Presentation presentation in found)
+                {
+                    if (PowerPointCallLimit.CurrentAbandoned)
+                    {
+                        return false;
+                    }
+                    presentation.Close();
+                    closedCount++;
+                    PowerPointCallLimit.Progress();
+                    Console.WriteLine("Closed a windowless presentation left by a cancelled open");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Looking for a presentation left by a cancelled open: {ex.GetBaseException().Message}");
+                return false;
+            }
+            finally
+            {
+                ReleaseProxy(presentations);
+            }
+            return !PowerPointCallLimit.CurrentAbandoned;
+        }
+
+        // An untitled copy has nothing that says whose it is. More of them than given-up openings: some are another program's.
+        internal static bool AreOwnCopies(int waiting, int found) => found <= waiting;
+
+        // The WPF app opens untitled copies without a window or a mark in the same PowerPoint (OfficePptSession.OpenSavedCopy).
+        internal static bool ProcessRuns(string name)
+        {
+            Process[] running = Process.GetProcessesByName(name);
+            foreach (Process process in running)
+            {
+                process.Dispose();
+            }
+            return running.Length > 0;
         }
 
         public void ClosePresentation(ref _Presentation presentation)

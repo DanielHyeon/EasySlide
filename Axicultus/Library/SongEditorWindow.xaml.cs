@@ -115,6 +115,13 @@ public partial class SongEditorWindow : Window
         lyrics.Select(lineStart + heading.Length, 0);
     }
 
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        Shell.UnsavedChanges.AskBeforeClose(this, e, () => _viewModel.HasChanges,
+            UiText.Format("SongEditorWindow", "SaveChangesPrompt", _viewModel.Title), _viewModel.SaveAsync);
+    }
+
     protected override void OnClosed(System.EventArgs e)
     {
         _viewModel.Saved -= OnSaved;

@@ -37,7 +37,7 @@ internal sealed class QueueRecoveryJournal : IDisposable
         var plan = _main.CurrentWorshipListName;
         var items = _main.Queue.Select(MainViewModelCaptionHost.ToRecovery).ToArray();
         var selected = _main.SelectedItem == null ? -1 : _main.Queue.IndexOf(_main.SelectedItem);
-        try { await _store.SaveQueueAsync(plan, items, selected); }
+        try { await _store.SaveQueueAsync(plan, items, selected, _main.WorkingFolder); }
         catch (Exception ex) { _main.StatusText = CaptionText.Format("CaptionConsole", "QueueRecoverySaveFailed", ex.Message); }
     }
 

@@ -1,4 +1,5 @@
 using System.Windows;
+using Axicultus.Wpf.Localization;
 
 namespace Axicultus.Wpf.Shell;
 
@@ -8,10 +9,27 @@ namespace Axicultus.Wpf.Shell;
 /// </summary>
 public partial class NoticeScreenWindow : Window
 {
+    private readonly NoticeScreenViewModel _viewModel;
+
     public NoticeScreenWindow(NoticeScreenViewModel viewModel)
     {
         InitializeComponent();
-        DataContext = viewModel;
+        DataContext = _viewModel = viewModel;
+        viewModel.ConfirmReplace = name => Ask(UiText.Format("NoticeScreenWindow", "ReplacePrompt", name));
+        viewModel.ConfirmDiscard = () => Ask(UiText.Get("NoticeScreenWindow", "DiscardPrompt"));
+    }
+
+    private bool Ask(string question)
+        => MessageBox.Show(this, question, Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        UnsavedChanges.AskBeforeClose(this, e, () => _viewModel.HasChanges, UiText.Get("NoticeScreenWindow", "SavePrompt"), async () =>
+        {
+            if (string.IsNullOrWhiteSpace(_viewModel.NewScreenName)) ScreenName.Focus();
+            await _viewModel.SaveAsAsync().ConfigureAwait(true);
+        });
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

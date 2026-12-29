@@ -92,8 +92,7 @@ public partial class MainViewModel
     private bool ListEditsAllowed => _licence.Gate.Allows(LicenceAction.EditLists);
 
     // The first save of an order without a name, while edits are refused: the sentence says what works.
-    private bool RefuseTakenListName(string name)
-        => _worshipLists.ListNames().Contains(name.Trim(), StringComparer.OrdinalIgnoreCase) && Refuse(LicenceText.Get("Licence", "Refuse_Edit_NameTaken"));
+    private bool RefuseTakenListName() => Refuse(LicenceText.Get("Licence", "Refuse_Edit_NameTaken"));
 
     /// <summary><see cref="RefuseListEdit"/> for a change of the previewed item's look: only a row is of the order.</summary>
     internal bool RefusePreviewEdit() => PreviewItem is { } item && IndexOfReference(item) >= 0 && RefuseListEdit();

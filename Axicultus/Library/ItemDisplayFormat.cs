@@ -44,6 +44,10 @@ public sealed record ItemDisplayFormat(int? Effects, int? Heading, int? HeadingA
     public int? BackgroundPattern { get; init; }
     public int? SecondBackgroundColour { get; init; }
 
+    // An own format that holds only a colour, a font or transitions: nothing here differs from the list's look.
+    internal static readonly ItemDisplayFormat Empty = new(null, null, null, null, null, null, 0);
+
+    // Null only without an own format: then the list's capo rule counts, which an own format switches off.
     internal static ItemDisplayFormat? Read(string? raw)
     {
         if (string.IsNullOrEmpty(raw)) return null;

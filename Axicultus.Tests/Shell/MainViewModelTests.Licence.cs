@@ -808,11 +808,11 @@ public partial class MainViewModelTests
         sut.LicenceRefusalText.Should().NotBeEmpty();
     }
 
-    // Where edits are allowed the save is the one without a licence: the write itself reads the names (does the list keep
-    // its format?) and the box after it. Before that they are read only to refuse.
+    // Before a save under another name the names are read once (is there a list of that name?), whatever the licence says; the
+    // write itself reads them (does the list keep its format?) and the box after it. The open list's own name needs no look.
     [Theory]
     [MemberData(nameof(EveryState))]
-    public async Task TheNamesAreReadOnceMoreForASaveOnlyWhenEditsAreRefused(LicenceGateKind kind)
+    public async Task TheNamesAreReadOnceBeforeASaveUnderAnotherName(LicenceGateKind kind)
     {
         var store = new InMemoryWorshipListStore();
         var licence = LicenceOf(Checking);
@@ -823,7 +823,32 @@ public partial class MainViewModelTests
 
         await sut.SaveWorshipListAsync("sunday");
 
-        store.Calls.Should().Equal(EditsRefused.Contains(kind) ? ["names", "names", "save", "names"] : ["names", "save", "names"]);
+        store.Calls.Should().Equal("names", "names", "save", "names");
+        if (EditsRefused.Contains(kind)) return;
+        store.Calls.Clear();
+        await sut.QuickSaveWorshipListAsync();
+        store.Calls.Should().Equal("names", "save", "names");
+    }
+
+    // What the licence refuses is not asked about first; and it may answer while the question is open.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Grace_AListIsNotSavedOverAnother_AndNothingIsAsked(bool whileAsked)
+    {
+        var store = new InMemoryWorshipListStore();
+        await store.SaveAsync("sunday", [EditRow]);
+        var licence = LicenceOf(whileAsked ? Checking : Grace);
+        using var sut = CreateSut(seedSampleQueue: false, worshipLists: store, licence: licence);
+        sut.LoadQueue([EditRow, EditRow with { Id = "other" }]);
+        int asked = 0;
+
+        await sut.SaveWorshipListAsync("sunday", _ => { asked++; Becomes(sut, licence, Grace); return true; });
+
+        asked.Should().Be(whileAsked ? 1 : 0);
+        (await store.LoadAsync("sunday")).Should().ContainSingle();
+        sut.CurrentWorshipListName.Should().BeEmpty();
+        sut.LicenceRefusalText.Should().NotBeEmpty();
     }
 
     // The new rows are kept under a new name; a list that exists is not replaced by them.

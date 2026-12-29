@@ -11,6 +11,41 @@ namespace Axicultus.Tests;
 
 public class PowerPointThumbnailPanelTests
 {
+    // a138: the pictures of a deck come one after another; the others keep theirs.
+    [Fact]
+    public void APictureMadeLaterIsShownAndTheFirstOneGivesAllThumbnailsTheDecksHeight()
+    {
+        using var session = new Global.SessionTempDirectory();
+        string prefix = Path.Combine(session.PathWithSeparator, "work-");
+        void Make(int slide, Color colour)
+        {
+            using var image = new Bitmap(160, 90);
+            using (var graphics = Graphics.FromImage(image)) graphics.Clear(colour);
+            image.Save(SlideImageManifest.ImagePath(prefix, slide), ImageFormat.Png);
+        }
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            using var panel = new PowerPointThumbnailPanel { Width = 515 };
+            using var tip = new ToolTip();
+            panel.SetSlideCount(3, tip, _ => new ImageCanvas { PowerPoint = true });
+            panel.Display(prefix, 2, tip);
+            int placeholder = panel.SlideAt(2).Height;
+
+            Make(1, Color.Blue);
+            panel.ShowMade(1);
+            Assert.True(panel.SlideAt(0).CalculateImage());
+            Assert.All(panel.Controls.Cast<ImageCanvas>(), slide => Assert.Equal(panel.SlideAt(0).Height, slide.Height));
+            Assert.NotEqual(placeholder, panel.SlideAt(2).Height);
+            Assert.Equal(2, panel.SelectedSlide);
+
+            Make(2, Color.Green);
+            panel.ShowMade(2);
+            Assert.True(panel.SlideAt(0).IsImageReady); // (not read again)
+            Assert.True(panel.SlideAt(1).CalculateImage());
+            panel.ShowMade(4); // (a slide the panel does not have)
+        });
+    }
+
     [Fact]
     public void SlideClicksRedrawSelectionFromTheLoadedPicturesUntilTheDeckIsReloaded()
     {

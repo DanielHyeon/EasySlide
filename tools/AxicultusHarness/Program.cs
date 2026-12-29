@@ -107,6 +107,7 @@ internal static partial class Program
     private static readonly Dictionary<object, long> FirstSeen = new();
     private static int _holdMs = 1300;
     private static string _dialogPolicy = "cancel";
+    private static int _dialogs; // message boxes seen so far
     private const string IsolatedMarker = ".axicultus-isolated";
     private static string _work = "";
     private static int _panelWidth; // a118: the item settings panel's saved width the run starts with (0: the default)
@@ -187,6 +188,25 @@ internal static partial class Program
         ["a118"] = A118Phase,
         ["a123"] = A123Phase,
         ["a126"] = A126Phase,
+        ["a120set"] = A120Set,
+        ["a120kept"] = A120Kept, // (the next run, with -KeepState)
+        ["a121"] = A121Phase,
+        ["a124"] = A124Phase,
+        ["a124ppt"] = A124PowerPointPhase,
+        ["a124clip"] = A124ClipPhase,
+        ["a127"] = A127Phase,
+        ["a128"] = A128Phase,
+        ["a128f"] = A128FailPhase,
+        ["a128p"] = A128PausePhase,
+        ["a128j"] = A128SetAsidePhase,
+        ["a128ppt"] = A128PowerPointPhase,
+        ["a129"] = A129Phase,
+        ["a130"] = A130Phase,
+        ["a133"] = A133Phase,
+        ["a133close"] = A133ClosePhase, // (last: the app is closed during a show)
+        ["a133kill"] = A133KillPhase, // (alone: it ends this process)
+        ["a133after"] = A133AfterPhase, // (alone: the next run, with -KeepState)
+        ["a134"] = A134Phase, // (alone: it measures the first show of the process)
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
@@ -283,6 +303,7 @@ internal static partial class Program
             {
                 _ctx = "shutdown";
                 try { (sp as IDisposable)?.Dispose(); } catch (Exception ex) { Log("DISPOSE", ex.ToString()); }
+                if (phases.Contains("a133close")) AfterA133Close();
                 Log("DONE", string.Join("; ", Seen.Where(p => p.Value > 1).Select(p => $"{p.Value}x {Trim(p.Key, 110)}")));
                 app.Shutdown();
             }
@@ -359,6 +380,7 @@ internal static partial class Program
         _app.MainWindow = _main;
         _main.SlidesAheadTimer.Stop(); // a093: never with the copy's own list, whose rows name real decks (only the slidesahead phase starts it)
         _main.Show();
+        _ = _app.Dispatcher.InvokeAsync(() => Log("STARTUP", $"NOTE the window is idle for the first time {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms after the process start"), DispatcherPriority.ApplicationIdle);
         Keep.Add(_main);
         _vm = (MainViewModel)_main.DataContext;
         App.FollowLicence(_sp.GetRequiredService<Axicultus.Licensing.LicenceSession>(), _vm, _app.Dispatcher);
@@ -371,6 +393,7 @@ internal static partial class Program
         var probe = new TextBlock { DataContext = new object() };
         probe.SetBinding(TextBlock.TextProperty, "HarnessProbeMissingProperty");
 
+        if (phases.Contains("a134")) await A134Early();
         await Idle(6000);
         Summary("after-startup");
         // The caption tab strip is there from the app's start (no menu), over the output column, the live tab shown.
@@ -437,6 +460,7 @@ internal static partial class Program
             if (!FirstSeen.TryGetValue(h, out var seen))
             {
                 FirstSeen[h] = now;
+                lock (Gate) _dialogs++;
                 var parts = new List<string>();
                 EnumChildWindows(h, (c, _) =>
                 {
@@ -452,7 +476,7 @@ internal static partial class Program
             }
             if (now - seen < 700) return true;
             FirstSeen.Remove(h);
-            int[] order = _dialogPolicy == "yes" ? [6, 1, 7, 2] : [2, 7, 1, 6];
+            int[] order = _dialogPolicy switch { "yes" => [6, 1, 7, 2], "no" => [7, 2, 1, 6], _ => [2, 7, 1, 6] };
             foreach (var id in order)
             {
                 if (GetDlgItem(h, id) != IntPtr.Zero)

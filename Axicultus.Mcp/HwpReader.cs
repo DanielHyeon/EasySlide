@@ -296,6 +296,7 @@ public static partial class HwpReader
     {
         byte[] bytes;
         using (var stream = entry.Open()) bytes = DataRoot.ReadCapped(stream, entry.FullName);
+        DataRoot.RefuseDeep(bytes, $"The HWPX part {entry.FullName}"); // (the walker below calls itself for each level)
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
         try

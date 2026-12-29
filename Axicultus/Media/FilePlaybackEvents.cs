@@ -51,6 +51,7 @@ internal sealed class FilePlaybackEvents : IDisposable
         if (!OwnsPlayback) return;
         _clock.Start();
         Tick(sender, e);
+        _backend.FileOpened(paused: _playback.Current.State == MediaPlaybackState.Paused);
     }
 
     private void Ended(object sender, RoutedEventArgs e)

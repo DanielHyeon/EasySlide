@@ -18,14 +18,15 @@ public partial class MainViewModelTests
     private sealed class SoundRecorder : IMediaPlaybackBackend
     {
         public bool Sounding;
+        public bool Holds; // a clip it holds is seen where it is drawn, stopped too
         public int Loads;
-        public void Load(MediaPlaybackSnapshot snapshot) { Sounding = false; Loads++; }
+        public void Load(MediaPlaybackSnapshot snapshot) { Sounding = false; Holds = true; Loads++; }
         public void Play() => Sounding = true;
         public void Pause() => Sounding = false;
         public void Stop() => Sounding = false;
         public void Seek(TimeSpan position) { }
         public void ApplySettings(MediaPlaybackSnapshot snapshot) { }
-        public void Unload() => Sounding = false;
+        public void Unload() => Sounding = Holds = false;
     }
 
     private sealed record SoundRig(MainViewModel Vm, MediaPlaybackService Playback, SoundRecorder Window, SoundRecorder Player,

@@ -20,6 +20,10 @@ internal sealed class PowerPointClient : IDisposable
     private readonly BlockingCollection<Action> queue = new();
     private readonly List<object> opened = [];
     private dynamic? app;
+    private bool shown;
+
+    /// <summary>Whether Dispose had to end the process: it is not ended while an app runs.</summary>
+    public bool Killed { get; private set; }
 
     public int Pid { get; }
 
@@ -47,20 +51,23 @@ internal sealed class PowerPointClient : IDisposable
     }
 
     // Not while an app runs: the PowerPoint may have become the app's (it attaches to a running one).
-    private static void EndProcess(int pid)
+    private static bool EndProcess(int pid)
     {
-        if (PowerPointHost.AppRunning()) return;
+        bool killed = false;
+        if (PowerPointHost.AppRunning()) return killed;
         try
         {
             using var process = Process.GetProcessById(pid);
             if (!process.WaitForExit(TimeSpan.FromSeconds(10)) && process.ProcessName.Equals("POWERPNT", StringComparison.OrdinalIgnoreCase))
             {
                 process.Kill();
+                killed = true;
                 process.WaitForExit(TimeSpan.FromSeconds(10));
             }
         }
         catch (ArgumentException) { } // gone already
         WaitUnlisted(pid);
+        return killed;
     }
 
     /// <summary>A PowerPoint that has exited stays in the process list for a moment (PowerPointHost waits for that after its
@@ -96,6 +103,14 @@ internal sealed class PowerPointClient : IDisposable
         return 0;
     });
 
+    /// <summary>Shows PowerPoint's frame, as a person starting it would.</summary>
+    public void Show() => Do(a =>
+    {
+        a.Visible = -1;
+        shown = true;
+        return 0;
+    });
+
     /// <summary>Runs the slide show of the last deck opened, in a small window.</summary>
     public void StartShow() => Do(_ =>
     {
@@ -123,6 +138,18 @@ internal sealed class PowerPointClient : IDisposable
                     try { Marshal.FinalReleaseComObject(presentation); } catch (ArgumentException) { }
                 }
                 opened.Clear();
+                // A PowerPoint that was shown stays when its last client lets go, and EndProcess leaves it while an app runs.
+                // Quit does not end one an app holds; one with a presentation open is not touched.
+                if (shown)
+                {
+                    try
+                    {
+                        dynamic presentations = app!.Presentations;
+                        if ((int)presentations.Count == 0) app.Quit();
+                        Marshal.FinalReleaseComObject(presentations);
+                    }
+                    catch (COMException) { }
+                }
                 if (app is not null) try { Marshal.FinalReleaseComObject(app); } catch (ArgumentException) { }
                 app = null;
                 GC.Collect();
@@ -132,7 +159,7 @@ internal sealed class PowerPointClient : IDisposable
         }
         catch (Exception ex) when (ex is TimeoutException or COMException or InvalidComObjectException) { }
         queue.CompleteAdding();
-        EndProcess(Pid);
+        Killed = EndProcess(Pid);
     }
 
     [DllImport("user32.dll")]
@@ -328,7 +355,7 @@ public class PowerPointHostTests
             host.Run((app, session) =>
             {
                 client = new PowerPointClient();
-                client.Do(a => { a.Visible = -1; return 0; });
+                client.Show();
                 return CountSlides0(app, session, deck);
             });
             Assert.True(host.WaitIdle(TimeSpan.FromSeconds(60)));
@@ -341,6 +368,46 @@ public class PowerPointHostTests
             client?.Dispose();
         }
         NothingLeft(host);
+    }
+
+    // A deck that does not open: the frame PowerPoint showed for it is the server's, not a person's.
+    [PowerPointFact]
+    public void ADeckThatDoesNotOpenInAWindowLeavesNoPowerPoint()
+    {
+        using var folder = new TempFolder();
+        string deck = Deck(folder, "damaged.pptx");
+        int altered = 0;
+        using (var zip = System.IO.Compression.ZipFile.Open(deck, System.IO.Compression.ZipArchiveMode.Update))
+            foreach (var slide in zip.Entries.Where(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal)).ToList())
+            {
+                string xml;
+                using (var reader = new StreamReader(slide.Open())) xml = reader.ReadToEnd();
+                if (!xml.Contains("r:embed=\"")) continue;
+                altered++;
+                using var writer = new StreamWriter(slide.Open());
+                writer.BaseStream.SetLength(0);
+                writer.Write(xml.Replace("r:embed=\"", "r:embed=\"a b\" cstate=\"")); // (shows the frame, then fails; other damage fails before it)
+            }
+        Assert.NotEqual(0, altered);
+        var host = new PowerPointHost(() => false, appRunning: () => false);
+        Assert.Throws<PowerPointFailedException>(() => host.Run((app, session) =>
+        {
+            PowerPointHost.Open(app, session, deck, readOnly: false, withWindow: true);
+            return 0;
+        }));
+        NothingLeft(host);
+        Assert.Contains("; quit", host.LastEnd);
+    }
+
+    // An app that runs at the end of a test keeps the clean-up from the kill: a shown PowerPoint must end without it.
+    [PowerPointFact]
+    public void AShownPowerPointOfATestEndsWithoutAKill()
+    {
+        var client = new PowerPointClient();
+        try { client.Show(); }
+        finally { client.Dispose(); }
+        Assert.False(client.Killed);
+        Assert.False(client.Running);
     }
 
     // Item 3: the kill after a Quit looks again; an app started after the Quit keeps the PowerPoint (another program holds

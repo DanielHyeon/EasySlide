@@ -85,12 +85,16 @@ public class LibraryViewModelTests
         repository.Folders.AddRange([recycle, hymnal]);
         repository.SongsByFolder[2] = [Song(20, "Operational Folder Song", folderNo: 2)];
         var sut = new LibraryViewModel(fixture.Settings, repository);
+        var sources = new List<SettingsChangeSource>();
+        fixture.Settings.SettingsChanged += (_, args) => sources.Add(args.Source);
 
         await sut.LoadAsync();
 
         sut.SelectedFolder.Should().Be(hymnal);
         sut.Songs.Select(song => song.Title).Should().Equal("Operational Folder Song");
         fixture.Settings.Get(AxicultusSettingKeys.SelectedSongFolderNo).Should().Be(2);
+        sut.SelectedFolder = recycle;
+        sources.Should().Equal(SettingsChangeSource.App, SettingsChangeSource.User); // (the library's own choice, the operator's)
     }
 
     [Fact]

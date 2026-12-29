@@ -6,7 +6,8 @@ param(
     [string]$Policy = 'cancel',
     [switch]$KeepState,
     [int]$PanelWidth = 0, # a118: the item settings panel's saved width at the start (a086, a086b again with 700)
-    [string]$Root = "$env:LOCALAPPDATA\AxicultusHarness")
+    [string]$Root = "$env:LOCALAPPDATA\AxicultusHarness",
+    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug') # (Release: the a134 timings)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RunExit.ps1"
 $defaultWidthOnly = @($Phases -split '[,\s]+' | Where-Object { $_ -in 'gallery', 'liveview', 'a079set', 'a079kept' })
@@ -19,7 +20,7 @@ if ($running) { "GUARD: app instance already running ($($running.ProcessName -jo
 if (-not (Test-Path "$Root\iso.pristine\profile\.axicultus-isolated")) { "GUARD: no isolated copy at $Root; run New-IsolatedCopy.ps1 first"; exit 12 }
 
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-dotnet build "$PSScriptRoot\Harness.csproj" -nologo -v quiet | Select-String -Pattern ' error ' | Select-Object -Unique -First 10
+dotnet build "$PSScriptRoot\Harness.csproj" -c $Configuration -nologo -v quiet | Select-String -Pattern ' error ' | Select-Object -Unique -First 10
 if ($LASTEXITCODE -ne 0) { 'BUILD FAILED; not launching'; exit 13 }
 
 function Get-TreeHash($root) {
@@ -48,7 +49,7 @@ $pptBefore = $pptBeforeIds.Count
 if (-not $KeepState) { robocopy "$Root\iso.pristine" "$Root\iso" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null }
 $log = "$Root\logs\$Name.log"
 New-Item -ItemType Directory -Force "$Root\logs" | Out-Null
-$exe = "$PSScriptRoot\bin\Debug\net11.0-windows7.0\Axicultus.Tests.exe"
+$exe = "$PSScriptRoot\bin\$Configuration\net11.0-windows7.0\Axicultus.Tests.exe"
 $p = Start-Process -FilePath $exe -ArgumentList "`"$Root\iso\profile`"", "`"$Root\iso\work`"", "`"$log`"", $Phases, $Policy, "`"$Root\iso\licence`"", $PanelWidth -PassThru
 if (-not $p.WaitForExit(900000)) { "TIMEOUT: killing harness"; $p.Kill() }
 "exit=$($p.ExitCode) log=$log"
@@ -72,6 +73,8 @@ $pptAfter = @(Get-Process POWERPNT -ErrorAction SilentlyContinue).Count
 "POWERPNT before=$pptBefore after=$pptAfter"
 $fails = if (Test-Path $log) { @(Select-String -LiteralPath $log -CaseSensitive -Pattern $FailLine) } else { @('no log') }
 $exit = Get-RunExit -DataChanged $dataChanged -DriverExit $p.ExitCode -OwnPowerPoint ($pptOwn.Count -gt 0) -Fails $fails.Count
-"result: exit $exit ($($fails.Count) FAIL line(s), real data changed: $dataChanged, driver exit $($p.ExitCode))"
+$notRun = if (Test-Path $log) { @(Select-String -LiteralPath $log -CaseSensitive -Pattern '> NOTE step not run') } else { @() }
+$notRun | ForEach-Object { $_.Line }
+"result: exit $exit ($($fails.Count) FAIL line(s), $($notRun.Count) step(s) not run, real data changed: $dataChanged, driver exit $($p.ExitCode))"
 if ($exit -ne 0) { exit $exit }
 $global:LASTEXITCODE = 0

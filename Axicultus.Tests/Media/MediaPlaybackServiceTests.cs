@@ -56,6 +56,64 @@ public class MediaPlaybackServiceTests
     }
 
     [Fact]
+    public void AStoppedLiveClip_IsLoadedForTheOutputMonitorsPlayer_AndNotAgainForItsOwn()
+    {
+        var backend = new FakeMediaPlaybackBackend();
+        var playback = new MediaPlaybackService(backend);
+        playback.Load(DefaultRequest());
+        playback.MarkSent("row");
+        playback.Play();
+        playback.Stop();
+        backend.Commands.Clear();
+
+        playback.Load(DefaultRequest());
+        playback.Load(DefaultRequest()); // (it is still a stopped clip: the second time is as the first)
+        Assert.DoesNotContain(backend.Commands, command => command.StartsWith("Load"));
+        Assert.Equal(MediaPlaybackState.Stopped, playback.Current.State);
+
+        playback.Play();
+        playback.Stop();
+        playback.Load(DefaultRequest() with { PlayerDisplay = Axicultus.Wpf.Shell.OutputDisplay.PrimaryFallback });
+        Assert.Contains(backend.Commands, command => command.StartsWith("Load"));
+    }
+
+    // The output window hides what is set aside: a sound has nothing to hide, and a paused camera stays as it was.
+    [Theory]
+    [InlineData("Video", MediaSourceKind.File, true)]
+    [InlineData("Audio", MediaSourceKind.File, false)]
+    [InlineData("Live Camera", MediaSourceKind.CaptureDevice, false)]
+    public void OnlyAVideoFile_IsSetAside(string type, MediaSourceKind kind, bool aside)
+    {
+        var playback = new MediaPlaybackService(new FakeMediaPlaybackBackend());
+        playback.Load(DefaultRequest() with { MediaType = type, SourceKind = kind });
+        playback.MarkSent("row");
+        Assert.Equal(aside, playback.Current.IsSetAside("another row"));
+        Assert.False(playback.Current.IsSetAside("row"));
+    }
+
+    [Theory]
+    [InlineData("Video", true, true)]
+    [InlineData("Video", false, false)]
+    [InlineData("Audio", true, false)]
+    public void APausedFileLoadedAgain_KeepsItsPlace_OnlyAsASentVideo(string type, bool sent, bool kept)
+    {
+        var backend = new FakeMediaPlaybackBackend();
+        var playback = new MediaPlaybackService(backend);
+        playback.Load(DefaultRequest() with { MediaType = type });
+        if (sent) playback.MarkSent("row");
+        playback.Play();
+        playback.Pause();
+        playback.Seek(TimeSpan.FromSeconds(7));
+        backend.Commands.Clear();
+
+        playback.Load(DefaultRequest() with { MediaType = type });
+
+        Assert.Equal(!kept, backend.Commands.Exists(command => command.StartsWith("Load")));
+        Assert.Equal(kept ? MediaPlaybackState.Paused : MediaPlaybackState.Ready, playback.Current.State);
+        Assert.Equal(TimeSpan.FromSeconds(kept ? 7 : 0), playback.Current.Position);
+    }
+
+    [Fact]
     public void StandaloneFile_EndOfNonRepeatingClipReleasesTheAudiencePlayer()
     {
         using var playback = new MediaPlaybackService(new FakeMediaPlaybackBackend());

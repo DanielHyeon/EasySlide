@@ -410,6 +410,7 @@ public partial class FrmMain : Form
     // Message part of the notice shown now (count, prefix and suffix are added when it is laid out).
     private string errorNoticeMessage = "";
 
+    private static Action<string> noticeGiven = null; // (set by the tests)
     private const string ErrorNoticeLogName = "Axicultus_Debug.log"; // not UI text
     // While a notice is shown, the output monitor pane keeps at least this width (logical pixels),
     // and the summary and preview panes give up width down to PaneMinWidth before the notice is cut.
@@ -458,6 +459,7 @@ public partial class FrmMain : Form
     /// </summary>
     internal static void ReportErrorNotice(string message)
     {
+        noticeGiven?.Invoke(message);
         try
         {
             FrmMain form = frmMain;

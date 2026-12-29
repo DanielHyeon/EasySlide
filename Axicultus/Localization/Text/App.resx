@@ -11,4 +11,5 @@
   <data name="ProfileMigrationTitle" xml:space="preserve"><value>Axicultus — settings migration</value></data>
   <data name="GlobalHotkeysFailed" xml:space="preserve"><value>The global shortcuts could not be started.&#10;&#10;The in-app shortcuts still work.</value></data>
   <data name="GlobalHotkeysTitle" xml:space="preserve"><value>Axicultus — global shortcuts</value></data>
+  <data name="SettingsTitle" xml:space="preserve"><value>Axicultus — settings</value></data>
 </root>

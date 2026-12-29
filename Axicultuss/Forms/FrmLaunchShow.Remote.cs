@@ -24,13 +24,16 @@ namespace Axicultus;
 		public void Remote_DefaultBackgroundChanged()
 		{
 			Gf.SetDefaultBackScreen(ref LiveScreen);
-			Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
-			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			Remote_BackgroundChanged();
 		}
 
 		public void Remote_BackgroundChanged()
 		{
-			Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
+			// Over a deck's slide show this window stays transparent; ShowSlide paints the background when no show runs (a137).
+			if (Gf.LiveItem.Type != "P")
+			{
+				Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
+			}
 			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
@@ -52,7 +55,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				LoadWorshipListItemToLive(Gf.OutputScreen.Dual ? Gf.OutputItem.CurItemNo : Gf.LiveItem.CurItemNo, Gf.OutputItem.CurSlide, Gf.Show.LastItemTransition, ReLoadIfCaptureDevice);
+				LoadItemToLive(Gf.OutputScreen.Dual ? Gf.OutputItem : Gf.LiveItem, Gf.OutputItem.CurSlide, Gf.Show.LastItemTransition, ReLoadIfCaptureDevice);
 			}
 			Gf.Show.SongChangeShown = true;
 		}
@@ -74,7 +77,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				LoadWorshipListItemToLive(Gf.OutputItem.CurItemNo, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored);
+				LoadItemToLive(Gf.OutputItem, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored, ReLoadIfCaptureDevice: false);
 			}
 		}
 

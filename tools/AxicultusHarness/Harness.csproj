@@ -18,6 +18,8 @@
     <Compile Include="..\HarnessShared\EditOpenRun.cs" Link="EditOpenRun.cs" />
     <Compile Include="..\HarnessShared\MediaStartMeter.cs" Link="MediaStartMeter.cs" />
     <None Include="..\HarnessShared\Media\*" Link="Media\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\HarnessShared\RealDrag.cs" Link="RealDrag.cs" />
+    <None Include="Media\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Axicultus\Axicultus.csproj" />

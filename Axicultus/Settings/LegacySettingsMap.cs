@@ -104,6 +104,8 @@ public static class LegacySettingsMap
         Automated("JumpToB", AxicultusSettingKeys.JumpToB.Id, SettingsSectionKind.General, LegacySettingValueKind.Integer, "options", "Folder number for toolbar shortcut B."),
         Automated("JumpToC", AxicultusSettingKeys.JumpToC.Id, SettingsSectionKind.General, LegacySettingValueKind.Integer, "options", "Folder number for toolbar shortcut C."),
         Automated("MainBrowserSplitPercent", AxicultusSettingKeys.MainBrowserSplitPercent.Id, SettingsSectionKind.General, LegacySettingValueKind.Integer, "WPF compatibility", "Left browser/worship-queue vertical split ratio (top browser percent, 0=never saved) — FrmMain splitter state (registry)."),
+        Automated("MainSourceColumnPercent", AxicultusSettingKeys.MainSourceColumnPercent.Id, SettingsSectionKind.General, LegacySettingValueKind.Integer, "WPF compatibility", "Source column width, percent of what the item settings panel leaves (0=never saved) — FrmMain FolderWidthRatio (registry)."),
+        Automated("MainLiveListPercent", AxicultusSettingKeys.MainLiveListPercent.Id, SettingsSectionKind.General, LegacySettingValueKind.Integer, "WPF compatibility", "Live list height over the live picture, percent (0=never saved) — FrmMain outputLyricsHeightRatio (registry)."),
 
         Automated("Theme", AxicultusSettingKeys.Theme.Id, SettingsSectionKind.Appearance, LegacySettingValueKind.Enum, "WPF compatibility", "No WinForms equivalent; retained for WPF settings import."),
         Automated("InterfaceSize", AxicultusSettingKeys.InterfaceSize.Id, SettingsSectionKind.Appearance, LegacySettingValueKind.Enum, "WPF compatibility", "No WinForms equivalent; retained for WPF settings import."),
