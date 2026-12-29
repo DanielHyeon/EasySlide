@@ -200,85 +200,75 @@ public class MediaPageTests(ITestOutputHelper output)
         finally { File.Delete(file); }
     }
 
-    [Fact]
-    public void OnlyTheFileAskedForLastIsAnsweredAndOneIsReadAtATime() => MonitorPresentationTests.RunOnSta(() =>
+    // The answers of a reader come back to this thread, as in the app: DoEvents alone takes WinForms' context away again, and
+    // they came on another thread.
+    internal static void KeepContext()
     {
-        using var context = new Control(); // (its synchronization context: the answers come back to this thread)
-        using var gate = new SemaphoreSlim(0);
+        WindowsFormsSynchronizationContext.AutoInstall = false;
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+    }
+
+    // Stepping through the list opens nothing; a share that does not answer keeps no other file's length away, and no more
+    // than four are read at once.
+    [Fact]
+    public void AFilesLengthIsReadOnceItStaysTheOneAskedForAndWaitsForNoOther() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        KeepContext();
+        using var gate = new ManualResetEventSlim();
         var read = new List<string>();
         int answers = 0, readers = 0, most = 0, ui = Environment.CurrentManagedThreadId;
-        bool offUi = true;
+        bool offUi = true, answeredOnUi = true;
         var lengths = new MediaLengthReader(file =>
         {
             offUi &= Environment.CurrentManagedThreadId != ui;
-            most = Math.Max(most, Interlocked.Increment(ref readers));
-            lock (read) read.Add(file);
-            gate.Wait(5000);
-            Interlocked.Decrement(ref readers);
+            lock (read) { read.Add(file); most = Math.Max(most, ++readers); }
+            if (file.StartsWith("dead")) gate.Wait(20000);
+            lock (read) readers--;
             return new(file.Length, "");
-        }, () => answers++);
-        bool Reads(int files) => Until(() => { lock (read) return read.Count == files; });
-
-        lengths.Ask("a");
-        Assert.True(Reads(1), "it is read");
-        foreach (string file in new[] { "bb", "ccc", "dddd" }) lengths.Ask(file);
-        gate.Release(); // (a's answer comes late)
-        Assert.True(Reads(2));
-        Assert.Null(lengths.Length);
-        gate.Release();
-        Assert.True(Until(() => answers == 1));
-        Assert.Equal(4, lengths.Length?.Seconds);
-        Assert.Equal(["a", "dddd"], read);
-        lengths.Ask("dddd"); // (known)
-        Assert.Equal(4, lengths.Length?.Seconds);
-
-        // The page is hidden while a file is read: its answer is dropped, and the next one asked for is read.
-        lengths.Ask("eeeee");
-        Assert.True(Reads(3));
-        lengths.Ask(null);
-        gate.Release();
-        Assert.True(Until(() => answers == 2));
-        Assert.Null(lengths.Length);
-        lengths.Ask("ff");
-        gate.Release();
-        Assert.True(Until(() => lengths.Length?.Seconds == 2));
-        Assert.Equal((1, true, 4), (most, offUi, read.Count));
-    });
-
-    // A share that does not answer holds one read: after a while another file is read beside it, and never more than two.
-    [Fact]
-    public void ASlowFileDoesNotKeepTheNextOnesLengthAway() => MonitorPresentationTests.RunOnSta(() =>
-    {
-        using var context = new Control();
-        using var gate = new ManualResetEventSlim();
-        int readers = 0, answers = 0;
-        var lengths = new MediaLengthReader(file =>
-        {
-            Interlocked.Increment(ref readers);
-            if (file.StartsWith(@"\\")) gate.Wait(10000);
-            return new(file.Length, "");
-        }, () => answers++, slow: 300);
+        }, () => { answers++; answeredOnUi &= Environment.CurrentManagedThreadId == ui; }, settle: 100);
         void Wait(int ms) { for (var end = DateTime.Now.AddMilliseconds(ms); DateTime.Now < end; Thread.Sleep(5)) Application.DoEvents(); }
+        string[] Read() { lock (read) return [.. read]; }
 
-        lengths.Ask(@"\\one");
-        Wait(100);
+        foreach (string file in new[] { "a", "bb", "a", "ccc" })
+        {
+            lengths.Ask(file);
+            Wait(10);
+        }
+        Assert.Empty(Read());
+        Assert.True(Until(() => lengths.Length?.Seconds == 3));
+        lengths.Ask("ccc"); // (known)
+        Wait(150);
+        Assert.Equal(["ccc"], Read());
+
+        foreach (string file in new[] { "dead 1", "dead 2", "dead 3" })
+        {
+            lengths.Ask(file);
+            Assert.True(Until(() => Read()[^1] == file));
+        }
         lengths.Ask("local");
-        Wait(100);
-        Assert.Equal((1, null), (readers, lengths.Length)); // (one at a time)
-        Assert.True(Until(() => { lengths.Ask("local"); return lengths.Length?.Seconds == 5; })); // (as the page's tick asks)
-        lengths.Ask(@"\\one");
-        Wait(400);
-        lengths.Ask(@"\\one");
-        Assert.Equal(2, readers); // (it is being read already)
-        lengths.Ask(@"\\three");
-        lengths.Ask("fourth");
-        Wait(400);
-        lengths.Ask("fourth");
-        Wait(50);
-        Assert.Equal((3, null), (readers, lengths.Length)); // (two dead ones: no third)
+        Assert.True(Until(() => lengths.Length?.Seconds == 5)); // (beside the three)
+        lengths.Ask("dead 1");
+        Wait(200);
+        Assert.Single(Read(), file => file == "dead 1"); // (it is being read already)
+        lengths.Ask("dead 4");
+        Assert.True(Until(() => Read()[^1] == "dead 4"));
+        lengths.Ask("seventh");
+        Wait(200);
+        Assert.Equal(("dead 4", null, 2), (Read()[^1], lengths.Length, answers)); // (four are read: it waits)
         gate.Set();
-        Assert.True(Until(() => lengths.Length?.Seconds == 6));
-        Assert.Equal((4, 2), (readers, answers));
+        Assert.True(Until(() => lengths.Length?.Seconds == 7)); // (none of the late answers is taken for it)
+        Assert.Equal((3, 4, true, true), (answers, most, offUi, answeredOnUi));
+
+        // The page is hidden before the read or while it runs: no answer is kept.
+        gate.Reset();
+        lengths.Ask("x");
+        lengths.Ask(null);
+        lengths.Ask("dead 5");
+        Assert.True(Until(() => Read()[^1] == "dead 5"));
+        lengths.Ask(null);
+        gate.Set();
+        Wait(150);
+        Assert.Equal((3, null, false), (answers, lengths.Length, Read().Contains("x")));
     });
 
     // The bar of a row that is only chosen: its length is known, the place set is where its next play starts, and neither
@@ -286,6 +276,7 @@ public class MediaPageTests(ITestOutputHelper output)
     [Fact]
     public void AChosenRowHasItsLengthAndItsStartPlaceAndNoPlayerIsTouched() => MediaClipTests.WithPlayer((player, file) =>
     {
+        KeepContext();
         var form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain));
         GC.SuppressFinalize(form);
         var show = (FrmLaunchShow)RuntimeHelpers.GetUninitializedObject(typeof(FrmLaunchShow));

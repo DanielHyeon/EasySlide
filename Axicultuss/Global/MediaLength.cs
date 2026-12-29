@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Axicultus.Localization;
@@ -36,34 +35,43 @@ internal readonly record struct MediaLength(double Seconds, string Problem, bool
 }
 
 /// <summary>
-/// The length of the file asked for last, read off the UI thread, one file at a time: the files asked for while one is read are
-/// passed over but the last, and an answer for another file than the last is dropped. A read that takes longer than slow (in ms;
-/// a network share that does not answer) lets one more start beside it: two at most. Used on the UI thread only.
+/// The length of the file asked for last, read off the UI thread once it has stayed the last for a while (settle, in ms):
+/// stepping through a list opens nothing. Reads do not wait for each other (a network share may not answer for long), but no
+/// more than four run at once. An answer for another file than the last is dropped. Used on the UI thread only.
 /// </summary>
-internal sealed class MediaLengthReader(Func<string, MediaLength> read, Action answered, int slow = 2000)
+internal sealed class MediaLengthReader(Func<string, MediaLength> read, Action answered, int settle = 200)
 {
-    private readonly Dictionary<string, long> _reading = []; // the files being read, and since when
-    private string _file;
+    private readonly HashSet<string> _reading = [];
+    private string _file, _wanted; // asked for last; the same once it has stayed
+    private int _asked;
 
     /// <summary>The answer for the file asked for last; null while it is not known.</summary>
     internal MediaLength? Length { get; private set; }
 
-    /// <summary>Asks for a file's length, again and again until it is known (a slow read gives way then); null forgets the file.</summary>
+    /// <summary>Asks for a file's length; the same file again asks nothing, null forgets the file.</summary>
     internal async void Ask(string file)
     {
-        if (file != _file) (_file, Length) = (file, null);
-        if (file == null || Length != null || _reading.ContainsKey(file)) return;
-        long now = Environment.TickCount64;
-        if (_reading.Count == 2 || _reading.Values.Any(since => now - since < slow)) return; // (asked for again when it is done, or by the next Ask)
-        _reading[file] = now;
+        if (file == _file) return;
+        (_file, _wanted, Length) = (file, null, null);
+        int asked = ++_asked;
+        if (file == null) return;
+        await Task.Delay(settle);
+        if (asked != _asked) return;
+        _wanted = file;
+        ReadWanted();
+    }
+
+    private async void ReadWanted()
+    {
+        if (_wanted is not { } file || Length != null || _reading.Contains(file) || _reading.Count == 4) return; // (the end of a read comes back here)
+        _reading.Add(file);
         var length = await Task.Run(() => read(file));
         _reading.Remove(file);
-        if (file == _file) Length = length;
-        else if (_file != null)
+        if (file == _wanted)
         {
-            Ask(_file);
-            return;
+            Length = length;
+            answered();
         }
-        answered();
+        else ReadWanted();
     }
 }
