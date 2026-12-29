@@ -298,7 +298,13 @@ internal static partial class Program
             other.Play();
             var (left, centre, right) = (await At(-100), await At(0), await At(100));
             A140(OnlyLeft(left) && Even(centre) && OnlyRight(right), $"the DirectShow player: full left {Say(left)}; centre {Say(centre)}; full right {Say(right)}");
-            Log("A140", $"NOTE the DirectShow player at -20: {Say(await At(-20))}; at -50: {Say(await At(-50))}");
+            // One law for both players: the quieter side has (100 - |balance|) % of the level.
+            foreach (int to in new[] { -10, -20, -50, 50 })
+            {
+                var peaks = await At(to);
+                float part = Math.Min(peaks.Left, peaks.Right) / Math.Max(peaks.Left, peaks.Right);
+                A140(peaks.Left > peaks.Right == to < 0 && Math.Abs(part - (100 - Math.Abs(to)) / 100f) < 0.03, $"the DirectShow player at {to}: {Say(peaks)}, the quieter side {part:P0}");
+            }
         }
         _vm.SelectedItem = null;
         _vm.SelectedItem = _vm.Queue[0];
