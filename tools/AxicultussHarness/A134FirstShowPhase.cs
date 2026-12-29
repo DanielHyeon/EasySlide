@@ -5,7 +5,7 @@
 // quiet=1 no reading of the screen, times=<n> how many times the show is started, send=<ms> another row sent that long after the
 // command (sendrow=<n>, the last one without it), heart=1 how long the window's thread is away until every file is open, gone=1 the
 // run's PowerPoint is ended before the first command, settled=<ms>: send= counts from this long after the command's end (deck to deck,
-// [A134] NOTE FIRST: the picture on the screen). window=, first= (the slide show), wait= <ms>: limits, judged. More: a135, a137.
+// [A134] NOTE FIRST: the picture on the screen). window=, first= (the slide show), wait= <ms>: limits, judged. More: a126, a135, a137.
 // The list is the one open at the app's start, so no list of the copy (whose rows name real decks) is opened.
 // No OS input: the button's handler is called.
 using System;
@@ -59,6 +59,7 @@ internal static partial class Program
             if (n == 2 && A134Number("bad", 0) == 1) File.WriteAllBytes(copy, [.. Enumerable.Range(0, 60_000).Select(i => (byte)(i * 7 % 251))]);
             rows.Add(new ServiceListEntry("P1", copy, "", ""));
         }
+        if (A134Number("sound", 0) == 1) A126ShowRows(rows, folder);
         var format = ServiceListDocument.ReadJson(File.ReadAllText(Path.Combine(lists, "01.주일예배.json")));
         (format with { Items = rows }).Save(Path.Combine(lists, A134List + ".json"));
         if (A134Number("change", 0) == 1)
@@ -329,6 +330,7 @@ internal static partial class Program
                 A135MakeDeck(second, Path.Combine(folder, "a135 clip.mp4"));
                 A134($"the second deck has {new FileInfo(second).Length >> 20} MB");
             }
+            if (A134Number("sound", 0) == 1) { await A126Show(form); return; }
             if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
             if (A134Number("step", 0) == 1) { await A136Step(form); return; }
             if (A134Number("step", 0) == 2) { await A136Busy(form); return; }

@@ -171,6 +171,28 @@ internal static partial class Program
             await Stop();
         }
 
+        // A sound row double clicked while the player holds what the live row shows or sounds: it is handed to Windows' player, and the
+        // live row's clip keeps its state (and goes on, when it played).
+        async Task BesideLive(string what, LiveQueueItem row)
+        {
+            _vm.SelectedItem = row;
+            await Settle(600);
+            var launcher = typeof(MainViewModel).GetField("_worshipMediaLauncher", Hidden)!;
+            var usual = (Func<string, bool>)launcher.GetValue(_vm)!;
+            string handed = "";
+            launcher.SetValue(_vm, (Func<string, bool>)(file => { handed = Path.GetFileName(file); return true; }));
+            string Now() => $"{Path.GetFileName(_vm.Media.Source)} {_vm.Media.State}, live {_vm.Session.Current.CurrentItemId}";
+            string before = Now();
+            var at = Element()?.Position ?? default;
+            bool played = _vm.Media.State == MediaPlaybackState.Playing;
+            try { Do("WorshipListDoubleClickCommand"); await Settle(700); }
+            finally { launcher.SetValue(_vm, usual); }
+            var to = Element()?.Position ?? default;
+            bool seen = _app.Windows.OfType<OutputWindow>().FirstOrDefault() is { } output && ((System.Windows.FrameworkElement)((System.Windows.FrameworkElement)output.FindName("Scene")).FindName("MediaHost")).IsVisible;
+            bool pass = handed == Path.GetFileName(row.ContentPath) && Now() == before && (played ? to > at : to == at);
+            Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}, {row.Title} double clicked: handed over '{handed}', before [{before}, {at.TotalSeconds:0.0} s], after [{Now()}, {to.TotalSeconds:0.0} s], the clip's picture shown {seen}");
+        }
+
         // Files given from outside, each read from the disk at its first start. Twice, so that the second round tells the app's own first
         // play from the file's.
         async Task Church()
@@ -329,18 +351,23 @@ internal static partial class Program
             // Live.
             await Exec("GoLiveCommand", null, 1500);
             Log("A126", $"live: {_vm.IsShowRunning}, media {_vm.Media.State}, '{_vm.StatusText}'");
+            await BesideLive("live video on its first picture", toneRow);
             await Start("video, live, output play", true, () => Do("PlayOutputMediaCommand"));
             await Pause();
             await Start("video, live, play after a pause (Space)", true, () => _vm.Media.PlayPauseCommand.Execute(null));
             await Pause();
             await Start("video, live, restart item", true, () => Do("RestartCurrentItemCommand"));
             await Stop();
+            await BesideLive("live video stopped", toneRow);
             _vm.SelectedItem = toneRow;
             await Settle(600);
             await Exec("GoLiveCommand", null, 1500);
             await Start("mp3, live, output play", false, () => Do("PlayOutputMediaCommand"));
             await Pause();
             await Start("mp3, live, restart item", false, () => Do("RestartCurrentItemCommand"));
+            await BesideLive("live mp3 row playing", secondRow);
+            _vm.Media.RestartCommand.Execute(null); // (the tone is short: not at its end during the look)
+            await BesideLive("live mp3 row playing, itself", toneRow);
             await Stop();
             await Start("mp3, live, preview play (Ctrl+M)", false, () => _vm.Media.PlayPauseCommand.Execute(null));
             await Stop();
@@ -349,6 +376,7 @@ internal static partial class Program
             await Settle(600);
             await Exec("GoLiveCommand", null, 1500);
             await Start("a song's own mp3, live, output play", false, () => Do("PlayOutputMediaCommand"));
+            await BesideLive("live song's own mp3 playing", secondRow);
             await Stop();
             settings.Set(AxicultusSettingKeys.DefaultMediaFormat, $"50=2>51={clip}>52=3>54=4>");
             _vm.SelectedItem = defaultRow;
