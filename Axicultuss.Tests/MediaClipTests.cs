@@ -169,7 +169,9 @@ public class MediaClipTests(ITestOutputHelper output)
     // The quieter side plays (100 - |balance|) % of the full level, linear, as in Axicultus; in DirectShow's 1/100 dB.
     [Theory]
     [InlineData(0, 0)]
-    [InlineData(-1, -8)]
+    [InlineData(-1, 0)] // (an old "no balance")
+    [InlineData(-2, -17)]
+    [InlineData(1, 8)]
     [InlineData(-10, -91)] // (90 %)
     [InlineData(20, 193)]
     [InlineData(-50, -602)] // (50 %)

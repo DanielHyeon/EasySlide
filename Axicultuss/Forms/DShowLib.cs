@@ -170,6 +170,10 @@ namespace Axicultus;
 			{
 				CloseClip();
 			}
+			finally
+			{
+				StartAt = 0; // (of this play only, also when it failed)
+			}
 		}
 
 		private void PlayMovieInWindow(string filename)
@@ -209,7 +213,6 @@ namespace Axicultus;
 					DsError.ThrowExceptionForHR(hr);
 				}
 				if (StartAt > 0) SetCurrentPosition(StartAt); // (before it runs: nothing of the file's start is seen or heard)
-				StartAt = 0;
 				hr = mediaControl.Run();
 				DsError.ThrowExceptionForHR(hr);
 				if (ResumeFromPreviousPosition)
@@ -550,8 +553,11 @@ namespace Axicultus;
 			}
 		}
 
+		/// <summary>A saved balance as it is played and shown: -1, an old "no balance", is the middle.</summary>
+		internal static int CentredBalance(int saved) => saved == -1 ? 0 : saved;
+
 		/// <summary>The quieter side's attenuation in 1/100 dB for a balance of -100 (left only) to 100: that side plays 100 - |balance| % of the full level.</summary>
-		internal static int BalanceAttenuation(int balance) => Math.Abs(balance) switch
+		internal static int BalanceAttenuation(int balance) => Math.Abs(CentredBalance(balance)) switch
 		{
 			> 100 => 0,
 			100 => 100 * balance, // (silent)

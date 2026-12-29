@@ -348,6 +348,8 @@ public partial class FrmMain
         _mediaPlayerRow = Gf.PreviewItem.CurItemNo;
     }
 
+    private static Action<string> tellMediaProblem = text => MessageBox.Show(text); // (another one in the tests)
+
     // format: a row's media options (the media page's, a140); none: as loud as the file, once. start: from there, in seconds.
     private void PlayMediaOnOutputMonitor(string mediaFilePath, SongFormat format = null, double start = 0)
     {
@@ -398,7 +400,7 @@ public partial class FrmMain
             if (result == 0)
             {
                 StopMediaPlayer(); // (first: the message must not open on the output, over a black window there)
-                MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
+                tellMediaProblem(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
             }
             else
             {

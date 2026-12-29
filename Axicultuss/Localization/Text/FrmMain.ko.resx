@@ -474,6 +474,11 @@
   <data name="MediaLoop" xml:space="preserve"><value>반복</value></data>
   <data name="MediaFolder" xml:space="preserve"><value>미디어 폴더</value></data>
   <data name="LiveCamera" xml:space="preserve"><value>라이브 카메라</value></data>
+  <data name="MediaPlayPauseName" xml:space="preserve"><value>재생/일시정지</value></data>
+  <data name="MediaStopName" xml:space="preserve"><value>정지</value></data>
+  <data name="MediaMuteName" xml:space="preserve"><value>음소거 토글</value></data>
+  <data name="MediaLoopName" xml:space="preserve"><value>반복 토글</value></data>
+  <data name="MediaBalanceName" xml:space="preserve"><value>균형</value></data>
   <data name="MediaPosition" xml:space="preserve"><value>재생 위치</value></data>
   <data name="MediaStripTip" xml:space="preserve"><value>미디어 재생/일시정지</value></data>
   <data name="MediaStateReady" xml:space="preserve"><value>준비됨</value></data>

@@ -70,24 +70,23 @@ public partial class FrmMain
         _mediaTime.Font = new Font(Font.FontFamily, Font.Size * 12 / 11);
         _mediaTime.TextAlign = ContentAlignment.MiddleCenter;
         _mediaBar = new MediaSlider { Name = "mediaBar" };
-        SetTip(_mediaBar, "MediaPosition");
+        _mediaBar.AccessibleName = UiText.Get(nameof(FrmMain), "MediaPosition");
         // The clip moves once, when the hand lets go, and only when it is still the clip the bar was of.
         _mediaBar.Released += seconds => OnPageClip("move the clip", clip => MoveClip(clip, seconds));
 
         _mediaButtons = new Panel { Name = "mediaButtons" };
         _mediaRewind = PageButton("mediaRewind", "rewind", "\u23EA", "MediaRewindTip", clip => MoveClip(clip, PlaceOf(clip).Position - MediaSeekSeconds));
-        _mediaPlay = PageButton("mediaPlay", "play_circle", "\u25B6", "MediaPlayPauseTip", PlayOrPause);
+        _mediaPlay = PageButton("mediaPlay", "play_circle", "\u25B6", "MediaPlayPauseTip", PlayOrPause, "MediaPlayPauseName");
         _mediaRestart = PageButton("mediaRestart", "arrow_counterclockwise", "\u21BA", "MediaRestartTip", clip => PlayFrom(clip, 0));
-        _mediaStop = PageButton("mediaStop", "stop", "\u25A0", "MediaStopTip", StopClip);
+        _mediaStop = PageButton("mediaStop", "stop", "\u25A0", "MediaStopTip", StopClip, "MediaStopName");
         _mediaForward = PageButton("mediaForward", "fast_forward", "\u23E9", "MediaForwardTip", clip => MoveClip(clip, PlaceOf(clip).Position + MediaSeekSeconds));
-        _mediaMute = PageToggle("mediaMute", "MediaMute", "MediaMuteTip", clip =>
+        _mediaMute = PageToggle("mediaMute", "MediaMute", "MediaMuteTip", "MediaMuteName", clip =>
         {
             if (clip.Live) LiveShow.ToggleLiveVideoMute();
             else if (clip.Player != null) clip.Player.ToggleStandaloneMute();
             else _mediaOptions.MediaMute = 1 - _mediaOptions.MediaMute;
         });
         _mediaVolume = new MediaSlider { Name = "mediaVolume", Maximum = 100 };
-        SetTip(_mediaVolume, "MediaVolume");
         _mediaVolume.Dragged += volume => OnPageClip("change the volume", clip =>
         {
             if (clip.Player != null) clip.Player.SetClipVolume((int)Math.Round(volume));
@@ -95,7 +94,6 @@ public partial class FrmMain
         });
         _mediaVolumeText = MediaLabel("mediaVolumeText");
         _mediaBalance = new MediaSlider { Name = "mediaBalance", Minimum = -100, Maximum = 100, Step = 10 };
-        SetTip(_mediaBalance, "MediaBalance");
         _mediaBalance.Dragged += balance => OnPageClip("change the balance", clip =>
         {
             if (clip.Player != null) clip.Player.SetClipBalance((int)Math.Round(balance));
@@ -107,11 +105,15 @@ public partial class FrmMain
         _balanceRight = MediaLabel("mediaBalanceRight", ellipsis: false);
         (_balanceLeft.Text, _balanceRight.Text) = (UiText.Get(nameof(FrmMain), "MediaBalanceLeft"), UiText.Get(nameof(FrmMain), "MediaBalanceRight"));
         foreach (var label in new[] { _volumeIcon, _balanceLeft, _balanceRight }) label.TextAlign = label.ImageAlign = ContentAlignment.MiddleCenter;
+        foreach (var (part, tip) in new (Control, string)[] { (_volumeIcon, "MediaVolume"), (_mediaVolume, "MediaVolume"), (_mediaVolumeText, "MediaVolume"),
+            (_balanceLeft, "MediaBalance"), (_mediaBalance, "MediaBalance"), (_balanceRight, "MediaBalance"), (_mediaBalanceText, "MediaBalance") })
+            toolTip1.SetToolTip(part, UiText.Get(nameof(FrmMain), tip));
+        (_mediaVolume.AccessibleName, _mediaBalance.AccessibleName) = (UiText.Get(nameof(FrmMain), "MediaVolume"), UiText.Get(nameof(FrmMain), "MediaBalanceName"));
         _mediaVolumeText.TextAlign = _mediaBalanceText.TextAlign = ContentAlignment.MiddleRight;
         void ShowVolumeIcon() => _volumeIcon.Image = ModernIcons.Get("speaker_2", ModernIconStyle.Regular, _volumeIcon.LogicalToDeviceUnits(16), SystemColors.ControlText);
         ShowVolumeIcon();
         _volumeIcon.DpiChangedAfterParent += (_, _) => ShowVolumeIcon();
-        _mediaRepeat = PageToggle("mediaRepeat", "MediaLoop", "MediaLoopTip", clip =>
+        _mediaRepeat = PageToggle("mediaRepeat", "MediaLoop", "MediaLoopTip", "MediaLoopName", clip =>
         {
             if (clip.Player != null) clip.Player.ToggleRepeat();
             else _mediaOptions.MediaRepeat = 1 - _mediaOptions.MediaRepeat;
@@ -157,15 +159,17 @@ public partial class FrmMain
         }
     }
 
-    private Button PageButton(string name, string icon, string fallback, string tip, Action<PageClip> act)
+    // accessible: its name for a screen reader when the tip tells keys too.
+    private Button PageButton(string name, string icon, string fallback, string tip, Action<PageClip> act, string accessible = null)
     {
         var button = IconButton(icon, fallback, UiText.Get(nameof(FrmMain), tip), (_, _) => OnPageClip(name, act));
         button.Name = name;
+        if (accessible != null) button.AccessibleName = UiText.Get(nameof(FrmMain), accessible);
         button.FlatAppearance.BorderSize = 1;
         return button;
     }
 
-    private RailToggle PageToggle(string name, string text, string tip, Action<PageClip> act)
+    private RailToggle PageToggle(string name, string text, string tip, string accessible, Action<PageClip> act)
     {
         var toggle = new RailToggle
         {
@@ -173,6 +177,7 @@ public partial class FrmMain
             TextImageRelation = TextImageRelation.ImageBeforeText, TextAlign = ContentAlignment.MiddleCenter,
         };
         SetTip(toggle, tip);
+        toggle.AccessibleName = UiText.Get(nameof(FrmMain), accessible);
         toggle.Click += (_, _) => OnPageClip(name, act);
         toggle.DpiChangedAfterParent += (_, _) => toggle.Tag = null; // (its icon again: ToggleIcon)
         toggle.SystemColorsChanged += (_, _) => toggle.Tag = null;
@@ -252,9 +257,7 @@ public partial class FrmMain
         if (!sound && !(clip.Player == null ? MaySendPreview() : Licence.Allows(LicenceAction.SendOrderItem))) return;
         if (clip.Player != null)
         {
-            bool rotates = clip.Live && Gf.Show.MediaDoRotate;
-            clip.Player.PlayFrom(start); // (it ends the rotation's following of a clip that is not loaded anew)
-            if (rotates) RotateFrom(start);
+            clip.Player.PlayFrom(start);
             return;
         }
         if (sound) PlaySoundFile(clip.File, _mediaOptions, start);
@@ -286,14 +289,10 @@ public partial class FrmMain
             return;
         }
         clip.Player.Seek(seconds);
-        if (clip.Live && Gf.Show.MediaDoRotate) RotateFrom(Math.Clamp(seconds, 0, clip.Player.ClipSeconds));
-    }
-
-    // An item that rotates with its clip ends with it, wherever the clip was moved to.
-    private static void RotateFrom(double seconds)
-    {
-        Gf.Show.MediaDoRotate = true;
-        Gf.Show.MediaMovedTo(seconds, DateTime.Now);
+        if (!clip.Live) return;
+        // An item that is as long as its clip ends with it, wherever the clip was moved to; slides that change by a gap keep their time.
+        if (Gf.Show.MediaRotates) Gf.Show.MediaMovedTo(Math.Clamp(seconds, 0, clip.Player.ClipSeconds), DateTime.Now);
+        else Gf.Show.MediaDoRotate = false;
     }
 
     // Whether a player has the clip's file open: after a stop it has not.
@@ -302,7 +301,11 @@ public partial class FrmMain
     // The clip's length and place in seconds. Of a file no player has open: read apart from them, and where its next play starts.
     private (int Length, double Position) PlaceOf(PageClip clip)
     {
-        if (IsOpen(clip)) return (clip.Player.ClipSeconds, clip.Player.ClipSeconds > 0 ? clip.Player.ClipPosition : 0);
+        if (IsOpen(clip))
+        {
+            if (_lengths?.Length is { Problem.Length: > 0 }) _lengths.Ask(null); // (read again after its stop: the file may be there now)
+            return (clip.Player.ClipSeconds, clip.Player.ClipSeconds > 0 ? clip.Player.ClipPosition : 0);
+        }
         if (clip.File == "" || DShowLib.IsCaptureSource(clip.File)) return (0, 0);
         _lengths ??= new MediaLengthReader(MediaLength.Read, RefreshMediaViews);
         _lengths.Ask(clip.File);
@@ -321,24 +324,25 @@ public partial class FrmMain
 
     private void RefreshMediaPage()
     {
-        bool shown = Gf.PreviewItem.Type == "M" && Gf.PreviewItem.ItemID != "" && IndradioButtonText.Checked;
-        if (!shown)
-        {
-            _mediaPage.Visible = false;
-            _mediaBar.CancelDrag();
-            if (Gf.PreviewItem.Type != "M") _mediaRow = null; // (the row chosen again has its own options again)
-            if (_lengths is { Length: null }) _lengths.Ask(null); // (nothing is read for a page that is not shown)
-            return;
-        }
-        // The row's options as they are now: another row, or options changed on it, bring theirs.
+        // The row's options as they are now: another row, or options changed on it, bring theirs. null: no media row.
         var format = Gf.PreviewItem.Format;
-        string row = $"{Gf.PreviewItem.ItemID}|{Gf.PreviewItem.CurItemNo}|{format.MediaVolume}|{format.MediaBalance}|{format.MediaMute}|{format.MediaRepeat}|{format.MediaWidescreen}";
+        string row = Gf.PreviewItem.Type != "M" || Gf.PreviewItem.ItemID == "" ? null
+            : $"{Gf.PreviewItem.ItemID}|{Gf.PreviewItem.CurItemNo}|{format.MediaVolume}|{format.MediaBalance}|{format.MediaMute}|{format.MediaRepeat}|{format.MediaWidescreen}";
         if (row != _mediaRow)
         {
             (_mediaRow, _mediaRowPlayed, _mediaStart) = (row, false, 0);
+            // (a stopped clip's too: its next play, by the strip or a key, would start there with nothing on the page to tell it)
+            foreach (var stopped in new[] { _mediaPlayerWindow, LiveShow?.MediaPlayer }) if (stopped != null) stopped.NextStart = 0;
             _mediaPage.AutoScrollPosition = Point.Empty;
             _lengths?.Ask(null); // (read again: the file may be another one now)
-            _mediaOptions = new SongFormat { MediaVolume = format.MediaVolume, MediaBalance = format.MediaBalance, MediaMute = format.MediaMute, MediaRepeat = format.MediaRepeat, MediaWidescreen = format.MediaWidescreen };
+            if (row != null) _mediaOptions = new SongFormat { MediaVolume = format.MediaVolume, MediaBalance = format.MediaBalance, MediaMute = format.MediaMute, MediaRepeat = format.MediaRepeat, MediaWidescreen = format.MediaWidescreen };
+        }
+        if (row == null || !IndradioButtonText.Checked)
+        {
+            _mediaPage.Visible = false;
+            _mediaBar.CancelDrag();
+            if (_lengths is { Length: null }) _lengths.Ask(null); // (nothing is read for a page that is not shown)
+            return;
         }
         var clip = ClipOfPage();
         var player = clip.Player;
@@ -348,6 +352,7 @@ public partial class FrmMain
             _mediaBar.CancelDrag();
             _mediaVolume.CancelDrag();
             _mediaBalance.CancelDrag();
+            _mediaPage.AutoScrollPosition = Point.Empty;
         }
         if (player != null && SameFile(clip.File, Gf.PreviewItem.ItemID) && clip.Row == Gf.PreviewItem.CurItemNo)
         {
@@ -357,8 +362,8 @@ public partial class FrmMain
             (_mediaOptions.MediaMute, _mediaOptions.MediaRepeat) = (player.ClipMuted ? 1 : 0, player.ClipRepeats ? 1 : 0);
         }
         StyleMediaViews();
-        bool sound = !clip.Waits;
         var (length, position) = PlaceOf(clip);
+        bool missing = player == null && _lengths?.Length is { Missing: true }, sound = !clip.Waits && !missing;
         string status = player != null ? ClipStatus(player)
             : _lengths?.Length is { Problem.Length: > 0 } failed ? UiText.Format(nameof(FrmMain), "MediaStateFailed", failed.Problem)
             : StateText(_mediaRowPlayed ? PlayState.Stopped : PlayState.Init);
@@ -371,6 +376,7 @@ public partial class FrmMain
         SetText(_mediaTime, $"{DShowLib.TimeText((int)position)} / {DShowLib.TimeText(length)}");
         (_mediaBar.Maximum, _mediaBar.Value, _mediaBar.Enabled) = (length, position, length > 0);
         _mediaRewind.Enabled = _mediaForward.Enabled = length > 0;
+        _mediaPlay.Enabled = _mediaRestart.Enabled = !missing;
         _mediaStop.Enabled = player is { PlayingOrPaused: true };
         ShowPlayIcon(_mediaPlay, player is { ClipState: PlayState.Running });
         (_mediaMute.Enabled, _mediaVolume.Enabled, _mediaBalance.Enabled, _mediaRepeat.Enabled) = (sound, sound, sound, sound);
@@ -381,7 +387,7 @@ public partial class FrmMain
         int volume = player?.ClipVolume ?? _mediaOptions.MediaVolume;
         _mediaVolume.Value = sound ? volume : 0;
         SetText(_mediaVolumeText, sound ? volume.ToString() : "");
-        int balance = player?.ClipBalance ?? _mediaOptions.MediaBalance;
+        int balance = DShowLib.CentredBalance(player?.ClipBalance ?? _mediaOptions.MediaBalance);
         _mediaBalance.Value = sound ? balance : 0;
         SetText(_mediaBalanceText, sound ? balance.ToString() : "");
         SetText(_mediaFolder, Gf.Paths.MediaDir);

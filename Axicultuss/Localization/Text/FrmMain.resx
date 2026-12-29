@@ -474,6 +474,11 @@ No: open it as it is saved now (this window's last change is dropped).</value></
   <data name="MediaLoop" xml:space="preserve"><value>Loop</value></data>
   <data name="MediaFolder" xml:space="preserve"><value>Media folder</value></data>
   <data name="LiveCamera" xml:space="preserve"><value>Live camera</value></data>
+  <data name="MediaPlayPauseName" xml:space="preserve"><value>Play/pause</value></data>
+  <data name="MediaStopName" xml:space="preserve"><value>Stop</value></data>
+  <data name="MediaMuteName" xml:space="preserve"><value>Toggle mute</value></data>
+  <data name="MediaLoopName" xml:space="preserve"><value>Toggle loop</value></data>
+  <data name="MediaBalanceName" xml:space="preserve"><value>Balance</value></data>
   <data name="MediaPosition" xml:space="preserve"><value>Playback position</value></data>
   <data name="MediaStripTip" xml:space="preserve"><value>Play/pause media</value></data>
   <data name="MediaStateReady" xml:space="preserve"><value>READY</value></data>
