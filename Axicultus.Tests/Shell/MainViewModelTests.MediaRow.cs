@@ -177,6 +177,24 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task ItsOwnRowGoesLive_ThePlayingClipKeepsThePagesVolume()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenTwoRowsOfAClipAsync(folder);
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        rig.Vm.Media.PagePlayCommand.Execute(null);
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Options.Volume.Should().Be(10);
+        rig.Vm.Media.PageVolume = 30;
+
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+
+        rig.Vm.LiveRow.Should().BeSameAs(rig.Vm.Queue[0]);
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Options.Volume.Should().Be(30, "the same options again change nothing");
+    }
+
+    [Fact]
     public async Task RestartOfTheNextRowWithTheSameClip_PlaysWithThatRowsOptions()
     {
         using var folder = TempSettingsFolder.Create();
