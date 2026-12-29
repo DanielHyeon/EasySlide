@@ -152,7 +152,13 @@ namespace Axicultus;
 			case PlayState.Running:
 			{
 				TimerAttemptConnect.Stop();
-				if (ItemFirstPlay)
+				if (Gf.Show.MediaRotates && !Gf.ShowLiveCam)
+				{
+					// (played on, or again: its item's clock goes on from the clip's place)
+					Gf.Show.MediaDoRotate = true;
+					Gf.Show.MediaMovedTo(ClipPosition, DateTime.Now);
+				}
+				else if (ItemFirstPlay)
 				{
 					if (!Gf.ShowLiveCam)
 					{
@@ -502,6 +508,7 @@ namespace Axicultus;
 			PreviousItemLocation = mediaLocation;
 			ItemFirstPlay = true;
 			DShowPlayer.ResumeFromPreviousPosition = ResumeFromPreviousPosition;
+			if (standalonePath == null) Gf.Show.MediaRotates = false; // (an item loaded says it anew: Start_ItemRotate)
 			DShowPlayer.OpenClip();
 			ApplySound(); // (on the graph just built: a live item lost its mute and never had its balance)
 			if (standalonePath != null) DShowPlayer.LoopClip = format?.MediaRepeat > 0;

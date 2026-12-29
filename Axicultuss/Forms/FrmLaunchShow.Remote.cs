@@ -182,7 +182,7 @@ namespace Axicultus;
 			if (Gf.Show.MediaLocation != "" && !Gf.ShowLiveCam)
 			{
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_PausePlayItem);
-				Gf.Show.MediaDoRotate = false;
+				if (!Gf.Show.MediaRotates) Gf.Show.MediaDoRotate = false;
 			}
 		}
 
@@ -205,8 +205,8 @@ namespace Axicultus;
 		/// <summary>Stops the live video and keeps its (black) window and the show; sending the item again plays it.</summary>
 		internal void StopLiveVideo()
 		{
+			Gf.Show.MediaStopped(DateTime.Now);
 			liveMediaWindow.Remote_StopItem();
-			Gf.Show.MediaDoRotate = false;
 		}
 
 		internal void ToggleLiveVideoMute() => liveMediaWindow.ToggleStandaloneMute();
@@ -220,8 +220,8 @@ namespace Axicultus;
 		{
 			if (LiveItemHasSound)
 			{
+				Gf.Show.MediaStopped(DateTime.Now);
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopItem);
-				Gf.Show.MediaDoRotate = false;
 			}
 		}
 

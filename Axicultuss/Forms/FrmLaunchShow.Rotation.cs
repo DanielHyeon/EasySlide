@@ -59,6 +59,7 @@ namespace Axicultus;
 					}
 				}
 			}
+			Gf.Show.MediaRotates = Gf.Show.MediaDoRotate && Gf.LiveItem.RotateStyle == 2;
 			Gf.Show.MediaStartTime = DateTime.Now;
 			CurItemRotates = true;
 			TimerRotate.Start();
