@@ -18,6 +18,9 @@ internal static partial class Program
     // never in a short run. A128_RUN: "path:clip:plays" with commas between; clip is h264 (it changes its colour each 250 ms) or avi.
     //   selected  a song is live, the clip's row is only selected and played
     //   sent      the clip's row goes live, then it is played
+    //   new       the same, the clip opened anew each time (a141)
+    //   placed    the same as new, with a place set on the bar before it goes live (a141)
+    //   wnew, wplaced  as new and placed, and the send opens the output window (a141)
     //   kept      its live row's clip was played and stopped, the output moves to the song and back, it is played again
     //   hidden    the same, but played while the song is live
     private static async Task A128FailPhase()
@@ -96,10 +99,14 @@ internal static partial class Program
             {
                 _vm.SelectedItem = song;
                 await Task.Delay(300);
-                if (path == "sent") await Exec("GoLiveCommand", null, 500);
+                if (path is "sent" or "new" or "placed") await Exec("GoLiveCommand", null, 500);
+                if (path is not ("selected" or "sent")) _vm.Media.Unload();
+                if (path is "wnew" or "wplaced") { await Exec("StopLiveCommand", null, 300); await Exec("CloseOutputCommand", null, 500); }
                 _vm.SelectedItem = video;
                 await Task.Delay(700);
-                if (path == "sent") await Exec("GoLiveCommand", null, 700);
+                if (path is "placed" or "wplaced") _vm.Media.PagePositionSeconds = 4;
+                if (path != "selected") await Exec("GoLiveCommand", null, path[0] == 'w' ? 1500 : 700);
+                if (path[0] == 'w' && OutputWin() is OutputWindow anew) element = anew.Scene.OutputMediaElement;
             }
             if (i == 0) A128(_vm.Media.Duration > TimeSpan.Zero && _vm.Media.State is MediaPlaybackState.Ready or MediaPlaybackState.Stopped or MediaPlaybackState.Paused, $"{path}, {clip}: length {_vm.Media.DurationText}, {_vm.Media.State}, live '{_vm.Session.Current.CurrentItemTitle}'");
 

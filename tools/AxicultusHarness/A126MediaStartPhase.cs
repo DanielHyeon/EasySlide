@@ -193,10 +193,10 @@ internal static partial class Program
             Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}, {row.Title} double clicked: handed over '{handed}', before [{before}, {at.TotalSeconds:0.0} s], after [{Now()}, {to.TotalSeconds:0.0} s], the clip's picture shown {seen}");
         }
 
-        // A sound file started by its row, then the show: heard on and not started again across rows without a medium and the show's end,
+        // A sound file started by the operator (its row, or a141 any other button), then the show: heard on and not started again across rows without a medium and the show's end,
         // gone when a video row is sent.
         TimeSpan last = default;
-        async Task HandSound(string command, LiveQueueItem sound, LiveQueueItem song, LiveQueueItem bible, LiveQueueItem video)
+        async Task HandSound(string command, Action play, LiveQueueItem sound, LiveQueueItem song, LiveQueueItem bible, LiveQueueItem video)
         {
             async Task Look(string what, bool expected)
             {
@@ -211,7 +211,7 @@ internal static partial class Program
             async Task Send(LiveQueueItem row) { _vm.SelectedItem = row; await Settle(400); await Exec("GoLiveCommand", null, 1200); }
             _vm.SelectedItem = sound;
             await Settle(600);
-            Do(command);
+            play();
             last = default;
             await Settle(700);
             await Look("nothing", true);
@@ -333,7 +333,7 @@ internal static partial class Program
             }
             _vm.SelectedItem = toneRow;
             await Settle(600);
-            // The same with the output window open: the preview's button plays in that window.
+            // The same with the output window open: a video of the preview's button is shown in that window (a sound is not, a141).
             await Exec("OpenOutputCommand", null, 1500);
             _vm.SelectedItem = clipRow;
             await Settle(600);
@@ -378,9 +378,9 @@ internal static partial class Program
             await Start("video, play on output (row menu), after it ended by itself", true, () => Do("PlaySelectedWorshipMediaOnOutputCommand"));
             await Stop();
             _vm.OutputItem = clipRow;
-            await Start("video, output play, the output window opens", true, () => Do("PlayOutputMediaCommand"));
+            await Start("video, output play, it opens its window", true, () => Do("PlayOutputMediaCommand"));
             await Stop();
-            await Start("video, output play, again", true, () => Do("PlayOutputMediaCommand"));
+            await Start("video, output play, again (its window closed with the stop, a141)", true, () => Do("PlayOutputMediaCommand"));
             await Stop();
 
             // Live.
@@ -426,8 +426,9 @@ internal static partial class Program
             var tones = new NAudio.Wave.SampleProviders.SignalGenerator(8000, 1) { Gain = 0.3, Frequency = 330 };
             NAudio.Wave.WaveFileWriter.CreateWaveFile16(hand, NAudio.Wave.WaveExtensionMethods.Take(tones, TimeSpan.FromMinutes(5)));
             _vm.LoadQueue([.. queue, Row(hand), Song("a126 words", ""), new LiveQueueItem("a126 bible", "a126 bible", LiveItemKinds.Bible) { Lyrics = "a126" }, Row(clip)]);
-            foreach (string command in new[] { "WorshipListDoubleClickCommand", "PlaySelectedWorshipMediaCommand" })
-                await HandSound(command, _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
+            foreach (string command in new[] { "WorshipListDoubleClickCommand", "PlaySelectedWorshipMediaCommand", "PlaySelectedWorshipMediaOnOutputCommand" })
+                await HandSound(command, () => Do(command), _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
+            await HandSound("the page's play button", () => _vm.Media.PagePlayCommand.Execute(null), _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
         }
         finally
         {
