@@ -430,7 +430,8 @@ public partial class MainViewModelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ASoundThatWaited_StartedByHand_KeepsItsLengthAndIsTheOperators(bool fails)
+    [InlineData(false, true)] // (the page's play button: not the operator's own, it ends with the next send)
+    public async Task ASoundThatWaited_StartedByHand_KeepsItsLengthAndIsTheOperators(bool fails, bool byThePage = false)
     {
         using var folder = TempSettingsFolder.Create();
         var rig = await OpenHandRigAsync(folder);
@@ -446,6 +447,14 @@ public partial class MainViewModelTests
         rig.Vm.Session.Current.CurrentItemId.Should().Be("song");
         page.Waiting.Should().NotBeNull();
 
+        if (byThePage)
+        {
+            page.PagePlayCommand.Execute(null);
+            (rig.Window.Sounding, page.IsByHand, page.PageDurationText).Should().Be((true, false, "03:20"));
+            await rig.SendAsync("song 2");
+            (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
+            return;
+        }
         await PlayRowAsync(rows, rig.Vm.Queue[0], "double click");
 
         rows.Launched.Should().BeEmpty();
