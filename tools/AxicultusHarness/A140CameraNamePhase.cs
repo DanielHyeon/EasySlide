@@ -135,18 +135,28 @@ internal static partial class Program
             // The keyboard goes where the page's buttons put it.
             string Focused() => (Keyboard.FocusedElement as FrameworkElement)?.Name + "/" + (FocusManager.GetFocusedElement(_main) as FrameworkElement)?.Name;
             string byBar = Focused();
-            Keyboard.ClearFocus();
-            Descendants(_main).OfType<Button>().First(b => b.Command == media.PagePlayCommand).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            // (as a mouse click on it: the press focuses the button, the release is its click)
+            var play = Descendants(_main).OfType<Button>().First(b => b.Command == media.PagePlayCommand);
+            bool onButton = play.Focus();
+            play.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             string byButton = Focused();
-            A140(!bar.Focusable && !bar.IsKeyboardFocusWithin && byBar == byButton,
-                $"the bar takes no keyboard focus: it is at {byBar}, by the play button at {byButton} (preview shown: {((UIElement)_main.FindName("ClassicPreviewInfo")).IsVisible}, window active: {_main.IsActive})");
-            media.PagePlayCommand.Execute(null);
+            A140(!bar.Focusable && onButton && byBar == "MediaPageSurface/MediaPageSurface" && byButton == byBar,
+                $"after a release on the bar the keyboard is at {byBar}, after a click on the play button at {byButton} (window active: {_main.IsActive})");
+            PressKey((UIElement)Keyboard.FocusedElement, Key.Space); // (the sound file's key with no show, a116: on the button it was the button's)
             await Idle(1500);
             A140(media.State == MediaPlaybackState.Playing && media.Position.TotalSeconds > bar.Maximum / 4 + 0.5 && media.Position.TotalSeconds < bar.Maximum / 2, "played again, it goes on from there: " + Bar());
             string length = media.PageDurationText;
+            // The chosen row is loaded again at once; the bar is off until the player has told the length.
             media.Unload();
-            await Idle(300);
-            A140(!bar.IsEnabled, "nothing loaded: the bar is off");
+            bool offAtFirst = !bar.IsEnabled;
+            var again = System.Diagnostics.Stopwatch.StartNew();
+            while (!bar.IsEnabled && again.ElapsedMilliseconds < 3000) await Idle(20);
+            A140(offAtFirst && bar.IsEnabled && media.State == MediaPlaybackState.Ready && media.Source == sound,
+                $"unloaded with its row chosen, the row is loaded again: the bar is off, and on after {again.ElapsedMilliseconds} ms: " + Bar());
+            _vm.SelectedItem = null;
+            media.Unload();
+            await Idle(1000);
+            A140(media.State == MediaPlaybackState.Empty && !bar.IsEnabled, "nothing loaded: the bar is off: " + Bar());
 
             // A video sent and not played keeps the player with its first picture; the sound's row, chosen then, waits.
             Ctx("a140 waiting");
