@@ -2383,6 +2383,16 @@ public class MainMenuBarTests
     public void TheMediaPagesBar_IsWired(string attribute)
         => SliderNamed("재생 위치").Should().Contain(attribute);
 
+    [Theory]
+    [InlineData("Focusable=\"False\"")]
+    [InlineData("Maximum=\"100\"")]
+    [InlineData("Value=\"{Binding Media.PageVolume}\"")]
+    [InlineData("IsEnabled=\"{Binding Media.CanSetPageVolume}\"")]
+    [InlineData("IsSnapToTickEnabled=\"True\"")] // (one step of the player for one step of the number, not one for each pixel)
+    [InlineData("PreviewMouseLeftButtonUp=\"FocusPreviewArea_Click\"")]
+    public void TheMediaPagesVolume_IsWired(string attribute)
+        => SliderNamed("음량").Should().Contain(attribute);
+
     private static string SliderNamed(string name)
         => Xaml.Split("<Slider ").Skip(1).Select(rest => rest[..rest.IndexOf("/>", StringComparison.Ordinal)])
             .Single(slider => slider.Contains($"AutomationProperties.Name=\"{name}\"", StringComparison.Ordinal));

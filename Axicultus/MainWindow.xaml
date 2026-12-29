@@ -3920,6 +3920,19 @@
                                                     <TextBlock Text="{loc:Text MainWindow.Mute}" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </ToggleButton>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,8,8" ToolTip="{loc:Text MediaAssignmentWindow.Volume}">
+                                                <Slider Width="90"
+                                                        Maximum="100"
+                                                        Value="{Binding Media.PageVolume}"
+                                                        IsEnabled="{Binding Media.CanSetPageVolume}"
+                                                        IsSnapToTickEnabled="True"
+                                                        IsMoveToPointEnabled="True"
+                                                        Focusable="False"
+                                                        PreviewMouseLeftButtonUp="FocusPreviewArea_Click"
+                                                        VerticalAlignment="Center"
+                                                        AutomationProperties.Name="음량" />
+                                                <TextBlock Text="{Binding Media.PageVolumeText}" Width="24" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
                                             <ToggleButton IsChecked="{Binding Media.PageIsRepeatEnabled, Mode=OneWay}"
                                                           Command="{Binding Media.PageToggleRepeatCommand}"
                                                           MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"

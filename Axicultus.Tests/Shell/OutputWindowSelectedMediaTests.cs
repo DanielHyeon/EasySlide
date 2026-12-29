@@ -1457,6 +1457,9 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     [InlineData("PagePositionSeconds")]
     [InlineData("PageDurationSeconds")]
     [InlineData("CanSeekPage")]
+    [InlineData("PageVolume")]
+    [InlineData("PageVolumeText")]
+    [InlineData("CanSetPageVolume")]
     [InlineData("PageIsMuted")]
     [InlineData("PageMuteSymbol")]
     [InlineData("PageIsRepeatEnabled")]
@@ -1514,6 +1517,10 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Vm.Media.PageToggleMuteCommand.CanExecute(null).Should().BeFalse();
         s.Vm.Media.PageToggleRepeatCommand.CanExecute(null).Should().BeFalse();
         s.Vm.Media.PageStopCommand.CanExecute(null).Should().BeFalse();
+        int loud = s.Playback.Current.Volume;
+        (s.Vm.Media.CanSetPageVolume, s.Vm.Media.PageVolumeText).Should().Be((false, ""));
+        s.Vm.Media.PageVolume = 10;
+        s.Playback.Current.Volume.Should().Be(loud, "it is the live video's");
 
         s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
         s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
@@ -1521,6 +1528,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
 
         s.Vm.Media.PagePlayCommand.Execute(null);
         s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.PageVolume = 10;
+        s.Playback.Current.Volume.Should().Be(10);
         s.Vm.Media.PageToggleMuteCommand.Execute(null);
         s.Vm.Media.PageToggleRepeatCommand.Execute(null);
         s.Playback.Current.Should().Match<MediaPlaybackSnapshot>(now => now.IsMuted && now.IsRepeatEnabled);

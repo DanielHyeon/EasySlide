@@ -14,7 +14,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private readonly IMediaPlaybackService _playback;
     private bool _disposed;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSeekPage))] private MediaPlaybackState _state = MediaPlaybackState.Empty;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSeekPage), nameof(CanSetPageVolume), nameof(PageVolumeText))] private MediaPlaybackState _state = MediaPlaybackState.Empty;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(FileSource), nameof(PageSource))] private string _source = string.Empty;
     /// <summary>The file's path for the media page. Empty for a camera: its source is an inner token ("&lt;&lt;Capture&gt;&gt;1").</summary>
     public string FileSource => FileOf(Source);
@@ -24,6 +24,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PageSource), nameof(PageStatusText), nameof(PagePositionText), nameof(PageDurationText))]
     [NotifyPropertyChangedFor(nameof(PagePositionSeconds), nameof(PageDurationSeconds), nameof(CanSeekPage))]
+    [NotifyPropertyChangedFor(nameof(PageVolume), nameof(PageVolumeText), nameof(CanSetPageVolume))]
     [NotifyPropertyChangedFor(nameof(PageIsMuted), nameof(PageMuteSymbol), nameof(PageIsRepeatEnabled))]
     [NotifyCanExecuteChangedFor(nameof(PagePlayCommand), nameof(PageRestartCommand), nameof(PageStopCommand))]
     [NotifyCanExecuteChangedFor(nameof(FastForwardCommand), nameof(FastReverseCommand))]
@@ -58,6 +59,14 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(PagePositionSeconds));
     }
 
+    // a140: the loaded clip's volume, on the page beside its mute and by the same rule: it is stored nowhere.
+    public bool CanSetPageVolume => IsPageTheLoadedClips();
+    public string PageVolumeText => CanSetPageVolume ? Volume.ToString(CultureInfo.CurrentCulture) : "";
+    public double PageVolume
+    {
+        get => Waiting is null ? Volume : 0;
+        set { if (CanSetPageVolume && (int)Math.Round(value) is var volume && volume != Volume) _playback.SetVolume(volume); }
+    }
     // (null, neither on nor off: the loaded clip's switches are not those of the clip that waits)
     public bool? PageIsMuted => Waiting is null ? IsMuted : null;
     public bool? PageIsRepeatEnabled => Waiting is null ? IsRepeatEnabled : null;
@@ -67,7 +76,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PageDurationSeconds), nameof(CanSeekPage))] private TimeSpan _duration = TimeSpan.Zero;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PagePositionText))] private string _positionText = "00:00";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PageDurationText))] private string _durationText = "00:00";
-    [ObservableProperty] private int _volume = 50;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageVolume), nameof(PageVolumeText))] private int _volume = 50;
     [ObservableProperty] private int _balance;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PageIsMuted))] private bool _isMuted;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PageIsRepeatEnabled))] private bool _isRepeatEnabled;

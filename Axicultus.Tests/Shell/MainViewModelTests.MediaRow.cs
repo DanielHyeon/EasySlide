@@ -481,6 +481,44 @@ public partial class MainViewModelTests
         rig.Options.Should().Be((10, 20, true, false, true, (string?)null), "the first row has its own options again");
     }
 
+    // a140: the page's volume is the loaded clip's, like its mute: neither is written into the row, the list or the settings.
+    [Fact]
+    public async Task ThePagesVolume_IsTheLoadedRows_ReachesThePlayer_AndIsStoredNowhere_AsTheMute()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var player = new RowRecorder();
+        using var rig = await OpenMediaListAsync(folder, player, "", "52=80>", "52=60>");
+        string other = Path.Combine(folder.Root, "other.mp3");
+        File.WriteAllText(other, "test media placeholder");
+        rig.Vm.LoadQueue([rig.Vm.Queue[0], rig.Vm.Queue[1] with { ContentPath = other }]);
+        var media = rig.Vm.Media;
+        var told = new List<string?>();
+        media.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (media.PageVolume, media.PageVolumeText, media.CanSetPageVolume).Should().Be((80d, "80", true));
+        media.PageToggleMuteCommand.Execute(null);
+        player.Calls.Clear();
+        told.Clear();
+        var settings = rig.Settings.Current;
+        media.PageVolume = 30;
+
+        player.Calls.Should().Equal("ApplySettings");
+        (player.Applied!.Volume, player.Applied.IsMuted).Should().Be((30, true), "moving it does not turn the sound on");
+        (media.PageVolume, media.PageVolumeText).Should().Be((30d, "30"));
+        told.Should().Contain([nameof(media.PageVolume), nameof(media.PageVolumeText)]);
+        rig.Settings.Current.Should().BeSameAs(settings);
+        media.PageVolume = 30.2;
+        player.Calls.Should().ContainSingle("the same whole number is no work for the player");
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[1];
+        (media.PageVolume, rig.Playback.Current.IsMuted).Should().Be((60d, false), "the other row has its own");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (media.PageVolume, rig.Playback.Current.IsMuted).Should().Be((80d, false), "neither was stored");
+        rig.Vm.Queue[0].FormatData.Should().Be("52=80>");
+        rig.Settings.Get(AxicultusSettingKeys.MediaVolume).Should().Be(0.8);
+    }
+
     // The media fields 50, 51 and 55 go together: an item with only its own volume has the list's media in every mode.
     [Theory]
     [InlineData("50=0>51=other.mp4>", "52=60>", null)]
