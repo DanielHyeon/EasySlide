@@ -38,7 +38,7 @@ public sealed class MediaPageRulesTests : IDisposable
     private readonly (string, string, string, int, SongFormat) _live = (Gf.LiveItem.Type, Gf.LiveItem.ItemID, Gf.LiveItem.Title, Gf.LiveItem.CurItemNo, Gf.LiveItem.Format);
     private readonly string[] _slots = (string[])Gf.MediaOutput.CaptureSlotPaths.Clone();
     private readonly (int, int, int) _rotation = (Gf.LiveItem.RotateStyle, Gf.LiveItem.RotateGap, Gf.LiveItem.RotateTotal);
-    private readonly (bool, string, bool, bool) _show = (Gf.Show.Running, Gf.Show.MediaLocation, Gf.Show.MediaDoRotate, Gf.ShowLiveCam);
+    private readonly (bool, string, bool, bool, bool) _show = (Gf.Show.Running, Gf.Show.MediaLocation, Gf.Show.MediaDoRotate, Gf.Show.MediaRotates, Gf.ShowLiveCam);
 
     public MediaPageRulesTests()
     {
@@ -57,7 +57,7 @@ public sealed class MediaPageRulesTests : IDisposable
         Gf.Monitors.OutputName = _output;
         (Gf.PreviewItem.Type, Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source, Gf.PreviewItem.Format) = _row;
         (Gf.LiveItem.Type, Gf.LiveItem.ItemID, Gf.LiveItem.Title, Gf.LiveItem.CurItemNo, Gf.LiveItem.Format) = _live;
-        (Gf.Show.Running, Gf.Show.MediaLocation, Gf.Show.MediaDoRotate, Gf.ShowLiveCam) = _show;
+        (Gf.Show.Running, Gf.Show.MediaLocation, Gf.Show.MediaDoRotate, Gf.Show.MediaRotates, Gf.ShowLiveCam) = _show;
         (Gf.LiveItem.RotateStyle, Gf.LiveItem.RotateGap, Gf.LiveItem.RotateTotal) = _rotation;
         _slots.CopyTo(Gf.MediaOutput.CaptureSlotPaths, 0);
         CaptureDevices.Lister = CaptureDevices.List;
@@ -143,6 +143,7 @@ public sealed class MediaPageRulesTests : IDisposable
 
         public void Dispose()
         {
+            Until(() => Get<object>(Form, "_lengths") is not { } lengths || Get<Dictionary<string, long>>(lengths, "_reading").Count == 0); // (a read holds its file)
             Assert.Equal(Other.Handle, GetFocus()); // (no part took the keyboard)
             Gf.Show.Running = false;
             Live.Remote_StopItem();
@@ -380,7 +381,7 @@ public sealed class MediaPageRulesTests : IDisposable
         // A file that is there and cannot be opened keeps its play button, whose message says so.
         File.WriteAllText(page.LiveFile, "no sound");
         page.Choose(page.LiveFile, 2);
-        Assert.True(Until(() => page.Text("_mediaStatus") != Word("MediaStateReady")));
+        Assert.True(Until(() => page.Text("_mediaStatus").StartsWith(UiText.Format("FrmMain", "MediaStateFailed", ""))), page.Text("_mediaStatus"));
         Assert.Equal((true, false), (page.On("_mediaPlay"), page.On("_mediaBar")));
     });
 
@@ -696,6 +697,17 @@ public sealed class MediaPageRulesTests : IDisposable
         page.Press("_mediaPlay");
         Assert.True(Gf.Show.MediaDoRotate);
         Assert.Equal(page.Live.ClipPosition, Clock(), 1.0);
+
+        // The live camera has the window: its start says nothing of the item's clip.
+        Gf.Show.MediaStartTime = DateTime.Now.AddSeconds(-20);
+        Gf.ShowLiveCam = true;
+        page.Live.Remote_PausePlayItem();
+        page.Live.Remote_PausePlayItem();
+        Assert.Equal(20, Clock(), 1.0);
+        Gf.ShowLiveCam = false;
+
+        page.Live.Remote_PlayItem(); // (the next item: it says itself whether it rotates with its clip)
+        Assert.False(Gf.Show.MediaRotates);
     });
 
     // An item whose slides change by a gap is not its clip's: its slides keep their own time whatever the hand does to the
