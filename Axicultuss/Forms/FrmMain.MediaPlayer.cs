@@ -418,8 +418,11 @@ public partial class FrmMain
     // For the show (a send, its end, an ended slide show, another output monitor): a sound the operator started by its row plays on (a126).
     public void CloseMediaPlayer()
     {
-        if (_mediaPlayerWindow is not { IsDisposed: false, RowSoundInUse: true }) StopMediaPlayer();
+        if (!RowSoundInUse) StopMediaPlayer();
     }
+
+    /// <summary>A sound the operator started by its row plays or is paused.</summary>
+    internal bool RowSoundInUse => _mediaPlayerWindow is { IsDisposed: false, RowSoundInUse: true };
 
     /// <summary>Stops the media player and closes its window, whatever it plays.</summary>
     internal void StopMediaPlayer()

@@ -167,6 +167,7 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Do("CloseMediaPlayer");
         Assert.Equal(row, player.InUse);
         Assert.Equal(row, player.Remote_ItemPlayingStatus());
+        Assert.Equal(row, typeof(FrmMain).GetProperty("RowSoundInUse", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(form));
         Assert.Equal(row, Get(form, "_isMediaPlayerHookActive")); // (its keys work on)
         if (!row) return;
         player.Remote_PausePlayItem();
@@ -214,13 +215,14 @@ public class UnseenAudioTests(ITestOutputHelper output)
         finally { Gf.Show.Running = running; }
     });
 
-    // The sent item's own medium takes over, unless its file is missing; the live camera shows no medium of the item. (LoadItem needs the real
+    // The sent item's own medium takes over, unless its file is missing (asked only while such a sound is in use: on a network share that is
+    // gone the question holds the send up); the live camera shows no medium of the item. (LoadItem needs the real
     // show: harness phase a134, sound=1.)
     [Fact]
     public void TheSentItemsOwnMediumStopsIt()
     {
         string body = LicenceWiringTests.Method("FrmLaunchShow", "void LoadItem(");
-        int at = body.IndexOf("if (mediaBackgroundStyle != MediaBackgroundStyle.None && Gf.MediaIsThere(Gf.Show.MediaLocation)) FrmMain.frmMain?.StopMediaPlayer();", StringComparison.Ordinal);
+        int at = body.IndexOf("if (mediaBackgroundStyle != MediaBackgroundStyle.None && FrmMain.frmMain is { RowSoundInUse: true } main && Gf.MediaIsThere(Gf.Show.MediaLocation)) main.StopMediaPlayer();", StringComparison.Ordinal);
         Assert.InRange(at, body.IndexOf("if (liveCameraOverridesItem)", StringComparison.Ordinal), body.IndexOf("Remote_LoadItem", StringComparison.Ordinal));
         string file = Path.GetTempFileName();
         Assert.True(Gf.MediaIsThere(file));
@@ -264,7 +266,7 @@ public class UnseenAudioTests(ITestOutputHelper output)
         }
         finally { Gf.Paths.MediaDir = media; }
         Assert.Equal(live, (Gf.LiveItem.ItemID, Gf.OutputItem.ItemID, Gf.Show.Running, Gf.Show.MediaLocation));
-        if (!player.InUse) { output.WriteLine("No sound device here: playing not checked."); return; }
+        if (!player.InUse) { NothingPlaysHere(file, play); return; }
         Assert.Equal(file, player.UnseenFile);
         var clip = (DShowLib)Get(player, "DShowPlayer")!;
         ((IBasicAudio)Get(clip, "basicAudio")!).get_Volume(out int volume);
@@ -298,7 +300,7 @@ public class UnseenAudioTests(ITestOutputHelper output)
             (format.MediaOption, format.MediaLocation) = medium switch { "the row's" => (2, file), "the row's camera" => (3, ""), _ => (0, "") };
             (listFormat.MediaOption, listFormat.MediaLocation) = medium == "the list's" ? (2, file) : (0, "");
             typeof(FrmMain).GetMethod("WorshipListPlay", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
-            if (!player.InUse) { output.WriteLine("No sound device here: playing not checked."); return; }
+            if (!player.InUse) { NothingPlaysHere(file, play); return; }
             Assert.Equal(given ? file : titled, player.UnseenFile);
             player.Remote_StopItem();
         }
@@ -319,6 +321,13 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Assert.InRange(body.IndexOf("PlaySoundRow(", StringComparison.Ordinal), media, send); // (in the media rows' own part)
         Assert.DoesNotContain("PlaySoundRow(", body[send..]);
         Assert.DoesNotContain("Play_Media", body);
+    }
+
+    // The menu played nothing: right only where the file itself does not play either.
+    private void NothingPlaysHere(string file, Func<string, bool> play)
+    {
+        Assert.False(play(file), "the file plays here, but the menu did not play it");
+        output.WriteLine("No sound device here: playing not checked.");
     }
 
     private static object? Get(object of, string field) => of.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(of);
