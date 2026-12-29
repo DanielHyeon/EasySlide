@@ -11,15 +11,16 @@ a116(미디어 재생과 키 규칙)에서 성탄예배 빌드를 늦추지 않�
 
 ## What Changes
 
-- Axicultuss의 미리보기 창에 미디어 페이지가 생긴다. 미디어 행을 고르고 "미리보기"가 켜져 있으면 보인다. 위에서부터 상태, 파일 경로, 시간(위치 / 길이), 단추 다섯 개(되감기, 재생/일시정지, 처음부터, 정지, 빨리감기), 음소거와 반복, 미디어 폴더 줄, 라이브 카메라 줄이다. Axicultus의 페이지와 순서·문구·툴팁이 같다.
+- Axicultuss의 미리보기 창에 미디어 페이지가 생긴다. 미디어 행을 고르고 "미리보기"가 켜져 있으면 보인다. 위에서부터 상태, 파일 경로, 재생 바, 시간(위치 / 길이), 단추 다섯 개(되감기, 재생/일시정지, 처음부터, 정지, 빨리감기), 음소거와 반복, 미디어 폴더 줄, 라이브 카메라 줄이다. Axicultus의 페이지와 순서·문구·툴팁이 같다.
 - Axicultuss의 송출 영역 아래쪽에 미디어 줄이 생긴다. 송출 중인 항목에 미디어가 있으면 보인다. 재생/일시정지 단추, 제목, 파일 경로, 상태("재생 중 01:02/03:45 | 파일 이름")가 있다. 단추는 지금의 `OutputBtnMedia`와 같은 일을 한다.
+- 두 앱의 미디어 페이지에 재생 바(위치 슬라이더)가 생긴다. 운영자가 미리보기 창에 재생 바가 없어서 불편하다고 알렸다(2026-12-29). Axicultus의 페이지에도 없었으므로 두 앱에 함께 넣는다. 파일 경로와 시간 사이에 있고, 재생 위치를 따라 움직이며, 끌거나 눌러서 위치를 옮긴다. 길이를 모르는 것(카메라, 미디어 없음)에서는 꺼져 있다.
 - Axicultuss의 시간은 한 시간이 넘으면 `h:mm:ss`로 쓴다. 지금은 `mm:ss`만 써서 시간 자리가 사라진다.
 - Axicultus는 카메라를 장치 이름으로 부른다. 송출 미디어 줄의 출처와 상태, 상태 줄의 메시지, 미디어 페이지의 라이브 카메라 줄이 대상이다. 그 번호의 장치가 연결돼 있지 않으면 지금처럼 "라이브 카메라 N"이라고 쓴다.
 - 두 앱의 미디어 페이지에서 라이브 카메라 줄은 번호 대신 장치 이름을 보인다.
 
 ## 하지 않는 것
 
-- 미디어 페이지에 위치 슬라이더, 음량, 균형을 넣지 않는다. Axicultus의 페이지에도 없다. Axicultuss에서는 지금처럼 항목 설정 창(`FrmMediaPlayerControl`)에 있다.
+- 미디어 페이지에 음량과 균형을 넣지 않는다. Axicultus의 페이지에도 없다. Axicultuss에서는 지금처럼 항목 설정 창(`FrmMediaPlayerControl`)에 있다.
 - 동영상의 미리보기 그림을 만들지 않는다.
 - a116의 키 표(`MediaKeys.cs`, `MediaPlayerKeyMap.cs`)는 바꾸지 않는다.
 - 카메라 번호 N의 뜻은 맞추지 않는다(아래 질문 1).
@@ -32,7 +33,7 @@ a116(미디어 재생과 키 규칙)에서 성탄예배 빌드를 늦추지 않�
 ## Impact
 
 - Axicultuss: `Forms/FrmMain.Layout.cs`(`SetPreviewAreas`, `BuildLiveView`), 미디어 페이지와 줄을 만드는 새 partial 파일(`FrmMain.LiveView.*.cs`의 방식), `Forms/FrmMain.MediaPlayer.cs`, `Forms/FrmLaunchMediaPlayer.cs`, `Forms/DShowLib.cs`(시간 형식), `Localization/Text/FrmMain*.resx`
-- Axicultus: `Shell/MainViewModel.cs`(`MediaDisplayName`), `MainWindow.xaml`(라이브 카메라 줄), `Media/DeviceCheckBackend.cs`(이름을 읽는 곳, 바꾸지 않고 쓴다)
+- Axicultus: `Shell/MainViewModel.cs`(`MediaDisplayName`), `MainWindow.xaml`(라이브 카메라 줄, 재생 바), `Media/MediaPlaybackViewModel.cs`(재생 바의 위치), `Media/DeviceCheckBackend.cs`(이름을 읽는 곳, 바꾸지 않고 쓴다)
 - 테스트: `Axicultus.Tests/Shell/MainViewModelTests.MediaKeys.cs`의 `ACamera_IsNamedInTheOperatorsTexts_NotByItsToken`은 규칙이 바뀌므로 고친다. Axicultuss.Tests에 페이지·줄·시간 형식 테스트를 더한다.
 - 하네스: 두 앱에 단계 `a140`
 - a126(소리 파일 행의 "미디어 재생") 위에서 만든다. 같은 파일(`FrmMain.MediaPlayer.cs`)을 고친다.
