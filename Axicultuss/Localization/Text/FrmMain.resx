@@ -459,4 +459,32 @@ No: open it as it is saved now (this window's last change is dropped).</value></
   <data name="LiveCameraTip" xml:space="preserve"><value>Live camera on/off (right-click: choose the camera)</value></data>
   <data name="LiveCameraMissing" xml:space="preserve"><value>{0} (not connected)</value></data>
   <data name="CaptureSlotBound" xml:space="preserve"><value>Capture {0} is now {1} (kept)</value></data>
+  <data name="MediaRewindTip" xml:space="preserve"><value>Rewind</value></data>
+  <data name="MediaPlayPauseTip" xml:space="preserve"><value>Play/pause (music: Ctrl+M; video on screen, or music with no show: Space or Enter)</value></data>
+  <data name="MediaRestartTip" xml:space="preserve"><value>Play again from the start</value></data>
+  <data name="MediaStopTip" xml:space="preserve"><value>Stop (music: Ctrl+Shift+M; video on screen, or music with no show: Esc or S)</value></data>
+  <data name="MediaForwardTip" xml:space="preserve"><value>Fast forward</value></data>
+  <data name="MediaMuteTip" xml:space="preserve"><value>Toggle mute (video on screen, or music with no show: M)</value></data>
+  <data name="MediaMute" xml:space="preserve"><value>Mute</value></data>
+  <data name="MediaVolume" xml:space="preserve"><value>Volume</value></data>
+  <data name="MediaBalance" xml:space="preserve"><value>Balance</value></data>
+  <data name="MediaBalanceLeft" xml:space="preserve"><value>L</value></data>
+  <data name="MediaBalanceRight" xml:space="preserve"><value>R</value></data>
+  <data name="MediaLoopTip" xml:space="preserve"><value>Toggle loop playback</value></data>
+  <data name="MediaLoop" xml:space="preserve"><value>Loop</value></data>
+  <data name="MediaFolder" xml:space="preserve"><value>Media folder</value></data>
+  <data name="LiveCamera" xml:space="preserve"><value>Live camera</value></data>
+  <data name="MediaPlayPauseName" xml:space="preserve"><value>Play/pause</value></data>
+  <data name="MediaStopName" xml:space="preserve"><value>Stop</value></data>
+  <data name="MediaMuteName" xml:space="preserve"><value>Toggle mute</value></data>
+  <data name="MediaLoopName" xml:space="preserve"><value>Toggle loop</value></data>
+  <data name="MediaBalanceName" xml:space="preserve"><value>Balance</value></data>
+  <data name="MediaPosition" xml:space="preserve"><value>Playback position</value></data>
+  <data name="MediaStripTip" xml:space="preserve"><value>Play/pause media</value></data>
+  <data name="MediaStateReady" xml:space="preserve"><value>READY</value></data>
+  <data name="MediaStatePlaying" xml:space="preserve"><value>PLAYING</value></data>
+  <data name="MediaStatePaused" xml:space="preserve"><value>PAUSED</value></data>
+  <data name="MediaStateStopped" xml:space="preserve"><value>STOPPED</value></data>
+  <data name="MediaStateFailed" xml:space="preserve"><value>FAILED: {0}</value></data>
+  <data name="MediaStripReady" xml:space="preserve"><value>READY</value></data>
 </root>

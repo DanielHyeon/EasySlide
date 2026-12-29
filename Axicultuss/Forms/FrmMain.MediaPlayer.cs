@@ -187,8 +187,15 @@ public partial class FrmMain
         string idString = WorshipListItems.Items[index].SubItems[1].Text;
         string itemType = DataUtil.Left(idString, 1);
         string idValue = DataUtil.Right(idString, idString.Length - 1);
+        if (itemType != "M")
+        {
+            // The medium given to the row, else the list's, as a send takes it; a camera is no file.
+            string given = Gf.GetMediaLocation(Gf.PreviewItem);
+            if (given != "" && !given.StartsWith("<<Capture>>", StringComparison.Ordinal)) (itemType, idValue) = ("M", given);
+        }
         if (itemType == "M")
         {
+            if (PlaySoundRow(idValue)) return;
             if (string.IsNullOrWhiteSpace(idValue) || !File.Exists(idValue))
             {
                 MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaFileNotFound", idValue));
@@ -205,7 +212,7 @@ public partial class FrmMain
         {
             title = Gf.LookupDBTitle2(songId);
         }
-        Gf.Play_Media(songTitle, title);
+        Gf.Play_Media(songTitle, title, PlaySoundRow);
     }
 
     private void CMenuWorship_PlayOnOutput_Click(object sender, EventArgs e)
@@ -281,7 +288,81 @@ public partial class FrmMain
         }
     }
 
-    private void PlayMediaOnOutputMonitor(string mediaFilePath)
+    // a126: a sound file (the row's own, from the menu also one linked to a song) plays in the app's own player with the row's
+    // options, from its start. False: not dealt with here, it goes to Windows' player (any other file, a sound while that player
+    // shows a video on the output, or one it cannot open). The show has a player of its own, which this never touches.
+    private bool PlaySoundRow(string path) => PlaySoundFile(path, Gf.PreviewItem.Format, byRow: true);
+
+    // byRow: started by its row, so it plays on beside the show; the media page's play button starts one that ends with it (a116).
+    private bool PlaySoundFile(string path, SongFormat format, double start = 0, bool byRow = false)
+    {
+        if (!Gf.IsAudioFile(path)) return false;
+        if (!File.Exists(path))
+        {
+            string message = UiText.Format(nameof(FrmMain), "MediaFileNotFound", path);
+            WriteDebugLog(message);
+            ReportErrorNotice(message);
+            return true;
+        }
+        if (VideoOnScreen) return false;
+        try
+        {
+            EnsureMediaPlayerWindow();
+            AddHookMediaPlayer();
+            return PlayUnseen(path, format, start, byRow);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaPlayError", ex.Message));
+        }
+        return true;
+    }
+
+    // False: the player could not open it.
+    private bool PlayUnseen(string path, SongFormat format = null, double start = 0, bool byRow = false)
+    {
+        bool plays = _mediaPlayerWindow.PlayStandaloneFile(path, unseen: true, format, start, byRow) != 0;
+        if (!plays) StopMediaPlayer();
+        SetStatusBarMediaTimings(); // (which sound file plays)
+        return plays;
+    }
+
+    private int _mediaPlayerRow; // the row the app's own player was last started for
+
+    // Create the FrmLaunchMediaPlayer instance, or reuse it
+    private void EnsureMediaPlayerWindow()
+    {
+        if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed)
+        {
+            _mediaPlayerWindow = new FrmLaunchMediaPlayer();
+            WatchOnAir(_mediaPlayerWindow);
+            _mediaPlayerWindow.PlayingUnseenChanged += (_, _) =>
+            {
+                SetStatusBarMediaTimings(); // (its end)
+                if (_mediaPlayerWindow is { InUse: false }) StopMediaPlayer(); // (it ended by itself: the keyboard hook goes too)
+            };
+            // Over a show the window is taken down with its video, or it would hide the show in black (a140).
+            _mediaPlayerWindow.VideoEnded += (_, _) => { if (Gf.Show.Running) StopMediaPlayer(); };
+
+            // Double click closes it
+            _mediaPlayerWindow.DoubleClick += (s, e) =>
+            {
+                StopMediaPlayer();
+            };
+
+            // Remove the global keyboard hook when the window closes
+            _mediaPlayerWindow.FormClosed += (s, e) =>
+            {
+                if (!Gf.Show.Running) RemoveHookMediaPlayer();
+            };
+        }
+        _mediaPlayerRow = Gf.PreviewItem.CurItemNo;
+    }
+
+    private static Action<string> tellMediaProblem = text => MessageBox.Show(text); // (another one in the tests)
+
+    // format: a row's media options (the media page's, a140); none: as loud as the file, once. start: from there, in seconds.
+    private void PlayMediaOnOutputMonitor(string mediaFilePath, SongFormat format = null, double start = 0)
     {
         var output = DisplayInfo.ResolveLaunchDisplays();
         if (!output.Enabled)
@@ -292,25 +373,7 @@ public partial class FrmMain
 
         try
         {
-            // Create the FrmLaunchMediaPlayer instance, or reuse it
-            if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed)
-            {
-                _mediaPlayerWindow = new FrmLaunchMediaPlayer();
-                WatchOnAir(_mediaPlayerWindow);
-                _mediaPlayerWindow.PlayingUnseenChanged += (_, _) => SetStatusBarMediaTimings(); // (its end)
-
-                // Double click closes it
-                _mediaPlayerWindow.DoubleClick += (s, e) =>
-                {
-                    StopMediaPlayer();
-                };
-
-                // Remove the global keyboard hook when the window closes
-                _mediaPlayerWindow.FormClosed += (s, e) =>
-                {
-                    if (!Gf.Show.Running) RemoveHookMediaPlayer();
-                };
-            }
+            EnsureMediaPlayerWindow();
 
             // Start the global keyboard hook for the media player
             AddHookMediaPlayer();
@@ -320,12 +383,7 @@ public partial class FrmMain
 
             if (Gf.IsAudioFile(mediaFilePath))
             {
-                if (_mediaPlayerWindow.PlayStandaloneFile(mediaFilePath, unseen: true) == 0)
-                {
-                    StopMediaPlayer();
-                    MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
-                }
-                SetStatusBarMediaTimings(); // (which sound file plays)
+                if (!PlayUnseen(mediaFilePath, format, start)) tellMediaProblem(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
                 return;
             }
 
@@ -349,10 +407,11 @@ public partial class FrmMain
             // Load and play in one go. Loading paused and then calling
             // Remote_ResumeItemFromStart tore the graph down and rebuilt it,
             // which blanked the output once before the video started.
-            int result = _mediaPlayerWindow.PlayStandaloneFile(mediaFilePath);
+            int result = _mediaPlayerWindow.PlayStandaloneFile(mediaFilePath, format: format, start: start);
             if (result == 0)
             {
-                MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
+                StopMediaPlayer(); // (first: the message must not open on the output, over a black window there)
+                tellMediaProblem(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
             }
             else
             {
@@ -368,8 +427,17 @@ public partial class FrmMain
         }
     }
 
-    // Closes the media player window
+    // For the show (a send, its end, an ended slide show, another output monitor): a sound the operator started by its row plays on (a126).
     public void CloseMediaPlayer()
+    {
+        if (!RowSoundInUse) StopMediaPlayer();
+    }
+
+    /// <summary>A sound the operator started by its row plays or is paused.</summary>
+    internal bool RowSoundInUse => _mediaPlayerWindow is { IsDisposed: false, RowSoundInUse: true };
+
+    /// <summary>Stops the media player and closes its window, whatever it plays.</summary>
+    internal void StopMediaPlayer()
     {
         if (_mediaPlayerWindow is { IsDisposed: false, InUse: true })
         {
@@ -438,7 +506,7 @@ public partial class FrmMain
         _globalShortcuts.ShowRunning = () => Gf.Show.Running;
         _globalShortcuts.TypingText = () => IsTextEntry(Control.FromChildHandle(GetFocus()));
         _globalShortcuts.CancelsADrag = PostCancelDrag;
-        EventHandler running = (_, _) => { if (Gf.Show.Running) AddHookMediaPlayer(); }; // (the show's end takes it away: CloseMediaPlayer)
+        EventHandler running = (_, _) => { if (Gf.Show.Running) AddHookMediaPlayer(); }; // (the show's end or the sound's stop takes it away: StopMediaPlayer)
         Gf.Show.RunningChanged += running;
         Disposed += (_, _) => Gf.Show.RunningChanged -= running;
     }
@@ -485,7 +553,8 @@ public partial class FrmMain
                 StopMediaPlayer();
                 break;
             case MediaKeyAction.StopPlaying when VideoOnScreen:
-                _mediaPlayerWindow.Remote_StopItem();
+                if (Gf.Show.Running) StopMediaPlayer(); // (a140: its black window would hide the show)
+                else _mediaPlayerWindow.Remote_StopItem();
                 break;
             case MediaKeyAction.Mute when VideoOnScreen || SoundFileAlone:
                 _mediaPlayerWindow.ToggleStandaloneMute();

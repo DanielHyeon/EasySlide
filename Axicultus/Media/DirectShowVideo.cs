@@ -13,6 +13,14 @@ using DirectShowLib;
 
 namespace Axicultus.Wpf.Media;
 
+/// <summary>a140: what a camera does now. The name is put in where it is read: two cameras of one name change their numbers.</summary>
+public sealed record CameraStatus(string Key = "", string Detail = "")
+{
+    /// <summary>The camera is not there, or gives nothing.</summary>
+    public bool IsProblem => Key is "CameraDisconnected" or "WaitingToReconnect";
+    public string Text(string cameraName) => Key.Length == 0 ? "" : UiText.Format("DirectShowVideo", Key, cameraName, Detail);
+}
+
 /// <summary>Displays decoded DirectShow video on a WPF image so blackout and alert overlays stay above it.</summary>
 internal sealed class DirectShowVideo : IDisposable
 {
@@ -24,16 +32,18 @@ internal sealed class DirectShowVideo : IDisposable
     private FrameBuffer? _displayed;
     private readonly CancellationTokenSource? _cameraStop;
     private string? _devicePath;
+    private string _cameraName = ""; // (a140: the device's own, once it was found)
     private volatile bool _playing;
     private readonly bool _embeddedAudio;
+    private readonly Func<IFilterGraph2>? _connect; // (a test's own camera)
     private volatile MediaPlaybackSnapshot? _cameraAudio;
-    private volatile string _cameraStatus = "";
+    private volatile CameraStatus _cameraStatus = new();
     // The camera is not there (unplugged, or its path not connected), as against a graph that failed (a069: told apart).
     private bool _cameraGone;
     internal Action<string>? SignalChanged { get; set; }
     internal Action? FramePresented { get; set; }
     internal Action<ImageSource?, bool>? PreviewChanged { get; set; }
-    private string? _lastSignal;
+    private CameraStatus? _lastSignal;
     private WriteableBitmap? _bitmap;
 
     private DirectShowVideo(Image surface)
@@ -43,10 +53,12 @@ internal sealed class DirectShowVideo : IDisposable
         _timer.Tick += DrawFrame;
     }
 
-    public DirectShowVideo(Image surface, int deviceNumber, string? devicePath = null, bool embeddedAudio = false) : this(surface)
+    public DirectShowVideo(Image surface, int deviceNumber, string? devicePath = null, bool embeddedAudio = false, Func<IFilterGraph2>? connect = null) : this(surface)
     {
+        _connect = connect;
         _embeddedAudio = embeddedAudio;
         _devicePath = devicePath;
+        _cameraName = MediaPlaybackService.HideCameraToken(MediaPlaybackService.CreateLiveCameraSource(deviceNumber));
         _cameraStop = new CancellationTokenSource();
         var token = _cameraStop.Token;
         var thread = new Thread(() => CaptureCamera(deviceNumber, token)) { IsBackground = true, Name = "Axicultus camera" };
@@ -62,6 +74,7 @@ internal sealed class DirectShowVideo : IDisposable
     }
 
     internal string? FileName { get; }
+    internal CameraStatus CameraStatus => _cameraStatus;
     internal string? CameraPath => Volatile.Read(ref _devicePath);
 
     internal void PresentOn(Image surface)
@@ -83,10 +96,10 @@ internal sealed class DirectShowVideo : IDisposable
                 try
                 {
                     _cameraGone = false;
-                    ConnectCamera(deviceNumber);
+                    if (_connect != null) _graph = _connect(); else ConnectCamera(deviceNumber);
                     MediaPlaybackSnapshot? previousAudio = null;
                     bool running = false;
-                    _cameraStatus = UiText.Get("DirectShowVideo", "CameraConnected");
+                    _cameraStatus = new("CameraConnected");
                     while (!token.IsCancellationRequested)
                     {
                         var audio = _cameraAudio;
@@ -116,11 +129,11 @@ internal sealed class DirectShowVideo : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    _cameraStatus = _cameraGone ? UiText.Get("DirectShowVideo", "CameraDisconnected") : UiText.Format("DirectShowVideo", "WaitingToReconnect", ex.Message);
+                    _cameraStatus = _cameraGone ? new("CameraDisconnected") : new("WaitingToReconnect", ex.Message);
                 }
                 finally
                 {
-                    try { ReleaseGraph(); } catch (COMException ex) { _cameraStatus = ex.Message; }
+                    try { ReleaseGraph(); } catch (COMException ex) { _cameraStatus = new("WaitingToReconnect", ex.Message); }
                     _frames = null;
                 }
                 if (token.WaitHandle.WaitOne(1500)) break;
@@ -140,8 +153,9 @@ internal sealed class DirectShowVideo : IDisposable
             var device = (_devicePath == null ? devices.ElementAtOrDefault(deviceNumber - 1)
                 : devices.FirstOrDefault(d => string.Equals(d.DevicePath, _devicePath, StringComparison.OrdinalIgnoreCase)));
             _cameraGone = device == null && _devicePath != null; // (a number that never matched a device is not "unplugged")
-            if (device == null) throw new MediaPlaybackException(UiText.Format("DirectShowVideo", "CameraNotFound", deviceNumber));
+            if (device == null) throw new MediaPlaybackException(UiText.Get("DirectShowVideo", "CameraNotFound"));
             _devicePath = device.DevicePath;
+            if (DeviceCheckBackend.CameraName([.. devices.Select(d => d.Name)], Array.IndexOf(devices, device)) is { Length: > 0 } name) _cameraName = name;
             _graph = (IFilterGraph2)new FilterGraph();
             builder = (ICaptureGraphBuilder2)new CaptureGraphBuilder2();
             DsError.ThrowExceptionForHR(builder.SetFiltergraph(_graph));
@@ -230,6 +244,23 @@ internal sealed class DirectShowVideo : IDisposable
         finally { Release(previous); Release(decoder); Release(input); Release(output); Release(sinkIn); Release(sink); Release(renderer); }
     }
 
+    /// <summary>a140: a file's length, zero when it cannot be told. The graph never runs, so nothing is seen or heard, and the file is
+    /// let go at once. It can take long (a slow disk, a network path): not for the UI thread.</summary>
+    internal static TimeSpan ReadLength(string file)
+    {
+        IFilterGraph2? graph = null;
+        try
+        {
+            if (!System.IO.File.Exists(file)) return TimeSpan.Zero;
+            graph = (IFilterGraph2)new FilterGraph();
+            DsError.ThrowExceptionForHR(graph.RenderFile(file, null));
+            DsError.ThrowExceptionForHR(((IMediaSeeking)graph).GetDuration(out long length));
+            return TimeSpan.FromTicks(Math.Max(0, length));
+        }
+        catch (Exception) { return TimeSpan.Zero; } // (its play tells why it cannot be played)
+        finally { Release(graph); }
+    }
+
     private static IBaseFilter? FindVideoRenderer(IFilterGraph2 graph)
     {
         DsError.ThrowExceptionForHR(graph.EnumFilters(out var enumerator));
@@ -266,10 +297,21 @@ internal sealed class DirectShowVideo : IDisposable
 
     private void ApplyGraphAudio(MediaPlaybackSnapshot settings)
     {
-        if (_graph is not IBasicAudio audio) return;
+        if (_graph is IBasicAudio audio) ApplyAudio(audio, settings);
+    }
+
+    internal static void ApplyAudio(IBasicAudio audio, MediaPlaybackSnapshot settings)
+    {
         int volume = settings.IsMuted || settings.Volume == 0 ? -10000 : (int)(2000 * Math.Log10(settings.Volume / 100d));
         audio.put_Volume(volume);
-        audio.put_Balance(settings.Balance * 100);
+        audio.put_Balance(DecibelBalance(settings.Balance));
+    }
+
+    /// <summary>a140: the media element's law in DirectShow's unit (1/100 dB): the quieter side has (100 - |balance|) % of the level.</summary>
+    internal static int DecibelBalance(int balance)
+    {
+        int side = Math.Abs(balance), cut = side >= 100 ? 10000 : (int)(-2000 * Math.Log10(1 - side / 100d));
+        return balance < 0 ? -cut : cut;
     }
 
     internal (TimeSpan Position, TimeSpan Duration, bool Ended) ReadClock()
@@ -315,7 +357,7 @@ internal sealed class DirectShowVideo : IDisposable
         if (_cameraStop != null && _lastSignal != _cameraStatus)
         {
             _lastSignal = _cameraStatus;
-            SignalChanged?.Invoke(_cameraStatus);
+            SignalChanged?.Invoke(_lastSignal.Text(_cameraName));
         }
         var frames = _frames;
         if (frames == null)

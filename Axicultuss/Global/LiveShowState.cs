@@ -70,9 +70,25 @@ internal sealed class LiveShowState
 
 	// The live media item's timing, kept by the show window and its media player window.
 	public bool MediaDoRotate;
+	/// <summary>The item is as long as its clip and ends with it (a140): its clock is the clip's, waits with it at a pause, and is it again when the clip is played again.</summary>
+	public bool MediaRotates;
 	public bool MediaLengthAsRotateLength;
 	public DateTime MediaStartTime;
 	public TimeSpan MediaPlayedTime;
+
+	/// <summary>The live clip was moved to a place (a140): a rotation that follows it counts on from there.</summary>
+	public void MediaMovedTo(double seconds, DateTime now)
+	{
+		MediaPlayedTime = TimeSpan.FromSeconds(seconds);
+		MediaStartTime = now - MediaPlayedTime;
+	}
+
+	/// <summary>The live clip is stopped by hand: the item's own clock goes on from where the clip was.</summary>
+	public void MediaStopped(DateTime now)
+	{
+		if (MediaRotates && MediaDoRotate) MediaMovedTo(MediaPlayedTime.TotalSeconds, now);
+		MediaDoRotate = false;
+	}
 
 	// The worship list item the show window loads from (dual monitor: kept apart from StartPresAt).
 	public int LaunchStartPresAt;

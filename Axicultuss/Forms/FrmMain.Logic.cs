@@ -1568,7 +1568,8 @@ public partial class FrmMain : Form
                 musicTitle2 = Gf.TempItem1.Title;
                 musicTitle = Gf.TempItem1.Title2;
             }
-            Gf.GetDisplayNameOnly(ref DisplayName1, UpdateByRef: true);
+            if (reference.Kind == LegacyListItemKind.Media && Gf.MediaTitle(DisplayName1) is { } camera) DisplayName1 = camera;
+            else Gf.GetDisplayNameOnly(ref DisplayName1, UpdateByRef: true);
         }
         if (DisplayName1 != "")
         {
@@ -2069,6 +2070,7 @@ public partial class FrmMain : Form
         ShowStatusBarSummary();
         RefreshNextSlides(); // the slides under the live picture follow at once (a066)
         RefreshStripSoon();
+        RefreshMediaViews();
     }
 
     private void DisplayItemInfo(SongSettings InItem, RichTextBox InTextBox)

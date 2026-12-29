@@ -157,7 +157,6 @@
   <data name="ExternalFileNotFound" xml:space="preserve"><value>{0} file not found: {1}</value></data>
   <data name="ExternalFileEditOpened" xml:space="preserve"><value>Opened {0} for editing: {1}</value></data>
   <data name="ExternalFileOpenFailed" xml:space="preserve"><value>Cannot open the {0} file: {1}</value></data>
-  <data name="CameraOutput" xml:space="preserve"><value>Camera output</value></data>
   <data name="SelectItemToPlayInOutput" xml:space="preserve"><value>Select a worship list item to play in the output.</value></data>
   <data name="OutputMediaNotFound" xml:space="preserve"><value>Output media file not found: {0}</value></data>
   <data name="OutputMediaPlaying" xml:space="preserve"><value>Playing output media: {0}</value></data>

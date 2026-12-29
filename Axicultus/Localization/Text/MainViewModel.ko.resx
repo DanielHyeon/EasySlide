@@ -157,7 +157,6 @@
   <data name="ExternalFileNotFound" xml:space="preserve"><value>{0} 파일을 찾을 수 없습니다: {1}</value></data>
   <data name="ExternalFileEditOpened" xml:space="preserve"><value>{0} 편집 열기: {1}</value></data>
   <data name="ExternalFileOpenFailed" xml:space="preserve"><value>{0} 파일을 열 수 없습니다: {1}</value></data>
-  <data name="CameraOutput" xml:space="preserve"><value>카메라 송출</value></data>
   <data name="SelectItemToPlayInOutput" xml:space="preserve"><value>송출 화면에서 재생할 예배 순서 항목을 선택하세요.</value></data>
   <data name="OutputMediaNotFound" xml:space="preserve"><value>송출 미디어 파일을 찾을 수 없습니다: {0}</value></data>
   <data name="OutputMediaPlaying" xml:space="preserve"><value>송출 미디어 재생: {0}</value></data>

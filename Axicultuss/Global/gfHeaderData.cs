@@ -382,7 +382,7 @@ namespace Axicultus;
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[52]);
 			InItem.Format.MediaVolume = ((headerValue is < 0 or > 100) ? ListFormat.MediaVolume : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[53]);
-			InItem.Format.MediaBalance = ((headerValue is < -100 or > 100) ? ListFormat.MediaBalance : headerValue);
+			InItem.Format.MediaBalance = ((InItem.Format.HeaderData[53] == "" || headerValue is < -100 or > 100) ? ListFormat.MediaBalance : headerValue); // (a missing number reads as -1)
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[54]);
 			InItem.Format.MediaMute = ((headerValue < 0) ? ListFormat.MediaMute : DataUtil.GetBitValue(headerValue, 1));
 			InItem.Format.MediaRepeat = ((headerValue < 0) ? ListFormat.MediaRepeat : DataUtil.GetBitValue(headerValue, 2));

@@ -19,3 +19,17 @@ internal sealed class RailButton : Button
         public override void DoDefaultAction() => owner.OnClick(EventArgs.Empty);
     }
 }
+
+/// <summary>a140: a RailButton that is on or off (the media page's mute and repeat): it shows its state, the player changes it.</summary>
+internal sealed class RailToggle : CheckBox
+{
+    public RailToggle()
+    {
+        SetStyle(ControlStyles.Selectable, false);
+        (Appearance, AutoCheck, TabStop) = (Appearance.Button, false, false);
+    }
+
+    // WinForms' own width leaves no room for the icon beside the words: they broke into a second line.
+    public override System.Drawing.Size GetPreferredSize(System.Drawing.Size proposedSize) =>
+        new(TextRenderer.MeasureText(Text, Font).Width + LogicalToDeviceUnits(16 + 14), LogicalToDeviceUnits(28));
+}

@@ -21,7 +21,7 @@ public sealed class LicenceWiringTests
     private static string Form(string file) => Read($"Axicultuss/Forms/{file}.cs");
 
     // A method from its signature to the closing brace of the same indent, without comments.
-    private static string Method(string file, string signature)
+    internal static string Method(string file, string signature)
     {
         string source = Form(file);
         var starts = Regex.Matches(source, @"^([ \t]+)[^\n/]*\b" + Regex.Escape(signature), RegexOptions.Multiline)
@@ -70,8 +70,8 @@ public sealed class LicenceWiringTests
     [InlineData("FrmMain.Show", "Menu_PreviewGoLiveNext_Click(", "if (!MaySendPreview()) return false;")]
     [InlineData("FrmMain.Show", "Menu_PreviewGoLiveNext_Click(", "else if (!Gf.Show.Running && !MayStartShow()) return false;", "CopyPreviewToOutput()")] // (the other branch)
     [InlineData("FrmMain.Show", "btnToOutputMoveNext_Click(", "!CopyPreviewToOutput()) return false;")]
-    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!CopyPreviewToOutput()) return;", "mediaPath= Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea()")] // (a media file, then return)
-    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!MaySendPreview()) return;", "mediaPath= Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea() CopyPreviewToOutput()")]
+    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!CopyPreviewToOutput()) return;", "mediaPath= PlaySoundRow() Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea()")] // (a media file, then return)
+    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!MaySendPreview()) return;", "mediaPath= PlaySoundRow() Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea() CopyPreviewToOutput()")]
     [InlineData("FrmMain.WorshipList", "PraiseBookItems_MouseDoubleClick(", "if (!" + Edit + ") return;")]
     [InlineData("FrmMain.WorshipList", "Edit_WorshipListSong()", "if (!" + Edit + ") return;")]
     [InlineData("FrmMain.WorshipList", "WorshipList_DragDrop(", "if (changes && !" + Edit + ")", "EndWorshipListDragWait() WorshipListInsertAt=")] // (the timer and the mark of the drag)
@@ -80,6 +80,8 @@ public sealed class LicenceWiringTests
     [InlineData("FrmMain.Songs", "UseCorrectEditor(", "if (typeSymbol == \"M\" && !" + Edit + ") return \"\";")]
     [InlineData("FrmMain.LiveCamera", "SetLiveCamera(bool on)", "if (on && !Gf.ShowLiveCam && !" + Outside + ") return;", "on&=")]
     [InlineData("FrmMain.LiveView", "OpenSearchHit(bool send)", "if (hit.Adds && !" + Edit + ") return;")]
+    [InlineData("FrmMain.MediaPage", "StripPlayOrPause()", Order, "LiveClip() LiveItemKey() PlayOrPause()")] // (that one asks in PlayFrom)
+    [InlineData("FrmMain.MediaPage", "PlayFrom(PageClip clip, double start)", "if (!sound && !(clip.Player == null ? MaySendPreview() : Licence.Allows(LicenceAction.SendOrderItem))) return;", "Gf.IsAudioFile()")] // (a file from outside the order as its sending; a sound file's own playing: as PlaySoundRow)
     [InlineData("FrmMain.Bible", "CMenuBible_AddShow_Click(", "if (!MaySendPreview()) return;", "HB_StartBuildStringProcess() AddToWorshipList() WorshipListItems.EnsureVisible()")] // (added, not sent)
     [InlineData("FrmMain.Songs", "CMenuSongs_AddShow_Click(", "if (!MaySendPreview()) return;", "AddToWorshipList() WorshipListItems.EnsureVisible()")]
     [InlineData("FrmMain.ExternalFiles", "CMenuFiles_AddShow_Click(", "if (!MaySendPreview()) return;", "AddToWorshipList() WorshipListItems.EnsureVisible()")]
@@ -154,7 +156,8 @@ public sealed class LicenceWiringTests
         // One way starts the show, and one way plays a file on the output: each behind its question.
         string forms = string.Concat(Directory.GetFiles(Path.Combine(CompactScaleTests.RepoRoot(), "Axicultuss", "Forms"), "FrmMain*.cs").Select(File.ReadAllText));
         Assert.Equal(2, Regex.Count(forms, @"(?m)^(?!\s*//).*(?<![""\w])Start_Presentation\(\)"));
-        Assert.Equal(3, Regex.Count(forms, @"PlayMediaOnOutputMonitor\("));
+        Assert.Equal(4, Regex.Count(forms, @"PlayMediaOnOutputMonitor\("));
+        Assert.Single(Regex.Matches(Method("FrmMain.MediaPage", "PlayFrom(PageClip clip, double start)"), @"PlayMediaOnOutputMonitor\(")); // (a140: asks above)
         Assert.Equal(2, Regex.Count(Method("FrmMain.MediaPlayer", "WorshipListPlayOnOutputMonitor()"), @"PlayMediaOnOutputMonitor\("));
         // The hits of the quick find that add to the order say so.
         Assert.Matches(@"AddSongToWorshipList\([^\n]*, Adds: true\);", Method("FrmMain.LiveView", "FindSongHits(string query)"));

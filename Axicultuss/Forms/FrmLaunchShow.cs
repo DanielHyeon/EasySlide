@@ -467,7 +467,7 @@ namespace Axicultus;
 			CaptureDevices.Report("", lost: false); // (the camera went with the show: its status too)
 			Gf.Alert.StopLive();
 			Gf.Show.Running = false;
-			FrmMain.frmMain?.CloseMediaPlayer(); // (a116: nothing plays on after the show)
+			FrmMain.frmMain?.CloseMediaPlayer(); // (a116: nothing plays on after the show; a126: but a sound started by its row)
 			TimerRotate.Stop();
 			TimerSingleScreen.Stop();
 			TimerRemote.Stop();
@@ -962,6 +962,9 @@ namespace Axicultus;
 			{
 				return;
 			}
+			// (a126: also a sound started by its row, but not for a file that is missing: nothing plays in its place. Asked only while there
+			// is such a sound: on a network share that is gone the question takes 20 s)
+			if (mediaBackgroundStyle != MediaBackgroundStyle.None && FrmMain.frmMain is { RowSoundInUse: true } main && Gf.MediaIsThere(Gf.Show.MediaLocation)) main.StopMediaPlayer();
 			MediaBackgroundStyle playingMedia = MediaBackgroundStyle.None;
 			switch (mediaBackgroundStyle)
 			{

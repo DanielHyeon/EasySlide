@@ -619,7 +619,7 @@ namespace Axicultus;
 			else if (a == "M")
 			{
 				InItem.Type = "M";
-				InItem.Title = GetDisplayNameOnly(ref InFileName, UpdateByRef: false);
+				InItem.Title = MediaTitle(InFileName) ?? GetDisplayNameOnly(ref InFileName, UpdateByRef: false);
 				InItem.Type = "M";
 				InItem.CompleteLyrics = " ";
 				InItem.Format.FormatString = InFormatString;

@@ -55,7 +55,7 @@ namespace Axicultus;
 		internal string CaptureDeviceName = "";
 
 		/// <summary>Told of the capture's state on the UI thread: the status text and whether the device is lost (a069).</summary>
-		internal Action<string, bool> CaptureReport;
+		internal Action<Func<string>, bool> CaptureReport;
 
 		// Tries the capture device again while it is missing or lost (a069: unplugged and plugged back on the same path).
 		private System.Windows.Forms.Timer reconnectTimer;
@@ -78,6 +78,9 @@ namespace Axicultus;
 		public int PreviousMediaStoppedPosition = 0;
 
 		public bool ResumeFromPreviousPosition = false;
+
+		/// <summary>Where the next play of a file begins, in seconds (a140); used once.</summary>
+		internal double StartAt;
 
 		public int Default_Left = 0;
 
@@ -167,6 +170,10 @@ namespace Axicultus;
 			{
 				CloseClip();
 			}
+			finally
+			{
+				StartAt = 0; // (of this play only, also when it failed)
+			}
 		}
 
 		private void PlayMovieInWindow(string filename)
@@ -205,6 +212,7 @@ namespace Axicultus;
 					hr = InitPlayerWindow();
 					DsError.ThrowExceptionForHR(hr);
 				}
+				if (StartAt > 0) SetCurrentPosition(StartAt); // (before it runs: nothing of the file's start is seen or heard)
 				hr = mediaControl.Run();
 				DsError.ThrowExceptionForHR(hr);
 				if (ResumeFromPreviousPosition)
@@ -244,6 +252,7 @@ namespace Axicultus;
 			isVideo = false;
 			CloseInterfaces();
 			EndCapture();
+			captureState = "";
 			SetPlayState(PlayState.Init);
 			Media_Width = 0;
 			Media_Height = 0;
@@ -506,14 +515,15 @@ namespace Axicultus;
 			}
 		}
 
-		public void SetVolume(int InVolume)
+		/// <summary>The volume in percent; muted: kept for the end of the mute, and nothing is heard of it.</summary>
+		public void SetVolume(int InVolume, bool Muted = false)
 		{
 			if (InVolume is < 0 or > 100)
 			{
 				InVolume = 20;
 			}
 			VolumeStored = PercentToLog(InVolume);
-			ApplyVolumeSettings();
+			ApplyVolumeSettings(Muted);
 		}
 
 		private static int PercentToLog(int InPct)
@@ -526,9 +536,9 @@ namespace Axicultus;
 			return (int)(Math.Log10(adjustedPercent / 100.0) * 2500.0);
 		}
 
-		private void ApplyVolumeSettings()
+		private void ApplyVolumeSettings(bool Muted)
 		{
-			currentVolume = VolumeStored;
+			currentVolume = Muted ? VolumeSilence : VolumeStored;
 			int plVolume = 0;
 			basicAudio?.get_Volume(out plVolume);
 			basicAudio?.put_Volume(currentVolume);
@@ -543,13 +553,20 @@ namespace Axicultus;
 			}
 		}
 
+		/// <summary>A saved balance as it is played and shown: -1, an old "no balance", is the middle.</summary>
+		internal static int CentredBalance(int saved) => saved == -1 ? 0 : saved;
+
+		/// <summary>The quieter side's attenuation in 1/100 dB for a balance of -100 (left only) to 100: that side plays 100 - |balance| % of the full level.</summary>
+		internal static int BalanceAttenuation(int balance) => Math.Abs(CentredBalance(balance)) switch
+		{
+			> 100 => 0,
+			100 => 100 * balance, // (silent)
+			var share => Math.Sign(balance) * (int)(-2000 * Math.Log10(1 - share / 100d))
+		};
+
 		public void SetBalance(int InBalance)
 		{
-			if (InBalance is < -100 or > 100)
-			{
-				InBalance = 0;
-			}
-			basicAudio?.put_Balance(InBalance * 70);
+			basicAudio?.put_Balance(BalanceAttenuation(InBalance));
 		}
 
 		public int SetMute(bool SetMuteOn)
@@ -625,7 +642,8 @@ namespace Axicultus;
 			try
 			{
 				mediaControl.Stop();
-				DsLong start = new(0L);
+				DsLong start = new((long)(StartAt * 10_000_000)); // (100 ns)
+				StartAt = 0;
 				if (mediaSeeking.SetPositions(start, AMSeekingSeekingFlags.AbsolutePositioning, null, AMSeekingSeekingFlags.NoPositioning) < 0)
 				{
 					return false;
@@ -643,7 +661,7 @@ namespace Axicultus;
 			return true;
 		}
 
-		private static bool IsCaptureSource(string fileName)
+		internal static bool IsCaptureSource(string fileName)
 		{
 			return DataUtil.Left(fileName, "<<Capture>>".Length) == "<<Capture>>";
 		}
@@ -658,7 +676,7 @@ namespace Axicultus;
 		public string GetCurrentPositionString()
 		{
 			int currentPosition = GetCurrentPosition();
-			return new DateTime(new TimeSpan(0, 0, currentPosition).Ticks).ToString("mm:ss");
+			return TimeText(currentPosition);
 		}
 
 		public int SetCurrentPosition(double llTime)
@@ -689,8 +707,14 @@ namespace Axicultus;
 
 		public string GetClipDurationString()
 		{
-			int clipDuration = GetClipDuration();
-			return new DateTime(new TimeSpan(0, 0, clipDuration).Ticks).ToString("mm:ss");
+			return TimeText(IsCaptureSource(curFilename) ? 0 : GetClipDuration()); // (a camera's 24 hours are no length)
+		}
+
+		/// <summary>A clip's time as the operator reads it: mm:ss, from one hour on h:mm:ss.</summary>
+		internal static string TimeText(int seconds)
+		{
+			var time = TimeSpan.FromSeconds(Math.Max(0, seconds));
+			return time.TotalHours >= 1 ? $"{(int)time.TotalHours}:{time:mm\\:ss}" : $"{time:mm\\:ss}";
 		}
 
 		private void HandleGraphEvent_MediaFile()
@@ -775,10 +799,9 @@ namespace Axicultus;
 		public void CaptureVideo()
 		{
 			reconnectTimer?.Stop();
-			string name = CaptureDeviceName.Length > 0 ? CaptureDeviceName : "?";
 			if (string.IsNullOrEmpty(CaptureDevicePath))
 			{
-				ReportCapture(UiText.Get(nameof(DShowLib), "NoCamera"), lost: true); // (no path to wait for: the operator picks a camera)
+				ReportCapture("NoCamera", lost: true); // (no path to wait for: the operator picks a camera)
 				return;
 			}
 			IBaseFilter baseFilter = null;
@@ -788,23 +811,23 @@ namespace Axicultus;
 				baseFilter = FindCaptureDevice(CaptureDevicePath, ref found);
 				if (baseFilter == null)
 				{
-					ReportCapture(UiText.Format(nameof(DShowLib), "CameraNotConnected", name), lost: true);
+					ReportCapture("CameraNotConnected", lost: true);
 					WaitForCaptureDevice();
 					return;
 				}
-				CaptureDeviceName = name = found;
+				CaptureDeviceName = found;
 				// (the camera is owned only once it is there: a missing one keeps nobody else from a camera)
 				if (!ownsCamera)
 				{
 					if (CaptureDevices.Ownership.ObsOwnsCamera)
 					{
-						ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
+						ReportCapture("ObsOwnsCamera", lost: false);
 						WaitForCaptureDevice(); // (opens once the camera is free)
 						return;
 					}
 					if (!CaptureDevices.Ownership.TryAcquire(this))
 					{
-						ReportCapture(UiText.Get(nameof(DShowLib), "CameraInUse"), lost: false);
+						ReportCapture("CameraInUse", lost: false);
 						WaitForCaptureDevice(); // (opens once the camera is free)
 						return;
 					}
@@ -834,7 +857,7 @@ namespace Axicultus;
 				DsError.ThrowExceptionForHR(hr);
 				isVideo = true;
 				SetPlayState(PlayState.Running);
-				ReportCapture(UiText.Format(nameof(DShowLib), "CameraConnected", name), lost: false);
+				ReportCapture("CameraConnected", lost: false);
 			}
 			catch (Exception ex)
 			{
@@ -842,7 +865,7 @@ namespace Axicultus;
 				DebugMessage("CaptureVideo: " + ex.Message);
 				CloseInterfaces();
 				isVideo = false;
-				ReportCapture(UiText.Format(nameof(DShowLib), "CameraFailed", name), lost: true);
+				ReportCapture("CameraFailed", lost: true);
 				EndCapture(); // (let go while it cannot be opened)
 				// (slower: a device another program holds fails every time, and each try builds a graph on the UI thread)
 				WaitForCaptureDevice(5000);
@@ -861,7 +884,7 @@ namespace Axicultus;
 			CloseInterfaces();
 			isVideo = false;
 			Media_Width = Media_Height = 0;
-			ReportCapture(UiText.Format(nameof(DShowLib), "CameraLost", CaptureDeviceName.Length > 0 ? CaptureDeviceName : "?"), lost: true);
+			ReportCapture("CameraLost", lost: true);
 			WaitForCaptureDevice();
 		}
 
@@ -916,13 +939,26 @@ namespace Axicultus;
 			CloseInterfaces();
 			isVideo = false;
 			EndCapture();
-			ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
+			ReportCapture("ObsOwnsCamera", lost: false);
 			WaitForCaptureDevice();
 		}
 
-		private void ReportCapture(string text, bool lost)
+		private string captureState = ""; // (the text's name in this class's texts)
+
+		/// <summary>What the camera's last report says, with its name as every text has it now; "" after the clip was closed.</summary>
+		internal string CaptureStatus => captureState == "" ? "" : StatusOf(captureState, CaptureDevicePath, CaptureDeviceName);
+
+		/// <summary>The last report of a camera that shows nothing; "" while it plays or after the clip was closed.</summary>
+		internal string CaptureProblem => graphBuilder == null ? CaptureStatus : "";
+
+		private static string StatusOf(string state, string path, string name) =>
+			UiText.Format(nameof(DShowLib), state, CaptureDevices.ShownName(path, string.IsNullOrEmpty(name) ? "?" : name));
+
+		private void ReportCapture(string state, bool lost)
 		{
-			try { CaptureReport?.Invoke(text, lost); }
+			captureState = state;
+			var (path, name) = (CaptureDevicePath, CaptureDeviceName);
+			try { CaptureReport?.Invoke(() => StatusOf(state, path, name), lost); }
 			catch (Exception ex) { DebugMessage("CaptureReport: " + ex.Message); }
 		}
 

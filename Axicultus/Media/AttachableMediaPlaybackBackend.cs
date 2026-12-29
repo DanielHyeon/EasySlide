@@ -30,6 +30,7 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
     private IMediaPlaybackBackend? _inner;
     // a116: a sound file needs no window. While no output window is open it plays in a backend of its own, and it
     // stays there when the window opens (handed over, it would start again from the beginning).
+    // a126: one started by its row plays there with the window open too: it outlives the window.
     private readonly Func<IMediaPlaybackBackend>? _createListener;
     private IMediaPlaybackBackend? _listener;
     private bool _listening;
@@ -47,7 +48,8 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
 
     /// <summary>실제 백엔드가 부착됐는지.</summary>
     public bool IsAttached => _inner is not null;
-    internal string? CurrentCameraPath => (_inner as WpfMediaElementPlaybackBackend)?.CurrentCameraPath;
+    public string? CurrentCameraPath => _inner?.CurrentCameraPath;
+    public CameraStatus? CameraStatus => _inner?.CameraStatus;
 
     /// <summary>실제 재생 백엔드를 부착한다. 진행 중 미디어가 있으면 재적재 + 재생 의도 복원.</summary>
     public void Attach(IMediaPlaybackBackend backend)
@@ -93,7 +95,7 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
         _lastLoad = null;
         _intent = MediaPlaybackState.Empty;
         bool standalone = snapshot.PlayerDisplay != null;
-        bool listen = !standalone && _inner == null && _createListener != null
+        bool listen = !standalone && (_inner == null || snapshot.ByHand) && _createListener != null
             && snapshot is { SourceKind: MediaSourceKind.File, MediaType: "Audio" };
         if (standalone != _usingPlayer || listen != _listening) Active?.Unload();
         _usingPlayer = standalone;

@@ -207,6 +207,7 @@ public partial class FrmMain : Form
         PreviewInfo.Visible = IndradioButtonInfo.Checked;
         // A PowerPoint item's thumbnails are the Preview page only: they stood over the Set and Info pages (operator 2026-12-13).
         if (IndradioButtonText.Checked) flowLayoutPreviewPowerPoint.BringToFront(); else flowLayoutPreviewPowerPoint.SendToBack();
+        RefreshMediaViews(); // (the media page is the Preview page's too)
         IndradioButtonText.ForeColor = (IndradioButtonText.Checked ? Gf.ButtonPressedForeColour : Gf.ButtonDefaultForeColour);
         IndradioButtonFormat.ForeColor = (IndradioButtonFormat.Checked ? Gf.ButtonPressedForeColour : Gf.ButtonDefaultForeColour);
         IndradioButtonInfo.ForeColor = (IndradioButtonInfo.Checked ? Gf.ButtonPressedForeColour : Gf.ButtonDefaultForeColour);
@@ -751,6 +752,9 @@ public partial class FrmMain : Form
         {
             // (the live camera's state in the media timings' place: connected, not connected, in use)
             mediaTimings = Gf.ShowLiveCam ? CaptureDevices.StatusText : RemoteControlLiveShow(LiveShowAction.Remote_GetMediaTimings);
+            // (the live item's camera, by its device's name, a140)
+            if (!Gf.ShowLiveCam && LiveShow?.MediaPlayer is { CameraStatus.Length: > 0 } camera)
+                mediaTimings = mediaTimings == "" ? camera.CameraStatus : mediaTimings + " · " + camera.CameraStatus;
             // (an item's capture number just bound to a camera: said for a few seconds)
             string bound = CaptureDevices.BoundNotice;
             if (bound != "") mediaTimings = mediaTimings == "" ? bound : mediaTimings + " · " + bound;

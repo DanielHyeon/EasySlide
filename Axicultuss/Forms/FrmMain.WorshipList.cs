@@ -190,7 +190,7 @@ public partial class FrmMain
             Gf.GetSelectedIndex(WorshipListItems, ref OutString);
             Gf.SetMenuItem(CMenuWorship_Edit, OutString, UiText.Get(nameof(FrmMain), "EditItem"), UiText.Get(nameof(FrmMain), "Edit"), DisableWhenBlank: true);
             bool canPlayMedia = IsSelectedWorshipListMediaItem();
-            CMenuWorship_Play.Enabled = canPlayMedia;
+            CMenuWorship_Play.Enabled = WorshipListItems.SelectedItems.Count == 1; // (a126: a song row's linked medium too)
             CMenuWorship_PlayOnOutput.Enabled = canPlayMedia;
             CMenuWorship.Show(WorshipListItems, point);
         }
@@ -277,7 +277,7 @@ public partial class FrmMain
                     }
                 }
             }
-            if (mediaPath != "" && Gf.RunProcess(mediaPath))
+            if (mediaPath != "" && (PlaySoundRow(mediaPath) || Gf.RunProcess(mediaPath)))
             {
                 WorshipListDoubleClick = true;
                 FocusOutputArea();

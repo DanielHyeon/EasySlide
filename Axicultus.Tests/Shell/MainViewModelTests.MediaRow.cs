@@ -177,6 +177,24 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task ItsOwnRowGoesLive_ThePlayingClipKeepsThePagesVolume()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenTwoRowsOfAClipAsync(folder);
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        rig.Vm.Media.PagePlayCommand.Execute(null);
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Options.Volume.Should().Be(10);
+        rig.Vm.Media.PageVolume = 30;
+
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+
+        rig.Vm.LiveRow.Should().BeSameAs(rig.Vm.Queue[0]);
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Options.Volume.Should().Be(30, "the same options again change nothing");
+    }
+
+    [Fact]
     public async Task RestartOfTheNextRowWithTheSameClip_PlaysWithThatRowsOptions()
     {
         using var folder = TempSettingsFolder.Create();
@@ -256,6 +274,350 @@ public partial class MainViewModelTests
         rig.Launched.Should().BeEmpty();
         rig.Output.Current.IsOpen.Should().BeFalse();
         rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", how == "player" ? "MediaFileNotFound" : "OutputMediaNotFound", rig.Clip));
+    }
+
+    // a126: the row's double click and its menu's Play Media: a sound file plays here, a video in Windows' player.
+    private static (string Song, string Second, LiveQueueItem[] Rows) OpenSoundRows(TempSettingsFolder folder, MediaRowRig rig)
+    {
+        string song = Path.Combine(folder.Root, "song.mp3"), second = Path.Combine(folder.Root, "second.mp3");
+        File.WriteAllText(song, "test media placeholder");
+        File.WriteAllText(second, "test media placeholder");
+        LiveQueueItem Row(string file, string format) => new($"media:{file}", Path.GetFileName(file), LiveItemKinds.Media)
+            { ContentPath = file, FormatData = format, UseIndividualFormatting = true };
+        rig.Vm.LoadQueue([rig.Vm.Queue[0], Row(song, "52=10>53=20>54=7>"), Row(second, "52=90>53=-20>54=4>")]);
+        return (song, second, [.. rig.Vm.Queue]);
+    }
+
+    private static async Task PlayRowAsync(MediaRowRig rig, LiveQueueItem row, string how)
+    {
+        rig.Vm.SelectedItem = row;
+        if (how == "menu") rig.Vm.PlaySelectedWorshipMediaCommand.Execute(null);
+        else await rig.Vm.WorshipListDoubleClickCommand.ExecuteAsync(null);
+    }
+
+    [Theory]
+    [InlineData("double click", "nothing")]
+    [InlineData("menu", "nothing")]
+    [InlineData("double click", "itself")]
+    [InlineData("double click", "itself paused")]
+    [InlineData("menu", "another sound")]
+    public async Task SoundFileRow_PlaysInTheApp_WithTheRowsOptions(string how, string playing)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var (song, second, rows) = OpenSoundRows(folder, rig);
+        if (playing != "nothing")
+        {
+            rig.Vm.SelectedItem = playing == "another sound" ? rows[2] : rows[1];
+            rig.Vm.Media.PlayPauseCommand.Execute(null);
+            rig.Playback.Current.Source.Should().Be(playing == "another sound" ? second : song);
+            rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+            rig.Playback.ReportFilePosition(rig.Playback.Current.Source, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
+            if (playing == "itself paused") rig.Vm.Media.PlayPauseCommand.Execute(null);
+        }
+
+        await PlayRowAsync(rig, rows[1], how);
+
+        rig.Launched.Should().BeEmpty("no other program is started");
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Playback.Current.Source.Should().Be(song);
+        rig.Playback.Current.Position.Should().Be(TimeSpan.Zero);
+        rig.Options.Should().Be((10, 20, true, true, true, (string?)null));
+        rig.Output.Current.IsOpen.Should().BeFalse();
+        rig.Vm.OutputItem.Should().BeNull();
+        rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "MediaPlaying", "song.mp3"));
+    }
+
+    [Theory]
+    [InlineData("double click")]
+    [InlineData("menu")]
+    public async Task SoundFileRow_WhoseFileIsMissing_PlaysNothing_AndNamesTheFile(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var (song, _, rows) = OpenSoundRows(folder, rig);
+        File.Delete(song);
+
+        await PlayRowAsync(rig, rows[1], how);
+
+        rig.Launched.Should().BeEmpty();
+        rig.Playback.Current.State.Should().NotBe(MediaPlaybackState.Playing);
+        rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "MediaFileNotFound", song));
+    }
+
+    // The menu's Play Media on a row that is no media row: the medium linked to it, with the options the output's play button uses.
+    private static LiveQueueItem SongRow(MediaRowRig rig, TempSettingsFolder folder, string linked, string extension, out string file)
+    {
+        string media = Path.Combine(folder.Root, "Media");
+        Directory.CreateDirectory(media);
+        rig.Settings.Set(AxicultusSettingKeys.MediaDirectory, media);
+        file = Path.Combine(media, (linked == "title" ? "Grace" : "linked") + extension);
+        File.WriteAllText(file, "test media placeholder");
+        if (linked == "default") rig.Settings.Set(AxicultusSettingKeys.DefaultMediaPath, file);
+        string format = (linked == "own" ? $"50=2>51={file}>" : "") + "52=10>53=20>54=7>";
+        rig.Vm.LoadQueue([.. rig.Vm.Queue, new LiveQueueItem("song:grace", "Grace", LiveItemKinds.Song)
+            { Lyrics = "Grace lyrics", FormatData = format, UseIndividualFormatting = true }]);
+        return rig.Vm.Queue[^1];
+    }
+
+    [Theory]
+    [InlineData("own")]
+    [InlineData("default")]
+    [InlineData("title")]
+    public async Task SongRowMenu_ALinkedSoundFile_PlaysInTheApp_WithTheOptionsOfTheOutputPlay(string linked)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var song = SongRow(rig, folder, linked, ".mp3", out string file);
+
+        await PlayRowAsync(rig, song, "menu");
+
+        rig.Launched.Should().BeEmpty("no other program is started");
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Playback.Current.Source.Should().Be(file);
+        var options = rig.Options;
+        options.Should().Be((10, 20, true, true, true, (string?)null));
+        rig.Output.Current.IsOpen.Should().BeFalse();
+        rig.Vm.OutputItem.Should().BeNull();
+        rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "MediaPlaying", Path.GetFileName(file)));
+
+        rig.Vm.Media.Unload();
+        rig.Vm.OutputItem = song;
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Playback.Current.Source.Should().Be(file);
+        rig.Options.Should().Be(options, "one rule for the options");
+    }
+
+    [Fact]
+    public async Task SongRowMenu_ALinkedVideo_GoesToWindowsPlayer()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var song = SongRow(rig, folder, "own", ".mp4", out string file);
+
+        await PlayRowAsync(rig, song, "menu");
+
+        rig.Launched.Should().Equal(file);
+        rig.Playback.Current.State.Should().NotBe(MediaPlaybackState.Playing);
+    }
+
+    // The song's double click is no Play Media: it sends the song, and its linked sound waits for the play button.
+    [Fact]
+    public async Task SongRowDoubleClick_SendsTheSong_AndPlaysNoLinkedSound()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var song = SongRow(rig, folder, "own", ".mp3", out _);
+
+        await PlayRowAsync(rig, song, "double click");
+
+        rig.Vm.IsShowRunning.Should().BeTrue();
+        rig.Vm.Session.Current.CurrentItemId.Should().Be(song.Id);
+        rig.Launched.Should().BeEmpty();
+        rig.Playback.Current.State.Should().NotBe(MediaPlaybackState.Playing);
+    }
+
+    // What the show sounds is not taken away, nor started again: the file goes to Windows' player.
+    [Theory]
+    [InlineData("song", "itself", false)]
+    [InlineData("song", "a sound row", false)]
+    [InlineData("song", "a sound row", true)]
+    [InlineData("sound row", "itself", false)]
+    [InlineData("sound row", "a sound row", false)]
+    [InlineData("sound row", "a song row", false)]
+    public async Task PlayMedia_WhileTheLiveRowsOwnSoundPlays_GoesToWindowsPlayer(string live, string pressed, bool paused)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var (sound, second, _) = OpenSoundRows(folder, rig);
+        SongRow(rig, folder, "own", ".mp3", out string linked);
+        var (firstRow, secondRow, song) = (rig.Vm.Queue[1], rig.Vm.Queue[2], rig.Vm.Queue[3]);
+        var (liveRow, liveFile) = live == "song" ? (song, linked) : (firstRow, sound);
+        rig.Vm.SelectedItem = liveRow;
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Playback.ReportFilePosition(liveFile, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
+        if (paused) rig.Vm.PlayOutputMediaCommand.Execute(null);
+        var before = rig.Playback.Current;
+        (before.Source, before.State).Should().Be((liveFile, paused ? MediaPlaybackState.Paused : MediaPlaybackState.Playing));
+        var session = rig.Vm.Session.Current;
+
+        var (row, file) = pressed switch { "itself" => (liveRow, liveFile), "a song row" => (song, linked), _ => (secondRow, second) };
+        await PlayRowAsync(rig, row, ReferenceEquals(row, song) ? "menu" : "double click");
+
+        rig.Launched.Should().Equal(file);
+        rig.Playback.Current.Should().Be(before);
+        rig.Vm.Session.Current.Should().Be(session);
+        rig.Vm.LiveRow.Should().BeSameAs(liveRow);
+    }
+
+    // The live row was taken off the list: what is live still has the player.
+    [Fact]
+    public async Task PlayMedia_WhileTheSoundOfALiveRowThatLeftTheListPlays_GoesToWindowsPlayer()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var (song, second, rows) = OpenSoundRows(folder, rig);
+        rig.Vm.SelectedItem = rows[1];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.LoadQueue([rows[0], rows[2]]);
+        rig.Vm.LiveRow.Should().BeNull();
+        var before = rig.Playback.Current;
+        (before.Source, before.State).Should().Be((song, MediaPlaybackState.Playing));
+
+        await PlayRowAsync(rig, rig.Vm.Queue[1], "double click");
+
+        rig.Launched.Should().Equal(second);
+        rig.Playback.Current.Should().Be(before);
+    }
+
+    // No show runs, and the video of the output pane is stopped: nobody sees it.
+    [Fact]
+    public async Task SongRowMenu_WithoutAShow_WhileTheOutputPanesVideoIsStopped_PlaysInTheApp()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var song = SongRow(rig, folder, "own", ".mp3", out string file);
+        rig.Vm.SelectedItem = song;
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.Media.StopCommand.Execute(null);
+        rig.Vm.IsShowRunning.Should().BeFalse();
+        rig.Vm.Media.HasSentVideo.Should().BeTrue();
+
+        rig.Vm.PlaySelectedWorshipMediaCommand.Execute(null);
+
+        rig.Launched.Should().BeEmpty();
+        (rig.Playback.Current.Source, rig.Playback.Current.State).Should().Be((file, MediaPlaybackState.Playing));
+    }
+
+    [Fact]
+    public async Task SoundRow_InAShow_WhileASoundPlaysThatIsNotTheLiveRows_ReplacesIt()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var (song, second, rows) = OpenSoundRows(folder, rig);
+        rig.Vm.LoadQueue([.. rows, new LiveQueueItem("text", "Text", LiveItemKinds.Song) { Lyrics = "one" }]);
+        rig.Vm.SelectedItem = rig.Vm.Queue[3];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        foreach (var (row, file) in new[] { (1, song), (2, second), (2, second) })
+        {
+            await PlayRowAsync(rig, rig.Vm.Queue[row], "double click");
+            (rig.Playback.Current.Source, rig.Playback.Current.State, rig.Playback.Current.Position).Should().Be((file, MediaPlaybackState.Playing, TimeSpan.Zero));
+            rig.Playback.ReportFilePosition(file, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
+        }
+
+        rig.Launched.Should().BeEmpty();
+        rig.Vm.LiveRow.Should().BeSameAs(rig.Vm.Queue[3]);
+    }
+
+    // a128: a sent video that waits for its row while another is live is seen by nobody: it gives the player up, as for a selected clip.
+    [Fact]
+    public async Task SongRowMenu_WhileTheSentVideoWaitsForItsRow_PlaysInTheApp()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var song = SongRow(rig, folder, "own", ".mp3", out string file);
+        rig.Vm.LoadQueue([.. rig.Vm.Queue, new LiveQueueItem("text", "Text", LiveItemKinds.Song) { Lyrics = "one" }]);
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.SelectedItem = rig.Vm.Queue[2];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Playback.Current.Source.Should().Be(rig.Clip, "it waits, paused");
+
+        await PlayRowAsync(rig, rig.Vm.Queue[1], "menu");
+
+        rig.Launched.Should().BeEmpty();
+        (rig.Playback.Current.Source, rig.Playback.Current.State).Should().Be((file, MediaPlaybackState.Playing));
+    }
+
+    private sealed class NothingOpens : IMediaPlaybackBackend
+    {
+        public void Load(MediaPlaybackSnapshot snapshot) => throw new MediaPlaybackException("no decoder");
+        public void Play() { }
+        public void Pause() { }
+        public void Stop() { }
+        public void Seek(TimeSpan position) { }
+        public void ApplySettings(MediaPlaybackSnapshot snapshot) { }
+        public void Unload() { }
+    }
+
+    // A sound file the app cannot open goes to Windows' player, whether that is known at once or a moment after the press.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SoundFileRow_TheAppCannotOpen_GoesToWindowsPlayer(bool later)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, later ? new NoOpMediaPlaybackBackend() : new NothingOpens(), "", "");
+        var (song, _, rows) = OpenSoundRows(folder, rig);
+
+        await PlayRowAsync(rig, rows[1], "double click");
+        if (later) rig.Playback.ReportFileFailure(song, new MediaPlaybackException("no decoder"));
+
+        rig.Launched.Should().Equal(song);
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Failed);
+        rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "MediaPlaying", "song.mp3"));
+    }
+
+    // Only that press: the same file started by the play button shows its failure, as before.
+    [Fact]
+    public async Task SoundFileRow_StoppedAndStartedByThePlayButton_ItsFailureStartsNoOtherProgram()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var (song, _, rows) = OpenSoundRows(folder, rig);
+        await PlayRowAsync(rig, rows[1], "double click");
+        rig.Vm.Media.StopCommand.Execute(null);
+        rig.Vm.Media.PlayPauseCommand.Execute(null);
+
+        rig.Playback.ReportFileFailure(song, new MediaPlaybackException("no decoder"));
+
+        rig.Launched.Should().BeEmpty();
+    }
+
+    // There is one player: the camera or the video the audience sees is not taken off the output for a sound.
+    [Theory]
+    [InlineData("video", "double click")]
+    [InlineData("paused video", "menu")]
+    [InlineData("camera", "double click")]
+    [InlineData("video", "song row menu")]
+    [InlineData("ready video, sent live", "double click")]
+    [InlineData("stopped video, sent live", "double click")]
+    [InlineData("ready video, sent live", "song row menu")]
+    public async Task SoundFileRow_WhileThePlayerShowsAPicture_GoesToWindowsPlayer(string shown, string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var (song, _, rows) = OpenSoundRows(folder, rig);
+        var row = how == "song row menu" ? SongRow(rig, folder, "own", ".mp3", out song) : rows[1];
+        if (shown == "camera") rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        else if (shown.EndsWith("sent live"))
+        {
+            rig.Vm.SelectedItem = rig.Vm.Queue[0];
+            await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+            if (shown.StartsWith("stopped")) { rig.Vm.PlayOutputMediaCommand.Execute(null); rig.Vm.Media.StopCommand.Execute(null); }
+        }
+        else
+        {
+            rig.Vm.OutputItem = rows[0];
+            rig.Vm.PlayOutputMediaCommand.Execute(null);
+            if (shown == "paused video") rig.Vm.PlayOutputMediaCommand.Execute(null);
+        }
+        string source = rig.Playback.Current.Source;
+        var state = rig.Playback.Current.State;
+        string? sentFor = rig.Playback.Current.SentFor;
+        state.Should().Be(shown.Split(' ')[0] switch { "paused" => MediaPlaybackState.Paused, "ready" => MediaPlaybackState.Ready, "stopped" => MediaPlaybackState.Stopped, _ => MediaPlaybackState.Playing });
+
+        await PlayRowAsync(rig, row, how == "song row menu" ? "menu" : how);
+
+        rig.Launched.Should().Equal(song);
+        rig.Playback.Current.Source.Should().Be(source);
+        rig.Playback.Current.State.Should().Be(state);
+        rig.Playback.Current.SentFor.Should().Be(sentFor);
     }
 
     [Fact]
@@ -443,6 +805,42 @@ public partial class MainViewModelTests
         rig.Options.Should().Be((60, 0, false, false, true, (string?)null));
     }
 
+    // a140: an old fault of the WinForms app saved a missing balance as -1 in every list: it is the centre, and stays in the file.
+    [Theory]
+    [InlineData("53=30>", "53=-1>", 0)]
+    [InlineData("53=-1>", "52=50>", 0)]
+    [InlineData("53=-1>", "53=-1>", 0)]
+    [InlineData("53=30>", "53=-2>", -2)]
+    public async Task ASavedBalanceOfMinusOne_IsTheCentre_AndIsNotRewritten(string header, string row, int balance)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, header, row);
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        rig.Playback.Current.Balance.Should().Be(balance);
+        (rig.Vm.Media.PageBalance, rig.Vm.Media.PageBalanceText).Should().Be(((double)balance, balance.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+        await rig.Vm.SaveWorshipListAsync("again");
+        var (_, lists) = SharedListFolder(folder);
+        var saved = ServiceListDocument.Read(File.ReadAllText(Path.Combine(lists, "again.json")));
+        ItemMediaOptions.Read(saved.FormatData).Should().Be(ItemMediaOptions.Read(header));
+        saved.Items[0].FormatData.Should().Be(row);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAppBalanceOfMinusOne_IsTheCentreToo(bool camera)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        var player = new RowRecorder();
+        using var playback = new MediaPlaybackService(player, settings);
+        if (camera) playback.LoadLiveCamera(TimeSpan.Zero); else playback.Load(new MediaPlaybackRequest("clip.mp4", MediaSourceKind.File, TimeSpan.Zero, "Video"));
+        settings.SetValues(new Dictionary<string, object> { ["operator.CameraBalance"] = -1, [AxicultusSettingKeys.MediaBalance.Id] = -0.01 }).Succeeded.Should().BeTrue();
+        player.Applied!.Balance.Should().Be(0);
+        settings.Current.Operator.CameraBalance.Should().Be(-1);
+    }
+
     private sealed class RowRecorder : IMediaPlaybackBackend
     {
         public List<string> Calls { get; } = [];
@@ -479,6 +877,82 @@ public partial class MainViewModelTests
         rig.Vm.OutputItem = rig.Vm.Queue[0];
         rig.Vm.PlayOutputMediaCommand.Execute(null);
         rig.Options.Should().Be((10, 20, true, false, true, (string?)null), "the first row has its own options again");
+    }
+
+    // a140: the page's volume is the loaded clip's, like its mute: neither is written into the row, the list or the settings.
+    [Fact]
+    public async Task ThePagesVolume_IsTheLoadedRows_ReachesThePlayer_AndIsStoredNowhere_AsTheMute()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var player = new RowRecorder();
+        using var rig = await OpenMediaListAsync(folder, player, "", "52=80>", "52=60>");
+        string other = Path.Combine(folder.Root, "other.mp3");
+        File.WriteAllText(other, "test media placeholder");
+        rig.Vm.LoadQueue([rig.Vm.Queue[0], rig.Vm.Queue[1] with { ContentPath = other }]);
+        var media = rig.Vm.Media;
+        var told = new List<string?>();
+        media.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (media.PageVolume, media.PageVolumeText, media.CanSetPageVolume).Should().Be((80d, "80", true));
+        media.PageToggleMuteCommand.Execute(null);
+        player.Calls.Clear();
+        told.Clear();
+        var settings = rig.Settings.Current;
+        media.PageVolume = 30;
+
+        player.Calls.Should().Equal("ApplySettings");
+        (player.Applied!.Volume, player.Applied.IsMuted).Should().Be((30, true), "moving it does not turn the sound on");
+        (media.PageVolume, media.PageVolumeText).Should().Be((30d, "30"));
+        told.Should().Contain([nameof(media.PageVolume), nameof(media.PageVolumeText)]);
+        rig.Settings.Current.Should().BeSameAs(settings);
+        media.PageVolume = 30.2;
+        player.Calls.Should().ContainSingle("the same whole number is no work for the player");
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[1];
+        (media.PageVolume, rig.Playback.Current.IsMuted).Should().Be((60d, false), "the other row has its own");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (media.PageVolume, rig.Playback.Current.IsMuted).Should().Be((80d, false), "neither was stored");
+        rig.Vm.Queue[0].FormatData.Should().Be("52=80>");
+        rig.Settings.Get(AxicultusSettingKeys.MediaVolume).Should().Be(0.8);
+    }
+
+    [Fact]
+    public async Task ThePagesBalance_IsTheLoadedRows_ReachesThePlayer_AndIsStoredNowhere_AsTheVolume()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var player = new RowRecorder();
+        using var rig = await OpenMediaListAsync(folder, player, "", "53=-20>", "53=60>");
+        string other = Path.Combine(folder.Root, "other.mp3");
+        File.WriteAllText(other, "test media placeholder");
+        rig.Vm.LoadQueue([rig.Vm.Queue[0], rig.Vm.Queue[1] with { ContentPath = other }]);
+        var media = rig.Vm.Media;
+        var told = new List<string?>();
+        media.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (media.PageBalance, media.PageBalanceText, media.CanSetPageVolume).Should().Be((-20d, "-20", true));
+        player.Calls.Clear();
+        told.Clear();
+        var settings = rig.Settings.Current;
+        media.PageBalance = -100;
+
+        player.Calls.Should().Equal("ApplySettings");
+        player.Applied!.Balance.Should().Be(-100);
+        (media.PageBalance, media.PageBalanceText).Should().Be((-100d, "-100"));
+        told.Should().Contain([nameof(media.PageBalance), nameof(media.PageBalanceText)]);
+        rig.Settings.Current.Should().BeSameAs(settings);
+        media.PageBalance = 0;
+        media.PageBalanceText.Should().Be("0");
+        media.PageBalance = 0.2;
+        player.Calls.Should().HaveCount(2, "the same whole number is no work for the player");
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[1];
+        media.PageBalance.Should().Be(60, "the other row has its own");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        media.PageBalance.Should().Be(-20, "it was not stored");
+        rig.Vm.Queue[0].FormatData.Should().Be("53=-20>");
+        rig.Settings.Get(AxicultusSettingKeys.MediaBalance).Should().Be(0);
     }
 
     // The media fields 50, 51 and 55 go together: an item with only its own volume has the list's media in every mode.

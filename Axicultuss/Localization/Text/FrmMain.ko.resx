@@ -459,4 +459,32 @@
   <data name="LiveCameraTip" xml:space="preserve"><value>라이브 카메라 켜기/끄기 (오른쪽 클릭: 카메라 고르기)</value></data>
   <data name="LiveCameraMissing" xml:space="preserve"><value>{0} (연결 안 됨)</value></data>
   <data name="CaptureSlotBound" xml:space="preserve"><value>캡처 {0}번은 이제 {1} (기억함)</value></data>
+  <data name="MediaRewindTip" xml:space="preserve"><value>되감기</value></data>
+  <data name="MediaPlayPauseTip" xml:space="preserve"><value>재생/일시정지 (음악: Ctrl+M / 화면의 동영상, 쇼 없이 음악만 있을 때: Space 또는 Enter)</value></data>
+  <data name="MediaRestartTip" xml:space="preserve"><value>처음부터 다시 재생</value></data>
+  <data name="MediaStopTip" xml:space="preserve"><value>정지 (음악: Ctrl+Shift+M / 화면의 동영상, 쇼 없이 음악만 있을 때: Esc 또는 S)</value></data>
+  <data name="MediaForwardTip" xml:space="preserve"><value>빨리감기</value></data>
+  <data name="MediaMuteTip" xml:space="preserve"><value>음소거 토글 (화면의 동영상, 쇼 없이 음악만 있을 때: M)</value></data>
+  <data name="MediaMute" xml:space="preserve"><value>음소거</value></data>
+  <data name="MediaVolume" xml:space="preserve"><value>음량</value></data>
+  <data name="MediaBalance" xml:space="preserve"><value>좌우 균형</value></data>
+  <data name="MediaBalanceLeft" xml:space="preserve"><value>좌</value></data>
+  <data name="MediaBalanceRight" xml:space="preserve"><value>우</value></data>
+  <data name="MediaLoopTip" xml:space="preserve"><value>반복 재생 토글</value></data>
+  <data name="MediaLoop" xml:space="preserve"><value>반복</value></data>
+  <data name="MediaFolder" xml:space="preserve"><value>미디어 폴더</value></data>
+  <data name="LiveCamera" xml:space="preserve"><value>라이브 카메라</value></data>
+  <data name="MediaPlayPauseName" xml:space="preserve"><value>재생/일시정지</value></data>
+  <data name="MediaStopName" xml:space="preserve"><value>정지</value></data>
+  <data name="MediaMuteName" xml:space="preserve"><value>음소거 토글</value></data>
+  <data name="MediaLoopName" xml:space="preserve"><value>반복 토글</value></data>
+  <data name="MediaBalanceName" xml:space="preserve"><value>균형</value></data>
+  <data name="MediaPosition" xml:space="preserve"><value>재생 위치</value></data>
+  <data name="MediaStripTip" xml:space="preserve"><value>미디어 재생/일시정지</value></data>
+  <data name="MediaStateReady" xml:space="preserve"><value>준비됨</value></data>
+  <data name="MediaStatePlaying" xml:space="preserve"><value>재생 중</value></data>
+  <data name="MediaStatePaused" xml:space="preserve"><value>일시 정지</value></data>
+  <data name="MediaStateStopped" xml:space="preserve"><value>정지됨</value></data>
+  <data name="MediaStateFailed" xml:space="preserve"><value>실패: {0}</value></data>
+  <data name="MediaStripReady" xml:space="preserve"><value>준비</value></data>
 </root>

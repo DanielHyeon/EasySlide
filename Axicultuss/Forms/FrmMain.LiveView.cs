@@ -92,7 +92,10 @@ public partial class FrmMain
         AddLiveViewMenu();
         BuildMainLook(); // (after all that adds to the View menu: a087 moves its items)
         BuildLivePictureButton();
+        BuildMediaPage();
+        BuildMediaStrip();
         TimerFlasher.Tick += (_, _) => Guard("refresh the live view", RefreshLiveView);
+        TimerFlasher.Tick += (_, _) => RefreshMediaViews();
         SetItemSettingsShown(RegUtil.GetRegValue("settings", Reg_ItemSettingsShown, 1) != 0);
     }
 
@@ -116,7 +119,7 @@ public partial class FrmMain
     // A 16 DIP Fluent icon (design D18) in the system's text colour; its glyph when the icon cannot be drawn.
     private static void SetIcon(Button button, (string Icon, string Fallback) icon) => SetIcon(button, icon.Icon, icon.Fallback);
 
-    private static void SetIcon(Button button, string icon, string fallback, int dip = 16)
+    private static void SetIcon(ButtonBase button, string icon, string fallback, int dip = 16)
     {
         button.Tag = (icon, fallback);
         // (white on the filled next-send button, a087: StyleNextSend)

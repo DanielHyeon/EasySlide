@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using Axicultus.Wpf.Captions;
 using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Media;
@@ -19,6 +20,7 @@ public partial class MainWindow
     private ContextMenu? _liveDeviceMenu;
     private CancellationTokenSource? _cameraChange, _micChange;
     private bool _liveDevicesClosed, _wasShowRunning;
+    private CameraList _cameraList = null!; // (WatchCameraStatus, in the constructor)
 
     // a082: the camera button's right click (its click turns the camera on or off).
     private void OutputCameraChoice_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -54,9 +56,10 @@ public partial class MainWindow
             {
                 var devices = await Task.Run(_liveDeviceCatalog.Cameras, menuToken);
                 menuToken.ThrowIfCancellationRequested();
+                _viewModel.Cameras = devices;
                 menu.Items.Clear();
                 var current = _services.GetRequiredService<MediaPlaybackService>().Current;
-                var path = _services.GetRequiredService<AttachableMediaPlaybackBackend>().CurrentCameraPath ?? current.CameraDevicePath;
+                var path = _services.GetRequiredService<MediaPlaybackService>().CurrentCameraPath;
                 foreach (var device in devices)
                 {
                     bool selected = current.SourceKind == MediaSourceKind.CaptureDevice &&
@@ -204,12 +207,25 @@ public partial class MainWindow
     private void WatchCameraStatus()
     {
         var ownership = _services.GetRequiredService<CameraOwnership>();
+        // a140: the names of the cameras for the operator's texts.
+        _cameraList = new CameraList(_liveDeviceCatalog.Cameras, devices => { if (!_liveDevicesClosed) _viewModel.Cameras = devices; });
+        _viewModel.WatchCamera(ownership);
         ownership.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(CameraOwnership.Status) && !_liveDevicesClosed
-                && _services.GetRequiredService<MediaPlaybackService>().Current.SourceKind == MediaSourceKind.CaptureDevice)
-                _viewModel.StatusText = ownership.Status;
+            if (e.PropertyName == nameof(CameraOwnership.Status) && !_liveDevicesClosed && _viewModel.Media.HasCamera) _ = _cameraList.ReadAsync();
         };
+        SourceInitialized += (_, _) =>
+        {
+            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(DeviceChangeHook);
+            _ = _cameraList.ReadAsync();
+        };
+    }
+
+    private IntPtr DeviceChangeHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int WM_DEVICECHANGE = 0x219; // (every main window gets it when a device came or went)
+        if (msg == WM_DEVICECHANGE) _ = _cameraList.ReadAsync();
+        return IntPtr.Zero;
     }
 
     private void StopLocalLiveDevices()

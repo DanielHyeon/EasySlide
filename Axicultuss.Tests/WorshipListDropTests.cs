@@ -433,8 +433,8 @@ public sealed class WorshipListDropTests : IDisposable
             }
             (string, string, int, int, bool, bool, bool, string) Row(int row) => Read(list.Items[row].SubItems[1].Text, list.Items[row].SubItems[2].Text);
             const string monitor = @"\\.\DISPLAY3";
-            // Without a field 53 of its own the app reads a row's balance as -1, not as the list's (as for any dropped file).
-            Assert.Equal(("M", clip, 70, -1, false, false, true, monitor), Row(1));
+            // A row has its own value, else the list's, else the app's, field by field: the balance (53) too.
+            Assert.Equal(("M", clip, 70, 20, false, false, true, monitor), Row(1));
             Assert.Equal(("M", clip, 60, 20, false, true, true, monitor), Row(2));
             Assert.Equal(("M", sound, 70, 20, true, false, true, monitor), Row(3));
 
@@ -444,8 +444,7 @@ public sealed class WorshipListDropTests : IDisposable
                 if (c.TryGetProperty("app", out var app) && app.GetString() != "Axicultuss") continue;
                 Gf.LoadHeaderData(c.GetProperty("header").GetString(), Gf.HeaderData, '>');
                 Gf.ApplyHeaderData();
-                int balance = c.GetProperty("format").GetString()!.Contains("53=") ? c.GetProperty("balance").GetInt32() : -1;
-                Assert.Equal(("M", clip, c.GetProperty("volume").GetInt32(), balance, c.GetProperty("mute").GetBoolean(),
+                Assert.Equal(("M", clip, c.GetProperty("volume").GetInt32(), c.GetProperty("balance").GetInt32(), c.GetProperty("mute").GetBoolean(),
                     c.GetProperty("repeat").GetBoolean(), c.GetProperty("widescreen").GetBoolean(), c.GetProperty("monitor").GetString()), Read("M" + clip, c.GetProperty("format").GetString()));
             }
         }

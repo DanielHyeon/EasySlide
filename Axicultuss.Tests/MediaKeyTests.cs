@@ -227,7 +227,7 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
 
     private static readonly Keys[] PlayerKeys = [Keys.Space, Keys.Enter, Keys.S, Keys.M];
 
-    private static bool Muted(FrmLaunchMediaPlayer player) => (bool)typeof(FrmLaunchMediaPlayer).GetField("standaloneMuted", Part)!.GetValue(player)!;
+    private static bool Muted(FrmLaunchMediaPlayer player) => player.ClipMuted;
 
     // No show, a sound file alone: the keys act on it as on a video, and it can be played again at once.
     [Fact]

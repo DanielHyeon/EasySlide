@@ -140,6 +140,9 @@ internal unsafe partial class Gf
 			return true;
 		}
 
+		/// <summary>The title shown for a camera's media row (its path is the inner "&lt;&lt;Capture&gt;&gt;n", a140); null for a file.</summary>
+		internal static string MediaTitle(string path) => DShowLib.IsCaptureSource(path) ? CaptureDevices.UnknownName(CaptureDevices.SlotOf(path)) : null;
+
 		private static readonly EnumerationOptions MediaSubdirectoryOptions = new()
 		{
 			AttributesToSkip = FileAttributes.ReparsePoint,
@@ -246,10 +249,11 @@ internal unsafe partial class Gf
 			return "";
 		}
 
-		public static void Play_Media(string title1, string title2)
+		// playHere: asked first with the file found; true when it dealt with it (a sound file in the app's own player).
+		public static void Play_Media(string title1, string title2, Func<string, bool> playHere = null)
 		{
 			string mediaFileName = GetMediaFileName(title1, title2);
-			if (!RunProcess(mediaFileName))
+			if (playHere?.Invoke(mediaFileName) != true && !RunProcess(mediaFileName))
 			{
 				MessageBox.Show(title2 != "" ? UiText.Format("gfMedia", "MediaNotFoundEither", title1, title2) : UiText.Format("gfMedia", "MediaNotFound", title1));
 			}
@@ -357,6 +361,9 @@ internal unsafe partial class Gf
             _ => "",
         };
     }
+
+		/// <summary>Whether an item's medium (<see cref="GetMediaLocation(SongSettings)"/>) can be played at all: a camera, or a file that is there.</summary>
+		internal static bool MediaIsThere(string location) => location.StartsWith("<<Capture>>", StringComparison.Ordinal) || File.Exists(location);
 
 		public static MediaBackgroundStyle GetMediaBackgroundType(SongSettings InItem, bool UpdateVariables)
 		{

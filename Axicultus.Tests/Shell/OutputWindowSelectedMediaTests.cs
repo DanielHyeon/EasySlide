@@ -615,6 +615,26 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
     });
 
+    // a140: the clip that waits shows its length, read apart from the one player, which keeps the live video as it is.
+    [Fact]
+    public void AClipThatWaits_ShowsItsLength_AndTouchesNothing() => Run(s =>
+    {
+        RealClip(s);
+        File.Copy(s.Clip.ContentPath!, s.Clip2.ContentPath!, overwrite: true);
+        SendIn(s, MediaPlaybackState.Ready);
+        var (loaded, open) = (s.Playback.Current, s.Window.Scene.OutputMediaElement.Source);
+
+        s.Vm.SelectedItem = s.Clip2;
+
+        Until(() => s.Vm.Media.PageDurationText == "00:05").Should().BeTrue();
+        s.Vm.Media.PagePositionText.Should().Be("00:00");
+        s.Playback.Current.Source.Should().Be(loaded.Source);
+        s.Playback.Current.State.Should().Be(loaded.State);
+        s.Window.Scene.OutputMediaElement.Source.Should().BeSameAs(open);
+        (s.Vm.Media.CanSeekPage, s.Vm.Media.CanSetPageVolume, s.Vm.Media.FastForwardCommand.CanExecute(null)).Should().Be((false, false, false));
+        using (File.Open(s.Clip2.ContentPath!, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // (let go)
+    });
+
     // The file of a video that waits for its row stays open: known, not a wish.
     [Fact]
     public void AVideoSetAside_HoldsItsFile_UntilItIsLetGo() => Run(s =>
@@ -1435,6 +1455,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         void Step(string name, Action act) { act(); afterEach(name); }
         Step("sent", () => s.GoLive(s.Clip));
         Step("muted", () => s.Vm.Media.ToggleMuteCommand.Execute(null));
+        Step("to the left", () => s.Playback.SetBalance(-40));
         Step("repeated", () => s.Vm.Media.ToggleRepeatCommand.Execute(null));
         Step("playing", () => s.Vm.Media.PlayPauseCommand.Execute(null));
         Step("its place", () => s.Playback.ReportFilePosition(s.Clip.ContentPath!, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(9)));
@@ -1454,6 +1475,14 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     [InlineData("PageStatusText")]
     [InlineData("PagePositionText")]
     [InlineData("PageDurationText")]
+    [InlineData("PagePositionSeconds")]
+    [InlineData("PageDurationSeconds")]
+    [InlineData("CanSeekPage")]
+    [InlineData("PageVolume")]
+    [InlineData("PageVolumeText")]
+    [InlineData("CanSetPageVolume")]
+    [InlineData("PageBalance")]
+    [InlineData("PageBalanceText")]
     [InlineData("PageIsMuted")]
     [InlineData("PageMuteSymbol")]
     [InlineData("PageIsRepeatEnabled")]
@@ -1489,7 +1518,9 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         ThroughAShow(s, step =>
         {
             on.Should().Be(button.CanExecute(null), step);
-            on.Should().Be(plays || !(step.StartsWith("another", StringComparison.Ordinal) || step == "the live clip failed"), step);
+            // (stop: only what plays or is paused; on a clip that stands still it did nothing the operator could see)
+            on.Should().Be(name == "PageStopCommand" ? step is "playing" or "its place" or "paused" or "the other played"
+                : plays || !(step.StartsWith("another", StringComparison.Ordinal) || step == "the live clip failed"), step);
         });
     });
 
@@ -1499,6 +1530,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     {
         s.GoLive(s.Clip);
         s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.PageBalance = -30;
         s.Vm.Media.StopCommand.Execute(null);
         s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
         s.Vm.Media.PageIsMuted.Should().BeTrue();
@@ -1511,6 +1543,13 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Vm.Media.PageToggleMuteCommand.CanExecute(null).Should().BeFalse();
         s.Vm.Media.PageToggleRepeatCommand.CanExecute(null).Should().BeFalse();
         s.Vm.Media.PageStopCommand.CanExecute(null).Should().BeFalse();
+        int loud = s.Playback.Current.Volume;
+        (s.Vm.Media.CanSetPageVolume, s.Vm.Media.PageVolumeText).Should().Be((false, ""));
+        s.Vm.Media.PageVolume = 10;
+        s.Playback.Current.Volume.Should().Be(loud, "it is the live video's");
+        (s.Vm.Media.PageBalance, s.Vm.Media.PageBalanceText).Should().Be((0d, ""));
+        s.Vm.Media.PageBalance = 100;
+        s.Playback.Current.Balance.Should().Be(-30);
 
         s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
         s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
@@ -1518,6 +1557,10 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
 
         s.Vm.Media.PagePlayCommand.Execute(null);
         s.Playback.Current.Source.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.PageVolume = 10;
+        s.Playback.Current.Volume.Should().Be(10);
+        s.Vm.Media.PageBalance = 100;
+        s.Playback.Current.Balance.Should().Be(100);
         s.Vm.Media.PageToggleMuteCommand.Execute(null);
         s.Vm.Media.PageToggleRepeatCommand.Execute(null);
         s.Playback.Current.Should().Match<MediaPlaybackSnapshot>(now => now.IsMuted && now.IsRepeatEnabled);

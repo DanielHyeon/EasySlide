@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 
 namespace Axicultus.Tests;
 
@@ -9,6 +8,6 @@ internal static class TestOnAirMark
 {
     internal static readonly string Name = $@"Local\Axicultus.ShowOnAir.Test.{Environment.ProcessId}";
 
-    [ModuleInitializer]
+    // (called by TestSettingsFile, the one module initializer)
     internal static void Own() => FrmMain.OnAirMarkName = Name;
 }
