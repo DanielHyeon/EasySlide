@@ -61,6 +61,51 @@ public class DirectShowVideoTests
         Assert.False(new CameraStatus().IsProblem);
     });
 
+    // Without it "disconnected" stays over a good picture.
+    [Fact]
+    public void ACameraThatCameBack_IsConnected() => StaHelper.RunOnSta(() =>
+    {
+        int tries = 0;
+        using var video = new DirectShowVideo(new Image(), 1, connect: () => Interlocked.Increment(ref tries) == 1
+            ? throw new InvalidOperationException("gone") : (DirectShowLib.IFilterGraph2)new DirectShowLib.FilterGraph());
+        Assert.True(SpinWait.SpinUntil(() => video.CameraStatus.IsProblem, TimeSpan.FromSeconds(5)));
+        Assert.True(SpinWait.SpinUntil(() => video.CameraStatus == new CameraStatus("CameraConnected"), TimeSpan.FromSeconds(5)), video.CameraStatus.ToString());
+        Assert.Equal(2, tries);
+    });
+
+    // a140: one law for both players: the quieter side has (100 - |balance|) % of the level.
+    [Theory]
+    [InlineData(-100, 0)]
+    [InlineData(-50, 0.5)]
+    [InlineData(-10, 0.9)]
+    [InlineData(-5, 0.95)]
+    [InlineData(0, 1)]
+    [InlineData(10, 0.9)]
+    [InlineData(50, 0.5)]
+    [InlineData(100, 0)]
+    public void TheBalance_ReachesBothPlayers_WithTheSameLawAndSide(int balance, double quieter) => StaHelper.RunOnSta(() =>
+    {
+        var clip = MediaPlaybackSnapshot.Empty with { Balance = balance, Volume = 80 };
+        var element = new MediaElement();
+        new WpfMediaElementPlaybackBackend(element).ApplySettings(clip);
+        Assert.Equal(balance / 100d, element.Balance);
+
+        var graph = new GraphAudio();
+        DirectShowVideo.ApplyAudio(graph, clip);
+        Assert.Equal(Math.Sign(balance), Math.Sign(graph.Balance)); // (minus: the right side is cut)
+        Assert.Equal(quieter, Math.Pow(10, -Math.Abs(graph.Balance) / 2000d), 0.001);
+        Assert.InRange(graph.Balance, -10000, 10000);
+    });
+
+    private sealed class GraphAudio : DirectShowLib.IBasicAudio
+    {
+        internal int Balance;
+        public int put_Volume(int volume) => 0;
+        public int get_Volume(out int volume) { volume = 0; return 0; }
+        public int put_Balance(int balance) { Balance = balance; return 0; }
+        public int get_Balance(out int balance) { balance = Balance; return 0; }
+    }
+
     [Fact]
     public void CamerasOfOneName_AreToldApartByTheirNumbers()
     {
