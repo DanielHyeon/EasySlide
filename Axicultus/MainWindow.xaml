@@ -3932,15 +3932,12 @@
                                                        Style="{StaticResource Type.Caption.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Secondary}"
                                                        Margin="0,0,0,6" />
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{loc:Text MainWindow.LiveCamera}"
-                                                           Style="{StaticResource Type.Caption.Style}"
-                                                           Foreground="{DynamicResource Brush.Text.Secondary}" />
-                                                <TextBlock Text="{Binding LiveCameraNumber}"
-                                                           Margin="4,0,0,0"
-                                                           Style="{StaticResource Type.Caption.Style}"
-                                                           Foreground="{DynamicResource Brush.Text.Secondary}" />
-                                            </StackPanel>
+                                            <TextBlock TextTrimming="CharacterEllipsis"
+                                                       Style="{StaticResource Type.Caption.Style}"
+                                                       Foreground="{DynamicResource Brush.Text.Secondary}">
+                                                <Run Text="{loc:Text MainWindow.LiveCamera}" />
+                                                <Run Text="{Binding LiveCameraName, Mode=OneWay}" />
+                                            </TextBlock>
                                         </StackPanel>
                                     </Grid>
                                 </TabItem>

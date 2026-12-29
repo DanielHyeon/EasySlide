@@ -93,6 +93,7 @@ public interface IMediaPlaybackService
     event EventHandler<MediaPlaybackChangedEventArgs>? PlaybackChanged;
 
     MediaPlaybackSnapshot Current { get; }
+    string? CurrentCameraPath { get; }
 
     void Load(MediaPlaybackRequest request);
     void ApplyItemOptions(MediaPlaybackRequest request);
@@ -113,7 +114,7 @@ public interface IMediaPlaybackService
 
 public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
 {
-    private const string LiveCameraSourcePrefix = "<<Capture>>";
+    internal const string LiveCameraSourcePrefix = "<<Capture>>";
 
     private readonly IMediaPlaybackBackend _backend;
     private readonly ISettingsService? _settings;
@@ -138,6 +139,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
     public event EventHandler<MediaPlaybackChangedEventArgs>? PlaybackChanged;
 
     public MediaPlaybackSnapshot Current { get; private set; } = MediaPlaybackSnapshot.Empty;
+    public string? CurrentCameraPath => _backend.CurrentCameraPath ?? Current.CameraDevicePath;
 
     private ItemMediaOptions? _loadedItemOptions;
     private CancellationTokenSource? _pendingCamera;
@@ -497,6 +499,12 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
 
     public static string CreateLiveCameraSource(int cameraNumber)
         => $"{LiveCameraSourcePrefix}{cameraNumber}";
+
+    internal static bool IsCameraSource(string? source) => source?.StartsWith(LiveCameraSourcePrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>A text with a camera's inner token in it, as the operator reads it: "Live camera 1" (a140: the name of a device that is not known).</summary>
+    internal static string HideCameraToken(string text)
+        => text.Replace(LiveCameraSourcePrefix, UiText.Get("MainWindow", "LiveCamera") + " ", StringComparison.Ordinal);
 
     private void TryUpdate(MediaPlaybackSnapshot snapshot, Action backendAction)
     {

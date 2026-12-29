@@ -14,7 +14,7 @@ internal interface ILiveCameraSwitchBackend
 public sealed partial class WpfMediaElementPlaybackBackend
 {
     private CancellationTokenSource? _cameraSwitch;
-    internal string? CurrentCameraPath => _directShow?.CameraPath;
+    public string? CurrentCameraPath => _directShow?.CameraPath;
     private void CancelSwitch() => _cameraSwitch?.Cancel();
 
     private void ObserveCamera(DirectShowVideo graph)

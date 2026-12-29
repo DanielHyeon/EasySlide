@@ -24,6 +24,7 @@ internal sealed class DirectShowVideo : IDisposable
     private FrameBuffer? _displayed;
     private readonly CancellationTokenSource? _cameraStop;
     private string? _devicePath;
+    private string _cameraName = ""; // (a140: the device's own, once it was found)
     private volatile bool _playing;
     private readonly bool _embeddedAudio;
     private volatile MediaPlaybackSnapshot? _cameraAudio;
@@ -47,6 +48,7 @@ internal sealed class DirectShowVideo : IDisposable
     {
         _embeddedAudio = embeddedAudio;
         _devicePath = devicePath;
+        _cameraName = MediaPlaybackService.HideCameraToken(MediaPlaybackService.CreateLiveCameraSource(deviceNumber));
         _cameraStop = new CancellationTokenSource();
         var token = _cameraStop.Token;
         var thread = new Thread(() => CaptureCamera(deviceNumber, token)) { IsBackground = true, Name = "Axicultus camera" };
@@ -86,7 +88,7 @@ internal sealed class DirectShowVideo : IDisposable
                     ConnectCamera(deviceNumber);
                     MediaPlaybackSnapshot? previousAudio = null;
                     bool running = false;
-                    _cameraStatus = UiText.Get("DirectShowVideo", "CameraConnected");
+                    _cameraStatus = UiText.Format("DirectShowVideo", "CameraConnected", _cameraName);
                     while (!token.IsCancellationRequested)
                     {
                         var audio = _cameraAudio;
@@ -116,7 +118,7 @@ internal sealed class DirectShowVideo : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    _cameraStatus = _cameraGone ? UiText.Get("DirectShowVideo", "CameraDisconnected") : UiText.Format("DirectShowVideo", "WaitingToReconnect", ex.Message);
+                    _cameraStatus = _cameraGone ? UiText.Format("DirectShowVideo", "CameraDisconnected", _cameraName) : UiText.Format("DirectShowVideo", "WaitingToReconnect", _cameraName, ex.Message);
                 }
                 finally
                 {
@@ -140,8 +142,9 @@ internal sealed class DirectShowVideo : IDisposable
             var device = (_devicePath == null ? devices.ElementAtOrDefault(deviceNumber - 1)
                 : devices.FirstOrDefault(d => string.Equals(d.DevicePath, _devicePath, StringComparison.OrdinalIgnoreCase)));
             _cameraGone = device == null && _devicePath != null; // (a number that never matched a device is not "unplugged")
-            if (device == null) throw new MediaPlaybackException(UiText.Format("DirectShowVideo", "CameraNotFound", deviceNumber));
+            if (device == null) throw new MediaPlaybackException(UiText.Get("DirectShowVideo", "CameraNotFound"));
             _devicePath = device.DevicePath;
+            if (!string.IsNullOrEmpty(device.Name)) _cameraName = device.Name;
             _graph = (IFilterGraph2)new FilterGraph();
             builder = (ICaptureGraphBuilder2)new CaptureGraphBuilder2();
             DsError.ThrowExceptionForHR(builder.SetFiltergraph(_graph));

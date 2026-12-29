@@ -42,6 +42,22 @@ public class DirectShowVideoTests
         Assert.Equal(System.Windows.Media.Stretch.Uniform, image.Stretch); // (a069: black bars, not a stretched 4:3 webcam)
     });
 
+    // a140: the status line gets this text a moment after the send's own.
+    [Fact]
+    public void ACameraThatIsNotConnected_IsNamedInItsStatus() => StaHelper.RunOnSta(() =>
+    {
+        string? said = null;
+        using var video = new DirectShowVideo(new Image(), 99) { SignalChanged = text => said = text };
+        video.Play();
+        var waited = Stopwatch.StartNew();
+        while (string.IsNullOrEmpty(said) && waited.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+            Thread.Sleep(20);
+        }
+        Assert.Contains(Axicultus.Wpf.Localization.UiText.Get("MainWindow", "LiveCamera") + " 99", said, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void LocalFileFallbackPresentsVideoFramesAndEndsOnTheGraphClock() => StaHelper.RunOnSta(() =>
     {

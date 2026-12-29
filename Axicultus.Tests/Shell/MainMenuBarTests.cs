@@ -2352,6 +2352,7 @@ public class MainMenuBarTests
     [InlineData("Command=\"{Binding Media.PageToggleRepeatCommand}\"")]
     [InlineData("IsChecked=\"{Binding Media.PageIsMuted, Mode=OneWay}\"")]
     [InlineData("IsChecked=\"{Binding Media.PageIsRepeatEnabled, Mode=OneWay}\"")]
+    [InlineData("Text=\"{Binding LiveCameraName, Mode=OneWay}\"")] // (a140: not its number)
     public void MediaPage_IsBoundToItsOwnMembers(string binding)
         => Xaml.Should().Contain(binding);
 

@@ -85,6 +85,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     /// <summary>a128: a video that was sent or played for its own row, in the output window.</summary>
     internal bool HasSentVideo => HasFilePlayback && _playback.Current is { IsVideoFile: true, SentFor: not null, PlayerDisplay: null };
     internal string? SentFor => _playback.Current.SentFor;
+    internal string? CurrentCameraPath => _playback.CurrentCameraPath;
     internal bool IsSetAside(string liveItemId) => HasFilePlayback && _playback.Current.IsSetAside(liveItemId);
     /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in.</summary>
     internal event EventHandler? PlayRefused;

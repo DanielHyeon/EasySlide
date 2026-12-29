@@ -5,6 +5,7 @@ using System.Windows.Input;
 using Axicultus.Wpf.Input;
 using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Media;
+using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
 using Xunit;
@@ -457,16 +458,22 @@ public partial class MainViewModelTests
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
     }
 
-    [Fact]
-    public void ACamera_IsNamedInTheOperatorsTexts_NotByItsToken()
+    private static LiveQueueItem CameraRow(int number) => new("song", "Song", LiveItemKinds.Song)
+    {
+        Lyrics = "one", UseIndividualFormatting = true, FormatData = $"50=3>55={number}>",
+    };
+
+    // a140: the device's own name; "Live camera N" only while no device of that number is connected.
+    [Theory]
+    [InlineData(1, "USB Capture HDMI")]
+    [InlineData(2, "Door")]
+    [InlineData(3, null)]
+    public void ACamera_IsNamedInTheOperatorsTexts_NotByItsToken(int number, string? device)
     {
         using var sut = CreateSut(seedSampleQueue: false);
-        var item = new LiveQueueItem("song", "Song", LiveItemKinds.Song)
-        {
-            Lyrics = "one", UseIndividualFormatting = true, FormatData = "50=3>55=1>",
-        };
-        sut.LoadQueue([item]);
-        string camera = UiText.Get("MainWindow", "LiveCamera") + " 1";
+        sut.LoadQueue([CameraRow(number)]);
+        sut.Cameras = [new("usb-1", "USB Capture HDMI", 1), new("usb-2", "Door", 2)];
+        string camera = device ?? UiText.Get("MainWindow", "LiveCamera") + " 3";
 
         sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
         sut.StatusText.Should().EndWith(camera);
@@ -474,6 +481,116 @@ public partial class MainViewModelTests
         sut.OutputMediaSourceText.Should().Be(camera);
         sut.PlayOutputMediaCommand.Execute(null);
         sut.StatusText.Should().EndWith(camera).And.NotContain("<<");
+        sut.RefreshOutputCommand.Execute(null);
+        sut.StatusText.Should().Contain(camera).And.NotContain("<<");
+    }
+
+    [Fact]
+    public void ACameraPluggedInLater_IsNamedOnTheStripAndThePage_AndUnpluggedByItsNumberAgain()
+    {
+        using var sut = CreateSut(seedSampleQueue: false);
+        sut.LoadQueue([CameraRow(1)]);
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        string unknown = UiText.Get("MainWindow", "LiveCamera") + " 1";
+        sut.OutputMediaSourceText.Should().Be(unknown);
+        sut.LiveCameraName.Should().Be("1", "the page's line has the words before it");
+        var told = new System.Collections.Generic.List<string?>();
+        sut.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        sut.Cameras = [new("usb-1", "USB Capture HDMI", 1)];
+
+        told.Should().Contain([nameof(sut.OutputMediaSourceText), nameof(sut.OutputMediaStatusText), nameof(sut.LiveCameraName)]);
+        sut.OutputMediaSourceText.Should().Be("USB Capture HDMI");
+        sut.OutputMediaStatusText.Should().EndWith("USB Capture HDMI");
+        sut.LiveCameraName.Should().Be("USB Capture HDMI");
+
+        sut.Cameras = [];
+        sut.OutputMediaSourceText.Should().Be(unknown);
+        sut.LiveCameraName.Should().Be("1");
+    }
+
+    // The live camera chosen earlier plays by its saved path, whatever its number is now (a069).
+    [Fact]
+    public void TheLiveCamerasSavedDevice_IsTheOneNamed_NotTheDeviceOfItsNumber()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        settings.Set(AxicultusSettingKeys.LiveCameraPath, "USB-2").Succeeded.Should().BeTrue();
+        using var playback = new MediaPlaybackService(new NoOpMediaPlaybackBackend(), settings);
+        using var sut = CreateSut(seedSampleQueue: false, settings: settings, playback: playback);
+        sut.LoadQueue([CameraRow(1)]);
+        sut.Cameras = [new("usb-1", "USB Capture HDMI", 1), new("usb-2", "Door", 2)];
+        sut.LiveCameraName.Should().Be("Door");
+
+        sut.OutputItem = sut.Queue[0];
+        sut.OutputMediaSourceText.Should().Be("USB Capture HDMI", "the row's own camera is not loaded: it will be the first device");
+        sut.ToggleOutputCameraCommand.Execute(null);
+        sut.StatusText.Should().EndWith("Door");
+        sut.OutputMediaSourceText.Should().Be("Door", "the player holds this device for the same number");
+
+        sut.Cameras = [new("usb-1", "USB Capture HDMI", 1)];
+        sut.OutputMediaSourceText.Should().Be(UiText.Get("MainWindow", "LiveCamera") + " 1", "another device does not play in its place");
+        var told = new System.Collections.Generic.List<string?>();
+        sut.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        settings.Set(AxicultusSettingKeys.LiveCameraPath, "").Succeeded.Should().BeTrue();
+        sut.LiveCameraName.Should().Be("USB Capture HDMI");
+        told.Should().Contain(nameof(sut.LiveCameraName));
+    }
+
+    // A camera keeps its device while another one that is plugged in takes its number.
+    [Fact]
+    public void APlayingCamera_KeepsItsName_WhenAnotherDeviceTakesItsNumber()
+    {
+        var backend = new CameraBackend();
+        using var playback = new MediaPlaybackService(backend);
+        using var sut = CreateSut(seedSampleQueue: false, playback: playback);
+        sut.LoadQueue([CameraRow(1)]);
+        sut.Cameras = [new("usb-1", "USB Capture HDMI", 1)];
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        backend.CurrentCameraPath = "usb-1";
+
+        sut.Cameras = [new("usb-2", "Door", 1), new("usb-1", "USB Capture HDMI", 2)];
+
+        sut.OutputMediaSourceText.Should().Be("USB Capture HDMI");
+        sut.OutputMediaStatusText.Should().EndWith("USB Capture HDMI");
+    }
+
+    private sealed class CameraBackend : IMediaPlaybackBackend
+    {
+        public string? CurrentCameraPath { get; set; }
+        public void Load(MediaPlaybackSnapshot snapshot) { }
+        public void Play() { }
+        public void Pause() { }
+        public void Stop() { }
+        public void Seek(TimeSpan position) { }
+        public void ApplySettings(MediaPlaybackSnapshot snapshot) { }
+        public void Unload() { }
+    }
+
+    // A list file can hold the token as a media row's path (no app writes one): neither the row nor what is said of it shows it.
+    [Fact]
+    public async Task ARowOfTheCameraToken_ShowsTheTokenNowhere()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var sut = CreateSut(seedSampleQueue: false);
+        string token = MediaPlaybackService.CreateLiveCameraSource(2), camera = UiText.Get("MainWindow", "LiveCamera") + " 2";
+        var row = WorshipListEntries.FromEntry(new("M1", token, "", ""));
+        row.Title.Should().Be(camera);
+        row.ContentPath.Should().Be(token);
+        WorshipListEntries.ToEntry(row).Title.Should().Be(token, "the file keeps what it had");
+
+        sut.LoadQueue([row]);
+        sut.PreviewItemInfoText.Should().Contain(camera).And.NotContain("<<");
+        sut.EditSelectedExternalWorshipItem().Should().BeFalse();
+        sut.StatusText.Should().Contain(camera).And.NotContain("<<");
+        new WorshipListValidator(_ => false).Validate([row]).Should().BeEmpty("a camera is no file");
+        WorshipListRtfExporter.BuildRtf("list", [row]).Should().NotContain("<<");
+
+        var file = Path.Combine(folder.Root, "camera.json");
+        await File.WriteAllTextAsync(file, """{"version":2,"items":[{"itemId":"M1","title":"<<Capture>>2","folder":"","formatData":""}]}""");
+        sut.LoadQueue([]);
+        sut.AddExternalFilesRelativeTo([file], null);
+        sut.Queue.Should().ContainSingle().Which.Title.Should().Be(camera);
     }
 
     [Fact]
