@@ -109,7 +109,7 @@ public class UnseenAudioTests(ITestOutputHelper output)
         audio.get_Volume(out int volume);
         audio.get_Balance(out int balance);
         Assert.InRange(volume, mute == 1 ? -10000 : -760, mute == 1 ? -9000 : -740); // (50 %: 2500 log10 0.5)
-        Assert.Equal(1400, balance);
+        Assert.Equal(193, balance);
         Assert.Equal(repeat == 1, clip.LoopClip);
 
         // Played on the output it has no row's options: as loud as the file, once.

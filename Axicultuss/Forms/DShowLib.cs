@@ -550,13 +550,17 @@ namespace Axicultus;
 			}
 		}
 
+		/// <summary>The quieter side's attenuation in 1/100 dB for a balance of -100 (left only) to 100: that side plays 100 - |balance| % of the full level.</summary>
+		internal static int BalanceAttenuation(int balance) => Math.Abs(balance) switch
+		{
+			> 100 => 0,
+			100 => 100 * balance, // (silent)
+			var share => Math.Sign(balance) * (int)(-2000 * Math.Log10(1 - share / 100d))
+		};
+
 		public void SetBalance(int InBalance)
 		{
-			if (InBalance is < -100 or > 100)
-			{
-				InBalance = 0;
-			}
-			basicAudio?.put_Balance(InBalance * 70);
+			basicAudio?.put_Balance(BalanceAttenuation(InBalance));
 		}
 
 		public int SetMute(bool SetMuteOn)

@@ -184,7 +184,7 @@ internal static partial class Program
             string rightText = Text("_mediaBalanceText");
             Drag(balance, 0.51);
             await Settle(700);
-            A140Check((left, right, Sides(own), leftText, rightText, Text("_mediaBalanceText")) == (-7000, 7000, 0, "-100", "100", "0") && Loud(own) is > -850 and < -650, $"the balance while it is loaded: {left} '{leftText}', {right} '{rightText}', {Sides(own)} '{Text("_mediaBalanceText")}', the volume as it was");
+            A140Check((left, right, Sides(own), leftText, rightText, Text("_mediaBalanceText")) == (-10000, 10000, 0, "-100", "100", "0") && Loud(own) is > -850 and < -650, $"the balance while it is loaded: {left} '{leftText}', {right} '{rightText}', {Sides(own)} '{Text("_mediaBalanceText")}', the volume as it was");
             await Press("_mediaRepeat");
             A140Check(own.ClipRepeats && Part<CheckBox>("_mediaRepeat").Checked, "repeat");
 

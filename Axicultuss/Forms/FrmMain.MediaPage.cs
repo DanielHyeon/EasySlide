@@ -336,6 +336,7 @@ public partial class FrmMain
         if (row != _mediaRow)
         {
             (_mediaRow, _mediaRowPlayed, _mediaStart) = (row, false, 0);
+            _mediaPage.AutoScrollPosition = Point.Empty;
             _lengths?.Ask(null); // (read again: the file may be another one now)
             _mediaOptions = new SongFormat { MediaVolume = format.MediaVolume, MediaBalance = format.MediaBalance, MediaMute = format.MediaMute, MediaRepeat = format.MediaRepeat, MediaWidescreen = format.MediaWidescreen };
         }

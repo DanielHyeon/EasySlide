@@ -26,12 +26,12 @@ public class MediaClipTests(ITestOutputHelper output)
             live.Format = new SongFormat { MediaOption = 2, MediaLocation = file, MediaVolume = 50, MediaBalance = 20, MediaMute = mute };
             player.PreparePlayer();
             if (player.Remote_PlayItem() == 0) { output.WriteLine("No sound device here: not checked."); return; }
-            Assert.Equal((mute == 1, 1400), Sound(player));
+            Assert.Equal((mute == 1, 193), Sound(player));
 
             // Stopped and played again: the file is opened anew, as loud as before.
             player.Remote_StopItem();
             player.PausePlayOrRestart();
-            Assert.Equal((mute == 1, 1400), Sound(player));
+            Assert.Equal((mute == 1, 193), Sound(player));
         }
         finally { (live.Type, live.ItemID, live.Format) = kept; }
     });
@@ -163,6 +163,19 @@ public class MediaClipTests(ITestOutputHelper output)
             CaptureDevices.DevicesChanged();
         }
     });
+
+    // The quieter side plays (100 - |balance|) % of the full level, linear, as in Axicultus; in DirectShow's 1/100 dB.
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(-1, -8)]
+    [InlineData(-10, -91)] // (90 %)
+    [InlineData(20, 193)]
+    [InlineData(-50, -602)] // (50 %)
+    [InlineData(98, 3397)]
+    [InlineData(100, 10000)] // (silent)
+    [InlineData(-100, -10000)]
+    [InlineData(101, 0)] // (no balance)
+    public void TheBalanceIsLinear(int balance, int attenuation) => Assert.Equal(attenuation, DShowLib.BalanceAttenuation(balance));
 
     // A live clip's repeat chosen on the page stays through a pause (each start read the live item's again).
     [Fact]

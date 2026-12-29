@@ -287,9 +287,9 @@ public sealed class MediaPageRulesTests : IDisposable
         page.Drag("_mediaBalance", 0);
         Assert.Equal("-100", page.Text("_mediaBalanceText"));
         page.Press("_mediaPlay");
-        Assert.Equal((-100, -7000), (page.Own.ClipBalance, Graph(page.Own)));
+        Assert.Equal((-100, -10000), (page.Own.ClipBalance, Graph(page.Own)));
         page.Drag("_mediaBalance", 1);
-        Assert.Equal(("100", 7000), (page.Text("_mediaBalanceText"), Graph(page.Own)));
+        Assert.Equal(("100", 10000), (page.Text("_mediaBalanceText"), Graph(page.Own)));
         page.Drag("_mediaBalance", 0.51); // (near the middle is the middle)
         Assert.Equal(("0", 0), (page.Text("_mediaBalanceText"), Graph(page.Own)));
         page.Drag("_mediaVolume", 0.2);
@@ -351,7 +351,7 @@ public sealed class MediaPageRulesTests : IDisposable
         page.Press("_mediaMute");
         Assert.True(page.Live.ClipMuted);
         page.Drag("_mediaBalance", 1);
-        Assert.Equal((100, 7000), (page.Live.ClipBalance, Graph(page.Live)));
+        Assert.Equal((100, 10000), (page.Live.ClipBalance, Graph(page.Live)));
         page.Press("_mediaMute");
         Assert.Equal((false, 0), (page.Live.ClipMuted, page.Own.ClipBalance));
     });
@@ -390,6 +390,10 @@ public sealed class MediaPageRulesTests : IDisposable
         Assert.Equal(scrolls, panel.AutoScrollPosition.Y < 0);
         page.Refresh();
         Assert.InRange(page.Part<Control>("_mediaCamera").Bottom, 1, panel.ClientSize.Height); // (the last line)
+        page.Choose(page.LiveFile, 2);
+        Assert.True(Until(() => page.On("_mediaBar")));
+        Assert.Equal(0, panel.AutoScrollPosition.Y); // (another row's page opens at its top)
+        Assert.True(page.Part<Control>("_mediaStatus").Top > 0);
     });
 
     [Theory]
@@ -411,6 +415,8 @@ public sealed class MediaPageRulesTests : IDisposable
             Assert.InRange(row[^1].Right, 1, room);
             bottom = row[0].Bottom;
         }
+        var number = page.Part<Control>("_mediaBalanceText");
+        Assert.True(number.Width >= TextRenderer.MeasureText("-100", number.Font).Width);
         Assert.Single(rows[0].Select(name => page.Part<Control>(name).Width).Distinct());
         var (volume, balance) = (page.Slider("_mediaVolume"), page.Slider("_mediaBalance"));
         Assert.Equal((volume.Left, volume.Right), (balance.Left, balance.Right));
