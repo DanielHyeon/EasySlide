@@ -1,6 +1,7 @@
 // The a126 case of the a134 phase (A134_CASE=decks=1,sound=1): a sound file started by hand and the show. First what the show's own media
-// do when a sound row is double clicked meanwhile (judged: nothing of the show changes); then whether the sound plays on when the show
-// starts, another row is sent, the screen goes black or clear and the show ends ([A126] NOTE lines: a table, nothing is judged).
+// do when a sound row is double clicked meanwhile (nothing of the show changes); then whether the sound plays on when the show starts,
+// another row is sent, the screen goes black or clear and the show ends: one started by its row (double click, Play Media) stops only for
+// a row with a medium of its own; one of "play on output" stops for each send and with the show (a116).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,6 +33,7 @@ internal static partial class Program
     {
         var list = Field<ListView>(form, "WorshipListItems")!;
         int one = list.Items.Count - 3, two = one + 1, song = one + 2;
+        using var meter = new MediaStartMeter();
         const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         FrmLaunchMediaPlayer? Hand() => Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow");
         FrmLaunchMediaPlayer? Own() => Field<FrmLaunchShow>(form, "LiveShow") is { } show ? (FrmLaunchMediaPlayer?)typeof(FrmLaunchShow).GetField("liveMediaWindow", Hidden)!.GetValue(show) : null;
@@ -70,7 +72,7 @@ internal static partial class Program
             bool pass = after == before && (stopped || (before.StartsWith("playing True") && to > from)) && item == $"{Gf.LiveItem.Type}{Gf.LiveItem.ItemID} {Gf.LiveItem.CurSlide} {Gf.Show.MediaLocation}" && HandPlays();
             if (!pass) _failed++;
             Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}: the show's player before [{before}, {from} s], after [{after}, {to} s]; the sound row plays in the app's other player {HandPlays()}");
-            form.CloseMediaPlayer();
+            form.StopMediaPlayer();
         }
         GoLiveMethod().Invoke(form, [false]);
         await Settle(2500);
@@ -78,33 +80,42 @@ internal static partial class Program
         foreach (string start in new[] { "WorshipListItems_DoubleClick", "CMenuWorship_Play_Click", "CMenuWorship_PlayOnOutput_Click" })
         {
             Step("a126 a sound started by hand, " + start);
-            async Task Look(string what, Func<Task> act)
+            bool byRow = start != "CMenuWorship_PlayOnOutput_Click";
+            async Task Look(string what, bool expected, Func<Task> act)
             {
                 await Select(one);
                 Call(form, start, form, EventArgs.Empty);
                 await Settle(700);
                 bool began = HandPlays();
+                int from = began ? At(Hand()!) : -1;
                 await act();
                 await Settle(500);
-                if (!began) _failed++;
-                Log("A126", $"{(began ? "NOTE" : "FAIL")} {start}, then {what}: {(HandPlays() ? "PLAYS ON" : "stops")} (began {began}, show {Gf.Show.Running}, live '{Gf.LiveItem.Title}')");
+                bool plays = HandPlays();
+                int to = plays ? At(Hand()!) : -1;
+                meter.Start();
+                if (plays) await Until(() => meter.Sound >= 0, 1000);
+                bool pass = began && plays == expected && (!plays || (meter.Sound >= 0 && to >= from));
+                if (!pass) _failed++;
+                Log("A126", $"{(pass ? "PASS" : "FAIL")} {start}, then {what}: {(plays ? "PLAYS ON" : "stops")} (began {began} at {from} s, now {to} s, heard {meter.Sound}, show {Gf.Show.Running}, live '{Gf.LiveItem.Title}', its own {Gf.Show.MediaLocation})");
             }
-            await Look("the show started (song)", () => Send(0));
-            await Look("next slide", () => { form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne); return Settle(500); });
-            await Look("Bible sent", () => Send(1));
-            await Look("text sent", () => Send(2));
-            await Look("song sent", () => Send(0));
-            await Look("deck sent", () => Send(4));
-            await Look("media row sent", () => Send(3));
+            await Look("the show started (song)", byRow, () => Send(0));
+            await Look("next slide", true, () => { form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne); return Settle(500); });
+            await Look("Bible sent", byRow, () => Send(1));
+            await Look("text sent", byRow, () => Send(2));
+            await Look("song sent", byRow, () => Send(0));
+            await Look("deck sent", byRow, () => Send(4));
+            await Look("video row sent", false, () => Send(3));
+            await Look("sound row sent", false, () => Send(two));
+            await Look("song with its own sound sent", false, () => Send(song));
             await Send(0);
             foreach (string screen in new[] { "Menu_BlackScreen_Click", "Menu_ClearScreen_Click" })
             {
-                await Look(screen, () => { Call(form, screen, form, EventArgs.Empty); return Settle(500); });
+                await Look(screen, true, () => { Call(form, screen, form, EventArgs.Empty); return Settle(500); });
                 Call(form, screen, form, EventArgs.Empty);
                 await Settle(300);
             }
-            await Look("the show ended", async () => { GoLiveMethod().Invoke(form, [false]); await Settle(2500); });
-            form.CloseMediaPlayer();
+            await Look("the show ended", byRow, async () => { GoLiveMethod().Invoke(form, [false]); await Settle(2500); });
+            form.StopMediaPlayer();
         }
     }
 }

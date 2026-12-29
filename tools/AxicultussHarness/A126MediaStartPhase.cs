@@ -72,12 +72,12 @@ internal static partial class Program
                 await Start($"output monitor, {kind}, first", video, () => Call(form, "PlayMediaOnOutputMonitor", file));
                 Call(form, "PausePlayMedia");
                 await Start($"output monitor, {kind}, play after a pause", false, () => Call(form, "PausePlayMedia"));
-                form.CloseMediaPlayer();
+                form.StopMediaPlayer();
                 await Start($"output monitor, {kind}, again", video, () => Call(form, "PlayMediaOnOutputMonitor", file));
-                form.CloseMediaPlayer();
+                form.StopMediaPlayer();
             }
         }
-        finally { form.CloseMediaPlayer(); (Gf.Monitors.OutputName, Gf.Monitors.OutputOption) = monitors; }
+        finally { form.StopMediaPlayer(); (Gf.Monitors.OutputName, Gf.Monitors.OutputOption) = monitors; }
         // The row's double click and its menu's Play Media: a sound file plays here and starts no other program; a video goes to
         // Windows' player, which is really started and ended here (skipped when it runs already). The same for the menu on a song row
         // with the file linked by its title: the row's right click opens the menu, and the item is pressed there.
@@ -126,11 +126,11 @@ internal static partial class Program
                     if (!pass) _failed++;
                     Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}: sound in the app {meter.Sound}; {meter.Player} started {started}, its sound {meter.PlayerSound}" + (church && !sound ? $", its picture {meter.Picture}" : ""));
                     meter.EndPlayer();
-                    form.CloseMediaPlayer();
+                    form.StopMediaPlayer();
                     await Settle(500);
                 }
             }
-            finally { Gf.Paths.MediaDir = mediaDir; list.Items.Remove(row); meter.EndPlayer(); form.CloseMediaPlayer(); }
+            finally { Gf.Paths.MediaDir = mediaDir; list.Items.Remove(row); meter.EndPlayer(); form.StopMediaPlayer(); }
         }
         Call(form, "WorshipListIndexChanged");
         await Settle(500);
