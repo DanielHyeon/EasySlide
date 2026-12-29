@@ -660,6 +660,55 @@ public sealed partial class MainWindowTextSizeTests
         var rows = Descendants(items).OfType<ListBoxItem>().Take(3).Select(r => $"{r.ActualWidth:0.#}/{r.DesiredSize.Width:0.#}");
         return $"list={items.ActualWidth:0.#} viewer={viewer.ActualWidth:0.#} viewport={viewer.ViewportWidth:0.#} extent={viewer.ExtentWidth:0.#} hbar={viewer.HorizontalScrollBarVisibility} canScroll={viewer.CanContentScroll} presenter={presenter.ActualWidth:0.#} panel={panel?.ActualWidth:0.#} rows={string.Join(",", rows)}";
     }
+    // a140: the page's controls stand in four rows at every width: five buttons, two switches, the volume, the balance. 258 is the
+    // page's room in the panel at its least width (260).
+    [Theory]
+    [InlineData("ko", InterfaceSize.Standard, 258)]
+    [InlineData("ko", InterfaceSize.Senior, 258)]
+    [InlineData("en", InterfaceSize.Senior, 258)]
+    [InlineData("ko", InterfaceSize.Standard, 338)]
+    [InlineData("ko", InterfaceSize.Senior, 900)]
+    public void TheMediaPagesControls_KeepTheirRows_AtEveryWidth(string language, InterfaceSize size, double width) => StaHelper.RunOnSta(() =>
+    {
+        var culture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo(language);
+            new ThemeService().ApplyInterfaceSize(size);
+            EnsureStyles();
+            var page = ParseWithWindowResources(e => e.Name.LocalName == "Grid" && e.Parent?.Name.LocalName == "MouseScrollViewer");
+            page.DataContext = new { MediaDirectory = "", LiveCameraName = "", Media = new { PageVolumeText = "100", PageBalanceText = "-100" } };
+            Layout(page, new Size(width, 1000));
+            T Named<T>(string name) where T : FrameworkElement => Descendants(page).OfType<T>().Single(e => AutomationProperties.GetName(e) == name);
+            Rect At(FrameworkElement e) => Bounds(e, page);
+
+            var buttons = new[] { "되감기", "재생/일시정지", "처음부터 다시 재생", "정지", "빨리감기" }.Select(name => At(Named<Button>(name))).ToList();
+            buttons.Should().OnlyContain(b => b.Top == buttons[0].Top && Math.Abs(b.Width - buttons[0].Width) < 1.1 && b.Width > 30 && b.Width < 91);
+            buttons.Select(b => b.Left).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+            Rect mute = At(Named<ToggleButton>("음소거 토글")), repeat = At(Named<ToggleButton>("반복 토글")), bar = At(Named<Slider>("재생 위치"));
+            Rect volume = At(Named<Slider>("음량")), balance = At(Named<Slider>("균형"));
+            mute.Top.Should().BeGreaterThan(buttons[0].Bottom).And.Be(repeat.Top);
+            repeat.Left.Should().BeGreaterThan(mute.Right);
+            volume.Top.Should().BeGreaterThan(mute.Bottom);
+            balance.Top.Should().BeGreaterThan(volume.Bottom);
+            (volume.Left, volume.Right).Should().Be((balance.Left, balance.Right));
+            volume.Width.Should().BeGreaterThan(100);
+            buttons[0].Left.Should().Be(bar.Left).And.Be(mute.Left);
+            buttons[4].Right.Should().BeLessThan(bar.Right + 1);
+            repeat.Right.Should().BeLessThan(bar.Right + 1);
+            foreach (var number in Descendants(page).OfType<TextBlock>().Where(t => t.Text is "100" or "-100"))
+            {
+                Bounds(number, page).Right.Should().BeApproximately(bar.Right, 1);
+                number.ActualWidth.Should().BeGreaterThanOrEqualTo(TextWidth(number), number.Text);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+            new ThemeService().ApplyInterfaceSize(InterfaceSize.Standard);
+        }
+    });
+
     // One element of MainWindow.xaml, parsed with the window's own resources and the WPF-UI theme the app loads; event
     // handlers and context menus are dropped (they need the compiled window).
     private static FrameworkElement ParseWithWindowResources(Func<XElement, bool> which)

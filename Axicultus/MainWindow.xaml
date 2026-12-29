@@ -3867,64 +3867,109 @@
                                             <Run Text="{Binding Media.PageDurationText, Mode=OneWay}" />
                                         </TextBlock>
 
-                                        <!-- a116: a wrap panel, so that no button is cut when the pane is narrow -->
-                                        <WrapPanel Grid.Row="2"
-                                                    HorizontalAlignment="Center"
+                                        <!-- a140: four rows that never wrap, however narrow the pane is: the buttons shrink, the two sliders take what is left -->
+                                        <StackPanel Grid.Row="2"
                                                     Margin="0,0,0,4"
                                                     ButtonBase.Click="FocusPreviewArea_Click">
                                             <!-- 미디어 전송 컨트롤 — 텍스트 글리프 대신 Fluent SymbolIcon 으로 현대화(아이콘 업그레이드).
                                                  접근성은 AutomationProperties.Name 으로 유지(스크린리더가 한국어 이름을 읽음). -->
-                                            <Button Command="{Binding Media.FastReverseCommand}"
-                                                    Style="{StaticResource EsButton.Secondary}"
-                                                    Margin="0,0,8,8"
-                                                    ToolTip="{loc:Text MainWindow.Rewind}"
-                                                    AutomationProperties.Name="되감기">
-                                                <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRewind}" />
-                                            </Button>
-                                            <Button Command="{Binding Media.PagePlayCommand}"
-                                                    Style="{StaticResource EsButton.Primary}"
-                                                    Margin="0,0,8,8"
-                                                    ToolTip="{loc:Text MainWindow.PlayPauseTip}"
-                                                    AutomationProperties.Name="재생/일시정지">
-                                                <ui:SymbolIcon Symbol="{Binding Media.PlayPauseSymbol}" />
-                                            </Button>
-                                            <Button Command="{Binding Media.PageRestartCommand}"
-                                                    Style="{StaticResource EsButton.Secondary}"
-                                                    Margin="0,0,8,8"
-                                                    ToolTip="{loc:Text MainWindow.RestartTip}"
-                                                    AutomationProperties.Name="처음부터 다시 재생">
-                                                <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRestart}" />
-                                            </Button>
-                                            <Button Command="{Binding Media.PageStopCommand}"
-                                                    Style="{StaticResource EsButton.Secondary}"
-                                                    Margin="0,0,8,8"
-                                                    ToolTip="{loc:Text MainWindow.StopTip}"
-                                                    AutomationProperties.Name="정지">
-                                                <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaStop}" />
-                                            </Button>
-                                            <Button Command="{Binding Media.FastForwardCommand}"
-                                                    Style="{StaticResource EsButton.Secondary}"
-                                                    Margin="0,0,8,8"
-                                                    ToolTip="{loc:Text MainWindow.FastForward}"
-                                                    AutomationProperties.Name="빨리감기">
-                                                <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaFastForward}" />
-                                            </Button>
+                                            <Grid Margin="0,0,-8,0"> <!-- (the last button's margin) -->
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" MaxWidth="98" />
+                                                    <ColumnDefinition Width="*" MaxWidth="98" />
+                                                    <ColumnDefinition Width="*" MaxWidth="98" />
+                                                    <ColumnDefinition Width="*" MaxWidth="98" />
+                                                    <ColumnDefinition Width="*" MaxWidth="98" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button Command="{Binding Media.FastReverseCommand}"
+                                                        Style="{StaticResource EsButton.Secondary}"
+                                                        MinWidth="0"
+                                                        Padding="0"
+                                                        Margin="0,0,8,8"
+                                                        ToolTip="{loc:Text MainWindow.Rewind}"
+                                                        AutomationProperties.Name="되감기">
+                                                    <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRewind}" />
+                                                </Button>
+                                                <Button Grid.Column="1" Command="{Binding Media.PagePlayCommand}"
+                                                        Style="{StaticResource EsButton.Primary}"
+                                                        MinWidth="0"
+                                                        Padding="0"
+                                                        Margin="0,0,8,8"
+                                                        ToolTip="{loc:Text MainWindow.PlayPauseTip}"
+                                                        AutomationProperties.Name="재생/일시정지">
+                                                    <ui:SymbolIcon Symbol="{Binding Media.PlayPauseSymbol}" />
+                                                </Button>
+                                                <Button Grid.Column="2" Command="{Binding Media.PageRestartCommand}"
+                                                        Style="{StaticResource EsButton.Secondary}"
+                                                        MinWidth="0"
+                                                        Padding="0"
+                                                        Margin="0,0,8,8"
+                                                        ToolTip="{loc:Text MainWindow.RestartTip}"
+                                                        AutomationProperties.Name="처음부터 다시 재생">
+                                                    <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRestart}" />
+                                                </Button>
+                                                <Button Grid.Column="3" Command="{Binding Media.PageStopCommand}"
+                                                        Style="{StaticResource EsButton.Secondary}"
+                                                        MinWidth="0"
+                                                        Padding="0"
+                                                        Margin="0,0,8,8"
+                                                        ToolTip="{loc:Text MainWindow.StopTip}"
+                                                        AutomationProperties.Name="정지">
+                                                    <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaStop}" />
+                                                </Button>
+                                                <Button Grid.Column="4" Command="{Binding Media.FastForwardCommand}"
+                                                        Style="{StaticResource EsButton.Secondary}"
+                                                        MinWidth="0"
+                                                        Padding="0"
+                                                        Margin="0,0,8,8"
+                                                        ToolTip="{loc:Text MainWindow.FastForward}"
+                                                        AutomationProperties.Name="빨리감기">
+                                                    <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaFastForward}" />
+                                                </Button>
+                                            </Grid>
                                             <!-- 토글 2종(음소거·반복)은 켜짐/꺼짐 상태가 한눈에 보여야 하므로 아이콘 + 글자 라벨 + 토글 배경.
                                                  음소거 아이콘은 상태 구동(MuteSymbol) — 음소거면 ×스피커, 아니면 소리나는 스피커로 현재 상태를 정직하게 표시. -->
-                                            <ToggleButton IsChecked="{Binding Media.PageIsMuted, Mode=OneWay}"
-                                                          Command="{Binding Media.PageToggleMuteCommand}"
-                                                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                                          Padding="10,0"
-                                                          Margin="0,0,8,8"
-                                                          ToolTip="{loc:Text MainWindow.MuteTip}"
-                                                          AutomationProperties.Name="음소거 토글">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <ui:SymbolIcon Symbol="{Binding Media.PageMuteSymbol}" Margin="0,0,6,0" />
-                                                    <TextBlock Text="{loc:Text MainWindow.Mute}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </ToggleButton>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,8,8" ToolTip="{loc:Text MediaAssignmentWindow.Volume}">
-                                                <Slider Width="90"
+                                            <StackPanel Orientation="Horizontal">
+                                                <ToggleButton IsChecked="{Binding Media.PageIsMuted, Mode=OneWay}"
+                                                              Command="{Binding Media.PageToggleMuteCommand}"
+                                                              MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                                              Padding="10,0"
+                                                              Margin="0,0,8,8"
+                                                              ToolTip="{loc:Text MainWindow.MuteTip}"
+                                                              AutomationProperties.Name="음소거 토글">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <ui:SymbolIcon Symbol="{Binding Media.PageMuteSymbol}" Margin="0,0,6,0" />
+                                                        <TextBlock Text="{loc:Text MainWindow.Mute}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </ToggleButton>
+                                                <ToggleButton IsChecked="{Binding Media.PageIsRepeatEnabled, Mode=OneWay}"
+                                                              Command="{Binding Media.PageToggleRepeatCommand}"
+                                                              MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                                              Padding="10,0"
+                                                              Margin="0,0,0,8"
+                                                              ToolTip="{loc:Text MainWindow.LoopTip}"
+                                                              AutomationProperties.Name="반복 토글">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRepeat}" Margin="0,0,6,0" />
+                                                        <TextBlock Text="{loc:Text MainWindow.Loop}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </ToggleButton>
+                                            </StackPanel>
+                                            <!-- (one grid, so that the two sliders start and end at the same place) -->
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="8" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="30" />
+                                                </Grid.ColumnDefinitions>
+                                                <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaUnmute}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{loc:Text MediaAssignmentWindow.Volume}" />
+                                                <Slider Grid.Column="1"
                                                         Maximum="100"
                                                         Value="{Binding Media.PageVolume}"
                                                         IsEnabled="{Binding Media.CanSetPageVolume}"
@@ -3933,12 +3978,11 @@
                                                         Focusable="False"
                                                         PreviewMouseLeftButtonUp="FocusPreviewArea_Click"
                                                         VerticalAlignment="Center"
+                                                        ToolTip="{loc:Text MediaAssignmentWindow.Volume}"
                                                         AutomationProperties.Name="음량" />
-                                                <TextBlock Text="{Binding Media.PageVolumeText}" Width="30" Margin="4,0,0,0" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,8,8" ToolTip="{loc:Text MediaAssignmentWindow.Balance}">
-                                                <TextBlock Text="{loc:Text SettingsWindow.BalanceLeft}" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                <Slider Width="90"
+                                                <TextBlock Grid.Column="3" Text="{Binding Media.PageVolumeText}" TextAlignment="Right" VerticalAlignment="Center" ToolTip="{loc:Text MediaAssignmentWindow.Volume}" />
+                                                <TextBlock Grid.Row="2" Text="{loc:Text SettingsWindow.BalanceLeft}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{loc:Text MediaAssignmentWindow.Balance}" />
+                                                <Slider Grid.Row="2" Grid.Column="1"
                                                         Minimum="-100"
                                                         Maximum="100"
                                                         Value="{Binding Media.PageBalance}"
@@ -3949,23 +3993,12 @@
                                                         Focusable="False"
                                                         PreviewMouseLeftButtonUp="FocusPreviewArea_Click"
                                                         VerticalAlignment="Center"
+                                                        ToolTip="{loc:Text MediaAssignmentWindow.Balance}"
                                                         AutomationProperties.Name="균형" />
-                                                <TextBlock Text="{loc:Text SettingsWindow.BalanceRight}" Margin="4,0,0,0" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding Media.PageBalanceText}" Width="36" Margin="6,0,0,0" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <ToggleButton IsChecked="{Binding Media.PageIsRepeatEnabled, Mode=OneWay}"
-                                                          Command="{Binding Media.PageToggleRepeatCommand}"
-                                                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                                          Padding="10,0"
-                                                          Margin="0,0,0,8"
-                                                          ToolTip="{loc:Text MainWindow.LoopTip}"
-                                                          AutomationProperties.Name="반복 토글">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRepeat}" Margin="0,0,6,0" />
-                                                    <TextBlock Text="{loc:Text MainWindow.Loop}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </ToggleButton>
-                                        </WrapPanel>
+                                                <TextBlock Grid.Row="2" Grid.Column="2" Text="{loc:Text SettingsWindow.BalanceRight}" Margin="6,0,6,0" VerticalAlignment="Center" ToolTip="{loc:Text MediaAssignmentWindow.Balance}" />
+                                                <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Media.PageBalanceText}" TextAlignment="Right" VerticalAlignment="Center" ToolTip="{loc:Text MediaAssignmentWindow.Balance}" />
+                                            </Grid>
+                                        </StackPanel>
 
                                         <StackPanel Grid.Row="3">
                                             <TextBlock Text="{loc:Text MainWindow.MediaFolder}"
