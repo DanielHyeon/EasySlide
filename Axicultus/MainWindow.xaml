@@ -3824,6 +3824,8 @@
                                     </TabItem.Header>
                                     <!-- 미디어 재생 컨트롤 — MediaPlaybackViewModel(Media) 바인딩(G1.2 / gap-analysis.md §4 G-α).
                                          placeholder 텍스트를 실제 컨트롤 표면으로 대체. 백엔드 NoOp 상태에선 상태·컨트롤이 비활성으로 표시. -->
+                                    <!-- a140: on a low window the page scrolls. (The time's row still takes the room that is left on a higher one.) -->
+                                    <controls:MouseScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <Grid Margin="{StaticResource Thickness.Lg}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
@@ -3932,7 +3934,7 @@
                                                         PreviewMouseLeftButtonUp="FocusPreviewArea_Click"
                                                         VerticalAlignment="Center"
                                                         AutomationProperties.Name="음량" />
-                                                <TextBlock Text="{Binding Media.PageVolumeText}" Width="24" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Media.PageVolumeText}" Width="30" Margin="4,0,0,0" VerticalAlignment="Center" />
                                             </StackPanel>
                                             <ToggleButton IsChecked="{Binding Media.PageIsRepeatEnabled, Mode=OneWay}"
                                                           Command="{Binding Media.PageToggleRepeatCommand}"
@@ -3965,6 +3967,7 @@
                                             </TextBlock>
                                         </StackPanel>
                                     </Grid>
+                                    </controls:MouseScrollViewer>
                                 </TabItem>
                             </TabControl>
                         </Border>

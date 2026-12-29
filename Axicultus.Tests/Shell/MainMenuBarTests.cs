@@ -2393,6 +2393,26 @@ public class MainMenuBarTests
     public void TheMediaPagesVolume_IsWired(string attribute)
         => SliderNamed("음량").Should().Contain(attribute);
 
+    // a140: on a low window the page scrolls, with the mouse only.
+    [Fact]
+    public void TheMediaPage_StandsInAScrollAreaForTheMouse() => StaHelper.RunOnSta(() =>
+    {
+        Xaml.Split("<TabItem AutomationProperties.Name=\"Media\">")[1].Split("</TabItem>")[0].Should().Contain("<controls:MouseScrollViewer VerticalScrollBarVisibility=\"Auto\"");
+        var button = new System.Windows.Controls.Button { Height = 500 };
+        var scroll = new Axicultus.Wpf.Controls.MouseScrollViewer { Content = button };
+        using var source = new System.Windows.Interop.HwndSource(new("a140") { Width = 100, Height = 100 }) { RootVisual = scroll };
+        scroll.UpdateLayout();
+        scroll.Focusable.Should().BeFalse();
+        scroll.ScrollableHeight.Should().BeGreaterThan(300);
+        foreach (var key in new[] { System.Windows.Input.Key.Down, System.Windows.Input.Key.PageUp, System.Windows.Input.Key.PageDown, System.Windows.Input.Key.End })
+        {
+            var press = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = System.Windows.UIElement.KeyDownEvent };
+            button.RaiseEvent(press);
+            scroll.UpdateLayout();
+            (press.Handled, scroll.VerticalOffset).Should().Be((false, 0d));
+        }
+    });
+
     private static string SliderNamed(string name)
         => Xaml.Split("<Slider ").Skip(1).Select(rest => rest[..rest.IndexOf("/>", StringComparison.Ordinal)])
             .Single(slider => slider.Contains($"AutomationProperties.Name=\"{name}\"", StringComparison.Ordinal));
