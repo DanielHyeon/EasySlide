@@ -16,7 +16,7 @@ namespace Harness;
 
 internal static partial class Program
 {
-    // The rows after the decks: two sounds of five minutes, and a song whose own medium is the first.
+    // The rows after the decks: two sounds of five minutes, a song whose own medium is the first, and one whose sound is missing.
     private static void A126ShowRows(List<ServiceListEntry> rows, string folder)
     {
         string[] sounds = [Path.Combine(folder, "a126 one.wav"), Path.Combine(folder, "a126 two.wav")];
@@ -27,12 +27,13 @@ internal static partial class Program
             rows.Add(new ServiceListEntry("M1", sound, "", "52=30>54=4>"));
         }
         rows.Add(new ServiceListEntry("D10245", "우리교회말씀", "복음성가", $"50=2>51={sounds[0]}>52=30>54=4>"));
+        rows.Add(new ServiceListEntry("D10245", "우리교회말씀", "복음성가", $"50=2>51={Path.Combine(folder, "a126 gone.wav")}>52=30>54=4>"));
     }
 
     private static async Task A126Show(FrmMain form)
     {
         var list = Field<ListView>(form, "WorshipListItems")!;
-        int one = list.Items.Count - 3, two = one + 1, song = one + 2;
+        int one = list.Items.Count - 4, two = one + 1, song = one + 2, gone = one + 3;
         using var meter = new MediaStartMeter();
         const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         FrmLaunchMediaPlayer? Hand() => Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow");
@@ -77,6 +78,15 @@ internal static partial class Program
         GoLiveMethod().Invoke(form, [false]);
         await Settle(2500);
 
+        Step("a126 the menu on a song with its own sound");
+        await Select(song);
+        Call(form, "CMenuWorship_Play_Click", form, EventArgs.Empty);
+        await Settle(700);
+        bool own = HandPlays() && Path.GetFileName(Hand()!.UnseenFile) == "a126 one.wav";
+        if (!own) _failed++;
+        Log("A126", $"{(own ? "PASS" : "FAIL")} Play Media on the song row: {Hand()?.UnseenFile ?? "nothing"} plays {HandPlays()}");
+        form.StopMediaPlayer();
+
         foreach (string start in new[] { "WorshipListItems_DoubleClick", "CMenuWorship_Play_Click", "CMenuWorship_PlayOnOutput_Click" })
         {
             Step("a126 a sound started by hand, " + start);
@@ -103,6 +113,7 @@ internal static partial class Program
             await Look("Bible sent", byRow, () => Send(1));
             await Look("text sent", byRow, () => Send(2));
             await Look("song sent", byRow, () => Send(0));
+            await Look("song whose sound is missing sent", byRow, () => Send(gone));
             await Look("deck sent", byRow, () => Send(4));
             await Look("video row sent", false, () => Send(3));
             await Look("sound row sent", false, () => Send(two));
