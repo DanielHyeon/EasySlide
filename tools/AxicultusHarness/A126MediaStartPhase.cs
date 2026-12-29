@@ -222,7 +222,7 @@ internal static partial class Program
         {
             settings.Set(AxicultusSettingKeys.DefaultMediaFormat, "52=3>54=4>");
             if (files.Length > 0) { await Church(); return; }
-            var rows = new List<LiveQueueItem>(queue) { Row(tone), Row(clip), Row(second), Song("a126 own", $"50=2>51={tone}>52=3>54=4>"), Song("a126 default", "") };
+            var rows = new List<LiveQueueItem>(queue) { Song("a126 video", $"50=2>51={clip}>52=3>54=4>"), Row(tone), Row(clip), Row(second), Song("a126 own", $"50=2>51={tone}>52=3>54=4>"), Song("a126 default", "") };
             _vm.LoadQueue(rows);
             var (toneRow, clipRow, secondRow, ownRow, defaultRow) = (_vm.Queue[^5], _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
 
@@ -260,6 +260,19 @@ internal static partial class Program
             {
                 await PlayRow(command, toneRow, sound: true, real: false);
                 await PlayRow(command, clipRow, sound: false, real: false);
+            }
+            // The menu on a song row with a sound file, then a video, linked to it.
+            var panel = (Axicultus.Wpf.Composites.WorshipListPanel)_main.FindName("WorshipListPanel");
+            foreach (var (song, sound) in new[] { (ownRow, true), (_vm.Queue[^6], false) })
+            {
+                string live = $"{_vm.IsShowRunning} {_vm.Session.Current.CurrentItemId} {_vm.OutputItem?.Id}";
+                _vm.SelectedItem = song;
+                await Settle(300);
+                panel.GetType().GetMethod("CMenuWorship_Opened", Hidden)!.Invoke(panel, [panel, new System.Windows.RoutedEventArgs()]);
+                bool enabled = ((MenuItem)Get(panel, "CMenuWorship_Play")!).IsEnabled;
+                await PlayRow("PlaySelectedWorshipMediaCommand", song, sound, real: false);
+                bool same = live == $"{_vm.IsShowRunning} {_vm.Session.Current.CurrentItemId} {_vm.OutputItem?.Id}";
+                Log("A126", $"{(enabled && same ? "PASS" : "FAIL")} song row {song.Title}: the menu's Play Media can be pressed {enabled}, live and output item unchanged {same}");
             }
             _vm.SelectedItem = toneRow;
             await Settle(600);

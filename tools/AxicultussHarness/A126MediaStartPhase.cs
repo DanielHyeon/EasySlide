@@ -79,17 +79,35 @@ internal static partial class Program
         }
         finally { form.CloseMediaPlayer(); (Gf.Monitors.OutputName, Gf.Monitors.OutputOption) = monitors; }
         // The row's double click and its menu's Play Media: a sound file plays here and starts no other program; a video goes to
-        // Windows' player, which is really started and ended here (skipped when it runs already).
+        // Windows' player, which is really started and ended here (skipped when it runs already). The same for the menu on a song row
+        // with the file linked by its title: the row's right click opens the menu, and the item is pressed there.
         var list = Field<ListView>(form, "WorshipListItems")!;
+        string mediaDir = Gf.Paths.MediaDir;
+        string? song = System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.Select(System.Linq.Enumerable.Cast<ListViewItem>(list.Items), i => i.SubItems[1].Text), id => id.StartsWith('D'));
+        if (song == null) Log("A126", "NOTE step not run: no song row in the list to take the song of");
+        void PressSongMenu(ListViewItem row)
+        {
+            row.EnsureVisible();
+            var menu = Field<ContextMenuStrip>(form, "CMenuWorship")!;
+            var play = Field<ToolStripMenuItem>(form, "CMenuWorship_Play")!;
+            Call(form, "WorshipList_MouseUp", list, new MouseEventArgs(MouseButtons.Right, 1, row.Bounds.X + 4, row.Bounds.Y + 2, 0));
+            Log("A126", $"INFO song row: the menu's Play Media can be pressed {play.Enabled}, Play on Output {Field<ToolStripMenuItem>(form, "CMenuWorship_PlayOnOutput")!.Enabled}");
+            meter.Start();
+            play.PerformClick();
+            menu.Close();
+        }
         foreach (string file in files)
+        foreach (string id in song == null ? new[] { "M" + file } : ["M" + file, song])
         {
             bool sound = Path.GetExtension(file) == ".mp3";
             silentStart = church ? MediaStartMeter.SilentStart(file, 1) : 0;
-            var row = new ListViewItem([Path.GetFileName(file), "M" + file, "52=30>54=4>", "", "", ""]);
+            var row = new ListViewItem([id == song ? Path.GetFileNameWithoutExtension(file) : Path.GetFileName(file), id, "52=30>54=4>", "", "", ""]);
+            string live = $"{Gf.Show.Running} {Gf.LiveItem.ItemID} {Gf.OutputItem.Type}{Gf.OutputItem.ItemID} {Gf.Show.MediaLocation}";
             list.Items.Add(row);
             try
             {
-                foreach (string how in new[] { "WorshipListItems_DoubleClick", "CMenuWorship_Play_Click" })
+                if (id == song) Gf.Paths.MediaDir = Path.GetDirectoryName(file) + Path.DirectorySeparatorChar;
+                foreach (string how in id == song ? new[] { "song row's menu" } : ["WorshipListItems_DoubleClick", "CMenuWorship_Play_Click"])
                 {
                     string what = $"{how}, {Path.GetFileName(file)}";
                     if (!meter.WatchPlayerOf(file)) { Log("A126", $"NOTE step not run: {what}: Windows' player for it runs already or is not known"); continue; }
@@ -99,11 +117,12 @@ internal static partial class Program
                     MediaStartMeter.ForgetCached(file);
                     await Settle(700);
                     meter.Start();
-                    Call(form, how, form, EventArgs.Empty);
+                    if (id == song) PressSongMenu(row); else Call(form, how, form, EventArgs.Empty);
                     await Until(() => meter.Sound >= 0 || meter.PlayerSound >= 0 && (sound || !church || meter.Picture >= 0), 10_000);
                     await Settle(1000); // (a player started late)
                     bool started = meter.PlayerProcesses.Length > 0;
                     bool pass = sound ? !started && meter.Sound >= 0 && meter.Sound <= StartLimitMs + silentStart : started && meter.Sound < 0;
+                    pass &= live == $"{Gf.Show.Running} {Gf.LiveItem.ItemID} {Gf.OutputItem.Type}{Gf.OutputItem.ItemID} {Gf.Show.MediaLocation}";
                     if (!pass) _failed++;
                     Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}: sound in the app {meter.Sound}; {meter.Player} started {started}, its sound {meter.PlayerSound}" + (church && !sound ? $", its picture {meter.Picture}" : ""));
                     meter.EndPlayer();
@@ -111,7 +130,7 @@ internal static partial class Program
                     await Settle(500);
                 }
             }
-            finally { list.Items.Remove(row); meter.EndPlayer(); form.CloseMediaPlayer(); }
+            finally { Gf.Paths.MediaDir = mediaDir; list.Items.Remove(row); meter.EndPlayer(); form.CloseMediaPlayer(); }
         }
         Call(form, "WorshipListIndexChanged");
         await Settle(500);
