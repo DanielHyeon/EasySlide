@@ -8,8 +8,8 @@ using DirectShowLib;
 
 namespace Axicultus;
 
-/// <summary>a140: a media file's length in seconds, or why it cannot be opened (then Problem is not empty; Missing: it is not there).</summary>
-internal readonly record struct MediaLength(double Seconds, string Problem, bool Missing = false)
+/// <summary>a140: a media file's length in seconds, or why it cannot be opened (then Problem is not empty).</summary>
+internal readonly record struct MediaLength(double Seconds, string Problem)
 {
     /// <summary>
     /// Opens the file in a graph of its own, as the player would, and lets it go: the graph never runs, so nothing is seen or
@@ -20,13 +20,13 @@ internal readonly record struct MediaLength(double Seconds, string Problem, bool
         IGraphBuilder graph = null;
         try
         {
-            if (!File.Exists(file)) return new(0, UiText.Format(nameof(FrmMain), "MediaFileNotFound", Path.GetFileName(file)), Missing: true);
+            if (!File.Exists(file)) return new(0, UiText.Format(nameof(FrmMain), "MediaFileNotFound", Path.GetFileName(file)));
             graph = (IGraphBuilder)new FilterGraph();
             DsError.ThrowExceptionForHR(graph.RenderFile(file, null));
             ((IMediaPosition)graph).get_Duration(out double seconds);
             return new(seconds, "");
         }
-        catch (Exception ex) { return new(0, ex.Message); }
+        catch (Exception ex) { return new(0, $"{Path.GetFileName(file)}: {ex.Message}"); }
         finally
         {
             if (graph != null) Marshal.ReleaseComObject(graph);

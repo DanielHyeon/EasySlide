@@ -291,7 +291,9 @@ public partial class FrmMain
         clip.Player.Seek(seconds);
         if (!clip.Live) return;
         // An item that is as long as its clip ends with it, wherever the clip was moved to; slides that change by a gap keep their time.
-        if (Gf.Show.MediaRotates) Gf.Show.MediaMovedTo(Math.Clamp(seconds, 0, clip.Player.ClipSeconds), DateTime.Now);
+        // (paused at its very end it still waits: the clip's place is taken when it is played on)
+        int last = Math.Max(0, clip.Player.ClipSeconds - (clip.Player.ClipState == PlayState.Paused ? 1 : 0));
+        if (Gf.Show.MediaRotates) Gf.Show.MediaMovedTo(Math.Clamp(seconds, 0, last), DateTime.Now);
         else Gf.Show.MediaDoRotate = false;
     }
 
@@ -362,9 +364,11 @@ public partial class FrmMain
             (_mediaOptions.MediaMute, _mediaOptions.MediaRepeat) = (player.ClipMuted ? 1 : 0, player.ClipRepeats ? 1 : 0);
         }
         var (length, position) = PlaceOf(clip);
-        bool missing = player == null && _lengths?.Length is { Missing: true }, sound = !clip.Waits && !missing;
+        // A file that is not there or cannot be opened: a play would only fail, over the output for a video.
+        string problem = player == null ? _lengths?.Length?.Problem ?? "" : "";
+        bool failed = problem != "", sound = !clip.Waits && !failed;
         string status = player != null ? ClipStatus(player)
-            : _lengths?.Length is { Problem.Length: > 0 } failed ? UiText.Format(nameof(FrmMain), "MediaStateFailed", failed.Problem)
+            : failed ? UiText.Format(nameof(FrmMain), "MediaStateFailed", problem)
             : StateText(_mediaRowPlayed ? PlayState.Stopped : PlayState.Init);
         if (_mediaStatus.Text != status)
         {
@@ -375,9 +379,9 @@ public partial class FrmMain
         SetText(_mediaTime, $"{DShowLib.TimeText((int)position)} / {DShowLib.TimeText(length)}");
         (_mediaBar.Maximum, _mediaBar.Value, _mediaBar.Enabled) = (length, position, length > 0);
         _mediaRewind.Enabled = _mediaForward.Enabled = length > 0;
-        _mediaPlay.Enabled = _mediaRestart.Enabled = !missing;
+        _mediaPlay.Enabled = _mediaRestart.Enabled = !failed;
         StyleMediaViews();
-        _mediaStop.Enabled = player is { PlayingOrPaused: true };
+        _mediaStop.Enabled = player is { PlayingOrPaused: true } or { CameraProblem.Length: > 0 }; // (a camera that is waited for: the waiting)
         ShowPlayIcon(_mediaPlay, player is { ClipState: PlayState.Running });
         (_mediaMute.Enabled, _mediaVolume.Enabled, _mediaBalance.Enabled, _mediaRepeat.Enabled) = (sound, sound, sound, sound);
         _mediaMute.Checked = sound && (player?.ClipMuted ?? _mediaOptions.MediaMute > 0);
