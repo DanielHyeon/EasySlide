@@ -221,6 +221,38 @@ internal static partial class Program
             form.CopyPreviewToOutput();
             await Settle(1500);
             A141Check(over && Live() is { PlayingOrPaused: true, ClipPosition: <= 3 }, "ended, then sent again: from the start: " + Seen());
+            await Until(() => Live() is { PlayingOrPaused: false }, 12_000);
+            SetPlace(0.5);
+            await Settle(500);
+            bool waits = Live() is { ClipState: PlayState.Paused, ClipPosition: >= 2 and <= 4 };
+            form.CopyPreviewToOutput();
+            await Settle(700);
+            A141Check(waits && Live() is { ClipState: PlayState.Running, ClipPosition: >= 2 }, "ended, moved to the middle, then sent again: it plays from there: " + Seen());
+            foreach (bool pause in new[] { false, true })
+            {
+                await Send(Song);
+                await Choose(Tone);
+                await Press("_mediaPlay");
+                SetPlace(0.5);
+                if (pause) await Press("_mediaPlay");
+                bool open = Own() is { InUse: true, ClipPosition: >= 118 and <= 124 };
+                form.CopyPreviewToOutput();
+                await Settle(1500);
+                A141Check(open && OwnIsGone() && Live() is { ClipState: PlayState.Running, ClipPosition: >= 118 and <= 126 }, $"the row's sound {(pause ? "paused" : "playing")} in the app's own player, moved to the middle, then sent: it starts there: " + Seen());
+            }
+            foreach (string next in new[] { "btnToOutputMoveNext_Click", "Menu_PreviewGoLiveNext_Click" })
+            {
+                await End();
+                await Choose(Tone);
+                SetPlace(0.5);
+                Call(form, next, form, EventArgs.Empty);
+                await Settle(1500);
+                bool moved = Gf.PreviewItem.ItemID != tone && Gf.OutputItem.ItemID == tone;
+                if (!Gf.Show.Running) GoLiveMethod().Invoke(form, [true]);
+                await Until(() => Gf.Show.Running, 10_000);
+                await Settle(1500);
+                A141Check(moved && Live() is { ClipState: PlayState.Running, ClipPosition: >= 118 and <= 128 }, $"{next} with no show, the bar in the middle: the show starts it there: " + Seen());
+            }
             await Send(Song);
             await Choose(Video);
             double middle = Part<MediaSlider>("_mediaBar").Maximum * 0.5;
