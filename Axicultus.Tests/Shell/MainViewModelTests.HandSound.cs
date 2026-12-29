@@ -261,23 +261,73 @@ public partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("song with a sound")] // (its own sound, that nobody started)
-    [InlineData("prelude")] // (only the sound's title)
-    public async Task RefreshOutput_LeavesASoundStartedByHand(string live)
+    [InlineData("song with a sound", false)] // (its own sound, that nobody started)
+    [InlineData("song with a sound", true)]
+    [InlineData("prelude", false)] // (only the sound's title)
+    [InlineData("prelude", true)]
+    public async Task RefreshOutput_LeavesASoundStartedByHand(string live, bool paused)
     {
         using var folder = TempSettingsFolder.Create();
         var rig = await OpenHandRigAsync(folder);
         using var rows = rig.Rows;
         await rig.SendAsync(live);
         await StartByHandAsync(rig);
+        if (paused) rig.Vm.Media.PlayPauseCommand.Execute(null);
         int loads = rig.Listener.Loads;
 
         rig.Vm.RefreshOutputCommand.Execute(null);
 
+        (rows.Playback.Current.Source, rows.Playback.Current.State).Should().Be((rig.Sound, paused ? MediaPlaybackState.Paused : MediaPlaybackState.Playing));
+        if (paused) rig.Vm.Media.PlayPauseCommand.Execute(null);
         rig.Plays.Should().BeTrue();
         (rig.Listener.Loads, rows.Playback.Current.Position).Should().Be((loads, System.TimeSpan.FromSeconds(7)));
         await rig.SendAsync("song 2");
         rig.Plays.Should().BeTrue("it is still the operator's");
+    }
+
+    // "No medium" in the row or the list (Axicultuss writes it into every list without one): the menu goes on to the file of the title.
+    [Theory]
+    [InlineData("row", true)]
+    [InlineData("list", true)]
+    [InlineData("nowhere", true)]
+    [InlineData("row", false)] // (no such file: told, as before)
+    public async Task PlayMedia_OnASongWithNoMedium_PlaysTheFileOfItsTitle(string said, bool there)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        if (said == "list") rows.Settings.Set(AxicultusSettingKeys.DefaultMediaFormat, "50=0>");
+        if (!there) File.Delete(rig.Sound);
+        var song = rig.Vm.Queue.Single(item => item.Id == "prelude") with { FormatData = said == "row" ? "50=0>" : "", UseIndividualFormatting = said == "row" };
+        rig.Vm.LoadQueue([song]);
+
+        await PlayRowAsync(rows, song, "menu");
+
+        rows.Launched.Should().BeEmpty();
+        rig.Plays.Should().Be(there);
+        if (!there) rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "MediaFileNotFound", "prelude"));
+    }
+
+    // Only the menu looks for the title: sent, such a row has no medium of its own.
+    [Theory]
+    [InlineData("row", false)]
+    [InlineData("row", true)]
+    [InlineData("list", false)]
+    [InlineData("list", true)]
+    public async Task ASongWithNoMedium_Sent_StartsNothing_AndStopsNoSoundStartedByHand(string said, bool music)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        if (said == "list") rows.Settings.Set(AxicultusSettingKeys.DefaultMediaFormat, "50=0>");
+        else rig.Vm.LoadQueue([.. rig.Vm.Queue.Select(item => item.Id == "prelude" ? item with { FormatData = "50=0>", UseIndividualFormatting = true } : item)]);
+        if (music) await PlayRowAsync(rows, rig.Vm.Queue.Single(item => item.Id == "other sound"), "double click");
+
+        await rig.SendAsync("prelude");
+
+        (rig.Listener.Sounding, rig.Window.Sounding).Should().Be((music, false));
+        if (music) (rows.Playback.Current.Source, rows.Playback.Current.State).Should().Be((rig.Linked, MediaPlaybackState.Playing));
+        rows.Launched.Should().BeEmpty();
     }
 
     // As before: the live row's own medium is loaded again and plays on; a sound that failed holds nothing.

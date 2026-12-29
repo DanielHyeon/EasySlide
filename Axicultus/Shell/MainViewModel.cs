@@ -6388,6 +6388,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var mediaPath = ResolveWorshipOutputMediaPath(item);
+        // a126: "no medium" of the row or the list (Axicultuss writes it into every list without one) still leaves the file of the title.
+        if (mediaPath is null && !IsMediaItem(item) && GetItemMediaOptions(item).Mode == 0) mediaPath = FindWorshipOutputMediaByTitle(item.Title);
         if (string.IsNullOrWhiteSpace(mediaPath))
         {
             StatusText = UiText.Format("MainViewModel", "MediaFileNotFound", MissingMediaName(item));
