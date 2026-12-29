@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Unicode;
 using System.Threading.Tasks;
 using System.Windows.Media;
@@ -420,7 +421,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Media.CameraStatusChanged();
             // A status line that speaks of this camera by the name it had says what the camera does, by the name of now.
             if (before != null && before != LoadedCameraName && StatusText.Contains(before, StringComparison.Ordinal)) StatusText = Media.CameraStatusText ?? StatusText;
-            if (before != null && LoadedCameraName is { } now && _cameraOwnership is { } ownership) NameCamera(ownership.Status.Replace(before, now, StringComparison.Ordinal));
+            // (every text about a camera has the name after "· ": there only, not in the words or in a longer name)
+            if (before != null && LoadedCameraName is { } now && _cameraOwnership is { } ownership)
+                NameCamera(Regex.Replace(ownership.Status, $@"(?<=· ){Regex.Escape(before)}(?= ·|$)", _ => now));
         }
     }
     private string? LoadedCameraName => MediaPlaybackService.IsCameraSource(Media.Source) ? MediaDisplayName(Media.Source) : null;

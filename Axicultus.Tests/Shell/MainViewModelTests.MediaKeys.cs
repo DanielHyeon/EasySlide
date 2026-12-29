@@ -670,6 +670,46 @@ public partial class MainViewModelTests
         sut.StatusText.Should().Be(ownership.Status);
     }
 
+    // Every text with a camera's name, in both languages: the name alone changes, not a part of a longer name or of the words around it.
+    [Theory]
+    [InlineData("en", "USB Video", "USB Video (2)", "USB Video (2)")]
+    [InlineData("ko", "USB Video", "USB Video (2)", "USB Video (2)")]
+    [InlineData("en", "Camera", "Camera", "Camera (2)")]
+    [InlineData("ko", "카메라", "카메라", "카메라 (2)")]
+    [InlineData("en", "USB Video (1)", "USB Video (1)", "USB Video $1")]
+    [InlineData("ko", "USB Video (1)", "USB Video (1)", "USB Video $1")]
+    public void ARenamedCamera_ChangesOnlyTheNameInItsNews(string language, string listed, string told, string now)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(language);
+        try
+        {
+            foreach (var text in new Func<string, string>[]
+            {
+                name => UiText.Format("WpfMediaElementPlaybackBackend", "Receiving", name),
+                name => new CameraStatus("CameraConnected").Text(name),
+                name => new CameraStatus("CameraDisconnected").Text(name),
+                name => new CameraStatus("WaitingToReconnect", "gone").Text(name),
+            })
+            {
+                var backend = new CameraBackend { CurrentCameraPath = "b" };
+                using var playback = new MediaPlaybackService(backend);
+                using var sut = CreateSut(seedSampleQueue: false, playback: playback);
+                var ownership = new CameraOwnership();
+                sut.WatchCamera(ownership);
+                sut.LoadQueue([CameraRow(2)]);
+                sut.Cameras = [new("b", listed, 2)];
+                sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+                ownership.Status = text(told);
+
+                sut.Cameras = [new("b", now, 2)];
+
+                ownership.Status.Should().Be(text(now));
+            }
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = culture; }
+    }
+
     // The name that is kept is the loaded camera's only.
     [Fact]
     public void AnUnpluggedCamerasName_IsNotGivenToAnotherNumberOrDevice()
