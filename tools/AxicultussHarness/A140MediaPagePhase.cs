@@ -104,7 +104,7 @@ internal static partial class Program
         async Task Choose(int row)
         {
             A135SelectNow(form, row);
-            await Settle(300);
+            await Settle(700); // (a row's length is read once it has stayed chosen)
         }
 
         string tone = A140Silence("a140 four minutes.wav", 240), hour = A140Silence("a140 an hour.wav", 3723);
@@ -126,7 +126,6 @@ internal static partial class Program
             A140Check(page.Visible && Text("_mediaFile") == tone && Text("_mediaStatus") == Word("MediaStateReady") && Text("_mediaTime") == "00:00 / 04:00", "a sound row that never played has its length: " + Seen());
             A140Check(bar.Enabled && Part<Control>("_mediaRewind").Enabled && volume.Enabled && volume.Value == 30 && Own() is not { InUse: true }, "not loaded: the bar is on, the volume is the row's 30, no player has it");
             await Choose(6);
-            await Settle(700);
             string[] stillOn = [.. Part<Control>("_mediaButtons").Controls.Cast<Control>().Append(bar).Where(part => part is ButtonBase or MediaSlider && part.Enabled).Select(part => part.Name)];
             A140Check(Text("_mediaStatus").Contains("a140 four minutes.wav.gone") && stillOn.Length == 0 && Own() is not { InUse: true }, $"a missing file's row says so when it is chosen, and has nothing to press ({string.Join(", ", stillOn)}): " + Seen());
             GalleryCrop(form, page, "a140-page-missing", "the media page of a file that is not there");

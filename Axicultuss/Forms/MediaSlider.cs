@@ -139,7 +139,6 @@ internal sealed class MediaSlider : Control
         g.FillRectangle(rest, Thumb / 2, top, Track, line);
         int zero = PlaceOf(0);
         if (Minimum < 0) g.FillRectangle(rest, zero - line / 4f, top - 2 * line, line / 2f, 5 * line); // (taller than the thumb)
-        if (!on) return; // (off: the line alone)
         g.FillRectangle(fill, Math.Min(zero, middle), top, Math.Abs(middle - zero), line);
         g.FillEllipse(fill, middle - Thumb / 2, (Height - Thumb) / 2, Thumb, Thumb);
     }

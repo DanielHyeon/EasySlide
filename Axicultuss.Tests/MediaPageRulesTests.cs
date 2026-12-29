@@ -76,6 +76,7 @@ public sealed class MediaPageRulesTests : IDisposable
 
         internal Page(FrmLaunchMediaPlayer own, string file)
         {
+            MediaPageTests.KeepContext();
             (Own, OwnFile, LiveFile) = (own, file, file + ".live.wav");
             File.Copy(file, LiveFile);
             GC.SuppressFinalize(Show);
@@ -143,7 +144,7 @@ public sealed class MediaPageRulesTests : IDisposable
 
         public void Dispose()
         {
-            Until(() => Get<object>(Form, "_lengths") is not { } lengths || Get<Dictionary<string, long>>(lengths, "_reading").Count == 0); // (a read holds its file)
+            Until(() => Get<object>(Form, "_lengths") is not { } lengths || Get<HashSet<string>>(lengths, "_reading").Count == 0); // (a read holds its file)
             Assert.Equal(Other.Handle, GetFocus()); // (no part took the keyboard)
             Gf.Show.Running = false;
             Live.Remote_StopItem();
@@ -234,12 +235,27 @@ public sealed class MediaPageRulesTests : IDisposable
         Assert.True(Until(() => page.On("_mediaBar")));
         Assert.True(page.On("_mediaRewind") && page.On("_mediaForward"));
         Assert.Equal("00:00 / 01:00", page.Text("_mediaTime"));
+        page.Drag("_mediaBar", 0.5);
         page.Choose("<<Capture>>3", 2);
         foreach (string part in new[] { "_mediaBar", "_mediaRewind", "_mediaForward" }) Assert.False(page.On(part), part);
+        Assert.Equal(0, page.Slider("_mediaBar").Value);
+        Assert.InRange(ThumbLeft(page.Slider("_mediaBar")), 0, 3); // (its thumb is at the left end, round)
+        var balance = page.Slider("_mediaBalance");
+        balance.Enabled = false; // (off too, its thumb is in the middle)
+        Assert.InRange(ThumbLeft(balance), balance.Width / 2 - balance.LogicalToDeviceUnits(8), balance.Width / 2 - balance.LogicalToDeviceUnits(3)); // (left of the middle's mark)
         page.Choose(page.OwnFile + ".gone", 3);
         Assert.True(Until(() => page.Text("_mediaStatus").Contains("wav.gone"))); // (told when it is chosen)
         Assert.False(page.On("_mediaBar"));
     });
+
+    // Where the thumb is drawn: the first column with its colour a little over the line.
+    private static int ThumbLeft(MediaSlider slider)
+    {
+        using var picture = new Bitmap(slider.Width, slider.Height);
+        slider.DrawToBitmap(picture, new Rectangle(Point.Empty, slider.Size));
+        int row = slider.Height / 2 - slider.LogicalToDeviceUnits(4), back = picture.GetPixel(slider.Width / 4, row).ToArgb();
+        return Enumerable.Range(0, slider.Width).First(x => picture.GetPixel(x, row).ToArgb() != back);
+    }
 
     [Fact]
     public void ForwardAndRewindGoTheirWay() => WithPage(page =>
