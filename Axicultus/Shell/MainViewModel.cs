@@ -447,8 +447,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var status = string.Equals(Media.Source, mediaPath, StringComparison.OrdinalIgnoreCase)
                 ? BuildOutputMediaStatusText()
                 : UiText.Get("MainViewModel", "MediaReady");
-            // a140: a camera that is not there does not play. Its own words name it. (It tells no news while it is paused.)
-            if (Media.State == MediaPlaybackState.Playing && Media.CameraProblem is { } problem
+            if (Media.CameraProblem is { } problem // (a140: it names the camera itself)
                 && string.Equals(Media.Source, mediaPath, StringComparison.OrdinalIgnoreCase)) return problem;
             var fileName = MediaDisplayName(mediaPath);
             return string.IsNullOrWhiteSpace(fileName)
@@ -5310,7 +5309,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyLiveViewProperties();
     }
 
-    internal void NotifyOutputMediaProperties()
+    private void NotifyOutputMediaProperties()
     {
         OnPropertyChanged(nameof(IsOutputMediaContext));
         OnPropertyChanged(nameof(IsOutputVisualContext));

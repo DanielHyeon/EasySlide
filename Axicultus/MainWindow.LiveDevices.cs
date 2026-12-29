@@ -215,7 +215,7 @@ public partial class MainWindow
                 && _services.GetRequiredService<MediaPlaybackService>().Current.SourceKind == MediaSourceKind.CaptureDevice)
             {
                 _viewModel.StatusText = ownership.Status;
-                _viewModel.NotifyOutputMediaProperties();
+                _viewModel.Media.CameraStatusChanged();
                 _ = _cameraList.ReadAsync();
             }
         };

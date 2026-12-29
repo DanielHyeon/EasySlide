@@ -519,9 +519,9 @@ public partial class MainViewModelTests
         sut.LiveCameraName.Should().Be("1");
     }
 
-    // The strip said "playing" while the player waited for its camera.
+    // The strip and the media page said "playing" while the player waited for its camera.
     [Fact]
-    public void ACameraThatIsNotThere_IsNotCalledPlayingOnTheStrip()
+    public void ACameraThatIsNotThere_IsNotCalledPlaying_OnTheStripOrThePage()
     {
         var backend = new CameraBackend { CameraProblem = "waiting for camera 3" };
         using var playback = new MediaPlaybackService(backend);
@@ -531,11 +531,20 @@ public partial class MainViewModelTests
 
         sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
         sut.OutputMediaStatusText.Should().Be("waiting for camera 3");
+        sut.Media.PageStatusText.Should().Be("waiting for camera 3");
+        string strip = "", page = "";
+        sut.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(sut.OutputMediaStatusText)) strip = sut.OutputMediaStatusText; };
+        sut.Media.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(sut.Media.PageStatusText)) page = sut.Media.PageStatusText; };
         backend.CameraProblem = null;
-        sut.OutputMediaStatusText.Should().StartWith(playing);
+        sut.Media.CameraStatusChanged();
+        strip.Should().StartWith(playing);
+        page.Should().Be(playing);
         backend.CameraProblem = "unplugged";
+        sut.Media.CameraStatusChanged();
+        (strip, page).Should().Be(("unplugged", "unplugged"));
         sut.Media.PlayPauseCommand.Execute(null);
         sut.OutputMediaStatusText.Should().StartWith(UiText.Get("MediaPlaybackViewModel", "Paused"), "the player tells no news of a camera then");
+        sut.Media.PageStatusText.Should().Be(UiText.Get("MediaPlaybackViewModel", "Paused"));
     }
 
     // The live camera chosen earlier plays by its saved path, whatever its number is now (a069).

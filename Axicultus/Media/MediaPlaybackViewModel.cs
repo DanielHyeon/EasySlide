@@ -31,7 +31,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     [NotifyCanExecuteChangedFor(nameof(PageToggleMuteCommand), nameof(PageToggleRepeatCommand))]
     private MediaPlaybackRequest? _waiting;
     public string PageSource => Waiting is { } clip ? FileOf(clip.Source) : FileSource;
-    public string PageStatusText => Waiting is null ? StatusText : UiText.Get(nameof(MediaPlaybackViewModel), nameof(MediaPlaybackState.Ready));
+    public string PageStatusText => Waiting is null ? CameraProblem ?? StatusText : UiText.Get(nameof(MediaPlaybackViewModel), nameof(MediaPlaybackState.Ready));
     public string PagePositionText => Waiting is null ? PositionText : FormatTime(TimeSpan.Zero);
     public string PageDurationText => Waiting is null ? DurationText : FormatTime(TimeSpan.Zero);
     // a140: the page's position bar. While the operator drags it, it shows the hand's place; the player is moved once, at the release.
@@ -121,7 +121,14 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     internal bool HasSentVideo => HasFilePlayback && _playback.Current is { IsVideoFile: true, SentFor: not null, PlayerDisplay: null };
     internal string? SentFor => _playback.Current.SentFor;
     internal string? CurrentCameraPath => _playback.CurrentCameraPath;
-    internal string? CameraProblem => _playback.CameraProblem;
+    /// <summary>a140: a camera that is not there does not play: its own words, for the strip and the page. (It tells no news while it is paused.)</summary>
+    internal string? CameraProblem => State == MediaPlaybackState.Playing ? _playback.CameraProblem : null;
+    internal void CameraStatusChanged()
+    {
+        OnPropertyChanged(nameof(StatusText)); // (the output strip follows this one)
+        OnPropertyChanged(nameof(PageStatusText));
+    }
+
     internal bool IsSetAside(string liveItemId) => HasFilePlayback && _playback.Current.IsSetAside(liveItemId);
     /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in.</summary>
     internal event EventHandler? PlayRefused;

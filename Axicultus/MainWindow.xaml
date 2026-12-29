@@ -3834,6 +3834,7 @@
 
                                         <StackPanel>
                                             <TextBlock Text="{Binding Media.PageStatusText}"
+                                                       TextWrapping="Wrap"
                                                        Style="{StaticResource Type.Title3.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Primary}" />
                                             <TextBlock Text="{Binding Media.PageSource}"
