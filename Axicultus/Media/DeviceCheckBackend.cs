@@ -31,12 +31,17 @@ internal interface IDeviceCheckBackend
 
 internal sealed class DeviceCheckBackend : IDeviceCheckBackend
 {
+    // a140: Windows gives two cameras of one model the same name; the number is the device's place in Windows' list now.
+    internal static string CameraName(string?[] names, int index)
+        => names[index] is not { Length: > 0 } name ? "" : names.Count(other => other == name) > 1 ? $"{name} ({index + 1})" : name;
+
     public InputDevice[] Cameras()
     {
         var devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice);
         try
         {
-            return [.. devices.Select((device, i) => new InputDevice(device.DevicePath, device.Name, i + 1)).Where(device => !string.IsNullOrEmpty(device.Id))];
+            string?[] names = [.. devices.Select(device => device.Name)];
+            return [.. devices.Select((device, i) => new InputDevice(device.DevicePath, CameraName(names, i), i + 1)).Where(device => !string.IsNullOrEmpty(device.Id))];
         }
         finally { foreach (var device in devices) device.Dispose(); }
     }

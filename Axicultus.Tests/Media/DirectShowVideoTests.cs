@@ -56,7 +56,40 @@ public class DirectShowVideoTests
             Thread.Sleep(20);
         }
         Assert.Contains(Axicultus.Wpf.Localization.UiText.Get("MainWindow", "LiveCamera") + " 99", said, StringComparison.Ordinal);
+        Assert.Equal(said, video.CameraProblem); // (the output strip says the same)
     });
+
+    [Fact]
+    public void CamerasOfOneName_AreToldApartByTheirNumbers()
+    {
+        string?[] names = ["USB Video", "Door", "USB Video", null, null];
+        Assert.Equal(["USB Video (1)", "Door", "USB Video (3)", "", ""], names.Select((_, i) => DeviceCheckBackend.CameraName(names, i)));
+    }
+
+    // A device that came while a failing read was under way is read too.
+    [Fact]
+    public async System.Threading.Tasks.Task AFailedReadOfTheCameras_DoesNotLoseTheChangeThatCameDuringIt()
+    {
+        using var release = new ManualResetEventSlim();
+        using var reading = new ManualResetEventSlim();
+        int reads = 0;
+        InputDevice[]? shown = null;
+        var list = new CameraList(() =>
+        {
+            if (Interlocked.Increment(ref reads) > 1) return [new("usb-1", "Door", 1)];
+            reading.Set();
+            release.Wait();
+            throw new InvalidOperationException("the device went away");
+        }, devices => shown = devices);
+        var first = list.ReadAsync();
+        reading.Wait();
+        await list.ReadAsync();
+        release.Set();
+        await first;
+        Assert.Equal((2, "Door"), (reads, shown?.Single().Name));
+        await list.ReadAsync();
+        Assert.Equal(3, reads);
+    }
 
     [Fact]
     public void LocalFileFallbackPresentsVideoFramesAndEndsOnTheGraphClock() => StaHelper.RunOnSta(() =>

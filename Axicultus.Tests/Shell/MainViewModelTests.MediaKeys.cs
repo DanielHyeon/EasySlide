@@ -486,9 +486,11 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public void ACameraPluggedInLater_IsNamedOnTheStripAndThePage_AndUnpluggedByItsNumberAgain()
+    public void ACameraPluggedInLater_IsNamedOnTheStripAndThePage_AndUnpluggedItKeepsItsNameWhileItIsLoaded()
     {
-        using var sut = CreateSut(seedSampleQueue: false);
+        var backend = new CameraBackend();
+        using var playback = new MediaPlaybackService(backend);
+        using var sut = CreateSut(seedSampleQueue: false, playback: playback);
         sut.LoadQueue([CameraRow(1)]);
         sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
         string unknown = UiText.Get("MainWindow", "LiveCamera") + " 1";
@@ -504,9 +506,36 @@ public partial class MainViewModelTests
         sut.OutputMediaStatusText.Should().EndWith("USB Capture HDMI");
         sut.LiveCameraName.Should().Be("USB Capture HDMI");
 
+        backend.CurrentCameraPath = "USB-1"; // (the player found it)
         sut.Cameras = [];
-        sut.OutputMediaSourceText.Should().Be(unknown);
+        sut.OutputMediaSourceText.Should().Be("USB Capture HDMI", "the status line names it too");
+        sut.LiveCameraName.Should().Be("USB Capture HDMI");
+
+        backend.CurrentCameraPath = null;
+        told.Clear();
+        sut.Media.Unload();
+        told.Should().Contain([nameof(sut.OutputMediaSourceText), nameof(sut.LiveCameraName)]);
+        sut.OutputMediaSourceText.Should().Be(unknown, "it is not loaded any more");
         sut.LiveCameraName.Should().Be("1");
+    }
+
+    // The strip said "playing" while the player waited for its camera.
+    [Fact]
+    public void ACameraThatIsNotThere_IsNotCalledPlayingOnTheStrip()
+    {
+        var backend = new CameraBackend { CameraProblem = "waiting for camera 3" };
+        using var playback = new MediaPlaybackService(backend);
+        using var sut = CreateSut(seedSampleQueue: false, playback: playback);
+        sut.LoadQueue([CameraRow(3)]);
+        string playing = UiText.Get("MediaPlaybackViewModel", "Playing");
+
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        sut.OutputMediaStatusText.Should().Be("waiting for camera 3");
+        backend.CameraProblem = null;
+        sut.OutputMediaStatusText.Should().StartWith(playing);
+        backend.CameraProblem = "unplugged";
+        sut.Media.PlayPauseCommand.Execute(null);
+        sut.OutputMediaStatusText.Should().StartWith(UiText.Get("MediaPlaybackViewModel", "Paused"), "the player tells no news of a camera then");
     }
 
     // The live camera chosen earlier plays by its saved path, whatever its number is now (a069).
@@ -529,7 +558,8 @@ public partial class MainViewModelTests
         sut.OutputMediaSourceText.Should().Be("Door", "the player holds this device for the same number");
 
         sut.Cameras = [new("usb-1", "USB Capture HDMI", 1)];
-        sut.OutputMediaSourceText.Should().Be(UiText.Get("MainWindow", "LiveCamera") + " 1", "another device does not play in its place");
+        sut.OutputMediaSourceText.Should().Be("Door", "it is still the loaded one; another device does not play in its place");
+        sut.LiveCameraName.Should().Be("Door");
         var told = new System.Collections.Generic.List<string?>();
         sut.PropertyChanged += (_, e) => told.Add(e.PropertyName);
         settings.Set(AxicultusSettingKeys.LiveCameraPath, "").Succeeded.Should().BeTrue();
@@ -558,6 +588,7 @@ public partial class MainViewModelTests
     private sealed class CameraBackend : IMediaPlaybackBackend
     {
         public string? CurrentCameraPath { get; set; }
+        public string? CameraProblem { get; set; }
         public void Load(MediaPlaybackSnapshot snapshot) { }
         public void Play() { }
         public void Pause() { }

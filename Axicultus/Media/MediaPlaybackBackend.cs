@@ -17,6 +17,8 @@ public interface IMediaPlaybackBackend
     bool CanPlay => true;
     /// <summary>a140: the device path of the camera that is loaded, once it was found; it stays that device when the numbers change.</summary>
     string? CurrentCameraPath => null;
+    /// <summary>a140: what the loaded camera waits for, as the operator reads it; null while it is connected.</summary>
+    string? CameraProblem => null;
     void Play();
     void Pause();
     void Stop();

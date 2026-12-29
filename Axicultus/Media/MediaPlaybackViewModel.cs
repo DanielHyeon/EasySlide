@@ -34,7 +34,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public string PagePositionText => Waiting is null ? PositionText : FormatTime(TimeSpan.Zero);
     public string PageDurationText => Waiting is null ? DurationText : FormatTime(TimeSpan.Zero);
     // a140: the page's position bar. While the operator drags it, it shows the hand's place; the player is moved once, at the release.
-    private (string Source, double Seconds)? _drag;
+    private (string Source, double Seconds, bool Moved)? _drag;
     public double PageDurationSeconds => Waiting is null ? Duration.TotalSeconds : 0;
     public bool CanSeekPage => IsPageTheLoadedClips() && Duration > TimeSpan.Zero;
     public double PagePositionSeconds
@@ -42,18 +42,19 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
         get => _drag?.Seconds ?? (Waiting is null ? Position.TotalSeconds : 0);
         set
         {
-            if (_drag is { } drag) _drag = drag with { Seconds = value };
+            if (_drag is { } drag) _drag = drag with { Seconds = value, Moved = true };
             else if (CanSeekPage) _playback.Seek(TimeSpan.FromSeconds(value));
         }
     }
 
-    internal void BeginPageDrag() => _drag = (Source, PagePositionSeconds);
+    internal void BeginPageDrag() => _drag = (Source, PagePositionSeconds, false);
 
     internal void EndPageDrag(bool canceled)
     {
         if (_drag is not { } drag) return;
         _drag = null;
-        if (!canceled && drag.Source == Source) PagePositionSeconds = drag.Seconds;
+        if (!canceled && drag.Moved && drag.Source == Source) // (a press alone would take a live video back)
+            PagePositionSeconds = drag.Seconds;
         OnPropertyChanged(nameof(PagePositionSeconds));
     }
 
@@ -111,6 +112,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     internal bool HasSentVideo => HasFilePlayback && _playback.Current is { IsVideoFile: true, SentFor: not null, PlayerDisplay: null };
     internal string? SentFor => _playback.Current.SentFor;
     internal string? CurrentCameraPath => _playback.CurrentCameraPath;
+    internal string? CameraProblem => _playback.CameraProblem;
     internal bool IsSetAside(string liveItemId) => HasFilePlayback && _playback.Current.IsSetAside(liveItemId);
     /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in.</summary>
     internal event EventHandler? PlayRefused;

@@ -396,7 +396,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => TryGetOutputMediaContext(out _, out var mediaPath) ? MediaPlaybackService.IsCameraSource(mediaPath) ? MediaDisplayName(mediaPath) : mediaPath : string.Empty;
 
     // What the operator reads for a media path: the file's name, or the device's for the inner "<<Capture>>1" (a140),
-    // "Live camera 1" while that device is not connected.
+    // "Live camera 1" while no name of that device is known.
     private string MediaDisplayName(string path)
     {
         if (!MediaPlaybackService.IsCameraSource(path)) return Path.GetFileName(path);
@@ -406,26 +406,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     private InputDevice[] _cameras = [];
+    private readonly Dictionary<string, string> _cameraNames = new(StringComparer.OrdinalIgnoreCase); // (the last name of each device)
     /// <summary>a140: the cameras connected now. The main window reads them; the texts below are read too often for that.</summary>
     internal InputDevice[] Cameras
     {
         set
         {
             _cameras = value;
+            foreach (var camera in value) _cameraNames[camera.Id] = camera.Name;
             OnPropertyChanged(nameof(LiveCameraName));
             NotifyOutputMediaProperties();
         }
     }
 
-    /// <summary>The live camera of the settings, for the media page: its device's name, or its number while that is not connected.</summary>
+    /// <summary>The live camera of the settings, for the media page: its device's name, or its number while no name is known.</summary>
     public string LiveCameraName
         => CameraDeviceName(LiveCameraNumber, _settings.Get(AxicultusSettingKeys.LiveCameraPath) is { Length: > 0 } path ? path : null)
             ?? LiveCameraNumber.ToString(CultureInfo.InvariantCulture);
 
     // As DirectShowVideo.ConnectCamera picks it: a known device path wins over the number.
+    // The loaded camera keeps its last name after it was unplugged, as in the status line.
     private string? CameraDeviceName(int number, string? path)
-        => Array.Find(_cameras, camera => path is null ? camera.CameraNumber == number : string.Equals(camera.Id, path, StringComparison.OrdinalIgnoreCase))
-            ?.Name is { Length: > 0 } name ? name : null;
+    {
+        var name = Array.Find(_cameras, camera => path is null ? camera.CameraNumber == number : string.Equals(camera.Id, path, StringComparison.OrdinalIgnoreCase))?.Name;
+        if (name is null && Media.CurrentCameraPath is { } loaded && (path is null
+            ? Media.Source == MediaPlaybackService.CreateLiveCameraSource(number) : string.Equals(loaded, path, StringComparison.OrdinalIgnoreCase)))
+            name = _cameraNames.GetValueOrDefault(loaded);
+        return name is { Length: > 0 } ? name : null;
+    }
 
     public string OutputMediaStatusText
     {
@@ -439,6 +447,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var status = string.Equals(Media.Source, mediaPath, StringComparison.OrdinalIgnoreCase)
                 ? BuildOutputMediaStatusText()
                 : UiText.Get("MainViewModel", "MediaReady");
+            // a140: a camera that is not there does not play. Its own words name it. (It tells no news while it is paused.)
+            if (Media.State == MediaPlaybackState.Playing && Media.CameraProblem is { } problem
+                && string.Equals(Media.Source, mediaPath, StringComparison.OrdinalIgnoreCase)) return problem;
             var fileName = MediaDisplayName(mediaPath);
             return string.IsNullOrWhiteSpace(fileName)
                 ? status
@@ -5299,7 +5310,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyLiveViewProperties();
     }
 
-    private void NotifyOutputMediaProperties()
+    internal void NotifyOutputMediaProperties()
     {
         OnPropertyChanged(nameof(IsOutputMediaContext));
         OnPropertyChanged(nameof(IsOutputVisualContext));
@@ -7729,7 +7740,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         if (e.PropertyName == nameof(Media.StatusText) && Media.PlayerDisplay != null && Media.State == MediaPlaybackState.Failed)
             StatusText = Media.StatusText;
-        if (e.PropertyName is nameof(Media.Source) or nameof(Media.State)) OnPropertyChanged(nameof(OutputMediaSourceText)); // (a camera's name)
+        if (e.PropertyName is nameof(Media.Source) or nameof(Media.State)) // (a camera's name)
+        {
+            OnPropertyChanged(nameof(OutputMediaSourceText));
+            OnPropertyChanged(nameof(LiveCameraName));
+        }
         if (e.PropertyName is nameof(Media.Source)
             or nameof(Media.State)
             or nameof(Media.StatusText)

@@ -2372,6 +2372,21 @@ public class MainMenuBarTests
     public void MediaControls_KeepAccessibleNames(string name)
         => Xaml.Should().Contain($"AutomationProperties.Name=\"{name}\"", $"{name} 버튼의 접근성 이름이 남아 있어야 함");
 
+    // a140: the arrow keys stay the show's and the preview's; a drag is one seek; the page's buttons and the bar share the focus rule.
+    [Theory]
+    [InlineData("Focusable=\"False\"")]
+    [InlineData("IsEnabled=\"{Binding Media.CanSeekPage}\"")]
+    [InlineData("IsMoveToPointEnabled=\"True\"")]
+    [InlineData("Thumb.DragStarted=\"MediaPosition_DragStarted\"")]
+    [InlineData("Thumb.DragCompleted=\"MediaPosition_DragCompleted\"")]
+    [InlineData("PreviewMouseLeftButtonUp=\"FocusPreviewArea_Click\"")]
+    public void TheMediaPagesBar_IsWired(string attribute)
+        => SliderNamed("재생 위치").Should().Contain(attribute);
+
+    private static string SliderNamed(string name)
+        => Xaml.Split("<Slider ").Skip(1).Select(rest => rest[..rest.IndexOf("/>", StringComparison.Ordinal)])
+            .Single(slider => slider.Contains($"AutomationProperties.Name=\"{name}\"", StringComparison.Ordinal));
+
     [Fact]
     public void MediaControls_DoNotUseLegacyTextGlyphs()
     {

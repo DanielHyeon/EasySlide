@@ -183,6 +183,22 @@ public class MediaPlaybackViewModelTests
         bar.Value.Should().Be(122, "it follows again");
     });
 
+    // (a live video would jump back by the time the button was held)
+    [Fact]
+    public void APressOnTheBarsThumb_WithoutMovingIt_DoesNotSeek() => StaHelper.RunOnSta(() =>
+    {
+        var (service, sut, backend) = Playing(TimeSpan.FromMinutes(4));
+        var bar = Bar(sut);
+        service.ReportFilePosition(Clip, TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(4));
+        sut.BeginPageDrag();
+        service.ReportFilePosition(Clip, TimeSpan.FromSeconds(65), TimeSpan.FromMinutes(4));
+
+        sut.EndPageDrag(canceled: false);
+
+        backend.Seeks.Should().BeEmpty();
+        bar.Value.Should().Be(65);
+    });
+
     [Fact]
     public void AClickOnThePagesBar_WhilePaused_MovesAndStaysPaused() => StaHelper.RunOnSta(() =>
     {
@@ -231,8 +247,9 @@ public class MediaPlaybackViewModelTests
         sut.Waiting = null;
         (sut.CanSeekPage, bar.Value).Should().Be((true, 20d));
 
+        bar.IsEnabled.Should().BeTrue();
         service.ReportFileFailure(Clip, new InvalidOperationException("broken"));
-        sut.CanSeekPage.Should().BeFalse();
+        (sut.CanSeekPage, bar.IsEnabled).Should().Be((false, false));
         backend.Seeks.Should().BeEmpty();
     });
 
@@ -253,6 +270,7 @@ public class MediaPlaybackViewModelTests
     {
         var bar = new Slider { DataContext = media };
         bar.SetBinding(RangeBase.MaximumProperty, new DataBinding(nameof(media.PageDurationSeconds)) { Mode = BindingMode.OneWay });
+        bar.SetBinding(System.Windows.UIElement.IsEnabledProperty, new DataBinding(nameof(media.CanSeekPage)));
         bar.SetBinding(RangeBase.ValueProperty, new DataBinding(nameof(media.PagePositionSeconds)));
         return bar;
     }

@@ -48,6 +48,7 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
     /// <summary>실제 백엔드가 부착됐는지.</summary>
     public bool IsAttached => _inner is not null;
     public string? CurrentCameraPath => _inner?.CurrentCameraPath;
+    public string? CameraProblem => _inner?.CameraProblem;
 
     /// <summary>실제 재생 백엔드를 부착한다. 진행 중 미디어가 있으면 재적재 + 재생 의도 복원.</summary>
     public void Attach(IMediaPlaybackBackend backend)

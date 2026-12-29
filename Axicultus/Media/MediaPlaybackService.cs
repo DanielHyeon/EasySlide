@@ -94,6 +94,7 @@ public interface IMediaPlaybackService
 
     MediaPlaybackSnapshot Current { get; }
     string? CurrentCameraPath { get; }
+    string? CameraProblem { get; }
 
     void Load(MediaPlaybackRequest request);
     void ApplyItemOptions(MediaPlaybackRequest request);
@@ -140,6 +141,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
 
     public MediaPlaybackSnapshot Current { get; private set; } = MediaPlaybackSnapshot.Empty;
     public string? CurrentCameraPath => _backend.CurrentCameraPath ?? Current.CameraDevicePath;
+    public string? CameraProblem => _backend.CameraProblem;
 
     private ItemMediaOptions? _loadedItemOptions;
     private CancellationTokenSource? _pendingCamera;
