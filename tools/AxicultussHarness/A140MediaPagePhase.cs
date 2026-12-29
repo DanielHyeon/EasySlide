@@ -5,6 +5,7 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -12,6 +13,7 @@ using Axicultus;
 using Axicultus.Module;
 using Axicultus.Util;
 using DirectShowLib;
+using NAudio.CoreAudioApi;
 
 namespace Harness;
 
@@ -54,10 +56,16 @@ internal static partial class Program
         var strip = Part<Panel>("_mediaStrip");
         var bar = Part<MediaSlider>("_mediaBar");
         var volume = Part<MediaSlider>("_mediaVolume");
+        var balance = Part<MediaSlider>("_mediaBalance");
         FrmLaunchMediaPlayer? Own() => Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow");
         FrmLaunchMediaPlayer? Live() => Gf.Show.Running ? Field<FrmLaunchShow>(form, "LiveShow")!.MediaPlayer : null;
         string Text(string label) => Part<Label>(label).Text;
         string Word(string key) => Axicultus.Localization.UiText.Get("FrmMain", key);
+        int Sides(FrmLaunchMediaPlayer player)
+        {
+            ((IBasicAudio)Field<object>(Field<object>(player, "DShowPlayer")!, "basicAudio")!).get_Balance(out int level);
+            return level;
+        }
         string Seen() => $"page {(page.Visible ? "shown" : "hidden")}: '{Text("_mediaStatus")}' '{Text("_mediaFile")}' '{Text("_mediaTime")}' volume '{Text("_mediaVolumeText")}'; "
             + $"strip {(strip.Visible ? "shown" : "hidden")}: '{Text("_stripTitle")}' '{Text("_stripSource")}' '{Text("_stripStatus")}'";
         int Loud(FrmLaunchMediaPlayer player)
@@ -68,6 +76,12 @@ internal static partial class Program
         }
         nint At(Control part, double share) => (nint)((int)(6 * part.DeviceDpi / 96.0 + share * (part.Width - 12 * part.DeviceDpi / 96.0)) | part.Height / 2 << 16);
         void Mouse(Control part, int message, double share = 0.5) => A140Send(part.Handle, message, message == 0x202 ? 0 : 1, At(part, share));
+        void Drag(Control part, double share)
+        {
+            Mouse(part, 0x201, share);
+            Mouse(part, 0x200, share);
+            Mouse(part, 0x202, share);
+        }
         async Task Press(string field)
         {
             var button = Part<Control>(field);
@@ -99,7 +113,7 @@ internal static partial class Program
         // (52 volume, 54 a bit each for mute and repeat)
         ServiceListEntry[] rows = [new(song.SubItems[1].Text, song.Text, "", ""), new("M" + tone, "a140 sound", "", "52=30>54=0>"), new("M" + MediaStartMeter.Clip, "a140 video", "", "52=60>54=3>"),
             new("M" + hour, "a140 an hour", "", "52=40>54=0>"), new("M<<Capture>>1", "a140 camera", "", "54=0>"),
-            new(song.SubItems[1].Text, song.Text, "", "50=3>55=1>")];
+            new(song.SubItems[1].Text, song.Text, "", "50=3>55=1>"), new("M" + tone + ".gone", "a140 missing", "", "54=0>")];
         if (!await OpenOwnList(form, "99.a140", rows)) { A140Check(false, "the phase's list is open"); return; }
         try
         {
@@ -109,8 +123,12 @@ internal static partial class Program
             await Choose(0);
             A140Check(!page.Visible && !strip.Visible, "a song's row: no page, no strip: " + Seen());
             await Choose(1);
-            A140Check(page.Visible && Text("_mediaFile") == tone && Text("_mediaStatus") == Word("MediaStateReady") && Text("_mediaTime") == "00:00 / 00:00", "a sound row: " + Seen());
-            A140Check(!bar.Enabled && !Part<Control>("_mediaRewind").Enabled && volume.Enabled && volume.Value == 30, "not loaded: the bar is off, the volume is the row's 30");
+            A140Check(page.Visible && Text("_mediaFile") == tone && Text("_mediaStatus") == Word("MediaStateReady") && Text("_mediaTime") == "00:00 / 04:00", "a sound row that never played has its length: " + Seen());
+            A140Check(bar.Enabled && Part<Control>("_mediaRewind").Enabled && volume.Enabled && volume.Value == 30 && Own() is not { InUse: true }, "not loaded: the bar is on, the volume is the row's 30, no player has it");
+            await Choose(6);
+            await Settle(700);
+            A140Check(Text("_mediaStatus").Contains("a140 four minutes.wav.gone") && Text("_mediaStatus") != Word("MediaStateReady") && !bar.Enabled && Own() is not { InUse: true }, "a missing file's row says so when it is chosen: " + Seen());
+            await Choose(1);
             foreach (string other in new[] { "IndradioButtonFormat", "IndradioButtonInfo" })
             {
                 Part<RadioButton>(other).Checked = true;
@@ -126,9 +144,13 @@ internal static partial class Program
 
             // ---- the buttons on a sound ----
             Step("a140 sound");
+            Drag(bar, 0.5);
             await Press("_mediaPlay");
-            await Settle(2200);
+            await Settle(700);
             var own = Own()!;
+            A140Check(own.UnseenFile == tone && own.ClipPosition is >= 119 and <= 124, $"the bar set to the middle before the play: it starts there, {own.ClipPosition}");
+            await Press("_mediaRestart");
+            await Settle(2200);
             A140Check(own.UnseenFile == tone && own.Remote_ItemPlayingStatus() && Text("_mediaStatus") == Word("MediaStatePlaying") && own.ClipPosition >= 1 && bar.Value >= 1 && Text("_mediaTime").EndsWith(" / 04:00"), "play: " + Seen());
             GalleryCrop(form, page, "a140-page-sound", "the media page, a sound file plays");
             GalleryShot(form, "a140-window", "the main window with the media page");
@@ -151,6 +173,18 @@ internal static partial class Program
             int during = Loud(own), shown = own.ClipVolume;
             Mouse(volume, 0x202, 0.5);
             A140Check(loud > -350 && during is > -850 and < -650 && shown is >= 48 and <= 52, $"mute off, then the volume changes while it is dragged: {loud} -> {during} (volume {shown})");
+            Drag(balance, 0);
+            int left = Sides(own);
+            await Settle(700);
+            string leftText = Text("_mediaBalanceText");
+            Drag(balance, 1);
+            int right = Sides(own);
+            await Settle(700);
+            GalleryCrop(form, page, "a140-page-balance", "the media page, the balance at the right end");
+            string rightText = Text("_mediaBalanceText");
+            Drag(balance, 0.51);
+            await Settle(700);
+            A140Check((left, right, Sides(own), leftText, rightText, Text("_mediaBalanceText")) == (-7000, 7000, 0, "-100", "100", "0") && Loud(own) is > -850 and < -650, $"the balance while it is loaded: {left} '{leftText}', {right} '{rightText}', {Sides(own)} '{Text("_mediaBalanceText")}', the volume as it was");
             await Press("_mediaRepeat");
             A140Check(own.ClipRepeats && Part<CheckBox>("_mediaRepeat").Checked, "repeat");
 
@@ -181,6 +215,52 @@ internal static partial class Program
             await Settle(100);
             A140Check(held is >= 166 and <= 170 && still < 140 && own.ClipPosition is >= 58 and <= 63 && own.ClipState == PlayState.Running, $"a drag: thumb held at {held:0}, clip at {still}, after the release {own.ClipPosition}, playing");
 
+            // ---- low windows ----
+            // The rows of controls at the narrowest and the widest pane.
+            Step("a140 widths");
+            var wanted = typeof(FrmMain).GetField("_settingsWanted", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            object? operators = wanted.GetValue(form); // (the width the operator dragged the panel to)
+            foreach (bool narrow in new[] { true, false })
+            {
+                wanted.SetValue(form, narrow ? 1 : 900);
+                Call(form, "FitSettingsPanel");
+                await Settle(500);
+                string end = narrow ? "narrowest" : "widest";
+                GalleryCrop(form, page, "a140-page-" + end, $"the media page at its {end}, {page.Width} wide");
+                var transport = new[] { "_mediaRewind", "_mediaPlay", "_mediaRestart", "_mediaStop", "_mediaForward" }.Select(Part<Control>).ToList();
+                A140Check(transport.All(b => b.Top == transport[0].Top && b.Width == transport[0].Width) && transport[^1].Right <= Part<Control>("_mediaButtons").Width
+                    && Part<Control>("_mediaMute").Top == Part<Control>("_mediaRepeat").Top && (volume.Left, volume.Right) == (balance.Left, balance.Right) && Part<Control>("_mediaBalanceText").Right <= Part<Control>("_mediaButtons").Width,
+                    $"the {end} page ({page.Width} wide): five buttons of {transport[0].Width} in one row, both sliders {volume.Left}-{volume.Right}");
+            }
+            wanted.SetValue(form, operators);
+            Call(form, "FitSettingsPanel");
+            await Settle(300);
+
+            Step("a140 low");
+            var (state, bounds) = (form.WindowState, form.Bounds);
+            form.WindowState = FormWindowState.Normal;
+            Log("A140", $"NOTE the main window's own minimum size: {form.MinimumSize} (none: 480 high stands for it)");
+            foreach (var size in new[] { new Size(1024, Math.Max(480, form.MinimumSize.Height)), new Size(1024, 640), new Size(1366, 768) })
+            {
+                form.Size = size;
+                await Settle(500);
+                var parts = page.Controls.Cast<Control>().Concat(Part<Control>("_mediaButtons").Controls.Cast<Control>()).ToList();
+                bool wide = parts.All(part => part.Left >= 0 && part.Right <= part.Parent!.ClientSize.Width);
+                int needed = page.DisplayRectangle.Height;
+                GalleryCrop(form, page, $"a140-page-{form.Height}", $"the media page in a window {form.Width} x {form.Height}");
+                nint focus = A140Focus();
+                var before = (volume.Value, balance.Value, own.ClipVolume, own.ClipBalance);
+                foreach (Control part in new Control[] { bar, volume, balance })
+                    for (int i = 0; i < 10; i++) A140Send(part.Handle, 0x20A, -120 << 16, 0);
+                await Settle(100);
+                bool foot = page.ClientSize.Height > 0 && Part<Control>("_mediaCamera").Bottom <= page.ClientSize.Height;
+                A140Check(wide && foot && before == (volume.Value, balance.Value, own.ClipVolume, own.ClipBalance) && A140Focus() == focus,
+                    $"window {form.Width} x {form.Height}: the page has {page.ClientSize}, needs {needed}, {(page.VerticalScroll.Visible ? "scrolls" : "no scrolling")}; the wheel reaches the last line and changes no slider");
+                if (page.VerticalScroll.Visible) GalleryCrop(form, page, $"a140-page-{form.Height}-end", "the same page scrolled to its end");
+            }
+            (form.Bounds, form.WindowState) = (bounds, state);
+            await Settle(500);
+
             // ---- another row while it plays, and after the stop ----
             Step("a140 rows");
             await Choose(2);
@@ -199,6 +279,52 @@ internal static partial class Program
             A140Check(Text("_mediaTime").StartsWith("1:01:") && Text("_mediaTime").EndsWith(" / 1:02:03") && Part<StatusStrip>("statusStripMain").Items[2].Text!.Contains("a140 an hour"), "an hour and more: " + Seen());
             await Press("_mediaStop");
 
+            // ---- the balance by channel: a quiet tone, the peaks of the speakers' device ----
+            Step("a140 channels");
+            string sine = A140Silence("a140 tone.wav", 1);
+            const int rate = 44100, count = rate * 30;
+            using (var b = new BinaryWriter(File.Create(sine)))
+            {
+                b.Write("RIFF"u8); b.Write(36 + count * 4); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write((short)2);
+                b.Write(rate); b.Write(rate * 4); b.Write((short)4); b.Write((short)16); b.Write("data"u8); b.Write(count * 4);
+                for (int i = 0; i < count * 2; i++) b.Write((short)(0.1 * short.MaxValue * Math.Sin(2 * Math.PI * 440 * (i / 2) / rate)));
+            }
+            Call(form, "PlaySoundRow", sine);
+            own = Own()!;
+            using (var devices = new MMDeviceEnumerator())
+            {
+                async Task<(float Left, float Right)> Peaks(int to)
+                {
+                    own.SetClipBalance(to);
+                    await Settle(700);
+                    using var speakers = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                    var channels = speakers.AudioMeterInformation.PeakValues;
+                    float one = 0, two = 0;
+                    for (int n = 0; n < 40 && channels.Count >= 2; n++, await Task.Delay(20)) (one, two) = (Math.Max(one, channels[0]), Math.Max(two, channels[1]));
+                    return (one, two);
+                }
+                try
+                {
+                    var centre = await Peaks(0);
+                    if (centre.Left < 0.001) Log("A140", $"NOTE SKIPPED: the speakers' device shows no level by channel ({centre})");
+                    else
+                    {
+                        foreach (int to in new[] { -5, -10, -20, -50, -100, 20 })
+                        {
+                            var (one, two) = await Peaks(to);
+                            Log("A140", $"NOTE balance {to}: left {one:0.00000}, right {two:0.00000}; of the centre's {centre.Left:0.00000}: {one / centre.Left:P2} / {two / centre.Right:P2}");
+                        }
+                        var (l, r) = await Peaks(-100);
+                        A140Check(l > centre.Left * 0.9 && r < l * 0.05, $"balance -100 is the left side alone: {l:0.00000} / {r:0.00000}");
+                        (l, r) = await Peaks(100);
+                        A140Check(r > centre.Right * 0.9 && l < r * 0.05, $"balance 100 is the right side alone: {l:0.00000} / {r:0.00000}");
+                    }
+                }
+                catch (COMException error) { Log("A140", "NOTE SKIPPED: no speakers' device: " + error.Message); }
+            }
+            form.CloseMediaPlayer();
+            File.Delete(sine);
+
             var output = DisplayInfo.ResolveLaunchDisplays();
             if (!output.Enabled || !output.IsDual) { Log("A140", $"NOTE SKIPPED: the copy gives no dual-monitor output ({output}): the video and the show"); return; }
 
@@ -212,7 +338,7 @@ internal static partial class Program
             await Press("_mediaPlay");
             A140Check(own.ClipState == PlayState.Paused, "pause: " + Seen());
             await Press("_mediaStop");
-            A140Check(own.Visible && own.ClipState == PlayState.Stopped && !bar.Enabled, "stop, as the key S: " + Seen());
+            A140Check(own.Visible && own.ClipState == PlayState.Stopped && Text("_mediaStatus") == Word("MediaStateStopped"), "stop, as the key S: " + Seen());
             await Choose(1);
             A140Check(!volume.Enabled && Text("_mediaVolumeText") == "" && !Part<Control>("_mediaMute").Enabled && !Part<Control>("_mediaRepeat").Enabled && Part<Control>("_mediaPlay").Enabled, "a video still loaded, another row waits: " + Seen());
             form.CloseMediaPlayer();
@@ -237,14 +363,70 @@ internal static partial class Program
             A140Check(live.ClipState == PlayState.Paused && Text("_stripStatus").StartsWith(Word("MediaStatePaused")) && Text("_mediaStatus") == Word("MediaStatePaused"), "the page pauses the live video: " + Seen());
             await Press("_stripPlay");
             A140Check(live.ClipState == PlayState.Running, "the strip's button plays it: " + Seen());
+            Call(form, "PlaySoundRow", tone); // (a double click on the sound's row)
+            await Settle(700);
+            await Press("_stripPlay");
+            A140Check(live.ClipState == PlayState.Paused && own.UnseenFile == tone && own.Remote_ItemPlayingStatus(), "a sound plays beside it: the strip's button pauses the clip the strip names: " + Seen());
+            form.CloseMediaPlayer();
+            await Press("_stripPlay");
             await Choose(1);
             A140Check(Text("_mediaFile") == MediaStartMeter.Clip && live.PlayingOrPaused, "another row chosen: nothing changes for the audience, the page stays the live video's: " + Seen());
             await Press("_mediaStop");
             A140Check(Gf.Show.Running && Live() is { ClipState: PlayState.Stopped } && Text("_mediaFile") == tone && !volume.Enabled, "stop, as the key: the show runs on, the chosen row waits: " + Seen());
+            await Press("_stripPlay");
+            A140Check(live.ClipState == PlayState.Running && live.ClipPosition <= 1, "the strip's button plays the stopped live clip again: " + Seen());
+            form.CopyPreviewToOutput();
+            await Settle(1500);
+            A140Check(Live() is { Visible: false, PlayingOrPaused: true } && Text("_stripSource") == tone, "the sound is live: " + Seen());
+            await Press("_mediaStop");
+            string stopped = Text("_stripStatus");
+            await Press("_stripPlay");
+            A140Check(Live() is { Visible: false, PlayingOrPaused: true } && stopped.StartsWith(Word("MediaStateStopped")) && Text("_stripStatus").StartsWith(Word("MediaStatePlaying")), $"a live sound stopped ('{stopped}') and played again by the strip: " + Seen());
             await Choose(0);
             form.CopyPreviewToOutput();
             await Settle(1500);
             A140Check(Gf.Show.Running && !strip.Visible, "a song is live: no strip: " + Seen());
+
+            // ---- a video of the page over the live lyrics ----
+            Step("a140 over the show");
+            var screen = Gf.OutputScreen.Bounds;
+            Bitmap Audience()
+            {
+                var picture = new Bitmap(screen.Width, screen.Height);
+                using var g = Graphics.FromImage(picture);
+                g.CopyFromScreen(screen.Location, Point.Empty, screen.Size);
+                return picture;
+            }
+            static double Same(Bitmap one, Bitmap other)
+            {
+                int same = 0, all = 0;
+                for (int y = 0; y < one.Height; y += 7)
+                    for (int x = 0; x < one.Width; x += 7, all++)
+                        if (one.GetPixel(x, y) == other.GetPixel(x, y)) same++;
+                return (double)same / all;
+            }
+            using var lyrics = Audience();
+            await Choose(2);
+            await Press("_mediaPlay");
+            await Settle(1000);
+            own = Own()!;
+            using (var over = Audience())
+                A140Check(own.Visible && own.PlayingOrPaused && Same(lyrics, over) < 0.9, $"the page's video is over the lyrics: {Same(lyrics, over):0.000} of the picture is the same");
+            await Press("_mediaStop");
+            await Settle(500);
+            using (var after = Audience())
+            {
+                A140Check(!own.Visible && Gf.Show.Running && Same(lyrics, after) == 1, $"stop: the lyrics are back on the output, {Same(lyrics, after):0.000} of the picture is the same: " + Seen());
+                after.Save(Path.Combine(_galleryDir!, "a140-audience-after-stop.png"));
+            }
+            await Press("_mediaPlay");
+            await Settle(700);
+            if (own.ClipRepeats) await Press("_mediaRepeat");
+            Drag(bar, 0.99);
+            bool gone = await Until(() => !own.Visible, 10_000);
+            await Settle(500);
+            using (var after = Audience())
+                A140Check(gone && Gf.Show.Running && Same(lyrics, after) == 1, $"the clip's end: the lyrics are back, {Same(lyrics, after):0.000} of the picture is the same: " + Seen());
 
             // ---- a camera ----
             Step("a140 camera");
@@ -255,7 +437,8 @@ internal static partial class Program
             var slot = CaptureDevices.SlotDevices(cameras, Gf.MediaOutput.CaptureSlotPaths)[0];
             string name = slot is { } there ? CaptureDevices.DisplayName(cameras, there.Path) : CaptureDevices.UnknownName(1);
             Log("A140", $"NOTE cameras: {(cameras.Length == 0 ? "none" : string.Join(" | ", cameras.Select(c => c.Name)))}");
-            A140Check(strip.Visible && Text("_stripSource") == name && Text("_stripStatus").Contains(name) && !Seen().Contains("<<") && !bar.Enabled, $"camera 1 is '{name}': " + Seen());
+            A140Check(strip.Visible && Text("_stripSource") == name && Text("_stripStatus").Contains(name) && !Seen().Contains("<<") && !bar.Enabled && Part<StatusStrip>("statusStripMain").Items[2].Text is { } line && line.Contains(name) && !line.Contains("<<")
+                && Field<ListView>(form, "WorshipListItems")!.Items[4].Text == CaptureDevices.UnknownName(1), $"camera 1 is '{name}', status line '{Part<StatusStrip>("statusStripMain").Items[2].Text}': " + Seen());
             await Choose(5); // (as the options page makes it: a song with the camera under it)
             form.CopyPreviewToOutput();
             await Settle(1500);
