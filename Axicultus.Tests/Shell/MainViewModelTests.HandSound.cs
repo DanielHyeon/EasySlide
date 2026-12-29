@@ -374,4 +374,90 @@ public partial class MainViewModelTests
         rig.Plays.Should().BeTrue();
         rows.Options.Should().Be(options);
     }
+
+    // a140: the media page is the sound's, whatever row is chosen; what its controls change stays across a send, and its stop ends the sound.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASoundStartedByHand_IsThePages_ItsControlsActOnIt_AndItsStopEndsIt(bool show)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        var page = rig.Vm.Media;
+        if (show) await rig.SendAsync("song");
+        await StartByHandAsync(rig);
+        rig.Vm.SelectedItem = rig.Vm.Queue.Single(item => item.Id == "other sound");
+
+        (page.PageSource, page.CanSeekPage, page.CanSetPageVolume).Should().Be((rig.Sound, true, true));
+        page.PageVolume = 30;
+        page.PageBalance = -50;
+        page.PageToggleMuteCommand.Execute(null);
+        page.PageToggleRepeatCommand.Execute(null);
+        page.PagePositionSeconds = 40;
+        page.PagePlayCommand.Execute(null);
+        rows.Playback.Current.State.Should().Be(MediaPlaybackState.Paused);
+        page.PagePlayCommand.Execute(null);
+        await rig.SendAsync("song 2");
+        rig.Plays.Should().BeTrue("paused and played on by the page, it is still the operator's");
+        (page.PageVolume, page.PageBalance, page.PageIsMuted, page.PageIsRepeatEnabled, page.PagePositionSeconds).Should().Be((30.0, -50.0, true, true, 40.0));
+
+        if (!show) await rig.Vm.StopLiveCommand.ExecuteAsync(null);
+        rig.Plays.Should().BeTrue();
+        page.PageStopCommand.CanExecute(null).Should().BeTrue();
+        page.PageStopCommand.Execute(null);
+        (rig.Listener.Sounding, page.IsByHand, page.PageStopCommand.CanExecute(null)).Should().Be((false, false, false));
+    }
+
+    // What the page's play button starts ends with the show, as the output's play button (a116).
+    [Fact]
+    public async Task ASoundStartedByThePage_IsNotStartedByHand()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync("song");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        rig.Vm.Media.PagePlayCommand.Execute(null);
+        (rig.Window.Sounding, rig.Vm.Media.IsByHand).Should().Be((true, false));
+
+        await rig.SendAsync("song 2");
+
+        (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
+    }
+
+    // Its row waited while a sent video kept the player: the length that was read is kept, and it starts at its beginning as the operator's.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASoundThatWaited_StartedByHand_KeepsItsLengthAndIsTheOperators(bool fails)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        var page = rig.Vm.Media;
+        page.ReadLength = _ => System.TimeSpan.FromSeconds(200);
+        rig.Vm.LoadQueue([.. new[] { "sound", "video", "song", "song 2" }.Select(id => rig.Vm.Queue.Single(item => item.Id == id))]);
+        await rig.SendAsync("video");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        for (int i = 0; i < 100 && page.PageDurationText != "03:20"; i++) await Task.Delay(50);
+        page.PageDurationText.Should().Be("03:20");
+        await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
+        rig.Vm.Session.Current.CurrentItemId.Should().Be("song");
+        page.Waiting.Should().NotBeNull();
+
+        await PlayRowAsync(rows, rig.Vm.Queue[0], "double click");
+
+        rows.Launched.Should().BeEmpty();
+        rig.Plays.Should().BeTrue();
+        (page.IsByHand, page.Waiting, page.PageDurationText, page.PagePositionText).Should().Be((true, null, "03:20", "00:00"));
+        if (fails)
+        {
+            rows.Playback.ReportFileFailure(rig.Sound, new MediaPlaybackException("cannot be decoded"));
+            rows.Launched.Should().Equal(rig.Sound);
+            return;
+        }
+        await rig.SendAsync("song 2");
+        rig.Plays.Should().BeTrue();
+    }
 }
