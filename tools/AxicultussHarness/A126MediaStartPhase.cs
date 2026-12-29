@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Axicultus;
@@ -69,11 +70,11 @@ internal static partial class Program
                 bool video = Path.GetExtension(file) == ".mp4";
                 silentStart = church ? MediaStartMeter.SilentStart(file, 1) : 0;
                 MediaStartMeter.ForgetCached(file);
-                await Start($"output monitor, {kind}, first", video, () => Call(form, "PlayMediaOnOutputMonitor", file));
+                await Start($"output monitor, {kind}, first", video, () => typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [file, null]));
                 Call(form, "PausePlayMedia");
                 await Start($"output monitor, {kind}, play after a pause", false, () => Call(form, "PausePlayMedia"));
                 form.CloseMediaPlayer();
-                await Start($"output monitor, {kind}, again", video, () => Call(form, "PlayMediaOnOutputMonitor", file));
+                await Start($"output monitor, {kind}, again", video, () => typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [file, null]));
                 form.CloseMediaPlayer();
             }
         }
