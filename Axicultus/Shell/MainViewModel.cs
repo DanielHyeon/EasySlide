@@ -6486,7 +6486,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _rowSound = null;
             bool byHand = !(PlayerRow is { } live && HasOwnMedium(live) && IsMediaOf(live, mediaPath));
-            LoadOrApplyItemOptions(GetItemMediaRequest(item, mediaPath) with { ByHand = byHand });
+            LoadOrApplyItemOptions(GetItemMediaRequest(item, mediaPath) with { ByHand = byHand }, newStart: true);
             Media.MarkByHand(byHand);
             if (Media.RestartCommand.CanExecute(null)) Media.RestartCommand.Execute(null);
             if (Media.State != MediaPlaybackState.Failed)
@@ -6778,12 +6778,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // The file that is loaded already keeps its place.
-    private void LoadOrApplyItemOptions(MediaPlaybackRequest request)
+    private void LoadOrApplyItemOptions(MediaPlaybackRequest request, bool newStart = false)
     {
         if (Media.PlayerDisplay != null || !string.Equals(Media.Source, request.Source, StringComparison.OrdinalIgnoreCase)
             || Media.State is MediaPlaybackState.Empty or MediaPlaybackState.Failed
             || (request.ByHand && !Media.IsByHand && _output.Current.IsOpen)) Media.Load(request); // (out of the window's player)
-        else Media.ApplyItemOptions(request);
+        else Media.ApplyItemOptions(request, newStart);
     }
 
     private string? ResolveWorshipOutputMediaPath(LiveQueueItem item)

@@ -105,7 +105,7 @@ public interface IMediaPlaybackService
     CameraStatus? CameraStatus { get; }
 
     void Load(MediaPlaybackRequest request);
-    void ApplyItemOptions(MediaPlaybackRequest request);
+    void ApplyItemOptions(MediaPlaybackRequest request, bool newStart = false);
     void SetOutputDisplay(string displayId);
     void MarkSent(string? liveItemId);
     void MarkByHand(bool byHand);
@@ -192,12 +192,12 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
     }
 
     // a123: the loaded file is now another item's: it takes that item's options and keeps its position and play state.
-    // The same options again change nothing, so what the operator set by hand stays.
+    // The same options again change nothing, so what the operator set by hand stays. Not at a new start (a double click, Play Media).
     // shortcut: two rows with equal options are not told apart, pass the row along if a hand-set volume must end with it.
-    public void ApplyItemOptions(MediaPlaybackRequest request)
+    public void ApplyItemOptions(MediaPlaybackRequest request, bool newStart = false)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!HasLoadedMedia || request.ItemOptions == _loadedItemOptions) return;
+        if (!HasLoadedMedia || (!newStart && request.ItemOptions == _loadedItemOptions)) return;
         _loadedItemOptions = request.ItemOptions;
         var effective = ApplyConfiguredAudioDefaults(request);
         ApplySettings(Current with

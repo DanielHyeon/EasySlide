@@ -207,7 +207,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public void Load(MediaPlaybackRequest request)
         => _playback.Load(request.Source == Waiting?.Source && _waitingLength > TimeSpan.Zero ? request with { Duration = _waitingLength } : request);
 
-    internal void ApplyItemOptions(MediaPlaybackRequest request) => _playback.ApplyItemOptions(request);
+    internal void ApplyItemOptions(MediaPlaybackRequest request, bool newStart = false) => _playback.ApplyItemOptions(request, newStart);
 
     internal void SetOutputDisplay(string displayId) => _playback.SetOutputDisplay(displayId);
 

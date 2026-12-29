@@ -409,6 +409,52 @@ public partial class MainViewModelTests
         (rig.Listener.Sounding, page.IsByHand, page.PageStopCommand.CanExecute(null)).Should().Be((false, false, false));
     }
 
+    // A double click or the menu is a new start: the row's options (else the list's, else the app's) from the beginning. What the page
+    // changed was the loaded clip's.
+    [Theory]
+    [InlineData("double click", "playing", true)]
+    [InlineData("menu", "playing", true)]
+    [InlineData("double click", "playing", false)] // (a row without options)
+    [InlineData("double click", "paused", true)]
+    [InlineData("menu", "stopped", true)]
+    [InlineData("double click", "in a show", true)]
+    [InlineData("double click", "in a show, by the page", true)]
+    [InlineData("double click", "by the page", true)]
+    [InlineData("menu", "only loaded", true)]
+    [InlineData("double click", "its own row live", true)]
+    public async Task ASoundRowStartedAgain_TakesItsOptionsAgain_FromTheBeginning(string how, string loaded, bool options)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        if (options) rig.Vm.LoadQueue([rig.Vm.Queue[0] with { FormatData = "52=10>53=20>54=2>", UseIndividualFormatting = true }, .. rig.Vm.Queue.Skip(1)]);
+        await PlayRowAsync(rows, rig.Vm.Queue[0], how);
+        var first = rows.Options;
+        if (options) (first.Volume, first.Balance, first.Muted, first.Repeat).Should().Be((10, 20, false, true));
+        var page = rig.Vm.Media;
+        page.StopCommand.Execute(null);
+        if (loaded.StartsWith("in a show")) await rig.SendAsync("song");
+        if (loaded == "its own row live") await rig.SendAsync("sound");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        if (loaded.EndsWith("by the page")) page.PagePlayCommand.Execute(null);
+        else if (loaded is not ("only loaded" or "its own row live")) await PlayRowAsync(rows, rig.Vm.Queue[0], how);
+        page.PageVolume = 80;
+        page.PageBalance = -50;
+        page.PageToggleMuteCommand.Execute(null);
+        page.PageToggleRepeatCommand.Execute(null);
+        rows.Options.Should().NotBe(first);
+        rows.Playback.ReportFilePosition(rig.Sound, System.TimeSpan.FromSeconds(7), System.TimeSpan.FromSeconds(60));
+        if (loaded == "paused") page.PlayPauseCommand.Execute(null);
+        if (loaded == "stopped") page.StopCommand.Execute(null);
+
+        await PlayRowAsync(rows, rig.Vm.Queue[0], how);
+
+        rows.Launched.Should().BeEmpty();
+        rows.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rows.Options.Should().Be(first);
+        rows.Playback.Current.Position.Should().Be(System.TimeSpan.Zero);
+    }
+
     // What the page's play button starts ends with the show, as the output's play button (a116).
     [Fact]
     public async Task ASoundStartedByThePage_IsNotStartedByHand()
