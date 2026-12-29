@@ -61,8 +61,16 @@ namespace Axicultus;
 			}
 			Gf.Show.MediaRotates = Gf.Show.MediaDoRotate && Gf.LiveItem.RotateStyle == 2;
 			Gf.Show.MediaStartTime = DateTime.Now;
+			if (Gf.Show.MediaRotates) CountFromTheClipsPlace();
 			CurItemRotates = true;
 			TimerRotate.Start();
+		}
+
+		// An item that ends with its clip: the clip may have begun at a place set on the media page, or play on from the send before (a141).
+		// (paused at its very end it still waits: FrmMain.MoveClip)
+		private void CountFromTheClipsPlace()
+		{
+			if (MediaPlayer is { } clip) Gf.Show.MediaMovedTo(Math.Min(clip.ClipPosition, Math.Max(0, clip.ClipSeconds - 1)), DateTime.Now);
 		}
 
 		private void Stop_TimerRotate()

@@ -196,9 +196,9 @@ public partial class FrmMain
         if (itemType == "M")
         {
             if (PlaySoundRow(idValue)) return;
-            if (string.IsNullOrWhiteSpace(idValue) || !File.Exists(idValue))
+            if (!File.Exists(idValue))
             {
-                MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaFileNotFound", idValue));
+                TellMediaMissing(idValue);
                 return;
             }
             if (!Gf.RunProcess(idValue))
@@ -259,9 +259,9 @@ public partial class FrmMain
 
         if (itemType == "M")
         {
-            if (string.IsNullOrWhiteSpace(idValue) || !File.Exists(idValue))
+            if (!Gf.MediaIsThere(idValue))
             {
-                MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaFileNotFound", idValue));
+                TellMediaMissing(idValue, "OutputMediaNotFound");
                 return;
             }
 
@@ -291,25 +291,22 @@ public partial class FrmMain
     // a126: a sound file (the row's own, from the menu also one linked to a song) plays in the app's own player with the row's
     // options, from its start. False: not dealt with here, it goes to Windows' player (any other file, a sound while that player
     // shows a video on the output, or one it cannot open). The show has a player of its own, which this never touches.
-    private bool PlaySoundRow(string path) => PlaySoundFile(path, Gf.PreviewItem.Format, byRow: true);
+    // A file that is missing, whatever its kind, is told here and nothing plays in its place (a141).
+    private bool PlaySoundRow(string path) => PlaySoundFile(path, Gf.PreviewItem.Format);
 
-    // byRow: started by its row, so it plays on beside the show; the media page's play button starts one that ends with it (a116).
-    private bool PlaySoundFile(string path, SongFormat format, double start = 0, bool byRow = false)
+    private bool PlaySoundFile(string path, SongFormat format, double start = 0)
     {
-        if (!Gf.IsAudioFile(path)) return false;
-        if (!File.Exists(path))
+        if (!string.IsNullOrEmpty(path) && !Gf.MediaIsThere(path))
         {
-            string message = UiText.Format(nameof(FrmMain), "MediaFileNotFound", path);
-            WriteDebugLog(message);
-            ReportErrorNotice(message);
+            TellMediaMissing(path);
             return true;
         }
-        if (VideoOnScreen) return false;
+        if (!Gf.IsAudioFile(path) || VideoOnScreen) return false;
         try
         {
             EnsureMediaPlayerWindow();
             AddHookMediaPlayer();
-            return PlayUnseen(path, format, start, byRow);
+            return PlayUnseen(path, format, start);
         }
         catch (Exception ex)
         {
@@ -318,10 +315,18 @@ public partial class FrmMain
         return true;
     }
 
-    // False: the player could not open it.
-    private bool PlayUnseen(string path, SongFormat format = null, double start = 0, bool byRow = false)
+    /// <summary>Names a media file that is not there in the status line (a141). key: the sentence, for a play or for the output.</summary>
+    internal static void TellMediaMissing(string path, string key = "MediaFileNotFound")
     {
-        bool plays = _mediaPlayerWindow.PlayStandaloneFile(path, unseen: true, format, start, byRow) != 0;
+        string message = UiText.Format(nameof(FrmMain), key, path);
+        WriteDebugLog(message);
+        ReportErrorNotice(message);
+    }
+
+    // False: the player could not open it.
+    private bool PlayUnseen(string path, SongFormat format = null, double start = 0)
+    {
+        bool plays = _mediaPlayerWindow.PlayStandaloneFile(path, unseen: true, format, start) != 0;
         if (!plays) StopMediaPlayer();
         SetStatusBarMediaTimings(); // (which sound file plays)
         return plays;
@@ -341,8 +346,8 @@ public partial class FrmMain
                 SetStatusBarMediaTimings(); // (its end)
                 if (_mediaPlayerWindow is { InUse: false }) StopMediaPlayer(); // (it ended by itself: the keyboard hook goes too)
             };
-            // Over a show the window is taken down with its video, or it would hide the show in black (a140).
-            _mediaPlayerWindow.VideoEnded += (_, _) => { if (Gf.Show.Running) StopMediaPlayer(); };
+            // The window is taken down with its video, or it would stay on the output in black, over a show too (a140, a141).
+            _mediaPlayerWindow.VideoEnded += (_, _) => StopMediaPlayer();
 
             // Double click closes it
             _mediaPlayerWindow.DoubleClick += (s, e) =>
@@ -367,7 +372,7 @@ public partial class FrmMain
         var output = DisplayInfo.ResolveLaunchDisplays();
         if (!output.Enabled)
         {
-            MessageBox.Show(UiText.Get(nameof(FrmMain), "ConfigureOutputMonitor"));
+            ReportErrorNotice(UiText.Get(nameof(FrmMain), "ConfigureOutputMonitor"));
             return;
         }
 
@@ -427,14 +432,11 @@ public partial class FrmMain
         }
     }
 
-    // For the show (a send, its end, an ended slide show, another output monitor): a sound the operator started by its row plays on (a126).
+    // For the show (a send, its end, an ended slide show, another output monitor): a sound the operator started plays on (a126, a141).
     public void CloseMediaPlayer()
     {
-        if (!RowSoundInUse) StopMediaPlayer();
+        if (!SoundFileInUse) StopMediaPlayer();
     }
-
-    /// <summary>A sound the operator started by its row plays or is paused.</summary>
-    internal bool RowSoundInUse => _mediaPlayerWindow is { IsDisposed: false, RowSoundInUse: true };
 
     /// <summary>Stops the media player and closes its window, whatever it plays.</summary>
     internal void StopMediaPlayer()
@@ -490,8 +492,8 @@ public partial class FrmMain
     // The live media item is a video (the show window's own player); the player's window over it has the keys first.
     private bool LiveVideoPlaying => !VideoOnScreen && Gf.Show.Running && LiveShow is { LiveVideoPlaying: true };
 
-    // An audio file plays or is paused with the player's window hidden.
-    private bool SoundFileInUse => _mediaPlayerWindow is { IsDisposed: false, Visible: false, InUse: true };
+    /// <summary>A sound file the operator started, in whatever way, plays or is paused with the player's window hidden.</summary>
+    internal bool SoundFileInUse => _mediaPlayerWindow is { IsDisposed: false, Visible: false, InUse: true };
 
     // With no show there is nothing to step: the sound file has the player's keys (ProcessCmdKey).
     private bool SoundFileAlone => SoundFileInUse && !Gf.Show.Running;
@@ -549,12 +551,8 @@ public partial class FrmMain
             case MediaKeyAction.PausePlay when VideoOnScreen || SoundFileAlone:
                 _mediaPlayerWindow.PausePlayOrRestart();
                 break;
-            case MediaKeyAction.StopPlaying when SoundFileAlone:
-                StopMediaPlayer();
-                break;
-            case MediaKeyAction.StopPlaying when VideoOnScreen:
-                if (Gf.Show.Running) StopMediaPlayer(); // (a140: its black window would hide the show)
-                else _mediaPlayerWindow.Remote_StopItem();
+            case MediaKeyAction.StopPlaying when VideoOnScreen || SoundFileAlone:
+                StopMediaPlayer(); // (its window too, which would stay in black: a140, a141)
                 break;
             case MediaKeyAction.Mute when VideoOnScreen || SoundFileAlone:
                 _mediaPlayerWindow.ToggleStandaloneMute();
@@ -562,11 +560,12 @@ public partial class FrmMain
         }
     }
 
-    /// <summary>Pause or play (the live tool row's media button): the player's file, else the live item's own media.</summary>
+    /// <summary>Pause or play (the live tool row's media button): the player's file, else the live item's own media, else with no show the output item's (a141).</summary>
     private void PausePlayMedia()
     {
         if (_mediaPlayerWindow is { IsDisposed: false, InUse: true }) _mediaPlayerWindow.PausePlayOrRestart();
         else if (Gf.Show.Running) RemoteControlLiveShow(LiveShowAction.Remote_MediaItemPausePlay);
+        else StripPlayOrPause();
     }
 
     private static bool DShowPlayerPresent()

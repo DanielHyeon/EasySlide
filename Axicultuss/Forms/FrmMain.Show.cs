@@ -180,7 +180,7 @@ public partial class FrmMain
                     if (Gf.OutputItem.CurItemNo != 0)
                     {
                         // (the show window's number too: with two numbers the next slide key loads the live item again)
-                        if (Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo) Gf.LiveItem.CurItemNo = Gf.Show.StartPresAt;
+                        if (Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo) Gf.LiveItem.CurItemNo = Gf.Show.MediaRow = Gf.Show.StartPresAt;
                         Gf.OutputItem.CurItemNo = Gf.Show.StartPresAt;
                     }
                     WorshipListItems.Items[rowIndex].EnsureVisible();
@@ -1145,9 +1145,12 @@ public partial class FrmMain
             CopyPreviewToOutput();
         }
         else if (!Gf.Show.Running && !MayStartShow()) return false; // the item on the output would go live
+        // (a141: the show loads the item after the row has moved on, which drops the place set on the media page)
+        if (!Gf.Show.Running) _sendStart = TakeMediaStart(Gf.OutputItem);
         MoveOnAfterSend();
         FocusOutputArea();
         GoLive(InStatus: true);
+        _sendStart = 0;
         return true;
     });
 

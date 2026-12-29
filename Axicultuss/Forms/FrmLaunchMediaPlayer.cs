@@ -15,7 +15,6 @@ namespace Axicultus;
 
 		private string standalonePath;
 		private SongFormat standaloneFormat; // (the row's media options; null: as loud as the file, once)
-		private bool startedByRow;
 
 		// The loaded clip's sound: its options, then what the operator changed. Stored nowhere: the next load reads the options again.
 		private int clipVolume = 100, clipBalance;
@@ -30,9 +29,6 @@ namespace Axicultus;
 
 		/// <summary>The audio file that plays (or is paused) unseen; null without one.</summary>
 		internal string UnseenFile => playingUnseen ? standalonePath : null;
-
-		/// <summary>That file was started by its row (double click, Play Media), beside the show (a126); not by "play on output" or the media page.</summary>
-		internal bool RowSoundInUse => playingUnseen && startedByRow;
 
 		/// <summary>Unseen playing started or ended (the window's own showing raises VisibleChanged).</summary>
 		internal event EventHandler PlayingUnseenChanged;
@@ -256,30 +252,29 @@ namespace Axicultus;
 		/// <summary>
 		/// Loads the live item's media and leaves it running. Unlike Remote_LoadItem,
 		/// which pauses on the first frame so the item can be started later, this
-		/// builds the DirectShow graph once and plays it straight away.
+		/// builds the DirectShow graph once and plays it straight away, from start (seconds).
 		/// </summary>
-		public int Remote_PlayItem()
+		public int Remote_PlayItem(double start = 0)
 		{
 			if (Gf.WMP_Present)
 			{
+				DShowPlayer.StartAt = start;
 				return LoadMedia(ResumeFromPreviousPosition: false, FirstLoad: false);
 			}
 			return 0;
 		}
 
-		internal int PlayStandaloneFile(string path, bool unseen = false, SongFormat format = null, double start = 0, bool byRow = false)
+		internal int PlayStandaloneFile(string path, bool unseen = false, SongFormat format = null, double start = 0)
 		{
 			standalonePath = path;
 			standaloneFormat = format;
-			startedByRow = byRow;
-			DShowPlayer.StartAt = start;
 			SetPlayingUnseen(unseen);
 			if (unseen)
 			{
 				Hide();
 				PreparePlayer();
 			}
-			return Remote_PlayItem();
+			return Remote_PlayItem(start);
 		}
 
 		private void SetPlayingUnseen(bool on)

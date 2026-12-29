@@ -196,14 +196,21 @@ namespace Axicultus;
 		/// <summary>The live item's own player for the media page and strip (a140): none without media, or while the live camera holds the window.</summary>
 		internal FrmLaunchMediaPlayer MediaPlayer => Gf.ShowLiveCam || liveMediaWindow is not { IsDisposed: false } ? null : liveMediaWindow;
 
-		/// <summary>The live item's media from its start after its stop closed the player (a sound's does, a140).</summary>
+		/// <summary>The live item's media from its start, or the place the media page set, after its stop closed the player (a sound's does, a140).</summary>
 		internal void PlayLiveMediaAgain()
 		{
 			if (Gf.Show.MediaLocation == "") return;
+			if (!Gf.MediaIsThere(Gf.Show.MediaLocation))
+			{
+				FrmMain.TellMediaMissing(Gf.Show.MediaLocation, "OutputMediaNotFound");
+				return;
+			}
 			bool rotates = Gf.Show.MediaRotates; // (the load forgets it, and no Start_ItemRotate comes after this one)
 			var playing = RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
 			Gf.Show.MediaRotates = rotates;
-			if (rotates && playing != MediaBackgroundStyle.None) Gf.Show.MediaDoRotate = true;
+			if (!rotates || playing == MediaBackgroundStyle.None) return;
+			Gf.Show.MediaDoRotate = true;
+			CountFromTheClipsPlace();
 		}
 
 		/// <summary>Stops the live video and keeps its (black) window and the show; sending the item again plays it.</summary>

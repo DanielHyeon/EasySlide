@@ -13,7 +13,7 @@ namespace Axicultus;
 
 /// <summary>
 /// a140: the media page over the Preview page (a media item chosen) and the media strip under the live lyrics (the live item
-/// has media), as in the WPF app. The two players stay as they are: the app's own (_mediaPlayerWindow) and the show's. While a
+/// has media; with no show the clip on the output or the output item's, a141), as in the WPF app. The two players stay as they are: the app's own (_mediaPlayerWindow) and the show's. While a
 /// clip plays or is paused the page is that clip's, whatever row is chosen; else it is the chosen row's. Both are read again on
 /// the flasher's tick. No part takes the keyboard.
 /// </summary>
@@ -31,18 +31,21 @@ public partial class FrmMain
     private RailToggle _mediaMute, _mediaRepeat;
     private (bool Modern, bool Play)? _mediaLook; // the look the page has now, and whether its play button is on
     private string _mediaShown = ""; // the file the page names
-    private string _stripItem = ""; // the live item the strip names (LiveItemKey)
+    private string _stripItem = ""; // the clip the strip names (LiveItemKey)
+    private object _outputMediaOf; // what _outputMedia was looked up for
+    private string _outputMedia = "";
     // The chosen row's clip while it is not loaded: the row's options, then what the page changed. Stored nowhere.
     private string _mediaRow;
     private SongFormat _mediaOptions = new();
     private bool _mediaRowPlayed;
     private double _mediaStart; // where its next play starts, in seconds
+    private double _sendStart; // the same for the item that is being sent while the page's row moves on
     private MediaLengthReader _lengths;
 
     // The page's clip: loaded in a player, the show's (Live) or the app's own; Player null: the chosen row's, not loaded.
     // Waits: another clip is loaded; the switches for the sound are off then, so that no one takes them for that clip's.
-    // Row: the list's row it was started for (two rows may have one file).
-    private readonly record struct PageClip(string File, FrmLaunchMediaPlayer Player, bool Live, bool Waits, int Row);
+    // Row: the list's row it was started for (two rows may have one file). Options: the output item's, for a play by the strip.
+    private readonly record struct PageClip(string File, FrmLaunchMediaPlayer Player, bool Live, bool Waits, int Row, SongFormat Options = null);
 
     private static bool SameFile(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
@@ -255,22 +258,40 @@ public partial class FrmMain
         // What starts on the output asks as "play on the output monitor", a file from outside the order as its sending; a sound
         // file's own playing asks nothing, as its row's double click.
         if (!sound && !(clip.Player == null ? MaySendPreview() : Licence.Allows(LicenceAction.SendOrderItem))) return;
+        if (!Gf.MediaIsThere(clip.File))
+        {
+            TellMediaMissing(clip.File, clip.Live || clip.Options != null ? "OutputMediaNotFound" : "MediaFileNotFound");
+            return;
+        }
         if (clip.Player != null)
         {
             clip.Player.PlayFrom(start);
             return;
         }
+        var options = clip.Options ?? _mediaOptions;
         if (sound)
         {
-            if (!PlaySoundFile(clip.File, _mediaOptions, start)) tellMediaProblem(UiText.Format(nameof(FrmMain), "MediaLoadFailed", clip.File));
+            if (!PlaySoundFile(clip.File, options, start)) tellMediaProblem(UiText.Format(nameof(FrmMain), "MediaLoadFailed", clip.File));
         }
-        else if (!DShowLib.IsCaptureSource(clip.File) && !File.Exists(clip.File)) MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaFileNotFound", clip.File));
         else
         {
-            PlayMediaOnOutputMonitor(clip.File, _mediaOptions, start);
+            PlayMediaOnOutputMonitor(clip.File, options, start);
             Activate(); // (the video's window took the keyboard; it stays on top)
         }
-        (_mediaRowPlayed, _mediaStart) = (true, 0);
+        if (_mediaPlayerWindow is not { IsDisposed: false, InUse: true }) return; // (nothing plays: the output is "None", or a file it cannot open)
+        _mediaPlayerRow = clip.Row;
+        if (clip.Options == null) (_mediaRowPlayed, _mediaStart) = (true, 0);
+    }
+
+    /// <summary>Where the page's bar was set for this item's next play, in seconds; 0 without that. It is used up by asking (a141).</summary>
+    internal double TakeMediaStart(SongSettings item)
+    {
+        double start = _sendStart;
+        _sendStart = 0;
+        if (start > 0 || item.Type != "M" || _mediaRow?.StartsWith($"{item.ItemID}|{item.CurItemNo}|", StringComparison.OrdinalIgnoreCase) != true) return start;
+        start = Math.Max(_mediaStart, LiveShow?.MediaPlayer?.NextStart ?? 0); // (one of them: a stopped clip's place is its player's)
+        _mediaStart = 0;
+        return start;
     }
 
     private void StopClip(PageClip clip)
@@ -491,29 +512,53 @@ public partial class FrmMain
         _stripStatus.SetBounds(left + room - status, pad, status, 2 * line);
     }
 
-    private static string LiveItemKey() => $"{Gf.LiveItem.CurItemNo}|{Gf.LiveItem.Title}|{Gf.Show.MediaLocation}";
+    private static string LiveItemKey(PageClip clip) => $"{clip.Live}|{clip.Row}|{StripTitle(clip)}|{clip.File}";
 
-    // The live item's clip. Player null: a sound's stop closed it, or the live camera has the window.
+    private static string StripTitle(PageClip clip) => clip.Live ? Gf.LiveItem.Title
+        : clip.Options != null ? Gf.OutputItem.Title
+        : Gf.MediaTitle(clip.File) ?? Path.GetFileNameWithoutExtension(clip.File);
+
+    // The live item's clip. Player null: a sound's stop closed it, or the live camera has the window. Without one (a141): the video of the
+    // app's own player on the output, else with no show the output item's medium; Player null: it is not loaded.
     private PageClip LiveClip()
     {
-        string media = Gf.Show.Running ? Gf.Show.MediaLocation : "";
-        return new(media, LiveShow?.MediaPlayer is { } live && SameFile(live.ClipFile, media) ? live : null, true, false, Gf.LiveItem.CurItemNo);
+        if (Gf.Show.Running && Gf.Show.MediaLocation is { Length: > 0 } media)
+            return new(media, LiveShow?.MediaPlayer is { } live && SameFile(live.ClipFile, media) ? live : null, true, false, Gf.LiveItem.CurItemNo);
+        if (VideoOnScreen) return new(_mediaPlayerWindow.ClipFile, _mediaPlayerWindow, false, false, _mediaPlayerRow);
+        media = Gf.Show.Running ? "" : OutputItemMedia();
+        return new(media, SoundFileInUse && SameFile(_mediaPlayerWindow.ClipFile, media) ? _mediaPlayerWindow : null, false, false, Gf.OutputItem.CurItemNo, Gf.OutputItem.Format);
     }
 
-    // The button of the strip acts on the live clip the strip names, never on the app's own player (that is the tool row's
-    // button), and on none when another item went live since the last tick. After a stop it plays the clip again.
+    // Looked up once for an item as it is, not on each tick: a file of its title is searched for in the media folders.
+    private string OutputItemMedia()
+    {
+        var item = Gf.OutputItem;
+        if (item.ItemID == "" || item.Type is "P" or "G") return "";
+        object key = (item.Type + item.ItemID, item.Title, item.Title2, item.UseDefaultFormat, (item.Format.MediaOption, item.Format.MediaLocation, item.Format.MediaCaptureDeviceNumber),
+            (Gf.ListFormat.MediaOption, Gf.ListFormat.MediaLocation, Gf.ListFormat.MediaCaptureDeviceNumber));
+        if (!key.Equals(_outputMediaOf)) (_outputMediaOf, _outputMedia) = (key, Gf.GetMediaLocation(item));
+        return _outputMedia;
+    }
+
+    // The button of the strip acts on the clip the strip names, never on a sound of the app's own player beside a live one (that is the
+    // tool row's button), and on none when another item went live since the last tick. After a stop it plays the clip again.
     private void StripPlayOrPause()
     {
         var clip = LiveClip();
-        if (clip.File == "" || Gf.ShowLiveCam || LiveItemKey() != _stripItem) return;
+        if (clip.File == "" || (clip.Live && Gf.ShowLiveCam) || LiveItemKey(clip) != _stripItem) return;
         if (clip.Player != null) PlayOrPause(clip);
-        else if (Licence.Allows(LicenceAction.SendOrderItem)) LiveShow.PlayLiveMediaAgain();
+        else if (Licence.Allows(LicenceAction.SendOrderItem))
+        {
+            if (clip.Live) LiveShow.PlayLiveMediaAgain();
+            else if (Licence.AllowsSending(Gf.OutputItem.Source, Gf.OutputItem.CurItemNo)) PlayFrom(clip, TakeMediaStart(Gf.OutputItem));
+        }
     }
 
     private void RefreshMediaStrip()
     {
-        var (media, player, _, _, _) = LiveClip();
-        _stripItem = LiveItemKey();
+        var clip = LiveClip();
+        var (media, player) = (clip.File, clip.Player);
+        _stripItem = LiveItemKey(clip);
         if (media == "")
         {
             _mediaStrip.Visible = false;
@@ -522,10 +567,10 @@ public partial class FrmMain
         StyleMediaViews();
         bool camera = DShowLib.IsCaptureSource(media);
         string name = camera ? CaptureDevices.SlotName(media) : Path.GetFileName(media);
-        SetText(_stripTitle, Gf.LiveItem.Title);
+        SetText(_stripTitle, StripTitle(clip));
         SetText(_stripSource, camera ? name : media);
         string status = player is { CameraProblem.Length: > 0 } ? player.CameraProblem // (it names the camera itself)
-            : StripStatus(player != null ? ClipStatus(player) : Gf.ShowLiveCam ? UiText.Get(nameof(FrmMain), "MediaStripReady") : StateText(PlayState.Stopped),
+            : StripStatus(player != null ? ClipStatus(player) : !clip.Live || Gf.ShowLiveCam ? UiText.Get(nameof(FrmMain), "MediaStripReady") : StateText(PlayState.Stopped),
                 player?.ClipPosition ?? 0, player?.ClipSeconds ?? 0, name);
         if (_stripStatus.Text != status)
         {
@@ -533,7 +578,7 @@ public partial class FrmMain
             PlaceMediaStrip();
         }
         ShowPlayIcon(_stripPlay, player is { ClipState: PlayState.Running });
-        _stripPlay.Enabled = !Gf.ShowLiveCam; // (the live camera has the window: the item's media waits)
+        _stripPlay.Enabled = !(clip.Live && Gf.ShowLiveCam); // (the live camera has the window: the item's media waits)
         // Docked before the lists that fill the area (docked from the back; a list sent to the back would take its room).
         if (panelOutputTop.Controls.GetChildIndex(_mediaStrip) != panelOutputTop.Controls.Count - 1)
             panelOutputTop.Controls.SetChildIndex(_mediaStrip, panelOutputTop.Controls.Count - 1);

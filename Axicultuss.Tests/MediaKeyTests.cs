@@ -354,9 +354,8 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
         run(MediaKeyAction.PausePlay);
         Assert.False(player.Remote_ItemPlayingStatus());
         run(MediaKeyAction.StopPlaying);
-        Assert.True(player.Visible);
-        run(MediaKeyAction.PausePlay); // (from the start)
-        Assert.True(player.Remote_ItemPlayingStatus());
+        Assert.False(player.Visible); // (a141: no black window stays)
+        player.Show();
         run(MediaKeyAction.CloseVideo);
         Assert.False(player.Visible);
     });

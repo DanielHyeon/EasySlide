@@ -958,15 +958,23 @@ namespace Axicultus;
 			Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
 			Gf.KeepSlideInRange(InItem);
+			// a141: a media row sent again while its clip plays or is paused keeps it as it is; one that was stopped or has ended is loaded.
+			bool keepsClip = InItem.Type == "M" && mediaBackgroundStyle == MediaBackgroundStyle.SameAsPrevious && MediaPlayer is { } clip
+				&& (clip.ClipState == PlayState.Running || (clip.ClipState == PlayState.Paused && Gf.Show.MediaRow == InItem.CurItemNo));
+			// A media row whose file is missing plays nothing, and the operator is told while the audience sees the output.
+			bool missing = InItem.Type == "M" && mediaBackgroundStyle != MediaBackgroundStyle.None && !keepsClip && !Gf.MediaIsThere(Gf.Show.MediaLocation);
+			if (missing && !Gf.Show.Black && !Gf.Show.Clear) FrmMain.TellMediaMissing(Gf.Show.MediaLocation, "OutputMediaNotFound");
 			if (liveCameraOverridesItem)
 			{
 				return;
 			}
-			// (a126: also a sound started by its row, but not for a file that is missing: nothing plays in its place. Asked only while there
-			// is such a sound: on a network share that is gone the question takes 20 s)
-			if (mediaBackgroundStyle != MediaBackgroundStyle.None && FrmMain.frmMain is { RowSoundInUse: true } main && Gf.MediaIsThere(Gf.Show.MediaLocation)) main.StopMediaPlayer();
+			// (a126: also a sound the operator started, but not for a file that is missing: nothing plays in its place. A song's is asked for
+			// only while there is such a sound: on a network share that is gone the question takes 20 s)
+			if (mediaBackgroundStyle != MediaBackgroundStyle.None && !missing && FrmMain.frmMain is { SoundFileInUse: true } main
+				&& (InItem.Type == "M" || Gf.MediaIsThere(Gf.Show.MediaLocation))) main.StopMediaPlayer();
+			Gf.Show.MediaRow = InItem.CurItemNo;
 			MediaBackgroundStyle playingMedia = MediaBackgroundStyle.None;
-			switch (mediaBackgroundStyle)
+			switch (missing ? MediaBackgroundStyle.None : mediaBackgroundStyle)
 			{
 			case MediaBackgroundStyle.Audio:
 			case MediaBackgroundStyle.Video:
@@ -975,14 +983,15 @@ namespace Axicultus;
 			case MediaBackgroundStyle.SameAsPrevious:
 				RefreshLiveMediaMonitor();
 				playingMedia = ((!MediaCurrentItemIsVideo) ? MediaBackgroundStyle.Audio : MediaBackgroundStyle.Video);
-				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ItemPlayingStatus);
+				if (InItem.Type == "M") CurMediaPlayingStatus = keepsClip;
+				else RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ItemPlayingStatus);
 				if (!CurMediaPlayingStatus)
 				{
 					playingMedia = RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
 				}
 				break;
 			default:
-				ResetMediaSettings();
+				if (!missing) ResetMediaSettings(); // (the media strip names the missing file)
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopItem);
 				playingMedia = MediaBackgroundStyle.None;
 				break;
@@ -1021,7 +1030,7 @@ namespace Axicultus;
 			tempRotateTimings = "";
 			if (Gf.Flow.AutoRotateOn && playingMedia != MediaBackgroundStyle.None)
 			{
-				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ResumeItem);
+				if (!keepsClip) RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ResumeItem);
 			}
 			else if (Gf.Show.RestartCurrentItem && playingMedia != 0)
 			{
