@@ -65,7 +65,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
             _waitingLength = length;
             OnPropertyChanged(nameof(PageDurationText));
         }
-        else if (Unread == file) _playback.ReportLength(file, length);
+        else if (Unread == file) _playback.ReportLength(length);
         else if (Unread is { } next) _ = ReadLengthAsync(next);
     }
 

@@ -111,7 +111,7 @@ public interface IMediaPlaybackService
     void MarkSent(string? liveItemId);
     void MarkByHand(bool byHand);
     /// <summary>a141: the length of the loaded file, read apart from the player that has not opened it.</summary>
-    void ReportLength(string source, TimeSpan length);
+    void ReportLength(TimeSpan length);
     void LoadFromMediaDirectory(string fileName, TimeSpan duration, string mediaType);
     void LoadLiveCamera(TimeSpan duration, bool isWidescreen = true, string? outputDisplayId = null);
     void Play();
@@ -221,10 +221,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
 
     public void MarkByHand(bool byHand) => Update(Current with { ByHand = byHand });
 
-    public void ReportLength(string source, TimeSpan length)
-    {
-        if (HasLoadedMedia && Current.Source == source && Current.Duration == TimeSpan.Zero) Update(Current with { Duration = ClampDuration(length) });
-    }
+    public void ReportLength(TimeSpan length) => Update(Current with { Duration = ClampDuration(length) });
 
     internal void ReportFilePosition(string source, TimeSpan position, TimeSpan duration)
     {

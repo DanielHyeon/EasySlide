@@ -7919,7 +7919,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!_videoOpenedOutput || Media.IsPlayingOrPaused) return;
         _videoOpenedOutput = false;
-        if (_output.Current.IsOpen && !IsShowRunning) _output.Close();
+        _output.Close();
+    }
+
+    // The show starts in the window a video opened for itself: the video ends and the show has the window.
+    private void EndVideoForTheShow()
+    {
+        if (!_videoOpenedOutput) return;
+        _videoOpenedOutput = false;
+        Media.Unload();
     }
 
     // a116: nothing plays on after the show, wherever it plays. (A live camera is not the show's: it has its own switch. Nor is a
@@ -9223,13 +9231,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // an item with a medium of its own is live (a126); when that is the same sound, it is the live item's from then on.
     private void FollowLiveItemMedia(LiveQueueItem projection)
     {
-        // a141: the show starts in the window a video opened for itself: the video ends and the show has the window.
-        if (_videoOpenedOutput)
-        {
-            _videoOpenedOutput = false;
-            Media.Unload();
-        }
-
+        EndVideoForTheShow();
         if (Media.PlayerDisplay is null
             && (Media.State is MediaPlaybackState.Empty or MediaPlaybackState.Failed || Media.MediaType == "Live Camera"))
         {
@@ -12399,6 +12401,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
+        EndVideoForTheShow();
+        if (!IsShowRunning && Media.IsOutputPlayerVisible) Media.Unload(); // (in a show it plays on over a notice)
         var display = EnsureLiveOutputDisplay();
         var monitorName = display.Name;
         // 글자 크기·정렬·색을 레거시 FormatData(47=pt·31=정렬·29=색)로 실어 기존 곡별 오버라이드 파이프라인을 그대로 재사용.

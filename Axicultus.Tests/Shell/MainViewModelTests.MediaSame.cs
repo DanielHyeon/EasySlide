@@ -258,6 +258,40 @@ public partial class MainViewModelTests
         (rig.Output.Current.IsOpen, rig.Window.Sounding, rig.Vm.Media.State).Should().Be((true, true, MediaPlaybackState.Playing));
     }
 
+    [Theory]
+    [InlineData("page")]
+    [InlineData("strip")]
+    public void AVideoThatCannotBeOpened_LeavesNoWindow(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Window.Broken = true;
+
+        PressPlay(rig, clip, how);
+
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Failed);
+        rig.Output.Current.IsOpen.Should().BeFalse();
+    }
+
+    // A notice starts a show too, by a way of its own.
+    [Theory]
+    [InlineData("page")]
+    [InlineData("output")]
+    public void ANoticeThatStartsTheShow_EndsTheVideo_AndHasTheMonitor(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        PressPlay(rig, clip, how);
+
+        rig.Vm.PublishNotice("come in").Should().BeTrue();
+
+        AnySound(rig).Should().BeFalse();
+        (rig.Vm.IsShowRunning, rig.Output.Current.IsOpen).Should().Be((true, true));
+        PressPlay(rig, clip, "page");
+        rig.Vm.Media.StopCommand.Execute(null);
+        rig.Output.Current.IsOpen.Should().BeTrue();
+    }
+
     // A window the operator opened is the operator's.
     [Fact]
     public void TheVideosWindow_OpenedByTheOperatorMeanwhile_StaysOpen()
@@ -278,11 +312,16 @@ public partial class MainViewModelTests
         using var folder = TempSettingsFolder.Create();
         var rig = VideoRig(folder, out var clip);
         rig.Vm.OpenOutputCommand.Execute(null);
-        PressPlay(rig, clip, "page");
+        rig.Vm.SelectedItem = clip;
+        bool can = false;
+        rig.Vm.PlayOutputMediaCommand.CanExecuteChanged += (_, _) => can = rig.Vm.PlayOutputMediaCommand.CanExecute(null);
+        rig.Vm.Media.PagePlayCommand.Execute(null);
+        can.Should().BeTrue("the strip's button is told, no other change of the output tells it");
 
         rig.Vm.Media.PageStopCommand.Execute(null);
 
         rig.Output.Current.IsOpen.Should().BeTrue();
+        can.Should().BeFalse();
     }
 
     [Theory]
@@ -480,6 +519,63 @@ public partial class MainViewModelTests
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
     }
 
+    // The live item's own medium has its strip in a show, also while another clip plays over it.
+    [Theory]
+    [InlineData("page")]
+    [InlineData("output")]
+    public async Task ALiveItemWithItsOwnVideo_KeepsItsStrip(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        string other = Path.Combine(folder.Root, "other.mp4");
+        File.WriteAllText(other, "clip");
+        rig.Vm.LoadQueue([.. rig.Vm.Queue, new("other", "Other", LiveItemKinds.Media) { ContentPath = other }]);
+        await GoLiveAsync(rig, rig.Vm.Queue[^1]);
+
+        PressPlay(rig, clip, how);
+
+        rig.Vm.Media.Source.Should().Be(clip.ContentPath);
+        rig.Vm.OutputMediaTitle.Should().Be("Other");
+        rig.Vm.OutputMediaStatusText.Should().StartWith(UiText.Get("MainViewModel", "MediaReady"));
+    }
+
+    // Paused and set aside it is not on the monitor.
+    [Fact]
+    public async Task ASentVideoSetAside_HasNoStripOverTheNextSong()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        await GoLiveAsync(rig, clip);
+        PressMediaKey(rig, Key.Space).Should().BeTrue();
+        PressMediaKey(rig, Key.Space).Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused);
+
+        await GoLiveAsync(rig, rig.Song);
+
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused, "it waits for its row");
+        rig.Vm.IsOutputMediaContext.Should().BeFalse();
+    }
+
+    // The output item's own clip: the item's title, and in the player over the slides the button pauses it, it does not start it again.
+    [Theory]
+    [InlineData("strip")]
+    [InlineData("output")]
+    public void TheOutputItemsOwnVideo_HasTheItemsTitle_AndTheButtonPausesIt(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        var named = clip with { Id = "named", Title = "The item's title" };
+        rig.Vm.OutputItem = named;
+        if (how == "strip") rig.Vm.PlayOutputMediaCommand.Execute(null); else PressPlay(rig, clip, how);
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Playback.ReportFilePosition(clip.ContentPath!, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
+        rig.Vm.OutputMediaTitle.Should().Be(named.Title);
+
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        (rig.Vm.Media.State, rig.Vm.Media.Position).Should().Be((MediaPlaybackState.Paused, TimeSpan.FromSeconds(7)));
+    }
+
     [Fact]
     public void TheLiveCamera_HasTheStrip_WithNoShow()
     {
@@ -499,7 +595,8 @@ public partial class MainViewModelTests
     private static async Task SetPlaceAsync(SoundRig rig, LiveQueueItem row, int seconds)
     {
         rig.Vm.SelectedItem = row;
-        for (int i = 0; i < 100 && !rig.Vm.Media.CanSeekPage; i++) await Task.Delay(50);
+        for (int i = 0; i < 100 && rig.Vm.Media.PageDurationText != "01:00"; i++) await Task.Delay(50);
+        await Task.Delay(50); // (a test has no UI thread: the length is told on another one)
         rig.Vm.Media.CanSeekPage.Should().BeTrue("the bar of a chosen video is on with no output window");
         rig.Vm.Media.PageDurationText.Should().Be("01:00");
         rig.Vm.Media.PagePositionSeconds = seconds;
@@ -563,6 +660,23 @@ public partial class MainViewModelTests
         await GoLiveAsync(rig, clip);
 
         (rig.Window.At, rig.Vm.Media.Position).Should().Be((TimeSpan.Zero, TimeSpan.Zero));
+    }
+
+    // With the window open its player tells the length: the file is not opened a second time.
+    [Fact]
+    public async Task ALoadedVideosLength_IsReadApart_OnlyWithNoOutputWindow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        int read = 0;
+        rig.Vm.Media.ReadLength = _ => { read++; return TimeSpan.FromSeconds(60); };
+        rig.Vm.OpenOutputCommand.Execute(null);
+
+        rig.Vm.SelectedItem = clip;
+        await Task.Delay(500);
+
+        read.Should().Be(0);
+        rig.Vm.Media.Source.Should().Be(clip.ContentPath);
     }
 
     // Another row of the file is the file loaded again: its length is read again, there is no window to tell it.

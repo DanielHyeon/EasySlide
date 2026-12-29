@@ -22,7 +22,8 @@ public partial class MainViewModelTests
         public bool Holds; // a clip it holds is seen where it is drawn, stopped too
         public int Loads;
         public TimeSpan At; // the place it was sent to since it has the clip
-        public void Load(MediaPlaybackSnapshot snapshot) { Sounding = false; Holds = true; Loads++; At = default; }
+        public bool Broken; // it can open no file
+        public void Load(MediaPlaybackSnapshot snapshot) { if (Broken) throw new MediaPlaybackException("broken"); Sounding = false; Holds = true; Loads++; At = default; }
         public void Play() => Sounding = true;
         public void Pause() => Sounding = false;
         public void Stop() { Sounding = false; At = default; }
@@ -49,7 +50,9 @@ public partial class MainViewModelTests
         {
             if (e.State.IsOpen == open) return;
             open = e.State.IsOpen;
-            if (open) bridge.Attach(window); else bridge.Detach();
+            if (!open) bridge.Detach();
+            else try { bridge.Attach(window); }
+            catch (MediaPlaybackException ex) { bridge.Unload(); playback.ReportBackendFailure(ex); } // (OutputWindow.AttachMedia)
         };
         var renderer = new FixedSlideCountPowerPointRenderService(3);
         var vm = show == null

@@ -965,6 +965,39 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     }, attach: windowOpen);
 
     [Fact]
+    public void ThePlaceOfAClipThatIsOnlyChosen_IsUsedOnce_AndByThatClipAlone() => Run(s =>
+    {
+        RealClip(s);
+        File.WriteAllBytes(s.Clip2.ContentPath!, WhiteClip(320, 176, 150));
+        s.GoLive(s.Song);
+        var player = s.Window.Scene.OutputMediaElement;
+        void ChooseAndSet()
+        {
+            s.Vm.SelectedItem = s.Clip;
+            Until(() => s.Vm.Media.CanSeekPage && s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
+            s.Vm.Media.PagePositionSeconds = 3;
+        }
+        void PlaysFrom(double from, string because)
+        {
+            s.Vm.Media.PlayPauseCommand.Execute(null);
+            Until(() => player.HasVideo && player.Position > TimeSpan.FromSeconds(from + 0.4)).Should().BeTrue(because);
+            player.Position.Should().BeLessThan(TimeSpan.FromSeconds(from + 1.8), because);
+            s.Vm.Media.StopCommand.Execute(null);
+        }
+
+        ChooseAndSet();
+        PlaysFrom(3, "the place that was set");
+        ChooseAndSet();
+        PlaysFrom(3, "set again");
+        s.Vm.SelectedItem = s.Clip;
+        PlaysFrom(0, "it was used");
+        ChooseAndSet();
+        s.Vm.SelectedItem = s.Clip2;
+        Until(() => s.Vm.Media.Source == s.Clip2.ContentPath && s.Vm.Media.CanSeekPage).Should().BeTrue();
+        PlaysFrom(0, "it was the other clip's");
+    });
+
+    [Fact]
     public void AClipPlayedBeforeItsLengthIsRead_PlaysOn() => Run(s =>
     {
         RealClip(s);

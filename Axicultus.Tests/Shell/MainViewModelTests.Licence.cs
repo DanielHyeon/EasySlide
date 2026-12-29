@@ -150,6 +150,29 @@ public partial class MainViewModelTests
         sut.IsLicenceBannerVisible.Should().BeTrue();
     }
 
+    // a141: the window that a played video opens for itself is a send of the order.
+    [Theory]
+    [InlineData(Grace)]
+    [InlineData(Locked)]
+    public void AVideoPlayedWithNoOutputWindow_OpensItOnlyWhereTheOrderMayBeSent(LicenceGateKind kind)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var output = new OutputWindowService();
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(kind), output: output,
+            playback: new MediaPlaybackService(new AttachableMediaPlaybackBackend(() => new SoundRecorder(), () => new SoundRecorder())));
+        string clip = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(clip, "clip");
+        sut.LoadQueue([new("clip", "clip", LiveItemKinds.Media) { ContentPath = clip }]);
+        sut.SelectedItem = sut.Queue[0];
+        bool opened = false;
+        output.OutputChanged += (_, e) => opened |= e.State.IsOpen;
+
+        sut.Media.PagePlayCommand.Execute(null);
+
+        opened.Should().Be(kind == Grace);
+        sut.LicenceRefusalText.Should().Be(kind == Grace ? "" : RefusalOf(kind, LicenceAction.SendOrderItem));
+    }
+
     private static async Task<(MainViewModel Sut, LicenceSession Licence)> GraceShow(params LiveQueueItem[] rows)
     {
         var licence = LicenceOf(Grace);
