@@ -244,6 +244,7 @@ namespace Axicultus;
 			isVideo = false;
 			CloseInterfaces();
 			EndCapture();
+			CaptureProblem = "";
 			SetPlayState(PlayState.Init);
 			Media_Width = 0;
 			Media_Height = 0;
@@ -506,14 +507,15 @@ namespace Axicultus;
 			}
 		}
 
-		public void SetVolume(int InVolume)
+		/// <summary>The volume in percent; muted: kept for the end of the mute, and nothing is heard of it.</summary>
+		public void SetVolume(int InVolume, bool Muted = false)
 		{
 			if (InVolume is < 0 or > 100)
 			{
 				InVolume = 20;
 			}
 			VolumeStored = PercentToLog(InVolume);
-			ApplyVolumeSettings();
+			ApplyVolumeSettings(Muted);
 		}
 
 		private static int PercentToLog(int InPct)
@@ -526,9 +528,9 @@ namespace Axicultus;
 			return (int)(Math.Log10(adjustedPercent / 100.0) * 2500.0);
 		}
 
-		private void ApplyVolumeSettings()
+		private void ApplyVolumeSettings(bool Muted)
 		{
-			currentVolume = VolumeStored;
+			currentVolume = Muted ? VolumeSilence : VolumeStored;
 			int plVolume = 0;
 			basicAudio?.get_Volume(out plVolume);
 			basicAudio?.put_Volume(currentVolume);
@@ -643,7 +645,7 @@ namespace Axicultus;
 			return true;
 		}
 
-		private static bool IsCaptureSource(string fileName)
+		internal static bool IsCaptureSource(string fileName)
 		{
 			return DataUtil.Left(fileName, "<<Capture>>".Length) == "<<Capture>>";
 		}
@@ -658,7 +660,7 @@ namespace Axicultus;
 		public string GetCurrentPositionString()
 		{
 			int currentPosition = GetCurrentPosition();
-			return new DateTime(new TimeSpan(0, 0, currentPosition).Ticks).ToString("mm:ss");
+			return TimeText(currentPosition);
 		}
 
 		public int SetCurrentPosition(double llTime)
@@ -689,8 +691,14 @@ namespace Axicultus;
 
 		public string GetClipDurationString()
 		{
-			int clipDuration = GetClipDuration();
-			return new DateTime(new TimeSpan(0, 0, clipDuration).Ticks).ToString("mm:ss");
+			return TimeText(IsCaptureSource(curFilename) ? 0 : GetClipDuration()); // (a camera's 24 hours are no length)
+		}
+
+		/// <summary>A clip's time as the operator reads it: mm:ss, from one hour on h:mm:ss.</summary>
+		internal static string TimeText(int seconds)
+		{
+			var time = TimeSpan.FromSeconds(Math.Max(0, seconds));
+			return time.TotalHours >= 1 ? $"{(int)time.TotalHours}:{time:mm\\:ss}" : $"{time:mm\\:ss}";
 		}
 
 		private void HandleGraphEvent_MediaFile()
@@ -920,8 +928,12 @@ namespace Axicultus;
 			WaitForCaptureDevice();
 		}
 
+		/// <summary>The last report of a camera that shows nothing; "" while it plays or after the clip was closed.</summary>
+		internal string CaptureProblem { get; private set; } = "";
+
 		private void ReportCapture(string text, bool lost)
 		{
+			CaptureProblem = graphBuilder == null ? text : "";
 			try { CaptureReport?.Invoke(text, lost); }
 			catch (Exception ex) { DebugMessage("CaptureReport: " + ex.Message); }
 		}

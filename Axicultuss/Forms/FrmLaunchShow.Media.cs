@@ -168,8 +168,8 @@ namespace Axicultus;
 			string result = "";
 			if (Gf.Flow.AutoRotateOn && CurItemRotates)
 			{
-				LiveMediaPosition = new DateTime(Gf.Show.MediaPlayedTime.Ticks).ToString("mm:ss");
-				LiveMediaDuration = new DateTime(new TimeSpan(0, 0, Gf.LiveItem.RotateTotal).Ticks).ToString("mm:ss");
+				LiveMediaPosition = DShowLib.TimeText((int)Gf.Show.MediaPlayedTime.TotalSeconds);
+				LiveMediaDuration = DShowLib.TimeText(Gf.LiveItem.RotateTotal);
 				result = LiveMediaPosition + ((Gf.LiveItem.RotateTotal > 0) ? (" [" + LiveMediaDuration + "]") : "");
 			}
 			else if (Gf.LiveItem.Type == "M")
