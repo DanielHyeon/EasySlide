@@ -1324,9 +1324,9 @@ public partial class MainWindow : Window
 
     private void FocusPreviewArea()
     {
-        if (!TryFocusClassicSurface(ClassicPreviewInfo))
+        if (!TryFocusClassicSurface(ClassicPreviewInfo) && !TryFocusClassicSurface(ClassicPreviewPowerPointSurface))
         {
-            TryFocusClassicSurface(ClassicPreviewPowerPointSurface);
+            TryFocusClassicSurface(MediaPageSurface);
         }
     }
 

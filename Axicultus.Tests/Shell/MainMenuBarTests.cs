@@ -994,6 +994,8 @@ public class MainMenuBarTests
             "WPF Preview focus should target the PreviewInfo keyboard surface like FrmMain FocusPreviewArea");
         code.Should().Contain("TryFocusClassicSurface(ClassicPreviewPowerPointSurface)",
             "a073: with no lower Preview pane, the PowerPoint preview mode's thumbnails take the keyboard when PreviewInfo is hidden");
+        code.Should().Contain("TryFocusClassicSurface(MediaPageSurface)",
+            "a140: on the media page those two are hidden, and Space and Enter pressed the page's button again");
         code.Should().Contain("private void FocusOutputArea()");
         code.Should().Contain("TryFocusClassicSurface(ClassicOutputInfo)",
             "WPF Output focus should target the OutputInfo keyboard surface like FrmMain FocusOutputArea");
