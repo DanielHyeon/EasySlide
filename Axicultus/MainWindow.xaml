@@ -3825,7 +3825,7 @@
                                     <!-- 미디어 재생 컨트롤 — MediaPlaybackViewModel(Media) 바인딩(G1.2 / gap-analysis.md §4 G-α).
                                          placeholder 텍스트를 실제 컨트롤 표면으로 대체. 백엔드 NoOp 상태에선 상태·컨트롤이 비활성으로 표시. -->
                                     <!-- a140: on a low window the page scrolls. (The time's row still takes the room that is left on a higher one.) -->
-                                    <controls:MouseScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <controls:MouseScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Page="{Binding Media.PageSource, Mode=OneWay}">
                                     <Grid Margin="{StaticResource Thickness.Lg}">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
@@ -3966,7 +3966,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="30" />
+                                                    <ColumnDefinition Width="34" />
                                                 </Grid.ColumnDefinitions>
                                                 <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaUnmute}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{loc:Text MediaAssignmentWindow.Volume}" />
                                                 <Slider Grid.Column="1"

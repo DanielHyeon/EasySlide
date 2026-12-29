@@ -420,9 +420,33 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Media.CameraStatusChanged();
             // A status line that speaks of this camera by the name it had says what the camera does, by the name of now.
             if (before != null && before != LoadedCameraName && StatusText.Contains(before, StringComparison.Ordinal)) StatusText = Media.CameraStatusText ?? StatusText;
+            if (before != null && LoadedCameraName is { } now && _cameraOwnership is { } ownership) NameCamera(ownership.Status.Replace(before, now, StringComparison.Ordinal));
         }
     }
     private string? LoadedCameraName => MediaPlaybackService.IsCameraSource(Media.Source) ? MediaDisplayName(Media.Source) : null;
+
+    private CameraOwnership? _cameraOwnership;
+    private bool _namesCamera;
+
+    /// <summary>a069, a140: the news of the output camera. The settings window and the caption window read the same text, with the name of now.</summary>
+    internal void WatchCamera(CameraOwnership ownership)
+    {
+        _cameraOwnership = ownership;
+        ownership.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(CameraOwnership.Status) || _namesCamera || !Media.HasCamera) return;
+            ShowCameraStatus(ownership.Status);
+            NameCamera(Media.CameraStatusText ?? ownership.Status);
+        };
+    }
+
+    // (no news: only the name in it)
+    private void NameCamera(string status)
+    {
+        _namesCamera = true;
+        try { _cameraOwnership!.Status = status; }
+        finally { _namesCamera = false; }
+    }
 
     /// <summary>The camera's news on the status line, the strip and the page; what else is said of the devices comes with its own words.</summary>
     internal void ShowCameraStatus(string otherwise)

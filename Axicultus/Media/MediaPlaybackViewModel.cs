@@ -127,6 +127,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     /// <summary>a128: a video that was sent or played for its own row, in the output window.</summary>
     internal bool HasSentVideo => HasFilePlayback && _playback.Current is { IsVideoFile: true, SentFor: not null, PlayerDisplay: null };
     internal string? SentFor => _playback.Current.SentFor;
+    internal bool HasCamera => _playback.Current.SourceKind == MediaSourceKind.CaptureDevice;
     internal string? CurrentCameraPath => _playback.CurrentCameraPath;
     /// <summary>a140: a camera that is not there does not play: its own words, for the strip and the page. (It tells no news while it is paused.)</summary>
     internal string? CameraProblem => State == MediaPlaybackState.Playing && _playback.CameraStatus is { IsProblem: true } ? CameraStatusText : null;

@@ -2400,6 +2400,7 @@ public class MainMenuBarTests
     [InlineData("Minimum=\"-100\"")]
     [InlineData("Maximum=\"100\"")]
     [InlineData("Value=\"{Binding Media.PageBalance}\"")]
+    [InlineData("ToolTip=\"{loc:Text MediaAssignmentWindow.Balance}\"")]
     [InlineData("IsEnabled=\"{Binding Media.CanSetPageVolume}\"")]
     [InlineData("TickFrequency=\"10\"")] // (the centre is one of 21 places: about four pixels wide)
     [InlineData("IsSnapToTickEnabled=\"True\"")]
@@ -2411,7 +2412,8 @@ public class MainMenuBarTests
     [Fact]
     public void TheMediaPage_StandsInAScrollAreaForTheMouse() => StaHelper.RunOnSta(() =>
     {
-        Xaml.Split("<TabItem AutomationProperties.Name=\"Media\">")[1].Split("</TabItem>")[0].Should().Contain("<controls:MouseScrollViewer VerticalScrollBarVisibility=\"Auto\"");
+        Xaml.Split("<TabItem AutomationProperties.Name=\"Media\">")[1].Split("</TabItem>")[0].Should().Contain("<controls:MouseScrollViewer VerticalScrollBarVisibility=\"Auto\"")
+            .And.Contain("Page=\"{Binding Media.PageSource, Mode=OneWay}\"");
         var button = new System.Windows.Controls.Button { Height = 500 };
         var scroll = new Axicultus.Wpf.Controls.MouseScrollViewer { Content = button };
         using var source = new System.Windows.Interop.HwndSource(new("a140") { Width = 100, Height = 100 }) { RootVisual = scroll };
@@ -2425,7 +2427,20 @@ public class MainMenuBarTests
             scroll.UpdateLayout();
             (press.Handled, scroll.VerticalOffset).Should().Be((false, 0d));
         }
+        // The next clip's page opens at its status line.
+        double Below() { scroll.ScrollToBottom(); scroll.UpdateLayout(); return scroll.VerticalOffset; }
+        foreach (var clip in new[] { "a.mp4", "b.mp4", "" })
+        {
+            Below().Should().BeGreaterThan(300);
+            scroll.Page = clip;
+            scroll.UpdateLayout();
+            scroll.VerticalOffset.Should().Be(0, clip);
+        }
     });
+
+    [Fact]
+    public void TheMainWindow_PassesTheCamerasNewsOn()
+        => File.ReadAllText(Path.Combine(FindRepositoryRoot(), "Axicultus", "MainWindow.LiveDevices.cs")).Should().Contain("_viewModel.WatchCamera(ownership);");
 
     private static string SliderNamed(string name)
         => Xaml.Split("<Slider ").Skip(1).Select(rest => rest[..rest.IndexOf("/>", StringComparison.Ordinal)])

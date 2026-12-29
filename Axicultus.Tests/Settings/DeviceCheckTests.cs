@@ -66,6 +66,8 @@ public class DeviceCheckTests
             Assert.True(ownership.TryAcquire(this));
             Assert.True(backend.CameraReleased);
             Assert.False(panel.CameraButton.IsEnabled);
+            ownership.Status = "USB Video (1)";
+            Assert.Contains("USB Video (1)", panel.CameraStatus.Text);
             panel.MicButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(() => panel.Level.Value == 42);
             panel.ObsPassword.Password = "temporary";

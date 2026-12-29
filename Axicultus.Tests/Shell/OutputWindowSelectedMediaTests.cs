@@ -1508,6 +1508,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     {
         s.GoLive(s.Clip);
         s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Vm.Media.PageBalance = -30;
         s.Vm.Media.StopCommand.Execute(null);
         s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
         s.Vm.Media.PageIsMuted.Should().BeTrue();
@@ -1524,9 +1525,9 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         (s.Vm.Media.CanSetPageVolume, s.Vm.Media.PageVolumeText).Should().Be((false, ""));
         s.Vm.Media.PageVolume = 10;
         s.Playback.Current.Volume.Should().Be(loud, "it is the live video's");
-        s.Vm.Media.PageBalanceText.Should().Be("");
+        (s.Vm.Media.PageBalance, s.Vm.Media.PageBalanceText).Should().Be((0d, ""));
         s.Vm.Media.PageBalance = 100;
-        s.Playback.Current.Balance.Should().Be(0);
+        s.Playback.Current.Balance.Should().Be(-30);
 
         s.Vm.TryHandleMediaKey(System.Windows.Input.Key.M, false, false, false).Should().BeTrue();
         s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);

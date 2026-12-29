@@ -636,6 +636,40 @@ public partial class MainViewModelTests
         sut.StatusText.Should().Be("saved", "it says nothing of the camera");
     }
 
+    // The settings window shows the ownership's text: the player's words have the name from the moment of connecting.
+    [Fact]
+    public void TheCamerasNews_ReachTheStatusLine_AndTheSettingsWindow_ByTheNameOfNow()
+    {
+        var backend = new CameraBackend();
+        using var playback = new MediaPlaybackService(backend);
+        using var sut = CreateSut(seedSampleQueue: false, playback: playback);
+        var ownership = new CameraOwnership();
+        sut.WatchCamera(ownership);
+        ownership.Status = "not of a camera that is loaded";
+        sut.StatusText.Should().NotBe(ownership.Status);
+        sut.LoadQueue([CameraRow(2)]);
+        sut.Cameras = [new("a", "USB Video (1)", 1), new("b", "USB Video (2)", 2)];
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+
+        (backend.CurrentCameraPath, backend.CameraStatus) = ("b", new("CameraConnected"));
+        ownership.Status = backend.CameraStatus.Text("USB Video (2)");
+        sut.StatusText.Should().Be(ownership.Status);
+        sut.StatusText = "saved";
+        sut.Cameras = [new("b", "USB Video", 1)];
+        ownership.Status.Should().Be(backend.CameraStatus.Text("USB Video"));
+        sut.StatusText.Should().Be("saved", "a new name is no news");
+
+        // The names changed before the player told that it is gone: that is still told.
+        backend.CameraStatus = new("CameraDisconnected");
+        sut.Cameras = [new("b", "USB Video (1)", 1), new("a", "USB Video (2)", 2)];
+        ownership.Status = backend.CameraStatus.Text("USB Video (1)");
+        sut.StatusText.Should().Be(ownership.Status);
+        backend.CameraStatus = new("WaitingToReconnect", "gone");
+        ownership.Status = backend.CameraStatus.Text("USB Video (2)"); // (the name it was connected by)
+        ownership.Status.Should().Be(backend.CameraStatus.Text("USB Video (1)"));
+        sut.StatusText.Should().Be(ownership.Status);
+    }
+
     // The name that is kept is the loaded camera's only.
     [Fact]
     public void AnUnpluggedCamerasName_IsNotGivenToAnotherNumberOrDevice()

@@ -678,6 +678,8 @@ public sealed partial class MainWindowTextSizeTests
             EnsureStyles();
             var page = ParseWithWindowResources(e => e.Name.LocalName == "Grid" && e.Parent?.Name.LocalName == "MouseScrollViewer");
             page.DataContext = new { MediaDirectory = "", LiveCameraName = "", Media = new { PageVolumeText = "100", PageBalanceText = "-100" } };
+            page.Resources[typeof(TextBlock)] = new Style(typeof(TextBlock)); // (as App.xaml: not the theme's 14, but the window's size)
+            page.SetResourceReference(TextElement.FontSizeProperty, "Type.Body.FontSize");
             Layout(page, new Size(width, 1000));
             T Named<T>(string name) where T : FrameworkElement => Descendants(page).OfType<T>().Single(e => AutomationProperties.GetName(e) == name);
             Rect At(FrameworkElement e) => Bounds(e, page);
@@ -699,8 +701,13 @@ public sealed partial class MainWindowTextSizeTests
             foreach (var number in Descendants(page).OfType<TextBlock>().Where(t => t.Text is "100" or "-100"))
             {
                 Bounds(number, page).Right.Should().BeApproximately(bar.Right, 1);
+                number.FontSize.Should().Be((double)Application.Current.Resources["Type.Body.FontSize"]);
                 number.ActualWidth.Should().BeGreaterThanOrEqualTo(TextWidth(number), number.Text);
             }
+            // The sliders stay in their place when the numbers go.
+            page.DataContext = new { MediaDirectory = "", LiveCameraName = "", Media = new { PageVolumeText = "", PageBalanceText = "" } };
+            Layout(page, new Size(width, 1000));
+            At(Named<Slider>("음량")).Should().Be(volume);
         }
         finally
         {

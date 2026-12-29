@@ -209,14 +209,10 @@ public partial class MainWindow
         var ownership = _services.GetRequiredService<CameraOwnership>();
         // a140: the names of the cameras for the operator's texts.
         _cameraList = new CameraList(_liveDeviceCatalog.Cameras, devices => { if (!_liveDevicesClosed) _viewModel.Cameras = devices; });
+        _viewModel.WatchCamera(ownership);
         ownership.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(CameraOwnership.Status) && !_liveDevicesClosed
-                && _services.GetRequiredService<MediaPlaybackService>().Current.SourceKind == MediaSourceKind.CaptureDevice)
-            {
-                _viewModel.ShowCameraStatus(ownership.Status);
-                _ = _cameraList.ReadAsync();
-            }
+            if (e.PropertyName == nameof(CameraOwnership.Status) && !_liveDevicesClosed && _viewModel.Media.HasCamera) _ = _cameraList.ReadAsync();
         };
         SourceInitialized += (_, _) =>
         {
