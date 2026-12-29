@@ -22,5 +22,5 @@
 - [x] 2.10 Axicultus: a row that waits behind another loaded clip shows its length, read apart from the player off the UI thread; rewind and fast forward are off for a camera; stop is on only while the page's clip plays or is paused. Known differences of the two apps in the spec. Tests seen failing first; harness lines in `a140`.
 - [x] 2.11 Axicultus: at most four lengths are read at once, the chosen row's comes when one ends; the read length stays until the player tells its own; after a click on the page Space and Enter are the media keys. Tests and harness lines seen failing first.
 - [x] 3.1 Independent review of each app's change; findings closed.
-- [ ] 3.2 Join of the two branches; both apps side by side: page and strip look the same (pictures in the report).
+- [x] 3.2 Join of the two branches; both apps side by side: page and strip look the same (pictures in the report).
 - [ ] 3.3 Try by hand in both installed apps: page buttons with an mp3 and a video, strip in a show, camera name.
