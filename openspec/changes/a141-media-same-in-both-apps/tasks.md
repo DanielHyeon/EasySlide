@@ -1,6 +1,6 @@
 # a141 tasks
 
-- [ ] 0.1 Read and record what each app does today for every `[확인 필요]` place in the three spec files (video played with no output window: what stop and the clip's own end do to the window it opened; the strip without a show; how long a set place holds; where and for which rows Axicultus names a missing file; what Esc does to a sound with no show). Replace each `[확인 필요]` with the rule found. No product code changed.
+- [x] 0.1 Read and record what each app does today for every `[확인 필요]` place in the three spec files (video played with no output window: what stop and the clip's own end do to the window it opened; the strip without a show; how long a set place holds; where and for which rows Axicultus names a missing file; what Esc does to a sound with no show). Replace each `[확인 필요]` with the rule found. No product code changed.
 - [ ] 1.1 Axicultus: a sound file started by the page's play button, the tool row's play button or "play on output" is a sound started by hand: it plays on over sends without an own medium and over the show's start and end; a sent row with its own medium takes over. Esc ends the show first; with no show Esc ends the sound. The three a116 tests change on purpose. Tests seen failing first.
 - [ ] 1.2 Axicultuss: the same rule. Tests seen failing first.
 - [ ] 2.1 Axicultuss: a media row whose file is missing plays nothing and names the missing file, as Axicultus does (played, sent, sent while the output is hidden). No default medium and no file of the same name plays in its place. Tests seen failing first.
