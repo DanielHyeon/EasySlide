@@ -260,6 +260,8 @@ public class WorshipListPanelTests
                 "Edit item should route to MainWindow, which owns modal window lifetime")
             .And.Contain("CMenuWorship_Edit.IsEnabled = !string.IsNullOrEmpty(selected?.Title)",
                 "FrmMain edits the selected row")
+            .And.Contain("CMenuWorship_Play.IsEnabled = QueueList.SelectedItems.Count == 1;",
+                "a126: also for a song row, whose linked medium it plays")
             .And.Contain("EditSelectedItemRequested?.Invoke(this, e)",
                 "the panel should not construct SongEditorWindow directly")
             .And.Contain("AddWorshipListSongsToUsagesAsync()",

@@ -326,16 +326,117 @@ public partial class MainViewModelTests
         rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "MediaFileNotFound", song));
     }
 
+    // The menu's Play Media on a row that is no media row: the medium linked to it, with the options the output's play button uses.
+    private static LiveQueueItem SongRow(MediaRowRig rig, TempSettingsFolder folder, string linked, string extension, out string file)
+    {
+        string media = Path.Combine(folder.Root, "Media");
+        Directory.CreateDirectory(media);
+        rig.Settings.Set(AxicultusSettingKeys.MediaDirectory, media);
+        file = Path.Combine(media, (linked == "title" ? "Grace" : "linked") + extension);
+        File.WriteAllText(file, "test media placeholder");
+        if (linked == "default") rig.Settings.Set(AxicultusSettingKeys.DefaultMediaPath, file);
+        string format = (linked == "own" ? $"50=2>51={file}>" : "") + "52=10>53=20>54=7>";
+        rig.Vm.LoadQueue([.. rig.Vm.Queue, new LiveQueueItem("song:grace", "Grace", LiveItemKinds.Song)
+            { Lyrics = "Grace lyrics", FormatData = format, UseIndividualFormatting = true }]);
+        return rig.Vm.Queue[^1];
+    }
+
+    [Theory]
+    [InlineData("own")]
+    [InlineData("default")]
+    [InlineData("title")]
+    public async Task SongRowMenu_ALinkedSoundFile_PlaysInTheApp_WithTheOptionsOfTheOutputPlay(string linked)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var song = SongRow(rig, folder, linked, ".mp3", out string file);
+
+        await PlayRowAsync(rig, song, "menu");
+
+        rig.Launched.Should().BeEmpty("no other program is started");
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Playback.Current.Source.Should().Be(file);
+        var options = rig.Options;
+        options.Should().Be((10, 20, true, true, true, (string?)null));
+        rig.Output.Current.IsOpen.Should().BeFalse();
+        rig.Vm.OutputItem.Should().BeNull();
+        rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "MediaPlaying", Path.GetFileName(file)));
+
+        rig.Vm.Media.Unload();
+        rig.Vm.OutputItem = song;
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Playback.Current.Source.Should().Be(file);
+        rig.Options.Should().Be(options, "one rule for the options");
+    }
+
+    [Fact]
+    public async Task SongRowMenu_ALinkedVideo_GoesToWindowsPlayer()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var song = SongRow(rig, folder, "own", ".mp4", out string file);
+
+        await PlayRowAsync(rig, song, "menu");
+
+        rig.Launched.Should().Equal(file);
+        rig.Playback.Current.State.Should().NotBe(MediaPlaybackState.Playing);
+    }
+
+    // The song's double click is no Play Media: it sends the song, and its linked sound waits for the play button.
+    [Fact]
+    public async Task SongRowDoubleClick_SendsTheSong_AndPlaysNoLinkedSound()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var song = SongRow(rig, folder, "own", ".mp3", out _);
+
+        await PlayRowAsync(rig, song, "double click");
+
+        rig.Vm.IsShowRunning.Should().BeTrue();
+        rig.Vm.Session.Current.CurrentItemId.Should().Be(song.Id);
+        rig.Launched.Should().BeEmpty();
+        rig.Playback.Current.State.Should().NotBe(MediaPlaybackState.Playing);
+    }
+
+    // The live song's own sound plays for the show. The menu takes the one player, as a sound file row's menu does, and nothing live changes.
+    [Theory]
+    [InlineData("the live song")]
+    [InlineData("a sound file row")]
+    public async Task RowMenu_WhileTheLiveSongsSoundPlays_LeavesTheLiveItem(string row)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var (sound, _, _) = OpenSoundRows(folder, rig);
+        var song = SongRow(rig, folder, "own", ".mp3", out string file);
+        await PlayRowAsync(rig, song, "double click");
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Playback.Current.Source.Should().Be(file);
+        rig.Playback.Seek(TimeSpan.FromSeconds(30));
+        var live = rig.Vm.Session.Current;
+        var output = rig.Vm.OutputItem;
+
+        await PlayRowAsync(rig, row == "the live song" ? song : rig.Vm.Queue[1], "menu");
+
+        rig.Launched.Should().BeEmpty();
+        rig.Playback.Current.Source.Should().Be(row == "the live song" ? file : sound);
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Playback.Current.Position.Should().Be(TimeSpan.Zero, "from the start");
+        rig.Vm.Session.Current.Should().Be(live);
+        rig.Vm.OutputItem.Should().BeSameAs(output);
+    }
+
     // There is one player: the camera or the video the audience sees is not taken off the output for a sound.
     [Theory]
     [InlineData("video", "double click")]
     [InlineData("paused video", "menu")]
     [InlineData("camera", "double click")]
+    [InlineData("video", "song row menu")]
     public async Task SoundFileRow_WhileThePlayerShowsAPicture_GoesToWindowsPlayer(string shown, string how)
     {
         using var folder = TempSettingsFolder.Create();
         using var rig = await OpenMediaListAsync(folder, "", "");
         var (song, _, rows) = OpenSoundRows(folder, rig);
+        var row = how == "song row menu" ? SongRow(rig, folder, "own", ".mp3", out song) : rows[1];
         if (shown == "camera") rig.Vm.ToggleOutputCameraCommand.Execute(null);
         else
         {
@@ -347,7 +448,7 @@ public partial class MainViewModelTests
         var state = rig.Playback.Current.State;
         state.Should().Be(shown == "paused video" ? MediaPlaybackState.Paused : MediaPlaybackState.Playing);
 
-        await PlayRowAsync(rig, rows[1], how);
+        await PlayRowAsync(rig, row, how == "song row menu" ? "menu" : how);
 
         rig.Launched.Should().Equal(song);
         rig.Playback.Current.Source.Should().Be(source);
