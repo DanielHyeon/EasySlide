@@ -1450,7 +1450,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         QuickSaveWorshipListCommand = new AsyncRelayCommand(QuickSaveWorshipListAsync);
         // 현재 송출 항목 선택 — 미리보기로 앞서 가다가 라이브 항목으로 선택을 되돌린다(송출 중인 큐 항목 있을 때만).
         SelectLiveItemCommand = new RelayCommand(SelectLiveItem, () => CanSelectLiveItem);
-        // FrmMain CMenuWorship_Play — Output 이 아닌 일반 미디어 플레이어/연결 앱으로 연결 미디어를 연다.
+        // FrmMain CMenuWorship_Play — 소리 파일 행은 앱의 플레이어로, 그 밖의 미디어는 연결 앱으로 연다(a126).
         PlaySelectedWorshipMediaCommand = new RelayCommand(
             PlaySelectedWorshipMedia,
             CanPlaySelectedWorshipMedia);
@@ -1868,7 +1868,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>"현재 송출 항목 선택"을 누를 수 있는지 — 라이브 송출 중이고 그 항목이 큐에 있을 때만(공지 센티넬은 큐에 없어 false).</summary>
     public bool CanSelectLiveItem => GetLiveQueueItem() is not null;
 
-    /// <summary>FrmMain CMenuWorship_Play: 선택 Worship 항목의 미디어를 기본 앱으로 연다.</summary>
+    /// <summary>FrmMain CMenuWorship_Play: 선택 Worship 항목의 미디어를 재생한다: 소리 파일 행은 앱의 플레이어, 그 밖에는 기본 앱(a126).</summary>
     public IRelayCommand PlaySelectedWorshipMediaCommand { get; }
 
     /// <summary>FrmMain CMenuWorship_PlayOnOutput: 선택 Worship 항목의 미디어를 Output 창에서 재생한다.</summary>
@@ -6400,6 +6400,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // a126: a sound file row plays here, from its start. There is one player: while it holds the camera or a video on the
+        // output, the sound goes to Windows' player as a video does, and the audience keeps its picture.
+        if (IsMediaItem(item) && InferMediaType(mediaPath) == "Audio" && (Media.HasSoundFile || !Media.IsPlayingOrPaused || IsClipSetAside))
+        {
+            LoadOrApplyItemOptions(GetItemMediaRequest(item, mediaPath));
+            if (Media.RestartCommand.CanExecute(null)) Media.RestartCommand.Execute(null);
+            StatusText = Media.State == MediaPlaybackState.Failed ? Media.StatusText : UiText.Format("MainViewModel", "MediaPlaying", Path.GetFileName(mediaPath));
+            NotifyCommandStates();
+            return;
+        }
+
         try
         {
             if (_worshipMediaLauncher(mediaPath))
@@ -6644,16 +6655,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _outputFromOrder = IsFromOrder(item);
         OutputItem = item;
-        var shouldLoad = Media.PlayerDisplay != null || !string.Equals(Media.Source, mediaPath, StringComparison.OrdinalIgnoreCase)
-            || Media.State is MediaPlaybackState.Empty or MediaPlaybackState.Failed;
-        if (shouldLoad)
-        {
-            Media.Load(request);
-        }
-        else
-        {
-            Media.ApplyItemOptions(request);
-        }
+        LoadOrApplyItemOptions(request);
 
         NameMediaDisplay();
 
@@ -6668,6 +6670,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var action = Media.State == MediaPlaybackState.Playing ? UiText.Get("MainViewModel", "MediaActionPlay") : UiText.Get("MainViewModel", "MediaActionPause");
         StatusText = UiText.Format("MainViewModel", "OutputMediaAction", action, MediaDisplayName(mediaPath));
         NotifyCommandStates();
+    }
+
+    // The file that is loaded already keeps its place.
+    private void LoadOrApplyItemOptions(MediaPlaybackRequest request)
+    {
+        if (Media.PlayerDisplay != null || !string.Equals(Media.Source, request.Source, StringComparison.OrdinalIgnoreCase)
+            || Media.State is MediaPlaybackState.Empty or MediaPlaybackState.Failed) Media.Load(request);
+        else Media.ApplyItemOptions(request);
     }
 
     private string? ResolveWorshipOutputMediaPath(LiveQueueItem item)
