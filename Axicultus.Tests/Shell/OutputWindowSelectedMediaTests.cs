@@ -997,6 +997,73 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         PlaysFrom(0, "it was the other clip's");
     });
 
+    // On a screen (here a window beside it) the player draws the place it stands on only when told to, and starts its first play at 0.
+    [Fact]
+    public void AClipThatStandsAtItsPlace_ShowsThatPicture_AndPlaysFromThere() => StaHelper.RunOnSta(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        string file = Path.Combine(_folder.FullName, "halves.avi");
+        File.WriteAllBytes(file, WhiteClip(320, 176, 150, black: 75));
+        var player = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual };
+        var window = new Window { Content = player, Left = -6000, Top = -6000, Width = 320, Height = 176, WindowStyle = WindowStyle.None, ShowActivated = false, ShowInTaskbar = false };
+        var backend = new WpfMediaElementPlaybackBackend(player);
+        int opened = 0;
+        player.MediaOpened += (_, _) => { opened++; backend.GoToPlace(); };
+        bool White()
+        {
+            var picture = new RenderTargetBitmap(320, 176, 96, 96, PixelFormats.Pbgra32);
+            picture.Render(player);
+            var pixel = new byte[4];
+            picture.CopyPixels(new Int32Rect(160, 88, 1, 1), pixel, 4, 0);
+            return pixel[1] > 200;
+        }
+        MediaPlaybackSnapshot Halves() => new(MediaPlaybackState.Ready, file, MediaSourceKind.File, TimeSpan.Zero, TimeSpan.Zero, "Video", 0, 0, true, false, false, null, null);
+        window.Show();
+        try
+        {
+            backend.Load(Halves());
+            Until(() => opened == 1).Should().BeTrue();
+            backend.SetSeen(false);
+            backend.Seek(TimeSpan.FromSeconds(4));
+
+            backend.SetSeen(true); // (sent)
+            Until(() => opened == 2 && White()).Should().BeTrue("it stands on the picture of its place");
+            backend.Play();
+            Until(() => player.Position > TimeSpan.FromSeconds(0.3) && player.Position != TimeSpan.FromSeconds(4)).Should().BeTrue();
+            player.Position.Should().BeGreaterThan(TimeSpan.FromSeconds(4));
+            backend.PlayAgain().Should().BeFalse("it went on: a failure from now on is the file's");
+
+            backend.Stop();
+            Until(() => !White()).Should().BeTrue("it was stopped");
+            backend.Seek(TimeSpan.FromSeconds(4));
+            Until(White).Should().BeTrue("the place was set again");
+
+            backend.Load(Halves());
+            Until(() => opened == 3).Should().BeTrue();
+            backend.SetSeen(false);
+            backend.Seek(TimeSpan.FromSeconds(4));
+            backend.Stop();
+            backend.SetSeen(true);
+            Until(() => opened == 4).Should().BeTrue();
+            player.Position.Should().Be(TimeSpan.Zero, "it was stopped before it was sent");
+            backend.Seek(TimeSpan.FromSeconds(4));
+            backend.PlayAgain().Should().BeFalse("it was not played");
+            backend.Play();
+            backend.PlayAgain().Should().BeTrue("(as when its first play failed)");
+            Until(() => opened == 5 && player.Position > TimeSpan.FromSeconds(4.2)).Should().BeTrue();
+            player.Position.Should().BeLessThan(TimeSpan.FromSeconds(4.9));
+            backend.Stop();
+            backend.PlayAgain().Should().BeFalse("once only");
+            backend.Unload();
+            player.ScrubbingEnabled.Should().BeFalse("the next clip is opened as ever");
+        }
+        finally
+        {
+            backend.Unload();
+            window.Close();
+        }
+    });
+
     [Fact]
     public void AClipPlayedBeforeItsLengthIsRead_PlaysOn() => Run(s =>
     {
@@ -1501,7 +1568,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     }
 
     // An uncompressed AVI: every Windows plays it.
-    private static byte[] WhiteClip(int w, int h, int n)
+    private static byte[] WhiteClip(int w, int h, int n, int black = 0) // black: so many frames at its beginning
     {
         int size = w * h * 3;
         using var file = new MemoryStream();
@@ -1516,7 +1583,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         Text("LIST"); Numbers(movi); Text("movi");
         var white = new byte[size];
         Array.Fill(white, (byte)255);
-        for (int i = 0; i < n; i++) { Text("00db"); Numbers(size); b.Write(white); }
+        for (int i = 0; i < n; i++) { Text("00db"); Numbers(size); b.Write(i < black ? new byte[size] : white); }
         Text("idx1"); Numbers(16 * n);
         for (int i = 0; i < n; i++) { Text("00db"); Numbers(0x10, 4 + i * (8 + size), size); }
         b.Flush();

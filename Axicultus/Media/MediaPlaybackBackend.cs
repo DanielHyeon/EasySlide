@@ -77,6 +77,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     private bool _seen = true;
     private bool _played; // since it was opened: it has a still picture, so it stays open while it is hidden
     private TimeSpan _place; // a141: where the operator set it before it plays (a closed element has no place)
+    private bool _mayFail; // its first play, from that place
 
     internal void SetSeen(bool seen)
     {
@@ -84,16 +85,14 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         _seen = seen;
         if (_file == null || _played) return;
         if (!seen) { if (_element.NaturalDuration.HasTimeSpan) CloseFile(); return; }
-        OpenFile(); // (sent, not played: it opens now, and waits on the picture of its place)
-        if (_place == TimeSpan.Zero) { _element.Stop(); return; }
-        _element.Pause();
-        _element.Position = _place;
+        OpenFile(); // (sent, not played: it opens now)
+        _element.Stop();
     }
 
-    // a141: a file that opens paused forgets the place it was given meanwhile.
+    // a141: a file that opens forgets the place it was given before; from now on it stands on that picture.
     internal void GoToPlace()
     {
-        if (_element.Position < _place) _element.Position = _place;
+        if (_place > TimeSpan.Zero) _element.Position = _place;
     }
 
     // paused: set aside before it was open, it waits with its first picture.
@@ -181,12 +180,28 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     {
         if (!_seen && _file != null)
         {
-            var place = _played ? _element.Position : _place; // (a paused clip goes on from there)
+            var place = _element.Position; // (a paused clip goes on from there)
             OpenFile();
             _element.Position = place;
         }
-        _played = true;
         if (_directShow != null) _directShow.Play(); else _element.Play();
+        if (!_played && _place > TimeSpan.Zero)
+        {
+            _element.Position = _place; // a141: the first play of a file starts at 0
+            _mayFail = true;
+        }
+        _played = true;
+    }
+
+    // a141: a clip that stood at its place and is played fails now and then (2 of some 300, H.264). Opened again, once, it plays.
+    internal bool PlayAgain()
+    {
+        if (!_mayFail || _element.Position > _place) return false;
+        OpenFile();
+        _element.Play();
+        _played = true;
+        _mayFail = false;
+        return true;
     }
 
     public void Pause()
@@ -207,6 +222,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     public void Seek(TimeSpan position)
     {
         _place = position;
+        _element.ScrubbingEnabled = true; // a141: a clip that stands shows the picture of its new place
         if (_directShow == null) _element.Position = position; else if (FileGraph != null) _directShow.Seek(position);
     }
 
@@ -225,8 +241,9 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         // 소스를 비우면 OutputWindow.xaml 의 트리거(Source==null → Collapsed)가 작동해
         // 출력 창에서 미디어가 사라지고 그 아래의 가사/타이틀이 다시 보인다.
         _file = null;
-        _played = false;
+        _played = _mayFail = false;
         _place = TimeSpan.Zero;
+        _element.ScrubbingEnabled = false;
         _element.Stop();
         _element.Source = null;
         _element.Position = TimeSpan.Zero;

@@ -63,6 +63,7 @@ internal sealed class FilePlaybackEvents : IDisposable
     private void Failed(object? sender, ExceptionRoutedEventArgs e)
     {
         if (!OwnsPlayback || _element.Source is not { IsFile: true } uri) return;
+        if (_playback.Current.State == MediaPlaybackState.Playing && _backend.PlayAgain()) return;
         if (_backend.TryFileFallback(_playback.Current, _playback.Current.Position, out var details))
         {
             _clock.Start();
