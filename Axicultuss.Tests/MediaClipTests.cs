@@ -142,23 +142,33 @@ public class MediaClipTests(ITestOutputHelper output)
         finally { (live.Type, live.ItemID, live.Format) = kept; }
     }, seconds: 1);
 
-    // The camera button's camera keeps the settings' sound (no camera is there: only its options are read).
+    // The tests' settings are never the real profile's (TestSettingsFile).
+    [Fact]
+    public void TheTestsHaveTheirOwnSettingsFile()
+    {
+        TestSettingsFile.Check(Axicultus.Util.RegUtil.Profile.FilePath);
+        Assert.Throws<InvalidOperationException>(() => TestSettingsFile.Check(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Axicultuss", "settings.json")));
+    }
+
+    // The camera button's camera keeps the settings' sound. A camera that is not there is the chosen one: with none chosen, a
+    // camera of this PC would be taken and saved.
     [Fact]
     public void TheLiveCameraHasTheSettingsSound() => WithPlayer((player, _) =>
     {
         var set = Gf.MediaOutput;
-        var kept = (set.CamVolume, set.CamBalance, set.CamMute, Gf.ShowLiveCam);
+        var kept = (set.CamVolume, set.CamBalance, set.CamMute, set.CamDevicePath, set.CamDeviceName, Gf.ShowLiveCam);
         try
         {
             CaptureDevices.Lister = () => [];
             CaptureDevices.DevicesChanged();
-            (set.CamVolume, set.CamBalance, set.CamMute) = (35, -20, true);
+            (set.CamVolume, set.CamBalance, set.CamMute, set.CamDevicePath, set.CamDeviceName) = (35, -20, true, "no-such-device", "none");
             player.GetType().GetMethod("LoadLiveCam", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(player, null);
             Assert.Equal((35, -20, true), (player.ClipVolume, player.ClipBalance, player.ClipMuted));
+            Assert.Null(Axicultus.Util.RegUtil.Profile.ReadValue("monitors", "LiveCamDevicePath")); // (nothing was saved)
         }
         finally
         {
-            (set.CamVolume, set.CamBalance, set.CamMute, Gf.ShowLiveCam) = kept;
+            (set.CamVolume, set.CamBalance, set.CamMute, set.CamDevicePath, set.CamDeviceName, Gf.ShowLiveCam) = kept;
             CaptureDevices.Lister = CaptureDevices.List;
             CaptureDevices.DevicesChanged();
         }
