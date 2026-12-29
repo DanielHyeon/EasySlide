@@ -327,7 +327,7 @@ internal static partial class Program
                 }
                 catch (COMException error) { Log("A140", "NOTE SKIPPED: no speakers' device: " + error.Message); }
             }
-            form.CloseMediaPlayer();
+            form.StopMediaPlayer();
             File.Delete(sine);
 
             var output = DisplayInfo.ResolveLaunchDisplays();
@@ -346,7 +346,7 @@ internal static partial class Program
             A140Check(own.Visible && own.ClipState == PlayState.Stopped && Text("_mediaStatus") == Word("MediaStateStopped"), "stop, as the key S: " + Seen());
             await Choose(1);
             A140Check(!volume.Enabled && Text("_mediaVolumeText") == "" && !Part<Control>("_mediaMute").Enabled && !Part<Control>("_mediaRepeat").Enabled && Part<Control>("_mediaPlay").Enabled, "a video still loaded, another row waits: " + Seen());
-            form.CloseMediaPlayer();
+            form.StopMediaPlayer();
             Call(form, "RefreshMediaViews");
             A140Check(volume.Enabled, "it is closed: the row waits no more");
 
@@ -372,7 +372,7 @@ internal static partial class Program
             await Settle(700);
             await Press("_stripPlay");
             A140Check(live.ClipState == PlayState.Paused && own.UnseenFile == tone && own.Remote_ItemPlayingStatus(), "a sound plays beside it: the strip's button pauses the clip the strip names: " + Seen());
-            form.CloseMediaPlayer();
+            form.StopMediaPlayer();
             await Press("_stripPlay");
             await Choose(1);
             A140Check(Text("_mediaFile") == MediaStartMeter.Clip && live.PlayingOrPaused, "another row chosen: nothing changes for the audience, the page stays the live video's: " + Seen());
@@ -457,7 +457,7 @@ internal static partial class Program
             Step("a140 end");
             if (Gf.Show.Running) GoLiveMethod().Invoke(form, [false]);
             await Until(() => !Gf.Show.Running, 10_000);
-            form.CloseMediaPlayer();
+            form.StopMediaPlayer();
             await Settle(1000);
         }
         Call(form, "RefreshMediaViews");

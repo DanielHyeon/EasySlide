@@ -171,6 +171,63 @@ internal static partial class Program
             await Stop();
         }
 
+        // A sound row double clicked while the player holds what the live row shows or sounds: it is handed to Windows' player, and the
+        // live row's clip keeps its state (and goes on, when it played).
+        async Task BesideLive(string what, LiveQueueItem row)
+        {
+            _vm.SelectedItem = row;
+            await Settle(600);
+            var launcher = typeof(MainViewModel).GetField("_worshipMediaLauncher", Hidden)!;
+            var usual = (Func<string, bool>)launcher.GetValue(_vm)!;
+            string handed = "";
+            launcher.SetValue(_vm, (Func<string, bool>)(file => { handed = Path.GetFileName(file); return true; }));
+            string Now() => $"{Path.GetFileName(_vm.Media.Source)} {_vm.Media.State}, live {_vm.Session.Current.CurrentItemId}";
+            string before = Now();
+            var at = Element()?.Position ?? default;
+            bool played = _vm.Media.State == MediaPlaybackState.Playing;
+            try { Do("WorshipListDoubleClickCommand"); await Settle(700); }
+            finally { launcher.SetValue(_vm, usual); }
+            var to = Element()?.Position ?? default;
+            bool seen = _app.Windows.OfType<OutputWindow>().FirstOrDefault() is { } output && ((System.Windows.FrameworkElement)((System.Windows.FrameworkElement)output.FindName("Scene")).FindName("MediaHost")).IsVisible;
+            bool pass = handed == Path.GetFileName(row.ContentPath) && Now() == before && (played ? to > at : to == at);
+            Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}, {row.Title} double clicked: handed over '{handed}', before [{before}, {at.TotalSeconds:0.0} s], after [{Now()}, {to.TotalSeconds:0.0} s], the clip's picture shown {seen}");
+        }
+
+        // A sound file started by its row, then the show: heard on and not started again across rows without a medium and the show's end,
+        // gone when a video row is sent.
+        TimeSpan last = default;
+        async Task HandSound(string command, LiveQueueItem sound, LiveQueueItem song, LiveQueueItem bible, LiveQueueItem video)
+        {
+            async Task Look(string what, bool expected)
+            {
+                var from = _vm.Media.Source == sound.ContentPath ? _vm.Media.Position : default;
+                meter.Start();
+                while (meter.Now < 1200) await Task.Delay(20);
+                bool heard = meter.LastSound > 900, own = _vm.Media.Source == sound.ContentPath && _vm.Media.State == MediaPlaybackState.Playing;
+                bool pass = heard == expected && own == expected && (!expected || (_vm.Media.Position > from && from > last));
+                last = _vm.Media.Position;
+                Log("A126", $"{(pass ? "PASS" : "FAIL")} {command}, then {what}: {(heard ? "HEARD" : "silent")}, {Path.GetFileName(_vm.Media.Source)} {_vm.Media.State} at {last.TotalSeconds:0.0} s, show {_vm.IsShowRunning}, live {_vm.Session.Current.CurrentItemId}");
+            }
+            async Task Send(LiveQueueItem row) { _vm.SelectedItem = row; await Settle(400); await Exec("GoLiveCommand", null, 1200); }
+            _vm.SelectedItem = sound;
+            await Settle(600);
+            Do(command);
+            last = default;
+            await Settle(700);
+            await Look("nothing", true);
+            await Send(song);
+            await Look("the show started with a song", true);
+            await Send(bible);
+            await Look("a Bible row sent", true);
+            await Exec("StopLiveCommand", null, 1500);
+            await Look("the show ended", true);
+            await Send(song);
+            await Look("the show started again", true);
+            await Send(video);
+            await Look("a video row sent", false);
+            await Exec("StopLiveCommand", null, 1500);
+        }
+
         // Files given from outside, each read from the disk at its first start. Twice, so that the second round tells the app's own first
         // play from the file's.
         async Task Church()
@@ -222,7 +279,7 @@ internal static partial class Program
         {
             settings.Set(AxicultusSettingKeys.DefaultMediaFormat, "52=3>54=4>");
             if (files.Length > 0) { await Church(); return; }
-            var rows = new List<LiveQueueItem>(queue) { Row(tone), Row(clip), Row(second), Song("a126 own", $"50=2>51={tone}>52=3>54=4>"), Song("a126 default", "") };
+            var rows = new List<LiveQueueItem>(queue) { Song("a126 video", $"50=2>51={clip}>52=3>54=4>"), Row(tone), Row(clip), Row(second), Song("a126 own", $"50=2>51={tone}>52=3>54=4>"), Song("a126 default", "") };
             _vm.LoadQueue(rows);
             var (toneRow, clipRow, secondRow, ownRow, defaultRow) = (_vm.Queue[^5], _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
 
@@ -260,6 +317,19 @@ internal static partial class Program
             {
                 await PlayRow(command, toneRow, sound: true, real: false);
                 await PlayRow(command, clipRow, sound: false, real: false);
+            }
+            // The menu on a song row with a sound file, then a video, linked to it.
+            var panel = (Axicultus.Wpf.Composites.WorshipListPanel)_main.FindName("WorshipListPanel");
+            foreach (var (song, sound) in new[] { (ownRow, true), (_vm.Queue[^6], false) })
+            {
+                string live = $"{_vm.IsShowRunning} {_vm.Session.Current.CurrentItemId} {_vm.OutputItem?.Id}";
+                _vm.SelectedItem = song;
+                await Settle(300);
+                panel.GetType().GetMethod("CMenuWorship_Opened", Hidden)!.Invoke(panel, [panel, new System.Windows.RoutedEventArgs()]);
+                bool enabled = ((MenuItem)Get(panel, "CMenuWorship_Play")!).IsEnabled;
+                await PlayRow("PlaySelectedWorshipMediaCommand", song, sound, real: false);
+                bool same = live == $"{_vm.IsShowRunning} {_vm.Session.Current.CurrentItemId} {_vm.OutputItem?.Id}";
+                Log("A126", $"{(enabled && same ? "PASS" : "FAIL")} song row {song.Title}: the menu's Play Media can be pressed {enabled}, live and output item unchanged {same}");
             }
             _vm.SelectedItem = toneRow;
             await Settle(600);
@@ -316,18 +386,23 @@ internal static partial class Program
             // Live.
             await Exec("GoLiveCommand", null, 1500);
             Log("A126", $"live: {_vm.IsShowRunning}, media {_vm.Media.State}, '{_vm.StatusText}'");
+            await BesideLive("live video on its first picture", toneRow);
             await Start("video, live, output play", true, () => Do("PlayOutputMediaCommand"));
             await Pause();
             await Start("video, live, play after a pause (Space)", true, () => _vm.Media.PlayPauseCommand.Execute(null));
             await Pause();
             await Start("video, live, restart item", true, () => Do("RestartCurrentItemCommand"));
             await Stop();
+            await BesideLive("live video stopped", toneRow);
             _vm.SelectedItem = toneRow;
             await Settle(600);
             await Exec("GoLiveCommand", null, 1500);
             await Start("mp3, live, output play", false, () => Do("PlayOutputMediaCommand"));
             await Pause();
             await Start("mp3, live, restart item", false, () => Do("RestartCurrentItemCommand"));
+            await BesideLive("live mp3 row playing", secondRow);
+            _vm.Media.RestartCommand.Execute(null); // (the tone is short: not at its end during the look)
+            await BesideLive("live mp3 row playing, itself", toneRow);
             await Stop();
             await Start("mp3, live, preview play (Ctrl+M)", false, () => _vm.Media.PlayPauseCommand.Execute(null));
             await Stop();
@@ -336,6 +411,7 @@ internal static partial class Program
             await Settle(600);
             await Exec("GoLiveCommand", null, 1500);
             await Start("a song's own mp3, live, output play", false, () => Do("PlayOutputMediaCommand"));
+            await BesideLive("live song's own mp3 playing", secondRow);
             await Stop();
             settings.Set(AxicultusSettingKeys.DefaultMediaFormat, $"50=2>51={clip}>52=3>54=4>");
             _vm.SelectedItem = defaultRow;
@@ -343,6 +419,15 @@ internal static partial class Program
             await Exec("GoLiveCommand", null, 1500);
             await Start("the default video, live, output play", true, () => Do("PlayOutputMediaCommand"));
             await Stop();
+
+            settings.Set(AxicultusSettingKeys.DefaultMediaFormat, "52=3>54=4>");
+            await Exec("StopLiveCommand", null, 1500);
+            string hand = Path.Combine(_work, "a126 long.wav");
+            var tones = new NAudio.Wave.SampleProviders.SignalGenerator(8000, 1) { Gain = 0.3, Frequency = 330 };
+            NAudio.Wave.WaveFileWriter.CreateWaveFile16(hand, NAudio.Wave.WaveExtensionMethods.Take(tones, TimeSpan.FromMinutes(5)));
+            _vm.LoadQueue([.. queue, Row(hand), Song("a126 words", ""), new LiveQueueItem("a126 bible", "a126 bible", LiveItemKinds.Bible) { Lyrics = "a126" }, Row(clip)]);
+            foreach (string command in new[] { "WorshipListDoubleClickCommand", "PlaySelectedWorshipMediaCommand" })
+                await HandSound(command, _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
         }
         finally
         {

@@ -154,6 +154,182 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Assert.InRange(body.IndexOf(ask, StringComparison.Ordinal), 0, body.LastIndexOf("Gf.RunProcess(", StringComparison.Ordinal));
     }
 
+    // a126: a sound started by its row is the operator's: a send, the show's end and an ended slide show close the player (CloseMediaPlayer)
+    // but leave that sound; the operator's stop ends it. One of "play on output" ends with them, as before (a116).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhatTheShowClosesLeavesASoundStartedByItsRow(bool row) => WithSoundRow((form, player, file, play) =>
+    {
+        void Do(string method) => typeof(FrmMain).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.Invoke(form, null);
+        if (row) play(file); else player.PlayStandaloneFile(file, unseen: true);
+        if (!player.Remote_ItemPlayingStatus()) { output.WriteLine("No sound device here: playing not checked."); return; }
+        Do("CloseMediaPlayer");
+        Assert.Equal(row, player.InUse);
+        Assert.Equal(row, player.Remote_ItemPlayingStatus());
+        Assert.Equal(row, typeof(FrmMain).GetProperty("RowSoundInUse", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(form));
+        Assert.Equal(row, Get(form, "_isMediaPlayerHookActive")); // (its keys work on)
+        if (!row) return;
+        player.Remote_PausePlayItem();
+        Do("CloseMediaPlayer");
+        Assert.True(player.InUse, "paused, it waits too");
+        Do("StopMediaPlayer");
+        Assert.False(player.InUse);
+        Assert.False(player.Remote_ItemPlayingStatus());
+        Assert.Equal(false, Get(form, "_isMediaPlayerHookActive"));
+    });
+
+    // These need the real show or main form: read from the source.
+    [Theory]
+    [InlineData("FrmLaunchShow", "void FormClosingCleanup(", "FrmMain.frmMain?.CloseMediaPlayer();")]
+    [InlineData("FrmLaunchShow", "void LoadItem(", "FrmMain.frmMain?.CloseMediaPlayer();")]
+    [InlineData("FrmMain.Events", "void RefreshMonitorLayout(", "TryStep(\"Stop media after monitor change\", CloseMediaPlayer);")]
+    [InlineData("FrmMain.Show", "void LivePowerPointEnded(", "        CloseMediaPlayer();")]
+    public void TheShowsEndASendAMonitorChangeAndAnEndedSlideShow_CloseThePlayer(string file, string method, string call)
+        => Assert.Contains(call, LicenceWiringTests.Method(file, method));
+
+    // A sound that ends by itself with no show: nothing is left for the player's keys, so the keyboard hook goes too.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void ASoundThatEndsByItself_LetsTheKeyboardGo_UnlessAShowRuns(bool row, bool show) => WithSoundRow((form, _, file, play) =>
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(FrmMain).GetField("_mediaPlayerWindow", hidden)!.SetValue(form, null);
+        typeof(FrmMain).GetMethod("EnsureMediaPlayerWindow", hidden)!.Invoke(form, null);
+        using var player = (FrmLaunchMediaPlayer)Get(form, "_mediaPlayerWindow")!;
+        WriteSilence(file, halfSeconds: 1);
+        bool running = Gf.Show.Running;
+        try
+        {
+            if (row) play(file); else player.PlayStandaloneFile(file, unseen: true);
+            if (!player.InUse) { output.WriteLine("No sound device here: playing not checked."); return; }
+            Assert.Equal(true, Get(form, "_isMediaPlayerHookActive"));
+            Gf.Show.Running = show;
+            var until = DateTime.Now.AddSeconds(10);
+            while (player.InUse && DateTime.Now < until) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
+            Assert.False(player.InUse, "it played to its end");
+            Assert.Equal(show, Get(form, "_isMediaPlayerHookActive"));
+        }
+        finally { Gf.Show.Running = running; }
+    });
+
+    // The sent item's own medium takes over, unless its file is missing (asked only while such a sound is in use: on a network share that is
+    // gone the question holds the send up); the live camera shows no medium of the item. (LoadItem needs the real
+    // show: harness phase a134, sound=1.)
+    [Fact]
+    public void TheSentItemsOwnMediumStopsIt()
+    {
+        string body = LicenceWiringTests.Method("FrmLaunchShow", "void LoadItem(");
+        int at = body.IndexOf("if (mediaBackgroundStyle != MediaBackgroundStyle.None && FrmMain.frmMain is { RowSoundInUse: true } main && Gf.MediaIsThere(Gf.Show.MediaLocation)) main.StopMediaPlayer();", StringComparison.Ordinal);
+        Assert.InRange(at, body.IndexOf("if (liveCameraOverridesItem)", StringComparison.Ordinal), body.IndexOf("Remote_LoadItem", StringComparison.Ordinal));
+        string file = Path.GetTempFileName();
+        Assert.True(Gf.MediaIsThere(file));
+        File.Delete(file);
+        Assert.False(Gf.MediaIsThere(file));
+        Assert.True(Gf.MediaIsThere("<<Capture>>1"), "a camera is no file");
+    }
+
+    // A file the player cannot open goes to Windows' player, as before a126: no message, and the player is free.
+    [Fact]
+    public void ASoundFileThePlayerCannotOpen_GoesToWindowsPlayer() => WithSoundRow((form, player, file, play) =>
+    {
+        // (asked first: a message box would hold the test)
+        Assert.Contains("return PlayUnseen(path, format, start, byRow);", LicenceWiringTests.Method("FrmMain.MediaPlayer", "bool PlaySoundFile("));
+        Assert.DoesNotContain("MessageBox", LicenceWiringTests.Method("FrmMain.MediaPlayer", "bool PlayUnseen("));
+        File.WriteAllText(file, "no sound at all");
+        Assert.False(play(file));
+        Assert.False(player.InUse);
+        Assert.Null(player.UnseenFile);
+    });
+
+    // The menu on a row that is no media file: its linked medium (the same-title file), a sound file here with the row's options.
+    [Fact]
+    public void ASongRowsMenuPlaysItsLinkedSoundInTheAppsPlayer() => WithSoundRow((form, player, file, play) =>
+    {
+        // (asked first: without it the menu would start Windows' player here)
+        Assert.Contains("Gf.Play_Media(songTitle, title, PlaySoundRow);", LicenceWiringTests.Method("FrmMain.MediaPlayer", "void WorshipListPlay()"));
+        string media = Gf.Paths.MediaDir;
+        using var list = new ListView();
+        typeof(FrmMain).GetField("WorshipListItems", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, list);
+        list.Items.Add(new ListViewItem([Path.GetFileNameWithoutExtension(file), "T" + Path.ChangeExtension(file, ".txt"), ""]));
+        _ = list.Handle;
+        list.Items[0].Selected = true;
+        var format = Gf.PreviewItem.Format;
+        (format.MediaVolume, format.MediaBalance, format.MediaMute, format.MediaRepeat) = (50, 20, 0, 1);
+        var live = (Gf.LiveItem.ItemID, Gf.OutputItem.ItemID, Gf.Show.Running, Gf.Show.MediaLocation);
+        try
+        {
+            Gf.Paths.MediaDir = Path.GetDirectoryName(file) + @"\";
+            typeof(FrmMain).GetMethod("WorshipListPlay", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
+        }
+        finally { Gf.Paths.MediaDir = media; }
+        Assert.Equal(live, (Gf.LiveItem.ItemID, Gf.OutputItem.ItemID, Gf.Show.Running, Gf.Show.MediaLocation));
+        if (!player.InUse) { NothingPlaysHere(file, play); return; }
+        Assert.Equal(file, player.UnseenFile);
+        var clip = (DShowLib)Get(player, "DShowPlayer")!;
+        ((IBasicAudio)Get(clip, "basicAudio")!).get_Volume(out int volume);
+        Assert.InRange(volume, -760, -740);
+        Assert.True(clip.LoopClip);
+        player.Remote_StopItem();
+    });
+
+    // The medium given to the row comes first, then the list's; the file of its title only without one (a camera is no file to play).
+    [Theory]
+    [InlineData("the row's", true)]
+    [InlineData("the list's", true)]
+    [InlineData("the row's camera", false)]
+    [InlineData("none", false)]
+    public void ASongRowsMenuPlaysTheSoundGivenToIt(string medium, bool given) => WithSoundRow((form, player, file, play) =>
+    {
+        Assert.Contains("Gf.Play_Media(songTitle, title, PlaySoundRow);", LicenceWiringTests.Method("FrmMain.MediaPlayer", "void WorshipListPlay()"));
+        var (item, format, listFormat, media) = (Gf.PreviewItem, Gf.PreviewItem.Format, Gf.ListFormat, Gf.Paths.MediaDir);
+        var before = (item.UseDefaultFormat, item.Type, format.MediaOption, format.MediaLocation, listFormat.MediaOption, listFormat.MediaLocation);
+        string folder = Directory.CreateTempSubdirectory("axicultuss-media-").FullName, titled = Path.Combine(folder, "Grace.wav");
+        File.Copy(file, titled);
+        using var list = new ListView();
+        typeof(FrmMain).GetField("WorshipListItems", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, list);
+        list.Items.Add(new ListViewItem(["Grace", @"TC:\songs\Grace.txt", ""]));
+        _ = list.Handle;
+        list.Items[0].Selected = true;
+        try
+        {
+            Gf.Paths.MediaDir = folder + @"\";
+            (item.UseDefaultFormat, item.Type) = (medium == "the list's", "T");
+            (format.MediaOption, format.MediaLocation) = medium switch { "the row's" => (2, file), "the row's camera" => (3, ""), _ => (0, "") };
+            (listFormat.MediaOption, listFormat.MediaLocation) = medium == "the list's" ? (2, file) : (0, "");
+            typeof(FrmMain).GetMethod("WorshipListPlay", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
+            if (!player.InUse) { NothingPlaysHere(file, play); return; }
+            Assert.Equal(given ? file : titled, player.UnseenFile);
+            player.Remote_StopItem();
+        }
+        finally
+        {
+            Gf.Paths.MediaDir = media;
+            (item.UseDefaultFormat, item.Type, format.MediaOption, format.MediaLocation, listFormat.MediaOption, listFormat.MediaLocation) = before;
+            Directory.Delete(folder, recursive: true);
+        }
+    });
+
+    [Fact]
+    public void TheMenuCanBePressedOnASongRow_AndItsDoubleClickPlaysNothing()
+    {
+        Assert.Contains("CMenuWorship_Play.Enabled = WorshipListItems.SelectedItems.Count == 1;", LicenceWiringTests.Method("FrmMain.WorshipList", "WorshipList_MouseUp("));
+        string body = LicenceWiringTests.Method("FrmMain.WorshipList", "WorshipListItems_DoubleClick(");
+        int media = body.IndexOf("if (Gf.PreviewItem.Type == \"M\")", StringComparison.Ordinal), send = body.IndexOf("if (Gf.Show.Running)", StringComparison.Ordinal);
+        Assert.InRange(body.IndexOf("PlaySoundRow(", StringComparison.Ordinal), media, send); // (in the media rows' own part)
+        Assert.DoesNotContain("PlaySoundRow(", body[send..]);
+        Assert.DoesNotContain("Play_Media", body);
+    }
+
+    // The menu played nothing: right only where the file itself does not play either.
+    private void NothingPlaysHere(string file, Func<string, bool> play)
+    {
+        Assert.False(play(file), "the file plays here, but the menu did not play it");
+        output.WriteLine("No sound device here: playing not checked.");
+    }
+
     private static object? Get(object of, string field) => of.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(of);
 
     // (the main form cannot be made in a test: one without its constructor, with the parts the method uses)

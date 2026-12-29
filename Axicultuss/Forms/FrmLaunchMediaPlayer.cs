@@ -15,6 +15,7 @@ namespace Axicultus;
 
 		private string standalonePath;
 		private SongFormat standaloneFormat; // (the row's media options; null: as loud as the file, once)
+		private bool startedByRow;
 
 		// The loaded clip's sound: its options, then what the operator changed. Stored nowhere: the next load reads the options again.
 		private int clipVolume = 100, clipBalance;
@@ -29,6 +30,9 @@ namespace Axicultus;
 
 		/// <summary>The audio file that plays (or is paused) unseen; null without one.</summary>
 		internal string UnseenFile => playingUnseen ? standalonePath : null;
+
+		/// <summary>That file was started by its row (double click, Play Media), beside the show (a126); not by "play on output" or the media page.</summary>
+		internal bool RowSoundInUse => playingUnseen && startedByRow;
 
 		/// <summary>Unseen playing started or ended (the window's own showing raises VisibleChanged).</summary>
 		internal event EventHandler PlayingUnseenChanged;
@@ -263,10 +267,11 @@ namespace Axicultus;
 			return 0;
 		}
 
-		internal int PlayStandaloneFile(string path, bool unseen = false, SongFormat format = null, double start = 0)
+		internal int PlayStandaloneFile(string path, bool unseen = false, SongFormat format = null, double start = 0, bool byRow = false)
 		{
 			standalonePath = path;
 			standaloneFormat = format;
+			startedByRow = byRow;
 			DShowPlayer.StartAt = start;
 			SetPlayingUnseen(unseen);
 			if (unseen)

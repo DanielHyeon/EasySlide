@@ -368,7 +368,7 @@ public partial class WorshipListPanel : UserControl
         CMenuWorship_Edit.Header = MainWindow.EditItemMenuHeader(selected?.Title);
         CMenuWorship_Edit.IsEnabled = !string.IsNullOrEmpty(selected?.Title);
         bool mediaSelected = QueueList.SelectedItems.Count == 1 && selected != null && LiveItemKindMatcher.IsMedia(selected.Kind);
-        CMenuWorship_Play.IsEnabled = mediaSelected;
+        CMenuWorship_Play.IsEnabled = QueueList.SelectedItems.Count == 1; // (a126: a song row's linked medium too)
         CMenuWorship_PlayOnOutput.IsEnabled = mediaSelected;
     }
 

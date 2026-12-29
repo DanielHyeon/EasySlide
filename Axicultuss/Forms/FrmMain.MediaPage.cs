@@ -260,7 +260,10 @@ public partial class FrmMain
             clip.Player.PlayFrom(start);
             return;
         }
-        if (sound) PlaySoundFile(clip.File, _mediaOptions, start);
+        if (sound)
+        {
+            if (!PlaySoundFile(clip.File, _mediaOptions, start)) tellMediaProblem(UiText.Format(nameof(FrmMain), "MediaLoadFailed", clip.File));
+        }
         else if (!DShowLib.IsCaptureSource(clip.File) && !File.Exists(clip.File)) MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaFileNotFound", clip.File));
         else
         {

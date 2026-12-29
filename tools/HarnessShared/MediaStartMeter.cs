@@ -71,11 +71,18 @@ internal sealed class MediaStartMeter : IDisposable
     internal long PlayerSound => Interlocked.Read(ref _playerSound);
     internal Process[] PlayerProcesses => Player is { } player ? Process.GetProcessesByName(player) : [];
 
-    // (only what was started since WatchPlayerOf: it refuses a player that runs before)
+    // Only a player that this process started (its parent): one the user opens meanwhile has the same name and stays.
     internal void EndPlayer()
     {
-        foreach (var process in PlayerProcesses) { process.Kill(); process.WaitForExit(5000); }
+        foreach (var process in PlayerProcesses.Where(p => Parent(p) == Environment.ProcessId)) { process.Kill(); process.WaitForExit(5000); }
         Volatile.Write(ref _player, null);
+    }
+
+    private static nint Parent(Process process)
+    {
+        var info = new nint[6]; // (PROCESS_BASIC_INFORMATION: the last one is the parent's id)
+        try { return NtQueryInformationProcess(process.Handle, 0, info, info.Length * nint.Size, out _) == 0 ? info[5] : -1; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return -1; } // (it ended, or is another user's)
     }
 
     internal MediaStartMeter(bool anyPicture = false)
@@ -237,6 +244,7 @@ internal sealed class MediaStartMeter : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Edges { internal int Left, Top, Right, Bottom; }
+    [DllImport("ntdll.dll")] private static extern int NtQueryInformationProcess(nint process, int what, nint[] info, int length, out int returned);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out Edges edges);
     [DllImport("gdi32.dll")] private static extern int SetStretchBltMode(nint dc, int mode);
     [DllImport("gdi32.dll")] private static extern bool StretchBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, int fromWidth, int fromHeight, uint how);

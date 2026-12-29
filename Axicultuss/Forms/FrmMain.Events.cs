@@ -284,7 +284,7 @@ public partial class FrmMain : Form
 
         StopRunningShowSafely("Output monitor changed");
         if (_mediaPlayerWindow is { IsDisposed: false, InUse: true })
-            TryStep("Stop media after monitor change", StopMediaPlayer);
+            TryStep("Stop media after monitor change", CloseMediaPlayer);
 
         DisplayInfo.ApplyLaunchDisplays(updated);
         SetStatusbarSize();
@@ -353,7 +353,7 @@ public partial class FrmMain : Form
             }
             Closing("log the worship list", () => WriteDebugLog($"Closing with {WorshipListItems.Items.Count} items in {Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json"}"));
             Closing("close the live camera window", CloseCameraWindow);
-            Closing("stop the media player", CloseMediaPlayer);
+            Closing("stop the media player", StopMediaPlayer);
 
             if (atSessionEnd)
             {

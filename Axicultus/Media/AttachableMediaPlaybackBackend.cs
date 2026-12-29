@@ -30,6 +30,7 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
     private IMediaPlaybackBackend? _inner;
     // a116: a sound file needs no window. While no output window is open it plays in a backend of its own, and it
     // stays there when the window opens (handed over, it would start again from the beginning).
+    // a126: one started by its row plays there with the window open too: it outlives the window.
     private readonly Func<IMediaPlaybackBackend>? _createListener;
     private IMediaPlaybackBackend? _listener;
     private bool _listening;
@@ -93,7 +94,7 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
         _lastLoad = null;
         _intent = MediaPlaybackState.Empty;
         bool standalone = snapshot.PlayerDisplay != null;
-        bool listen = !standalone && _inner == null && _createListener != null
+        bool listen = !standalone && (_inner == null || snapshot.ByHand) && _createListener != null
             && snapshot is { SourceKind: MediaSourceKind.File, MediaType: "Audio" };
         if (standalone != _usingPlayer || listen != _listening) Active?.Unload();
         _usingPlayer = standalone;
