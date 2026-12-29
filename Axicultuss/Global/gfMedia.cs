@@ -359,6 +359,9 @@ internal unsafe partial class Gf
         };
     }
 
+		/// <summary>Whether an item's medium (<see cref="GetMediaLocation(SongSettings)"/>) can be played at all: a camera, or a file that is there.</summary>
+		internal static bool MediaIsThere(string location) => location.StartsWith("<<Capture>>", StringComparison.Ordinal) || File.Exists(location);
+
 		public static MediaBackgroundStyle GetMediaBackgroundType(SongSettings InItem, bool UpdateVariables)
 		{
 			string mediaLocation = GetMediaLocation(InItem);

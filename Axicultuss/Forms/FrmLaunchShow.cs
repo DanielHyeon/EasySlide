@@ -962,7 +962,8 @@ namespace Axicultus;
 			{
 				return;
 			}
-			if (mediaBackgroundStyle != MediaBackgroundStyle.None) FrmMain.frmMain?.StopMediaPlayer(); // (a126: also a sound started by its row)
+			// (a126: also a sound started by its row, but not for a file that is missing: nothing plays in its place)
+			if (mediaBackgroundStyle != MediaBackgroundStyle.None && Gf.MediaIsThere(Gf.Show.MediaLocation)) FrmMain.frmMain?.StopMediaPlayer();
 			MediaBackgroundStyle playingMedia = MediaBackgroundStyle.None;
 			switch (mediaBackgroundStyle)
 			{

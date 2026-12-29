@@ -187,6 +187,12 @@ public partial class FrmMain
         string idString = WorshipListItems.Items[index].SubItems[1].Text;
         string itemType = DataUtil.Left(idString, 1);
         string idValue = DataUtil.Right(idString, idString.Length - 1);
+        if (itemType != "M")
+        {
+            // The medium given to the row, else the list's, as a send takes it; a camera is no file.
+            string given = Gf.GetMediaLocation(Gf.PreviewItem);
+            if (given != "" && !given.StartsWith("<<Capture>>", StringComparison.Ordinal)) (itemType, idValue) = ("M", given);
+        }
         if (itemType == "M")
         {
             if (PlaySoundRow(idValue)) return;
@@ -325,7 +331,11 @@ public partial class FrmMain
         {
             _mediaPlayerWindow = new FrmLaunchMediaPlayer();
             WatchOnAir(_mediaPlayerWindow);
-            _mediaPlayerWindow.PlayingUnseenChanged += (_, _) => SetStatusBarMediaTimings(); // (its end)
+            _mediaPlayerWindow.PlayingUnseenChanged += (_, _) =>
+            {
+                SetStatusBarMediaTimings(); // (its end)
+                if (_mediaPlayerWindow is { InUse: false }) StopMediaPlayer(); // (it ended by itself: the keyboard hook goes too)
+            };
 
             // Double click closes it
             _mediaPlayerWindow.DoubleClick += (s, e) =>

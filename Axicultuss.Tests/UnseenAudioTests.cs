@@ -178,13 +178,55 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Assert.Equal(false, Get(form, "_isMediaPlayerHookActive"));
     });
 
-    // The sent item's own medium takes over; the live camera shows no medium of the item. (LoadItem needs the real show: harness phase a134, sound=1.)
+    // These need the real show or main form: read from the source.
+    [Theory]
+    [InlineData("FrmLaunchShow", "void FormClosingCleanup(", "FrmMain.frmMain?.CloseMediaPlayer();")]
+    [InlineData("FrmLaunchShow", "void LoadItem(", "FrmMain.frmMain?.CloseMediaPlayer();")]
+    [InlineData("FrmMain.Events", "void RefreshMonitorLayout(", "TryStep(\"Stop media after monitor change\", CloseMediaPlayer);")]
+    [InlineData("FrmMain.Show", "void LivePowerPointEnded(", "        CloseMediaPlayer();")]
+    public void TheShowsEndASendAMonitorChangeAndAnEndedSlideShow_CloseThePlayer(string file, string method, string call)
+        => Assert.Contains(call, LicenceWiringTests.Method(file, method));
+
+    // A sound that ends by itself with no show: nothing is left for the player's keys, so the keyboard hook goes too.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void ASoundThatEndsByItself_LetsTheKeyboardGo_UnlessAShowRuns(bool row, bool show) => WithSoundRow((form, _, file, play) =>
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(FrmMain).GetField("_mediaPlayerWindow", hidden)!.SetValue(form, null);
+        typeof(FrmMain).GetMethod("EnsureMediaPlayerWindow", hidden)!.Invoke(form, null);
+        using var player = (FrmLaunchMediaPlayer)Get(form, "_mediaPlayerWindow")!;
+        WriteSilence(file, halfSeconds: 1);
+        bool running = Gf.Show.Running;
+        try
+        {
+            if (row) play(file); else player.PlayStandaloneFile(file, unseen: true);
+            if (!player.InUse) { output.WriteLine("No sound device here: playing not checked."); return; }
+            Assert.Equal(true, Get(form, "_isMediaPlayerHookActive"));
+            Gf.Show.Running = show;
+            var until = DateTime.Now.AddSeconds(10);
+            while (player.InUse && DateTime.Now < until) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
+            Assert.False(player.InUse, "it played to its end");
+            Assert.Equal(show, Get(form, "_isMediaPlayerHookActive"));
+        }
+        finally { Gf.Show.Running = running; }
+    });
+
+    // The sent item's own medium takes over, unless its file is missing; the live camera shows no medium of the item. (LoadItem needs the real
+    // show: harness phase a134, sound=1.)
     [Fact]
     public void TheSentItemsOwnMediumStopsIt()
     {
         string body = LicenceWiringTests.Method("FrmLaunchShow", "void LoadItem(");
-        int at = body.IndexOf("if (mediaBackgroundStyle != MediaBackgroundStyle.None) FrmMain.frmMain?.StopMediaPlayer();", StringComparison.Ordinal);
+        int at = body.IndexOf("if (mediaBackgroundStyle != MediaBackgroundStyle.None && Gf.MediaIsThere(Gf.Show.MediaLocation)) FrmMain.frmMain?.StopMediaPlayer();", StringComparison.Ordinal);
         Assert.InRange(at, body.IndexOf("if (liveCameraOverridesItem)", StringComparison.Ordinal), body.IndexOf("Remote_LoadItem", StringComparison.Ordinal));
+        string file = Path.GetTempFileName();
+        Assert.True(Gf.MediaIsThere(file));
+        File.Delete(file);
+        Assert.False(Gf.MediaIsThere(file));
+        Assert.True(Gf.MediaIsThere("<<Capture>>1"), "a camera is no file");
     }
 
     // A file the player cannot open goes to Windows' player, as before a126: no message, and the player is free.
@@ -229,6 +271,43 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Assert.InRange(volume, -760, -740);
         Assert.True(clip.LoopClip);
         player.Remote_StopItem();
+    });
+
+    // The medium given to the row comes first, then the list's; the file of its title only without one (a camera is no file to play).
+    [Theory]
+    [InlineData("the row's", true)]
+    [InlineData("the list's", true)]
+    [InlineData("the row's camera", false)]
+    [InlineData("none", false)]
+    public void ASongRowsMenuPlaysTheSoundGivenToIt(string medium, bool given) => WithSoundRow((form, player, file, play) =>
+    {
+        Assert.Contains("Gf.Play_Media(songTitle, title, PlaySoundRow);", LicenceWiringTests.Method("FrmMain.MediaPlayer", "void WorshipListPlay()"));
+        var (item, format, listFormat, media) = (Gf.PreviewItem, Gf.PreviewItem.Format, Gf.ListFormat, Gf.Paths.MediaDir);
+        var before = (item.UseDefaultFormat, item.Type, format.MediaOption, format.MediaLocation, listFormat.MediaOption, listFormat.MediaLocation);
+        string folder = Directory.CreateTempSubdirectory("axicultuss-media-").FullName, titled = Path.Combine(folder, "Grace.wav");
+        File.Copy(file, titled);
+        using var list = new ListView();
+        typeof(FrmMain).GetField("WorshipListItems", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, list);
+        list.Items.Add(new ListViewItem(["Grace", @"TC:\songs\Grace.txt", ""]));
+        _ = list.Handle;
+        list.Items[0].Selected = true;
+        try
+        {
+            Gf.Paths.MediaDir = folder + @"\";
+            (item.UseDefaultFormat, item.Type) = (medium == "the list's", "T");
+            (format.MediaOption, format.MediaLocation) = medium switch { "the row's" => (2, file), "the row's camera" => (3, ""), _ => (0, "") };
+            (listFormat.MediaOption, listFormat.MediaLocation) = medium == "the list's" ? (2, file) : (0, "");
+            typeof(FrmMain).GetMethod("WorshipListPlay", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
+            if (!player.InUse) { output.WriteLine("No sound device here: playing not checked."); return; }
+            Assert.Equal(given ? file : titled, player.UnseenFile);
+            player.Remote_StopItem();
+        }
+        finally
+        {
+            Gf.Paths.MediaDir = media;
+            (item.UseDefaultFormat, item.Type, format.MediaOption, format.MediaLocation, listFormat.MediaOption, listFormat.MediaLocation) = before;
+            Directory.Delete(folder, recursive: true);
+        }
     });
 
     [Fact]
