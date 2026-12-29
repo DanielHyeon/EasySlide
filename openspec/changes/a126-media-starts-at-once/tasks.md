@@ -9,5 +9,7 @@
 - [x] 2.3 Harness phase `a126`: the double click of a sound file row starts no other process and gives sound; lines for both apps.
 - [x] 2.4 Repair delays of 1.2 that are the app's own code (none known before the measurement).
 - [x] 2.5 Both apps: menu "미디어 재생" on a row that is not a media row plays a linked sound file in the app's own player (the user, 2026-12-29); a linked video goes to Windows' player as before. Tests seen failing first; harness lines.
+- [x] 2.6 Both apps: a sound file started by hand (double click, menu "미디어 재생") plays on while rows without a medium are sent and across show start and end; a sent row with its own medium takes over (the user, 2026-12-29). The play button and "play on output" keep a116's rule. Tests seen failing first; harness lines.
+- [x] 2.7 Review 1 (H1, M1, L1-L4): what the live row shows or sounds is never taken away or started again; a sound file the app cannot open goes to Windows' player; the measurement ends only the player it started. Tests seen failing first; harness lines with live rows in both apps.
 - [ ] 3.1 Independent review of the change; findings closed.
 - [ ] 3.2 Try by hand: double click on an mp3 row and on a video row in both installed apps.
