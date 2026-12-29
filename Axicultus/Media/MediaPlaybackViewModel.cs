@@ -85,6 +85,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     /// <summary>a128: a video that was sent or played for its own row, in the output window.</summary>
     internal bool HasSentVideo => HasFilePlayback && _playback.Current is { IsVideoFile: true, SentFor: not null, PlayerDisplay: null };
     internal string? SentFor => _playback.Current.SentFor;
+    internal bool IsByHand => _playback.Current.ByHand;
     internal bool IsSetAside(string liveItemId) => HasFilePlayback && _playback.Current.IsSetAside(liveItemId);
     /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in.</summary>
     internal event EventHandler? PlayRefused;
@@ -124,6 +125,8 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     internal void SetOutputDisplay(string displayId) => _playback.SetOutputDisplay(displayId);
 
     internal void MarkSent(string? liveItemId) => _playback.MarkSent(liveItemId);
+
+    internal void MarkByHand(bool byHand) => _playback.MarkByHand(byHand);
 
     /// <summary>미디어를 완전히 내린다(출력 창에서 영상 제거 → 가사 복귀). 다른 종류 항목으로 전환 시 호출.</summary>
     public void Unload() => _playback.Unload();

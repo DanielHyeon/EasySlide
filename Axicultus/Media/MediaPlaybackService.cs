@@ -42,6 +42,7 @@ public sealed record MediaPlaybackRequest(
 {
     internal OutputDisplay? PlayerDisplay { get; init; }
     internal string? CameraDevicePath { get; init; }
+    internal bool ByHand { get; init; }
 }
 
 public sealed record MediaPlaybackSnapshot(
@@ -63,6 +64,9 @@ public sealed record MediaPlaybackSnapshot(
     internal string? CameraDevicePath { get; init; }
     /// <summary>a128: the live item this media was sent or played for; null while it is only loaded.</summary>
     internal string? SentFor { get; init; }
+    /// <summary>a126: a sound file the operator started by its row, beside the live item: it plays on across sends without a medium and
+    /// the show's end, until it is stopped or replaced.</summary>
+    internal bool ByHand { get; init; }
     internal bool IsVideoFile => SourceKind == MediaSourceKind.File && MediaType != "Audio";
     /// <summary>a video that was sent or played for its own row while another row is live: paused, it is hidden and waits for its row.</summary>
     internal bool IsSetAside(string liveItemId) => IsVideoFile && SentFor is { } row && liveItemId.Length > 0 && row != liveItemId;
@@ -98,6 +102,7 @@ public interface IMediaPlaybackService
     void ApplyItemOptions(MediaPlaybackRequest request);
     void SetOutputDisplay(string displayId);
     void MarkSent(string? liveItemId);
+    void MarkByHand(bool byHand);
     void LoadFromMediaDirectory(string fileName, TimeSpan duration, string mediaType);
     void LoadLiveCamera(TimeSpan duration, bool isWidescreen = true, string? outputDisplayId = null);
     void Play();
@@ -163,7 +168,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             effectiveRequest.IsRepeatEnabled,
             effectiveRequest.IsWidescreen,
             effectiveRequest.OutputDisplayId,
-            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath,
+            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath, ByHand = request.ByHand,
                 // (the same file loaded again, by a refresh or its other row, stays its live row's)
                 SentFor = string.Equals(effectiveRequest.Source, Current.Source, StringComparison.OrdinalIgnoreCase) ? Current.SentFor : null };
 
@@ -201,6 +206,8 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
     }
 
     public void MarkSent(string? liveItemId) => Update(Current with { SentFor = liveItemId });
+
+    public void MarkByHand(bool byHand) => Update(Current with { ByHand = byHand });
 
     internal void ReportFilePosition(string source, TimeSpan position, TimeSpan duration)
     {
@@ -263,7 +270,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             IsMuted = camera?.CameraMuted ?? Current.IsMuted, IsWidescreen = camera?.CameraWide ?? Current.IsWidescreen,
             State = MediaPlaybackState.Playing, SourceKind = MediaSourceKind.CaptureDevice,
             MediaType = "Live Camera", Source = CreateLiveCameraSource(device.CameraNumber), CameraDevicePath = device.Id,
-            Duration = TimeSpan.Zero, Position = TimeSpan.Zero, OutputDisplayId = displayId, PlayerDisplay = null, SentFor = null, ErrorMessage = null
+            Duration = TimeSpan.Zero, Position = TimeSpan.Zero, OutputDisplayId = displayId, PlayerDisplay = null, SentFor = null, ByHand = false, ErrorMessage = null
         };
         if (_pendingCamera != null) throw new MediaPlaybackException(UiText.Get("MediaPlaybackService", "CameraSwitching"));
         using var pending = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -317,7 +324,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             TryUpdate(MediaPlaybackSnapshot.Empty, _backend.Stop);
             return;
         }
-        var next = Current with { State = MediaPlaybackState.Stopped, Position = TimeSpan.Zero };
+        var next = Current with { State = MediaPlaybackState.Stopped, Position = TimeSpan.Zero, ByHand = false };
         TryUpdate(next, _backend.Stop);
     }
 
