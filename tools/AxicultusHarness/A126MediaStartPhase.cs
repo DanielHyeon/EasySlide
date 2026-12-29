@@ -38,7 +38,8 @@ internal static partial class Program
 
         var queue = _vm.Queue.ToList();
         string before = settings.Get(AxicultusSettingKeys.DefaultMediaFormat);
-        using var meter = new MediaStartMeter();
+        string[] files = MediaStartMeter.Files;
+        using var meter = new MediaStartMeter(anyPicture: files.Length > 0);
 
         // The output player's window: the harness closes a window it does not expect after a second, and that ended the play.
         void KeepPlayer()
@@ -74,13 +75,15 @@ internal static partial class Program
             await Settle(400);
         }
 
+        long silentStart = 0; // (of the file measured)
         async Task Start(string what, bool picture, Action play, bool settle = true)
         {
+            long limit = StartLimitMs + silentStart;
             if (settle) await Settle(400);
             MediaElement? watched = null;
             long opened = -1, playing = -1, position = -1, gap = 0;
             string failed = "";
-            bool shot = false;
+            int shots = 0;
             void Opened(object sender, System.Windows.RoutedEventArgs e) => opened = meter.Now;
             void Failed(object? sender, System.Windows.ExceptionRoutedEventArgs e) => failed += $", the element failed at {meter.Now}: 0x{e.ErrorException.HResult:X8} {e.ErrorException.Message}";
             void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -96,18 +99,20 @@ internal static partial class Program
             {
                 if (watched is null && Element() is { } element) { watched = element; watched.MediaOpened += Opened; watched.MediaFailed += Failed; }
                 if (position < 0 && watched is { } at && at.Position > TimeSpan.Zero) position = meter.Now;
-                if (picture && meter.Picture < 0 && meter.Now > 700 && !shot) { shot = true; SaveScreens("a126 " + what); }
+                // (from outside: two looks a second apart, the same picture in both is one that stands)
+                if (picture && meter.Picture < 0 && shots < (files.Length > 0 ? 2 : 1) && meter.Now > 700 + shots * 1000) SaveScreens($"a126 {what} {++shots}");
                 await Task.Delay(5);
                 gap = Math.Max(gap, meter.Now - last);
                 last = meter.Now;
             }
-            while (picture && meter.Now < 3000) await Task.Delay(20); // (does it go on playing?)
+            while (picture && meter.Now < (files.Length > 0 ? 10_000 : 3000)) await Task.Delay(20); // (does it go on playing?)
             _vm.Media.PropertyChanged -= Changed;
             if (watched != null) { watched.MediaOpened -= Opened; watched.MediaFailed -= Failed; }
-            bool pass = meter.Sound is >= 0 and <= StartLimitMs && (!picture || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200 && meter.LastSound > 2000 && meter.Changes >= 3));
-            bool held = picture && meter.Picture > meter.Sound + 700;
+            // (whether and when the picture of a file from outside moves is the file's own affair too: held, not failed)
+            bool pass = meter.Sound >= 0 && meter.Sound <= limit && (!picture || files.Length > 0 || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200 && meter.LastSound > 2000 && meter.Changes >= 3));
+            bool held = picture && (meter.Picture < 0 || meter.Picture > meter.Sound + 700);
             Log("A126", $"{(!pass ? "FAIL" : held ? "OPEN" : "PASS")} {what}: sound {meter.Sound}, picture {(picture ? $"{meter.Picture} ({meter.Changes} changes, sound until {meter.LastSound})" : "-")} | play asked {playing}, " +
-                $"command returned {returned}, opened {opened}, position moved {position}, longest UI stop after it {gap} ms, {_vm.Media.State}, volume {Element()?.Volume:0.##}{failed}" + (_vm.Media.State == MediaPlaybackState.Failed ? $", '{_vm.Media.StatusText}'" : ""));
+                $"command returned {returned}, opened {opened}, position moved {position}, longest UI stop after it {gap} ms, {_vm.Media.State}, volume {Element()?.Volume:0.##}{failed}" + (_vm.Media.State == MediaPlaybackState.Failed ? $", '{_vm.Media.StatusText}'" : "") + (files.Length > 0 && picture ? $" | picture changes at {meter.ChangeTimes}" : ""));
             await Settle(700);
         }
 
@@ -132,9 +137,91 @@ internal static partial class Program
         }
         async Task Pause() { _vm.Media.PlayPauseCommand.Execute(null); await Settle(400); } // (so that the sound heard is the new start's)
 
+        // The row's double click or its menu's Play Media: a sound file plays here and starts no other program; a video goes to
+        // Windows' player, which is really started (and ended here) only for the files given from outside.
+        async Task PlayRow(string command, LiveQueueItem row, bool sound, bool real)
+        {
+            _vm.SelectedItem = row;
+            await Settle(600);
+            var launcher = typeof(MainViewModel).GetField("_worshipMediaLauncher", Hidden)!;
+            var usual = (Func<string, bool>)launcher.GetValue(_vm)!;
+            long handed = -1;
+            string what = $"{command}, {row.Title}";
+            bool watched = real && meter.WatchPlayerOf(row.ContentPath!);
+            launcher.SetValue(_vm, (Func<string, bool>)(file => { handed = meter.Now; return !watched || usual(file); }));
+            try
+            {
+                if (sound) await Start(what, false, () => Do(command));
+                else
+                {
+                    meter.Start();
+                    Do(command);
+                    while (watched && meter.Now < 10_000 && (meter.PlayerSound < 0 || meter.Picture < 0)) await Task.Delay(20);
+                    await Settle(700);
+                }
+                bool own = _vm.Media.State == MediaPlaybackState.Playing;
+                Log("A126", $"{((sound ? handed < 0 && own : handed is >= 0 and <= 300 && !own) ? "PASS" : "FAIL")} {what}: plays in the app {own}, handed to Windows' player after {handed} ms, '{_vm.StatusText}'" +
+                    (watched ? $"; {meter.Player}: sound {meter.PlayerSound}, picture {meter.Picture}" : ""));
+            }
+            finally
+            {
+                launcher.SetValue(_vm, usual);
+                if (watched) meter.EndPlayer();
+            }
+            await Stop();
+        }
+
+        // Files given from outside, each read from the disk at its first start. Twice, so that the second round tells the app's own first
+        // play from the file's.
+        async Task Church()
+        {
+            var rows = files.Select(Row).ToList();
+            _vm.LoadQueue([.. queue, Song("a126 other", ""), .. rows]);
+            var other = _vm.Queue[^(rows.Count + 1)];
+            var output = (IOutputWindowService)Get(_vm, "_output")!;
+            var usual = _vm.SelectedOutputDisplay;
+            var audience = _vm.OutputDisplays.First(d => !d.IsPrimary);
+            _vm.SelectedOutputDisplay = audience;
+            Log("A126", $"INFO output on {audience.Name}, the whole screen as in a service");
+            async Task OpenOutput() { await Exec("OpenOutputCommand", null, 700); output.MoveTo(audience, windowed: false); await Settle(800); }
+            await OpenOutput();
+            foreach (int round in new[] { 1, 2 })
+            for (int i = 0; i < files.Length; i++)
+            {
+                var row = _vm.Queue[^(files.Length - i)];
+                bool sound = Path.GetExtension(files[i]) == ".mp3";
+                string name = $"[{round}] {Path.GetFileName(files[i])}";
+                silentStart = MediaStartMeter.SilentStart(files[i], 0.03f);
+                Log("A126", $"INFO {name}: {new FileInfo(files[i]).Length / 1048576.0:0.0} MB, silent for its first {silentStart} ms at the volume used");
+                async Task Leave() { await Stop(); _vm.SelectedItem = other; await Settle(600); MediaStartMeter.ForgetCached(files[i]); }
+                if (!sound) await OpenOutput(); else await Exec("CloseOutputCommand", null, 1500);
+                await Leave();
+                _vm.SelectedItem = row;
+                await Settle(1500);
+                await Start($"{name}, play button, first", !sound, () => _vm.Media.PlayPauseCommand.Execute(null));
+                await Stop();
+                await Start($"{name}, play button, after a stop", !sound, () => _vm.Media.PlayPauseCommand.Execute(null));
+                await Leave();
+                await Start($"{name}, play button at once after the row's click", !sound, () => { _vm.SelectedItem = row; _vm.Media.PlayPauseCommand.Execute(null); });
+                await Leave();
+                _vm.SelectedItem = row;
+                await Settle(600);
+                await Start($"{name}, play on output (row menu)", !sound, () => Do("PlaySelectedWorshipMediaOnOutputCommand"));
+                await Leave();
+                _vm.OutputItem = row;
+                await Start($"{name}, output play button", !sound, () => Do("PlayOutputMediaCommand"));
+                await Leave();
+                if (!sound) await Exec("CloseOutputCommand", null, 1500);
+                await PlayRow("WorshipListDoubleClickCommand", row, sound, real: true);
+            }
+            await Exec("CloseOutputCommand", null, 1500);
+            _vm.SelectedOutputDisplay = usual;
+        }
+
         try
         {
             settings.Set(AxicultusSettingKeys.DefaultMediaFormat, "52=3>54=4>");
+            if (files.Length > 0) { await Church(); return; }
             var rows = new List<LiveQueueItem>(queue) { Row(tone), Row(clip), Row(second), Song("a126 own", $"50=2>51={tone}>52=3>54=4>"), Song("a126 default", "") };
             _vm.LoadQueue(rows);
             var (toneRow, clipRow, secondRow, ownRow, defaultRow) = (_vm.Queue[^5], _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
@@ -169,23 +256,13 @@ internal static partial class Program
             await Stop();
             await AssignmentWindow(tone);
             await AssignmentWindow(clip);
-            // The row's double click and its menu's Play Media hand the file to Windows' player for it: how soon, not opened here.
-            var launcher = typeof(MainViewModel).GetField("_worshipMediaLauncher", Hidden)!;
-            object usual = launcher.GetValue(_vm)!;
-            long handed = -1;
-            launcher.SetValue(_vm, (Func<string, bool>)(_ => { handed = meter.Now; return true; }));
-            try
+            foreach (string command in new[] { "WorshipListDoubleClickCommand", "PlaySelectedWorshipMediaCommand" })
             {
-                foreach (string command in new[] { "WorshipListDoubleClickCommand", "PlaySelectedWorshipMediaCommand" })
-                {
-                    handed = -1;
-                    meter.Start();
-                    Do(command);
-                    await Settle(700);
-                    Log("A126", $"{(handed is >= 0 and <= 300 ? "PASS" : "FAIL")} {command}: the file was handed to Windows' player after {handed} ms");
-                }
+                await PlayRow(command, toneRow, sound: true, real: false);
+                await PlayRow(command, clipRow, sound: false, real: false);
             }
-            finally { launcher.SetValue(_vm, usual); }
+            _vm.SelectedItem = toneRow;
+            await Settle(600);
             // The same with the output window open: the preview's button plays in that window.
             await Exec("OpenOutputCommand", null, 1500);
             _vm.SelectedItem = clipRow;

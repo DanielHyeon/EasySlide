@@ -18,7 +18,14 @@ internal static partial class Program
     {
         Step("a126");
         string tone = MediaStartMeter.Tone, clip = MediaStartMeter.Clip;
-        using var meter = new MediaStartMeter();
+        string[] files = MediaStartMeter.Files is { Length: > 0 } given ? given : [tone, clip];
+        bool church = files[0] != tone;
+        long silentStart = 0; // (of the file measured)
+        using var meter = new MediaStartMeter(anyPicture: church);
+        // (the meter looks for any other picture on the screens that are not the main one)
+        var monitors = (Gf.Monitors.OutputName, Gf.Monitors.OutputOption);
+        if (church) (Gf.Monitors.OutputName, Gf.Monitors.OutputOption) = (Array.Find(Screen.AllScreens, screen => !screen.Primary)!.DeviceName, 0);
+        Log("A126", $"INFO output monitor {Axicultus.Util.DisplayInfo.ResolveLaunchDisplays()}");
 
         async Task Start(string what, bool picture, Action play)
         {
@@ -26,17 +33,20 @@ internal static partial class Program
             meter.Start();
             play();
             long returned = meter.Now;
-            await Until(() => meter.Sound >= 0 && (!picture || meter.Picture >= 0), 6000);
-            bool pass = meter.Sound is >= 0 and <= StartLimitMs && (!picture || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200));
-            bool held = picture && meter.Picture > meter.Sound + 700;
+            await Until(() => meter.Sound >= 0 && (!picture || meter.Picture >= 0), church ? 10_000 : 6000);
+            bool pass = meter.Sound >= 0 && meter.Sound <= StartLimitMs + silentStart && (!picture || church || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200));
+            bool held = picture && (meter.Picture < 0 || meter.Picture > meter.Sound + 700);
             if (!pass) _failed++;
-            Log("A126", $"{(!pass ? "FAIL" : held ? "OPEN" : "PASS")} {what}: sound {meter.Sound}, picture {(picture ? $"{meter.Picture} ({meter.Changes} changes)" : "-")} | call returned {returned}");
+            Log("A126", $"{(!pass ? "FAIL" : held ? "OPEN" : "PASS")} {what}: sound {meter.Sound}, picture {(picture ? $"{meter.Picture} ({meter.Changes} changes)" : "-")} | call returned {returned}" + (church && picture ? $" | picture changes at {meter.ChangeTimes}" : ""));
             await Settle(700);
         }
 
-        foreach (string file in new[] { tone, clip })
+        foreach (string file in files)
         {
-            string kind = Path.GetExtension(file);
+            string kind = church ? Path.GetFileName(file) : Path.GetExtension(file);
+            silentStart = church ? MediaStartMeter.SilentStart(file, 1) : 0;
+            if (church) Log("A126", $"INFO {kind}: {new FileInfo(file).Length / 1048576.0:0.0} MB, silent for its first {silentStart} ms");
+            MediaStartMeter.ForgetCached(file);
             using var window = new FrmMediaPlayerControl(new MediaPlayerSettings { Option = 2, Location = file, Volume = 30, CaptureDeviceNumber = 1 });
             window.Show(form);
             await Settle(500);
@@ -53,10 +63,12 @@ internal static partial class Program
         }
         try
         {
-            foreach (string file in new[] { tone, clip })
+            foreach (string file in files)
             {
-                string kind = Path.GetExtension(file);
-                bool video = file == clip;
+                string kind = church ? Path.GetFileName(file) : Path.GetExtension(file);
+                bool video = Path.GetExtension(file) == ".mp4";
+                silentStart = church ? MediaStartMeter.SilentStart(file, 1) : 0;
+                MediaStartMeter.ForgetCached(file);
                 await Start($"output monitor, {kind}, first", video, () => Call(form, "PlayMediaOnOutputMonitor", file));
                 Call(form, "PausePlayMedia");
                 await Start($"output monitor, {kind}, play after a pause", false, () => Call(form, "PausePlayMedia"));
@@ -65,7 +77,43 @@ internal static partial class Program
                 form.CloseMediaPlayer();
             }
         }
-        finally { form.CloseMediaPlayer(); }
+        finally { form.CloseMediaPlayer(); (Gf.Monitors.OutputName, Gf.Monitors.OutputOption) = monitors; }
+        // The row's double click and its menu's Play Media: a sound file plays here and starts no other program; a video goes to
+        // Windows' player, which is really started and ended here (skipped when it runs already).
+        var list = Field<ListView>(form, "WorshipListItems")!;
+        foreach (string file in files)
+        {
+            bool sound = Path.GetExtension(file) == ".mp3";
+            silentStart = church ? MediaStartMeter.SilentStart(file, 1) : 0;
+            var row = new ListViewItem([Path.GetFileName(file), "M" + file, "52=30>54=4>", "", "", ""]);
+            list.Items.Add(row);
+            try
+            {
+                foreach (string how in new[] { "WorshipListItems_DoubleClick", "CMenuWorship_Play_Click" })
+                {
+                    string what = $"{how}, {Path.GetFileName(file)}";
+                    if (!meter.WatchPlayerOf(file)) { Log("A126", $"NOTE step not run: {what}: Windows' player for it runs already or is not known"); continue; }
+                    foreach (ListViewItem other in list.SelectedItems) other.Selected = false;
+                    row.Selected = true;
+                    Call(form, "WorshipListIndexChanged");
+                    MediaStartMeter.ForgetCached(file);
+                    await Settle(700);
+                    meter.Start();
+                    Call(form, how, form, EventArgs.Empty);
+                    await Until(() => meter.Sound >= 0 || meter.PlayerSound >= 0 && (sound || !church || meter.Picture >= 0), 10_000);
+                    await Settle(1000); // (a player started late)
+                    bool started = meter.PlayerProcesses.Length > 0;
+                    bool pass = sound ? !started && meter.Sound >= 0 && meter.Sound <= StartLimitMs + silentStart : started && meter.Sound < 0;
+                    if (!pass) _failed++;
+                    Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}: sound in the app {meter.Sound}; {meter.Player} started {started}, its sound {meter.PlayerSound}" + (church && !sound ? $", its picture {meter.Picture}" : ""));
+                    meter.EndPlayer();
+                    form.CloseMediaPlayer();
+                    await Settle(500);
+                }
+            }
+            finally { list.Items.Remove(row); meter.EndPlayer(); form.CloseMediaPlayer(); }
+        }
+        Call(form, "WorshipListIndexChanged");
         await Settle(500);
     }
 }
