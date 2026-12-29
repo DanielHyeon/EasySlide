@@ -468,6 +468,18 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal((PlayState.Running, 0), (show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
     }, seconds: 4);
 
+    [Fact]
+    public void AnotherItemSentToTheOutputDropsThePlaceThatWasKept() => WithPage(page =>
+    {
+        SetPlace(page, page.OwnFile, 1);
+        SetOutputItem(page.OwnFile, 1);
+        _ = Record.Exception(() => Call(page.Form, "MoveOnAfterSend"));
+        page.Choose(page.LiveFile, 2);
+        _ = Record.Exception(() => page.Form.CopyPreviewToOutput()); // (its lists are not there)
+        page.Choose(page.OwnFile, 1);
+        Assert.Equal(0.0, page.Part<double>("_mediaStart"));
+    });
+
     // (before the page is read again)
     [Fact]
     public void ThePlaceIsUsedUpByTheFirstPlay() => WithPage(page =>
