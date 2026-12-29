@@ -147,6 +147,8 @@ internal static partial class Program
             A140(!bar.IsEnabled, "nothing loaded: the bar is off");
 
             await A140Volume();
+            await A140Balance();
+            await A140Heights();
         }
         finally
         {
@@ -164,14 +166,7 @@ internal static partial class Program
     private static async Task A140Volume()
     {
         Ctx("a140 volume");
-        string tone = Path.Combine(_work, "a140", "a140 tone.wav");
-        const int rate = 44100, count = rate * 30;
-        using (var b = new BinaryWriter(File.Create(tone)))
-        {
-            b.Write("RIFF"u8); b.Write(36 + count * 2); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write((short)1);
-            b.Write(rate); b.Write(rate * 2); b.Write((short)2); b.Write((short)16); b.Write("data"u8); b.Write(count * 2);
-            for (int i = 0; i < count; i++) b.Write((short)(0.1 * short.MaxValue * Math.Sin(2 * Math.PI * 440 * i / rate)));
-        }
+        string tone = A140Tone(1);
         _vm.LoadQueue([new("a140:tone", "a140 tone", LiveItemKinds.Media) { ContentPath = tone, UseIndividualFormatting = true, FormatData = "52=80>" }]);
         _vm.SelectedItem = _vm.Queue[0];
         await Settle(1000);
@@ -209,5 +204,107 @@ internal static partial class Program
         _vm.SelectedItem = _vm.Queue[0];
         await Idle(1000);
         A140(volume.Value == 80 && !media.IsMuted, $"loaded again: the row's own volume and sound are back ({volume.Value}, muted {media.IsMuted})");
+    }
+
+    private static string A140Tone(short channels)
+    {
+        string tone = Path.Combine(_work, "a140", $"a140 tone {channels}.wav");
+        const int rate = 44100, count = rate * 60;
+        using var b = new BinaryWriter(File.Create(tone));
+        b.Write("RIFF"u8); b.Write(36 + count * 2 * channels); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write(channels);
+        b.Write(rate); b.Write(rate * 2 * channels); b.Write((short)(2 * channels)); b.Write((short)16); b.Write("data"u8); b.Write(count * 2 * channels);
+        for (int i = 0; i < count; i++)
+            for (int c = 0; c < channels; c++) b.Write((short)(0.1 * short.MaxValue * Math.Sin(2 * Math.PI * 440 * i / rate)));
+        return tone;
+    }
+
+    // The left and right peaks of the speakers' device.
+    private static async Task A140Balance()
+    {
+        Ctx("a140 balance");
+        using var devices = new MMDeviceEnumerator();
+        async Task<(float Left, float Right)> Peaks()
+        {
+            await Idle(600);
+            using var speakers = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            var channels = speakers.AudioMeterInformation.PeakValues;
+            if (channels.Count < 2) return (float.NaN, float.NaN);
+            float left = 0, right = 0;
+            for (int n = 0; n < 40; n++, await Task.Delay(20)) (left, right) = (Math.Max(left, channels[0]), Math.Max(right, channels[1]));
+            return (left, right);
+        }
+        static string Say((float Left, float Right) peaks) => $"left {peaks.Left:0.0000} right {peaks.Right:0.0000}";
+        static bool Even((float Left, float Right) p) => p.Left > 0.01 && Math.Abs(p.Left - p.Right) < p.Left * 0.1;
+        static bool OnlyLeft((float Left, float Right) p) => p.Left > 0.01 && p.Right < p.Left * 0.05;
+        static bool OnlyRight((float Left, float Right) p) => OnlyLeft((p.Right, p.Left));
+
+        var media = _vm.Media;
+        var balance = Descendants(_main).OfType<Slider>().Single(s => AutomationProperties.GetName(s) == "균형");
+        foreach (short sides in new short[] { 2, 1 })
+        {
+            string kind = sides == 2 ? "stereo" : "mono";
+            _vm.LoadQueue([new("a140:both" + sides, "a140 both", LiveItemKinds.Media) { ContentPath = A140Tone(sides), UseIndividualFormatting = true, FormatData = "52=80>53=-20>" }]);
+            _vm.SelectedItem = _vm.Queue[0];
+            await Settle(1000);
+            A140(balance is { IsVisible: true, IsEnabled: true, Focusable: false, Value: -20 }, $"{kind}: the balance beside the volume shows the row's -20: {balance.Value}, \"{media.PageBalanceText}\"");
+            media.PagePlayCommand.Execute(null);
+            await Idle(1500);
+            async Task<(float Left, float Right)> At(double to) { balance.SetCurrentValue(RangeBase.ValueProperty, to); return await Peaks(); }
+            var row = await Peaks();
+            var left = await At(-100);
+            SaveWindowPicture(_main, "a140-balance-left.png");
+            string text = media.PageBalanceText;
+            var right = await At(100);
+            var centre = await At(0);
+            if (float.IsNaN(centre.Left)) { A140(false, "NOT CHECKED: the speakers' device has no two channels"); return; }
+            A140(OnlyLeft(left) && text == "-100", $"{kind}, full left: {Say(left)}, number \"{text}\"");
+            A140(OnlyRight(right), $"{kind}, full right: {Say(right)}");
+            A140(Even(centre) && media.PageBalanceText == "0", $"{kind}, centre: {Say(centre)}, number \"{media.PageBalanceText}\"");
+            Log("A140", $"NOTE {kind}, at the row's -20: {Say(row)}; at -50: {Say(await At(-50))}");
+            media.Unload();
+        }
+
+        _vm.SelectedItem = null;
+        _vm.SelectedItem = _vm.Queue[0];
+        await Idle(1000);
+        // From the left end the thumb is let go near the middle, by the slider's own handlers.
+        var track = (Track)balance.Template.FindName("PART_Track", balance);
+        double pixels = 100 / track.ValueFromDistance(1, 0);
+        var places = new List<string>();
+        for (int off = -3; off <= 3; off++)
+        {
+            balance.SetCurrentValue(RangeBase.ValueProperty, -100d);
+            balance.UpdateLayout();
+            track.Thumb.RaiseEvent(new DragStartedEventArgs(0, 0));
+            track.Thumb.RaiseEvent(new DragDeltaEventArgs(pixels + off, 0));
+            track.Thumb.RaiseEvent(new DragCompletedEventArgs(0, 0, false));
+            places.Add($"{off}: {media.PageBalanceText}");
+            if (off is >= -1 and <= 1) A140(media.PageBalanceText == "0", $"dragged to {off} of a pixel from the middle: \"{media.PageBalanceText}\"");
+        }
+        Log("A140", "NOTE pixels from the middle: " + string.Join(", ", places));
+        media.Unload();
+        _vm.SelectedItem = null;
+        _vm.SelectedItem = _vm.Queue[0];
+        await Idle(1000);
+        A140(balance.Value == -20, $"loaded again: the row's own balance is back ({balance.Value})");
+        media.Unload();
+
+        // The player that takes over a file that the first one cannot play.
+        using (var other = new DirectShowVideo(new Image(), A140Tone(2)))
+        {
+            var snapshot = MediaPlaybackSnapshot.Empty with { Volume = 80 };
+            async Task<(float Left, float Right)> At(int to) { other.SetAudio(snapshot with { Balance = to }); return await Peaks(); }
+            other.SetAudio(snapshot);
+            other.Play();
+            var (left, centre, right) = (await At(-100), await At(0), await At(100));
+            A140(OnlyLeft(left) && Even(centre) && OnlyRight(right), $"the DirectShow player: full left {Say(left)}; centre {Say(centre)}; full right {Say(right)}");
+            Log("A140", $"NOTE the DirectShow player at -20: {Say(await At(-20))}; at -50: {Say(await At(-50))}");
+        }
+        _vm.SelectedItem = null;
+        _vm.SelectedItem = _vm.Queue[0];
+        media.PagePlayCommand.Execute(null);
+        await Idle(1500);
+        media.PagePlayCommand.Execute(null); // (paused, with its length known: every control of the page is on)
+        await Settle(500);
     }
 }
