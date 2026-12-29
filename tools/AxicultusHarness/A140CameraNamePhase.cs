@@ -58,6 +58,9 @@ internal static partial class Program
                 bool saysPlaying = _vm.OutputMediaStatusText.Contains(UiText.Get("MediaPlaybackViewModel", "Playing"));
                 A140(saysPlaying == connected && (connected || _vm.OutputMediaStatusText == _vm.StatusText),
                     $"{what}: the strip {(connected ? "says it plays" : "does not say it plays, it says what the status line says")}: \"{_vm.OutputMediaStatusText}\"");
+                string page = _vm.Media.PageStatusText;
+                A140(connected ? page == UiText.Get("MediaPlaybackViewModel", "Playing") : page == _vm.StatusText,
+                    $"{what}: the media page's status {(connected ? "says it plays" : "does not say it plays")}: \"{page}\"");
                 Log("A140", $"NOTE {what}: player {_vm.Media.State}, media page \"{_vm.Media.PageStatusText}\", bar on: {_vm.Media.CanSeekPage}");
                 SaveWindowPicture(_main, $"a140-camera-{number}.png");
                 A140(!_vm.Media.CanSeekPage, $"{what}: the page's bar is off");
