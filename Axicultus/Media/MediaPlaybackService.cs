@@ -59,6 +59,10 @@ public sealed record MediaPlaybackSnapshot(
     string? OutputDisplayId,
     string? ErrorMessage)
 {
+    /// <summary>a140: a -1 is the centre: an old fault of the WinForms app read a missing number as -1 and saved it in every list and
+    /// song. Read here, for the page and the players: the options keep it, so no file is changed by being opened and saved.</summary>
+    public int Balance { get; init => field = Centred(value); } = Centred(Balance);
+    private static int Centred(int saved) => saved == -1 ? 0 : saved;
     internal OutputDisplay? PlayerDisplay { get; init; }
     internal string? CameraDevicePath { get; init; }
     /// <summary>a128: the live item this media was sent or played for; null while it is only loaded.</summary>

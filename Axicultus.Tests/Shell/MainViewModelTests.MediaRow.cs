@@ -443,6 +443,42 @@ public partial class MainViewModelTests
         rig.Options.Should().Be((60, 0, false, false, true, (string?)null));
     }
 
+    // a140: an old fault of the WinForms app saved a missing balance as -1 in every list: it is the centre, and stays in the file.
+    [Theory]
+    [InlineData("53=30>", "53=-1>", 0)]
+    [InlineData("53=-1>", "52=50>", 0)]
+    [InlineData("53=-1>", "53=-1>", 0)]
+    [InlineData("53=30>", "53=-2>", -2)]
+    public async Task ASavedBalanceOfMinusOne_IsTheCentre_AndIsNotRewritten(string header, string row, int balance)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, header, row);
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        rig.Playback.Current.Balance.Should().Be(balance);
+        (rig.Vm.Media.PageBalance, rig.Vm.Media.PageBalanceText).Should().Be(((double)balance, balance.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+        await rig.Vm.SaveWorshipListAsync("again");
+        var (_, lists) = SharedListFolder(folder);
+        var saved = ServiceListDocument.Read(File.ReadAllText(Path.Combine(lists, "again.json")));
+        ItemMediaOptions.Read(saved.FormatData).Should().Be(ItemMediaOptions.Read(header));
+        saved.Items[0].FormatData.Should().Be(row);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAppBalanceOfMinusOne_IsTheCentreToo(bool camera)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        var player = new RowRecorder();
+        using var playback = new MediaPlaybackService(player, settings);
+        if (camera) playback.LoadLiveCamera(TimeSpan.Zero); else playback.Load(new MediaPlaybackRequest("clip.mp4", MediaSourceKind.File, TimeSpan.Zero, "Video"));
+        settings.SetValues(new Dictionary<string, object> { ["operator.CameraBalance"] = -1, [AxicultusSettingKeys.MediaBalance.Id] = -0.01 }).Succeeded.Should().BeTrue();
+        player.Applied!.Balance.Should().Be(0);
+        settings.Current.Operator.CameraBalance.Should().Be(-1);
+    }
+
     private sealed class RowRecorder : IMediaPlaybackBackend
     {
         public List<string> Calls { get; } = [];
