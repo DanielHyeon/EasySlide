@@ -382,6 +382,7 @@ public sealed class MediaPageRulesTests : IDisposable
         page.Choose(page.OwnFile, 1, new SongFormat { MediaVolume = 70, MediaBalance = 40, MediaMute = 1, MediaRepeat = 1 });
         Assert.True(Until(() => page.Text("_mediaStatus").Contains(Path.GetFileName(page.OwnFile))));
         Assert.Empty(parts.Where(page.On));
+        Assert.Equal(page.Part<Control>("_mediaStop").BackColor, page.Part<Control>("_mediaPlay").BackColor); // (not filled as a button to press)
         Assert.Equal((0.0, 0.0, "", ""), (page.Slider("_mediaVolume").Value, page.Slider("_mediaBalance").Value, page.Text("_mediaVolumeText"), page.Text("_mediaBalanceText")));
 
         // It came back and was played by its row's double click.

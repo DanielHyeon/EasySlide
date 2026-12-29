@@ -99,7 +99,8 @@ internal static partial class Program
                 button.AccessibilityObject.DoDefaultAction();
             }
             await Settle(250);
-            if (A140Focus() != focus) A140Check(false, $"{field} took the keyboard");
+            nint now = A140Focus();
+            if (now != focus) A140Check(false, $"{field}: the keyboard went from {focus:X} ({Control.FromHandle(focus)?.Name}) to {now:X} ({Control.FromChildHandle(now)?.Name}); the active window is {Form.ActiveForm?.Name ?? "another program's"}");
         }
         async Task Choose(int row)
         {

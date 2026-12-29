@@ -29,7 +29,7 @@ public partial class FrmMain
     private Panel _mediaButtons;
     private Button _mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward, _stripPlay;
     private RailToggle _mediaMute, _mediaRepeat;
-    private bool? _mediaModern; // the look the page has now
+    private (bool Modern, bool Play)? _mediaLook; // the look the page has now, and whether its play button is on
     private string _mediaShown = ""; // the file the page names
     private string _stripItem = ""; // the live item the strip names (LiveItemKey)
     // The chosen row's clip while it is not loaded: the row's options, then what the page changed. Stored nowhere.
@@ -361,7 +361,6 @@ public partial class FrmMain
             (_mediaOptions.MediaVolume, _mediaOptions.MediaBalance) = (player.ClipVolume, player.ClipBalance);
             (_mediaOptions.MediaMute, _mediaOptions.MediaRepeat) = (player.ClipMuted ? 1 : 0, player.ClipRepeats ? 1 : 0);
         }
-        StyleMediaViews();
         var (length, position) = PlaceOf(clip);
         bool missing = player == null && _lengths?.Length is { Missing: true }, sound = !clip.Waits && !missing;
         string status = player != null ? ClipStatus(player)
@@ -377,6 +376,7 @@ public partial class FrmMain
         (_mediaBar.Maximum, _mediaBar.Value, _mediaBar.Enabled) = (length, position, length > 0);
         _mediaRewind.Enabled = _mediaForward.Enabled = length > 0;
         _mediaPlay.Enabled = _mediaRestart.Enabled = !missing;
+        StyleMediaViews();
         _mediaStop.Enabled = player is { PlayingOrPaused: true };
         ShowPlayIcon(_mediaPlay, player is { ClipState: PlayState.Running });
         (_mediaMute.Enabled, _mediaVolume.Enabled, _mediaBalance.Enabled, _mediaRepeat.Enabled) = (sound, sound, sound, sound);
@@ -422,8 +422,8 @@ public partial class FrmMain
     private void StyleMediaViews()
     {
         bool modern = IsModernUiActive;
-        if (_mediaModern == modern) return;
-        _mediaModern = modern;
+        if (_mediaLook == (modern, _mediaPlay.Enabled)) return;
+        _mediaLook = (modern, _mediaPlay.Enabled);
         Color back = modern ? ModernUiPalette.Surface : SystemColors.Window, text = modern ? ModernUiPalette.TextPrimary : SystemColors.WindowText,
             second = modern ? ModernUiPalette.TextSecondary : SystemColors.WindowText, line = modern ? ModernUiPalette.Border : SystemColors.ControlDark;
         _mediaPage.BackColor = _mediaStrip.BackColor = back;
@@ -438,12 +438,12 @@ public partial class FrmMain
             button.FlatAppearance.MouseDownBackColor = modern ? ModernUiPalette.Pressed : SystemColors.ControlLight;
             if (button is RailToggle) button.FlatAppearance.CheckedBackColor = modern ? ModernUiPalette.SelectionTint : SystemColors.ControlLight;
         }
-        if (!modern) return;
-        // The page's one filled button, as the next-send button (StyleNextSend).
+        (_mediaPlay.ForeColor, _mediaPlay.Tag) = (text, null); // (no Tag: its icon is drawn again, in the fill's colour)
+        if (!modern || !_mediaPlay.Enabled) return;
+        // The page's one filled button while there is something to play, as the next-send button (StyleNextSend).
         _mediaPlay.BackColor = _mediaPlay.FlatAppearance.BorderColor = ModernUiPalette.PreviewAccent;
         _mediaPlay.ForeColor = ModernUiPalette.OnAccent;
         _mediaPlay.FlatAppearance.MouseOverBackColor = _mediaPlay.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(ModernUiPalette.PreviewAccent, 0.1f);
-        _mediaPlay.Tag = null; // (its icon in the fill's colour)
     }
 
     // ---- the output's media strip ----
