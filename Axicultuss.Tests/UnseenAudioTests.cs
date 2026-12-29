@@ -154,6 +154,19 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Assert.InRange(body.IndexOf(ask, StringComparison.Ordinal), 0, body.LastIndexOf("Gf.RunProcess(", StringComparison.Ordinal));
     }
 
+    // A file the player cannot open goes to Windows' player, as before a126: no message, and the player is free.
+    [Fact]
+    public void ASoundFileThePlayerCannotOpen_GoesToWindowsPlayer() => WithSoundRow((form, player, file, play) =>
+    {
+        // (asked first: a message box would hold the test)
+        Assert.Contains("return PlayUnseen(path, Gf.PreviewItem.Format);", LicenceWiringTests.Method("FrmMain.MediaPlayer", "bool PlaySoundRow("));
+        Assert.DoesNotContain("MessageBox", LicenceWiringTests.Method("FrmMain.MediaPlayer", "bool PlayUnseen("));
+        File.WriteAllText(file, "no sound at all");
+        Assert.False(play(file));
+        Assert.False(player.InUse);
+        Assert.Null(player.UnseenFile);
+    });
+
     // The menu on a row that is no media file: its linked medium (the same-title file), a sound file here with the row's options.
     [Fact]
     public void ASongRowsMenuPlaysItsLinkedSoundInTheAppsPlayer() => WithSoundRow((form, player, file, play) =>

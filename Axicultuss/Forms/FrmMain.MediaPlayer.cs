@@ -283,8 +283,8 @@ public partial class FrmMain
     }
 
     // a126: a sound file (the row's own, from the menu also one linked to a song) plays in the app's own player with the row's
-    // options. False: not dealt with here, it goes to Windows' player (any other file, or a sound while that player shows a
-    // video on the output).
+    // options. False: not dealt with here, it goes to Windows' player (any other file, a sound while that player shows a video
+    // on the output, or one it cannot open). The show has a player of its own, which this never touches.
     private bool PlaySoundRow(string path)
     {
         if (!Gf.IsAudioFile(path)) return false;
@@ -300,7 +300,7 @@ public partial class FrmMain
         {
             EnsureMediaPlayerWindow();
             AddHookMediaPlayer();
-            PlayUnseen(path, Gf.PreviewItem.Format);
+            return PlayUnseen(path, Gf.PreviewItem.Format);
         }
         catch (Exception ex)
         {
@@ -309,14 +309,13 @@ public partial class FrmMain
         return true;
     }
 
-    private void PlayUnseen(string path, SongFormat format = null)
+    // False: the player could not open it.
+    private bool PlayUnseen(string path, SongFormat format = null)
     {
-        if (_mediaPlayerWindow.PlayStandaloneFile(path, unseen: true, format) == 0)
-        {
-            StopMediaPlayer();
-            MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", path));
-        }
+        bool plays = _mediaPlayerWindow.PlayStandaloneFile(path, unseen: true, format) != 0;
+        if (!plays) StopMediaPlayer();
         SetStatusBarMediaTimings(); // (which sound file plays)
+        return plays;
     }
 
     // Create the FrmLaunchMediaPlayer instance, or reuse it
@@ -363,7 +362,7 @@ public partial class FrmMain
 
             if (Gf.IsAudioFile(mediaFilePath))
             {
-                PlayUnseen(mediaFilePath);
+                if (!PlayUnseen(mediaFilePath)) MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
                 return;
             }
 
