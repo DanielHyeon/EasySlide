@@ -787,6 +787,42 @@ public partial class MainViewModelTests
         rig.Options.Should().Be((60, 0, false, false, true, (string?)null));
     }
 
+    // a140: an old fault of the WinForms app saved a missing balance as -1 in every list: it is the centre, and stays in the file.
+    [Theory]
+    [InlineData("53=30>", "53=-1>", 0)]
+    [InlineData("53=-1>", "52=50>", 0)]
+    [InlineData("53=-1>", "53=-1>", 0)]
+    [InlineData("53=30>", "53=-2>", -2)]
+    public async Task ASavedBalanceOfMinusOne_IsTheCentre_AndIsNotRewritten(string header, string row, int balance)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, header, row);
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        rig.Playback.Current.Balance.Should().Be(balance);
+        (rig.Vm.Media.PageBalance, rig.Vm.Media.PageBalanceText).Should().Be(((double)balance, balance.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+        await rig.Vm.SaveWorshipListAsync("again");
+        var (_, lists) = SharedListFolder(folder);
+        var saved = ServiceListDocument.Read(File.ReadAllText(Path.Combine(lists, "again.json")));
+        ItemMediaOptions.Read(saved.FormatData).Should().Be(ItemMediaOptions.Read(header));
+        saved.Items[0].FormatData.Should().Be(row);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAppBalanceOfMinusOne_IsTheCentreToo(bool camera)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        var player = new RowRecorder();
+        using var playback = new MediaPlaybackService(player, settings);
+        if (camera) playback.LoadLiveCamera(TimeSpan.Zero); else playback.Load(new MediaPlaybackRequest("clip.mp4", MediaSourceKind.File, TimeSpan.Zero, "Video"));
+        settings.SetValues(new Dictionary<string, object> { ["operator.CameraBalance"] = -1, [AxicultusSettingKeys.MediaBalance.Id] = -0.01 }).Succeeded.Should().BeTrue();
+        player.Applied!.Balance.Should().Be(0);
+        settings.Current.Operator.CameraBalance.Should().Be(-1);
+    }
+
     private sealed class RowRecorder : IMediaPlaybackBackend
     {
         public List<string> Calls { get; } = [];
@@ -823,6 +859,82 @@ public partial class MainViewModelTests
         rig.Vm.OutputItem = rig.Vm.Queue[0];
         rig.Vm.PlayOutputMediaCommand.Execute(null);
         rig.Options.Should().Be((10, 20, true, false, true, (string?)null), "the first row has its own options again");
+    }
+
+    // a140: the page's volume is the loaded clip's, like its mute: neither is written into the row, the list or the settings.
+    [Fact]
+    public async Task ThePagesVolume_IsTheLoadedRows_ReachesThePlayer_AndIsStoredNowhere_AsTheMute()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var player = new RowRecorder();
+        using var rig = await OpenMediaListAsync(folder, player, "", "52=80>", "52=60>");
+        string other = Path.Combine(folder.Root, "other.mp3");
+        File.WriteAllText(other, "test media placeholder");
+        rig.Vm.LoadQueue([rig.Vm.Queue[0], rig.Vm.Queue[1] with { ContentPath = other }]);
+        var media = rig.Vm.Media;
+        var told = new List<string?>();
+        media.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (media.PageVolume, media.PageVolumeText, media.CanSetPageVolume).Should().Be((80d, "80", true));
+        media.PageToggleMuteCommand.Execute(null);
+        player.Calls.Clear();
+        told.Clear();
+        var settings = rig.Settings.Current;
+        media.PageVolume = 30;
+
+        player.Calls.Should().Equal("ApplySettings");
+        (player.Applied!.Volume, player.Applied.IsMuted).Should().Be((30, true), "moving it does not turn the sound on");
+        (media.PageVolume, media.PageVolumeText).Should().Be((30d, "30"));
+        told.Should().Contain([nameof(media.PageVolume), nameof(media.PageVolumeText)]);
+        rig.Settings.Current.Should().BeSameAs(settings);
+        media.PageVolume = 30.2;
+        player.Calls.Should().ContainSingle("the same whole number is no work for the player");
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[1];
+        (media.PageVolume, rig.Playback.Current.IsMuted).Should().Be((60d, false), "the other row has its own");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (media.PageVolume, rig.Playback.Current.IsMuted).Should().Be((80d, false), "neither was stored");
+        rig.Vm.Queue[0].FormatData.Should().Be("52=80>");
+        rig.Settings.Get(AxicultusSettingKeys.MediaVolume).Should().Be(0.8);
+    }
+
+    [Fact]
+    public async Task ThePagesBalance_IsTheLoadedRows_ReachesThePlayer_AndIsStoredNowhere_AsTheVolume()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var player = new RowRecorder();
+        using var rig = await OpenMediaListAsync(folder, player, "", "53=-20>", "53=60>");
+        string other = Path.Combine(folder.Root, "other.mp3");
+        File.WriteAllText(other, "test media placeholder");
+        rig.Vm.LoadQueue([rig.Vm.Queue[0], rig.Vm.Queue[1] with { ContentPath = other }]);
+        var media = rig.Vm.Media;
+        var told = new List<string?>();
+        media.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (media.PageBalance, media.PageBalanceText, media.CanSetPageVolume).Should().Be((-20d, "-20", true));
+        player.Calls.Clear();
+        told.Clear();
+        var settings = rig.Settings.Current;
+        media.PageBalance = -100;
+
+        player.Calls.Should().Equal("ApplySettings");
+        player.Applied!.Balance.Should().Be(-100);
+        (media.PageBalance, media.PageBalanceText).Should().Be((-100d, "-100"));
+        told.Should().Contain([nameof(media.PageBalance), nameof(media.PageBalanceText)]);
+        rig.Settings.Current.Should().BeSameAs(settings);
+        media.PageBalance = 0;
+        media.PageBalanceText.Should().Be("0");
+        media.PageBalance = 0.2;
+        player.Calls.Should().HaveCount(2, "the same whole number is no work for the player");
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[1];
+        media.PageBalance.Should().Be(60, "the other row has its own");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        media.PageBalance.Should().Be(-20, "it was not stored");
+        rig.Vm.Queue[0].FormatData.Should().Be("53=-20>");
+        rig.Settings.Get(AxicultusSettingKeys.MediaBalance).Should().Be(0);
     }
 
     // The media fields 50, 51 and 55 go together: an item with only its own volume has the list's media in every mode.

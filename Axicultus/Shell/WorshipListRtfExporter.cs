@@ -51,7 +51,7 @@ public static class WorshipListRtfExporter
 
         return string.IsNullOrWhiteSpace(item.ContentPath)
             ? string.Empty
-            : item.ContentPath;
+            : Media.MediaPlaybackService.HideCameraToken(item.ContentPath);
     }
 
     private static void AppendBody(StringBuilder builder, string body)

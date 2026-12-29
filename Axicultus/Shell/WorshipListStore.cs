@@ -470,7 +470,7 @@ internal static class WorshipListEntries
                 LegacyListItemKind.DatabaseSong => new LiveQueueItem($"song:{reference.Id}", entry.Title, LiveItemKinds.Song),
                 LegacyListItemKind.BiblePassage => new LiveQueueItem($"bible:{reference.Id}", entry.Title, LiveItemKinds.Bible),
                 LegacyListItemKind.PowerPoint => new LiveQueueItem($"powerpoint:{reference.ContentPath}", Path.GetFileName(reference.ContentPath) ?? entry.Title, LiveItemKinds.PowerPoint) { ContentPath = reference.ContentPath },
-                LegacyListItemKind.Media => new LiveQueueItem($"media:{reference.ContentPath}", Path.GetFileName(reference.ContentPath) ?? entry.Title, LiveItemKinds.Media) { ContentPath = reference.ContentPath },
+                LegacyListItemKind.Media => new LiveQueueItem($"media:{reference.ContentPath}", Media.MediaPlaybackService.HideCameraToken(Path.GetFileName(reference.ContentPath) ?? entry.Title), LiveItemKinds.Media) { ContentPath = reference.ContentPath },
                 _ => new LiveQueueItem($"esw:{reference.Code.ToUpperInvariant()}:{reference.ContentPath ?? reference.Id}", entry.Title, LiveItemKinds.Notice) { ContentPath = reference.ContentPath },
             };
         return format is null && entry.DisabledFormatData is { } off

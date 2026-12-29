@@ -15,6 +15,10 @@ public interface IMediaPlaybackBackend
     void Load(MediaPlaybackSnapshot snapshot);
     /// <summary>a116: false when nothing would play what is loaded (a video with no output window).</summary>
     bool CanPlay => true;
+    /// <summary>a140: the device path of the camera that is loaded, once it was found; it stays that device when the numbers change.</summary>
+    string? CurrentCameraPath => null;
+    /// <summary>a140: what the loaded camera does; null while none is loaded.</summary>
+    CameraStatus? CameraStatus => null;
     void Play();
     void Pause();
     void Stop();
@@ -118,7 +122,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         Unload();
         if (snapshot.SourceKind == MediaSourceKind.CaptureDevice)
         {
-            const string prefix = "<<Capture>>";
+            const string prefix = MediaPlaybackService.LiveCameraSourcePrefix;
             if (_videoSurface == null || !snapshot.Source.StartsWith(prefix, StringComparison.Ordinal)
                 || !int.TryParse(snapshot.Source.AsSpan(prefix.Length), out int index))
                 throw new MediaPlaybackException(UiText.Get("WpfMediaElementPlaybackBackend", "CameraNotSelectable"));

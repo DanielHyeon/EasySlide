@@ -67,7 +67,7 @@ public sealed class WorshipListValidator(Func<string, bool>? fileExists = null)
             }
 
             // 입력 장치(카메라/캡처) 미디어는 파일이 아니므로 존재 검사 제외.
-            if (LiveItemKindMatcher.IsDeviceMedia(item.Kind))
+            if (LiveItemKindMatcher.IsDeviceMedia(item.Kind) || Media.MediaPlaybackService.IsCameraSource(item.ContentPath))
             {
                 continue;
             }

@@ -60,6 +60,10 @@ public sealed record MediaPlaybackSnapshot(
     string? OutputDisplayId,
     string? ErrorMessage)
 {
+    /// <summary>a140: a -1 is the centre: an old fault of the WinForms app read a missing number as -1 and saved it in every list and
+    /// song. Read here, for the page and the players: the options keep it, so no file is changed by being opened and saved.</summary>
+    public int Balance { get; init => field = Centred(value); } = Centred(Balance);
+    private static int Centred(int saved) => saved == -1 ? 0 : saved;
     internal OutputDisplay? PlayerDisplay { get; init; }
     internal string? CameraDevicePath { get; init; }
     /// <summary>a128: the live item this media was sent or played for; null while it is only loaded.</summary>
@@ -97,6 +101,8 @@ public interface IMediaPlaybackService
     event EventHandler<MediaPlaybackChangedEventArgs>? PlaybackChanged;
 
     MediaPlaybackSnapshot Current { get; }
+    string? CurrentCameraPath { get; }
+    CameraStatus? CameraStatus { get; }
 
     void Load(MediaPlaybackRequest request);
     void ApplyItemOptions(MediaPlaybackRequest request);
@@ -118,7 +124,7 @@ public interface IMediaPlaybackService
 
 public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
 {
-    private const string LiveCameraSourcePrefix = "<<Capture>>";
+    internal const string LiveCameraSourcePrefix = "<<Capture>>";
 
     private readonly IMediaPlaybackBackend _backend;
     private readonly ISettingsService? _settings;
@@ -143,6 +149,8 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
     public event EventHandler<MediaPlaybackChangedEventArgs>? PlaybackChanged;
 
     public MediaPlaybackSnapshot Current { get; private set; } = MediaPlaybackSnapshot.Empty;
+    public string? CurrentCameraPath => _backend.CurrentCameraPath ?? Current.CameraDevicePath;
+    public CameraStatus? CameraStatus => _backend.CameraStatus;
 
     private ItemMediaOptions? _loadedItemOptions;
     private CancellationTokenSource? _pendingCamera;
@@ -504,6 +512,12 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
 
     public static string CreateLiveCameraSource(int cameraNumber)
         => $"{LiveCameraSourcePrefix}{cameraNumber}";
+
+    internal static bool IsCameraSource(string? source) => source?.StartsWith(LiveCameraSourcePrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>A text with a camera's inner token in it, as the operator reads it: "Live camera 1" (a140: the name of a device that is not known).</summary>
+    internal static string HideCameraToken(string text)
+        => text.Replace(LiveCameraSourcePrefix, UiText.Get("MainWindow", "LiveCamera") + " ", StringComparison.Ordinal);
 
     private void TryUpdate(MediaPlaybackSnapshot snapshot, Action backendAction)
     {

@@ -994,6 +994,8 @@ public class MainMenuBarTests
             "WPF Preview focus should target the PreviewInfo keyboard surface like FrmMain FocusPreviewArea");
         code.Should().Contain("TryFocusClassicSurface(ClassicPreviewPowerPointSurface)",
             "a073: with no lower Preview pane, the PowerPoint preview mode's thumbnails take the keyboard when PreviewInfo is hidden");
+        code.Should().Contain("TryFocusClassicSurface(MediaPageSurface)",
+            "a140: on the media page those two are hidden, and Space and Enter pressed the page's button again");
         code.Should().Contain("private void FocusOutputArea()");
         code.Should().Contain("TryFocusClassicSurface(ClassicOutputInfo)",
             "WPF Output focus should target the OutputInfo keyboard surface like FrmMain FocusOutputArea");
@@ -2352,6 +2354,10 @@ public class MainMenuBarTests
     [InlineData("Command=\"{Binding Media.PageToggleRepeatCommand}\"")]
     [InlineData("IsChecked=\"{Binding Media.PageIsMuted, Mode=OneWay}\"")]
     [InlineData("IsChecked=\"{Binding Media.PageIsRepeatEnabled, Mode=OneWay}\"")]
+    [InlineData("Text=\"{Binding LiveCameraName, Mode=OneWay}\"")] // (a140: not its number)
+    [InlineData("Maximum=\"{Binding Media.PageDurationSeconds, Mode=OneWay}\"")]
+    [InlineData("Value=\"{Binding Media.PagePositionSeconds}\"")]
+    [InlineData("IsEnabled=\"{Binding Media.CanSeekPage}\"")]
     public void MediaPage_IsBoundToItsOwnMembers(string binding)
         => Xaml.Should().Contain(binding);
 
@@ -2364,8 +2370,83 @@ public class MainMenuBarTests
     [InlineData("빨리감기")]
     [InlineData("음소거 토글")]
     [InlineData("반복 토글")]
+    [InlineData("재생 위치")]
+    [InlineData("음량")]
+    [InlineData("균형")]
     public void MediaControls_KeepAccessibleNames(string name)
         => Xaml.Should().Contain($"AutomationProperties.Name=\"{name}\"", $"{name} 버튼의 접근성 이름이 남아 있어야 함");
+
+    // a140: the arrow keys stay the show's and the preview's; a drag is one seek; the page's buttons and the bar share the focus rule.
+    [Theory]
+    [InlineData("Focusable=\"False\"")]
+    [InlineData("IsEnabled=\"{Binding Media.CanSeekPage}\"")]
+    [InlineData("IsMoveToPointEnabled=\"True\"")]
+    [InlineData("Thumb.DragStarted=\"MediaPosition_DragStarted\"")]
+    [InlineData("Thumb.DragCompleted=\"MediaPosition_DragCompleted\"")]
+    [InlineData("PreviewMouseLeftButtonUp=\"FocusPreviewArea_Click\"")]
+    public void TheMediaPagesBar_IsWired(string attribute)
+        => SliderNamed("재생 위치").Should().Contain(attribute);
+
+    [Theory]
+    [InlineData("Focusable=\"False\"")]
+    [InlineData("Maximum=\"100\"")]
+    [InlineData("Value=\"{Binding Media.PageVolume}\"")]
+    [InlineData("IsEnabled=\"{Binding Media.CanSetPageVolume}\"")]
+    [InlineData("IsSnapToTickEnabled=\"True\"")] // (one step of the player for one step of the number, not one for each pixel)
+    [InlineData("PreviewMouseLeftButtonUp=\"FocusPreviewArea_Click\"")]
+    public void TheMediaPagesVolume_IsWired(string attribute)
+        => SliderNamed("음량").Should().Contain(attribute);
+
+    [Theory]
+    [InlineData("Focusable=\"False\"")]
+    [InlineData("Minimum=\"-100\"")]
+    [InlineData("Maximum=\"100\"")]
+    [InlineData("Value=\"{Binding Media.PageBalance}\"")]
+    [InlineData("ToolTip=\"{loc:Text MediaAssignmentWindow.Balance}\"")]
+    [InlineData("IsEnabled=\"{Binding Media.CanSetPageVolume}\"")]
+    [InlineData("TickFrequency=\"10\"")] // (the centre is one of 21 places: about four pixels wide)
+    [InlineData("IsSnapToTickEnabled=\"True\"")]
+    [InlineData("PreviewMouseLeftButtonUp=\"FocusPreviewArea_Click\"")]
+    public void TheMediaPagesBalance_IsWired(string attribute)
+        => SliderNamed("균형").Should().Contain(attribute);
+
+    // a140: on a low window the page scrolls, with the mouse only.
+    [Fact]
+    public void TheMediaPage_StandsInAScrollAreaForTheMouse() => StaHelper.RunOnSta(() =>
+    {
+        Xaml.Split("<TabItem AutomationProperties.Name=\"Media\">")[1].Split("</TabItem>")[0].Should().Contain("<controls:MouseScrollViewer VerticalScrollBarVisibility=\"Auto\"")
+            .And.Contain("Page=\"{Binding Media.PageSource, Mode=OneWay}\"");
+        var button = new System.Windows.Controls.Button { Height = 500 };
+        var scroll = new Axicultus.Wpf.Controls.MouseScrollViewer { Content = button };
+        using var source = new System.Windows.Interop.HwndSource(new("a140") { Width = 100, Height = 100 }) { RootVisual = scroll };
+        scroll.UpdateLayout();
+        scroll.Focusable.Should().BeFalse();
+        scroll.ScrollableHeight.Should().BeGreaterThan(300);
+        foreach (var key in new[] { System.Windows.Input.Key.Down, System.Windows.Input.Key.PageUp, System.Windows.Input.Key.PageDown, System.Windows.Input.Key.End })
+        {
+            var press = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = System.Windows.UIElement.KeyDownEvent };
+            button.RaiseEvent(press);
+            scroll.UpdateLayout();
+            (press.Handled, scroll.VerticalOffset).Should().Be((false, 0d));
+        }
+        // The next clip's page opens at its status line.
+        double Below() { scroll.ScrollToBottom(); scroll.UpdateLayout(); return scroll.VerticalOffset; }
+        foreach (var clip in new[] { "a.mp4", "b.mp4", "" })
+        {
+            Below().Should().BeGreaterThan(300);
+            scroll.Page = clip;
+            scroll.UpdateLayout();
+            scroll.VerticalOffset.Should().Be(0, clip);
+        }
+    });
+
+    [Fact]
+    public void TheMainWindow_PassesTheCamerasNewsOn()
+        => File.ReadAllText(Path.Combine(FindRepositoryRoot(), "Axicultus", "MainWindow.LiveDevices.cs")).Should().Contain("_viewModel.WatchCamera(ownership);");
+
+    private static string SliderNamed(string name)
+        => Xaml.Split("<Slider ").Skip(1).Select(rest => rest[..rest.IndexOf("/>", StringComparison.Ordinal)])
+            .Single(slider => slider.Contains($"AutomationProperties.Name=\"{name}\"", StringComparison.Ordinal));
 
     [Fact]
     public void MediaControls_DoNotUseLegacyTextGlyphs()

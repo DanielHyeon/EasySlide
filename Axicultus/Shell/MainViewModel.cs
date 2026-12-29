@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Unicode;
 using System.Threading.Tasks;
 using System.Windows.Media;
@@ -228,7 +229,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(OutputMediaSourceText))]
     [NotifyPropertyChangedFor(nameof(OutputMediaStatusText))]
     private string _mediaDirectory = AxicultusSettingKeys.MediaDirectory.DefaultValue;
-    [ObservableProperty] private int _liveCameraNumber = AxicultusSettingKeys.LiveCameraNumber.DefaultValue;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LiveCameraName))]
+    private int _liveCameraNumber = AxicultusSettingKeys.LiveCameraNumber.DefaultValue;
     [ObservableProperty] private string _liveCameraSource = MediaPlaybackService.CreateLiveCameraSource(AxicultusSettingKeys.LiveCameraNumber.DefaultValue);
     // 현재 출력 모양과 일치하는 프리셋 이름(없으면 "사용자 지정"). 인스펙터에서 활성 프리셋 강조용.
     [ObservableProperty] private string _activeAppearanceName = "";
@@ -391,13 +394,85 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => TryGetOutputMediaContext(out var item, out _) ? item.Title : string.Empty;
 
     public string OutputMediaSourceText
-        => TryGetOutputMediaContext(out _, out var mediaPath) ? IsCameraSource(mediaPath) ? MediaDisplayName(mediaPath) : mediaPath : string.Empty;
+        => TryGetOutputMediaContext(out _, out var mediaPath) ? MediaPlaybackService.IsCameraSource(mediaPath) ? MediaDisplayName(mediaPath) : mediaPath : string.Empty;
 
-    private static bool IsCameraSource(string path) => path.StartsWith("<<Capture>>", StringComparison.Ordinal);
+    // What the operator reads for a media path: the file's name, or the device's for the inner "<<Capture>>1" (a140),
+    // "Live camera 1" while no name of that device is known.
+    private string MediaDisplayName(string path)
+    {
+        if (!MediaPlaybackService.IsCameraSource(path)) return Path.GetFileName(path);
+        string? loaded = string.Equals(Media.Source, path, StringComparison.OrdinalIgnoreCase) ? Media.CurrentCameraPath : null;
+        return (int.TryParse(path.AsSpan(MediaPlaybackService.LiveCameraSourcePrefix.Length), out int number) ? CameraDeviceName(number, loaded) : null)
+            ?? MediaPlaybackService.HideCameraToken(path);
+    }
 
-    // a116: what the operator reads for a media path: the file's name, or "Live camera 1" for the inner "<<Capture>>1".
-    private static string MediaDisplayName(string path)
-        => IsCameraSource(path) ? $"{UiText.Get("MainWindow", "LiveCamera")} {path["<<Capture>>".Length..]}" : Path.GetFileName(path);
+    private InputDevice[] _cameras = [];
+    private readonly Dictionary<string, string> _cameraNames = new(StringComparer.OrdinalIgnoreCase); // (the last name of each device)
+    /// <summary>a140: the cameras connected now. The main window reads them; the texts below are read too often for that.</summary>
+    internal InputDevice[] Cameras
+    {
+        set
+        {
+            string? before = LoadedCameraName;
+            _cameras = value;
+            foreach (var camera in value) _cameraNames[camera.Id] = camera.Name;
+            OnPropertyChanged(nameof(LiveCameraName));
+            NotifyOutputMediaProperties();
+            Media.CameraStatusChanged();
+            // A status line that speaks of this camera by the name it had says what the camera does, by the name of now.
+            if (before != null && before != LoadedCameraName && StatusText.Contains(before, StringComparison.Ordinal)) StatusText = Media.CameraStatusText ?? StatusText;
+            // (every text about a camera has the name after "· ": there only, not in the words or in a longer name)
+            if (before != null && LoadedCameraName is { } now && _cameraOwnership is { } ownership)
+                NameCamera(Regex.Replace(ownership.Status, $@"(?<=· ){Regex.Escape(before)}(?= ·|$)", _ => now));
+        }
+    }
+    private string? LoadedCameraName => MediaPlaybackService.IsCameraSource(Media.Source) ? MediaDisplayName(Media.Source) : null;
+
+    private CameraOwnership? _cameraOwnership;
+    private bool _namesCamera;
+
+    /// <summary>a069, a140: the news of the output camera. The settings window and the caption window read the same text, with the name of now.</summary>
+    internal void WatchCamera(CameraOwnership ownership)
+    {
+        _cameraOwnership = ownership;
+        ownership.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(CameraOwnership.Status) || _namesCamera || !Media.HasCamera) return;
+            ShowCameraStatus(ownership.Status);
+            NameCamera(Media.CameraStatusText ?? ownership.Status);
+        };
+    }
+
+    // (no news: only the name in it)
+    private void NameCamera(string status)
+    {
+        _namesCamera = true;
+        try { _cameraOwnership!.Status = status; }
+        finally { _namesCamera = false; }
+    }
+
+    /// <summary>The camera's news on the status line, the strip and the page; what else is said of the devices comes with its own words.</summary>
+    internal void ShowCameraStatus(string otherwise)
+    {
+        StatusText = Media.CameraStatusText ?? otherwise;
+        Media.CameraStatusChanged();
+    }
+
+    /// <summary>The live camera of the settings, for the media page: its device's name, or its number while no name is known.</summary>
+    public string LiveCameraName
+        => CameraDeviceName(LiveCameraNumber, _settings.Get(AxicultusSettingKeys.LiveCameraPath) is { Length: > 0 } path ? path : null)
+            ?? LiveCameraNumber.ToString(CultureInfo.InvariantCulture);
+
+    // As DirectShowVideo.ConnectCamera picks it: a known device path wins over the number.
+    // The loaded camera keeps its last name after it was unplugged, as in the status line.
+    private string? CameraDeviceName(int number, string? path)
+    {
+        var name = Array.Find(_cameras, camera => path is null ? camera.CameraNumber == number : string.Equals(camera.Id, path, StringComparison.OrdinalIgnoreCase))?.Name;
+        if (name is null && Media.CurrentCameraPath is { } loaded && (path is null
+            ? Media.Source == MediaPlaybackService.CreateLiveCameraSource(number) : string.Equals(loaded, path, StringComparison.OrdinalIgnoreCase)))
+            name = _cameraNames.GetValueOrDefault(loaded);
+        return name is { Length: > 0 } ? name : null;
+    }
 
     public string OutputMediaStatusText
     {
@@ -411,6 +486,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var status = string.Equals(Media.Source, mediaPath, StringComparison.OrdinalIgnoreCase)
                 ? BuildOutputMediaStatusText()
                 : UiText.Get("MainViewModel", "MediaReady");
+            if (Media.CameraProblem is { } problem // (a140: it names the camera itself)
+                && string.Equals(Media.Source, mediaPath, StringComparison.OrdinalIgnoreCase)) return problem;
             var fileName = MediaDisplayName(mediaPath);
             return string.IsNullOrWhiteSpace(fileName)
                 ? status
@@ -1301,6 +1378,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         PowerPoint.PropertyChanged += OnPowerPointPropertyChanged;
         OutputPowerPoint.PropertyChanged += OnOutputPowerPointPropertyChanged;
         Media.PropertyChanged += OnMediaPropertyChanged;
+        Media.CameraName = () => MediaDisplayName(Media.Source);
         Media.PlayRefused += OnMediaPlayRefused;
 
         OpenOutputCommand = new RelayCommand(OpenOutput);
@@ -4270,7 +4348,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             case LegacyListItemKind.Media: // 미디어 — 식별자가 파일 참조.
                 var mediaPath = esw.Reference.ContentPath ?? esw.Id;
-                return new LiveQueueItem($"media:{mediaPath}", DisplayTitleForPath(title, mediaPath), LiveItemKinds.Media)
+                return new LiveQueueItem($"media:{mediaPath}", MediaPlaybackService.HideCameraToken(DisplayTitleForPath(title, mediaPath)), LiveItemKinds.Media)
                 { ContentPath = mediaPath, FormatData = esw.FormatData };
 
             case LegacyListItemKind.BiblePassage: // 성경 — 참조+제목(본문 확장은 후속).
@@ -5348,7 +5426,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             lines.Add(UiText.Format("MainViewModel", "InfoLyricsLines", CountNonEmptyLines(item.Lyrics)));
         }
 
-        return string.Join(Environment.NewLine, lines);
+        return MediaPlaybackService.HideCameraToken(string.Join(Environment.NewLine, lines)); // (the id and the file of a row of the token)
     }
 
     private static string BuildPanelSourceText(LiveQueueItem? item, string fallback)
@@ -6282,7 +6360,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // a123: a media row plays its own file or nothing: the default media is for items that have none of their own.
     private static bool HasOwnMediaFile(LiveQueueItem item)
-        => IsMediaItem(item) && !string.IsNullOrWhiteSpace(item.ContentPath) && !IsCameraSource(item.ContentPath);
+        => IsMediaItem(item) && !string.IsNullOrWhiteSpace(item.ContentPath) && !MediaPlaybackService.IsCameraSource(item.ContentPath);
 
     private string LiveStatusOf(LiveQueueItem item) => HasOwnMediaFile(item) && !TryResolveExistingFile(item.ContentPath, out _)
         ? UiText.Format("MainViewModel", "OutputMediaNotFound", MissingMediaName(item))
@@ -6396,7 +6474,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (IsCameraSource(mediaPath))
+        if (MediaPlaybackService.IsCameraSource(mediaPath))
         {
             StatusText = UiText.Get("MainViewModel", "CameraOpensInOutput");
             return;
@@ -6481,7 +6559,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (!TryResolveExistingFile(item.ContentPath, out var resolvedPath))
         {
-            StatusText = UiText.Format("MainViewModel", "ExternalFileNotFound", label, item.ContentPath);
+            StatusText = UiText.Format("MainViewModel", "ExternalFileNotFound", label, MediaPlaybackService.HideCameraToken(item.ContentPath));
             NotifyCommandStates();
             return false;
         }
@@ -6611,7 +6689,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var display = EnsureLiveOutputDisplay();
         Media.LoadLiveCamera(display.Id);
         if (Media.PlayPauseCommand.CanExecute(null)) Media.PlayPauseCommand.Execute(null);
-        StatusText = Media.State == MediaPlaybackState.Failed ? Media.StatusText : UiText.Get("MainViewModel", "CameraOutput");
+        StatusText = Media.State == MediaPlaybackState.Failed ? Media.StatusText : UiText.Format("MainWindow", "OutputCameraSet", MediaDisplayName(Media.Source));
     }
 
     private void PlaySelectedWorshipMediaOnOutput()
@@ -6868,7 +6946,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private MediaPlaybackRequest GetItemMediaRequest(LiveQueueItem item, string source)
     {
         var options = GetItemMediaOptions(item);
-        bool camera = IsCameraSource(source);
+        bool camera = MediaPlaybackService.IsCameraSource(source);
         return new MediaPlaybackRequest(source, camera ? MediaSourceKind.CaptureDevice : MediaSourceKind.File,
             TimeSpan.Zero, camera ? "Live Camera" : InferMediaType(source), OutputDisplayId: string.IsNullOrEmpty(options.Monitor) ? null : options.Monitor, ItemOptions: options);
     }
@@ -7744,6 +7822,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (e.PropertyName == nameof(Media.StatusText) && Media.State == MediaPlaybackState.Failed
             && (Media.PlayerDisplay != null || Media.Position > TimeSpan.Zero))
             StatusText = Media.StatusText;
+        if (e.PropertyName is nameof(Media.Source) or nameof(Media.State)) // (a camera's name)
+        {
+            OnPropertyChanged(nameof(OutputMediaSourceText));
+            OnPropertyChanged(nameof(LiveCameraName));
+        }
         if (e.PropertyName is nameof(Media.Source)
             or nameof(Media.State)
             or nameof(Media.StatusText)
@@ -10931,6 +11014,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(PreviewSelectionBackground));
             RefreshPickedColours();
         }
+        if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.LiveCameraPath.Id)) OnPropertyChanged(nameof(LiveCameraName));
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.PanelFontFamily.Id)) RefreshPanelFontSelection();
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.MainItemSettingsPanelWidth.Id)) // a118: a reset of the settings
             ItemSettingsPanelWidth = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth);
