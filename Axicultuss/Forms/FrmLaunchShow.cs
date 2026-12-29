@@ -467,7 +467,7 @@ namespace Axicultus;
 			CaptureDevices.Report("", lost: false); // (the camera went with the show: its status too)
 			Gf.Alert.StopLive();
 			Gf.Show.Running = false;
-			FrmMain.frmMain?.CloseMediaPlayer(); // (a116: nothing plays on after the show)
+			FrmMain.frmMain?.CloseMediaPlayer(); // (a116: nothing plays on after the show; a126: but a sound started by its row)
 			TimerRotate.Stop();
 			TimerSingleScreen.Stop();
 			TimerRemote.Stop();
@@ -962,6 +962,7 @@ namespace Axicultus;
 			{
 				return;
 			}
+			if (mediaBackgroundStyle != MediaBackgroundStyle.None) FrmMain.frmMain?.StopMediaPlayer(); // (a126: also a sound started by its row)
 			MediaBackgroundStyle playingMedia = MediaBackgroundStyle.None;
 			switch (mediaBackgroundStyle)
 			{

@@ -26,6 +26,9 @@ namespace Axicultus;
 		/// <summary>The audio file that plays (or is paused) unseen; null without one.</summary>
 		internal string UnseenFile => playingUnseen ? standalonePath : null;
 
+		/// <summary>That file was started by its row (with the row's options), beside the show (a126); not by "play on output".</summary>
+		internal bool RowSoundInUse => playingUnseen && standaloneFormat != null;
+
 		/// <summary>Unseen playing started or ended (the window's own showing raises VisibleChanged).</summary>
 		internal event EventHandler PlayingUnseenChanged;
 

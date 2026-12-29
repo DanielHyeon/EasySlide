@@ -154,6 +154,39 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Assert.InRange(body.IndexOf(ask, StringComparison.Ordinal), 0, body.LastIndexOf("Gf.RunProcess(", StringComparison.Ordinal));
     }
 
+    // a126: a sound started by its row is the operator's: a send, the show's end and an ended slide show close the player (CloseMediaPlayer)
+    // but leave that sound; the operator's stop ends it. One of "play on output" ends with them, as before (a116).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhatTheShowClosesLeavesASoundStartedByItsRow(bool row) => WithSoundRow((form, player, file, play) =>
+    {
+        void Do(string method) => typeof(FrmMain).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.Invoke(form, null);
+        if (row) play(file); else player.PlayStandaloneFile(file, unseen: true);
+        if (!player.Remote_ItemPlayingStatus()) { output.WriteLine("No sound device here: playing not checked."); return; }
+        Do("CloseMediaPlayer");
+        Assert.Equal(row, player.InUse);
+        Assert.Equal(row, player.Remote_ItemPlayingStatus());
+        Assert.Equal(row, Get(form, "_isMediaPlayerHookActive")); // (its keys work on)
+        if (!row) return;
+        player.Remote_PausePlayItem();
+        Do("CloseMediaPlayer");
+        Assert.True(player.InUse, "paused, it waits too");
+        Do("StopMediaPlayer");
+        Assert.False(player.InUse);
+        Assert.False(player.Remote_ItemPlayingStatus());
+        Assert.Equal(false, Get(form, "_isMediaPlayerHookActive"));
+    });
+
+    // The sent item's own medium takes over; the live camera shows no medium of the item. (LoadItem needs the real show: harness phase a134, sound=1.)
+    [Fact]
+    public void TheSentItemsOwnMediumStopsIt()
+    {
+        string body = LicenceWiringTests.Method("FrmLaunchShow", "void LoadItem(");
+        int at = body.IndexOf("if (mediaBackgroundStyle != MediaBackgroundStyle.None) FrmMain.frmMain?.StopMediaPlayer();", StringComparison.Ordinal);
+        Assert.InRange(at, body.IndexOf("if (liveCameraOverridesItem)", StringComparison.Ordinal), body.IndexOf("Remote_LoadItem", StringComparison.Ordinal));
+    }
+
     // A file the player cannot open goes to Windows' player, as before a126: no message, and the player is free.
     [Fact]
     public void ASoundFileThePlayerCannotOpen_GoesToWindowsPlayer() => WithSoundRow((form, player, file, play) =>

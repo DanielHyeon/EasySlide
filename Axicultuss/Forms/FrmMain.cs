@@ -503,11 +503,6 @@ public partial class FrmMain : Form
     private KeyboardActionHandler _keyboardHandler;
     private readonly GlobalShortcutRouter _globalShortcuts;
 
-    /// <summary>
-    /// Stops the media player.
-    /// </summary>
-    private void StopMediaPlayer() => CloseMediaPlayer();
-
     private void Menu_Contents_Click(object sender, EventArgs e)
     {
         if (!Gf.RunProcess(Gf.Paths.HelpFile))

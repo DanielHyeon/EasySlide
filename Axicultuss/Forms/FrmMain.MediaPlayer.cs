@@ -405,8 +405,14 @@ public partial class FrmMain
         }
     }
 
-    // Closes the media player window
+    // For the show (a send, its end, an ended slide show, another output monitor): a sound the operator started by its row plays on (a126).
     public void CloseMediaPlayer()
+    {
+        if (_mediaPlayerWindow is not { IsDisposed: false, RowSoundInUse: true }) StopMediaPlayer();
+    }
+
+    /// <summary>Stops the media player and closes its window, whatever it plays.</summary>
+    internal void StopMediaPlayer()
     {
         if (_mediaPlayerWindow is { IsDisposed: false, InUse: true })
         {
@@ -475,7 +481,7 @@ public partial class FrmMain
         _globalShortcuts.ShowRunning = () => Gf.Show.Running;
         _globalShortcuts.TypingText = () => IsTextEntry(Control.FromChildHandle(GetFocus()));
         _globalShortcuts.CancelsADrag = PostCancelDrag;
-        EventHandler running = (_, _) => { if (Gf.Show.Running) AddHookMediaPlayer(); }; // (the show's end takes it away: CloseMediaPlayer)
+        EventHandler running = (_, _) => { if (Gf.Show.Running) AddHookMediaPlayer(); }; // (the show's end or the sound's stop takes it away: StopMediaPlayer)
         Gf.Show.RunningChanged += running;
         Disposed += (_, _) => Gf.Show.RunningChanged -= running;
     }
