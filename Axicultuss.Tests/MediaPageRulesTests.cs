@@ -292,11 +292,37 @@ public sealed class MediaPageRulesTests : IDisposable
         Assert.Equal(("100", 7000), (page.Text("_mediaBalanceText"), Graph(page.Own)));
         page.Drag("_mediaBalance", 0.51); // (near the middle is the middle)
         Assert.Equal(("0", 0), (page.Text("_mediaBalanceText"), Graph(page.Own)));
+        page.Drag("_mediaVolume", 0.2);
+        Assert.InRange(page.Own.ClipVolume, 15, 25);
         page.Own.Remote_StopItem();
         page.Choose(page.LiveFile, 2);
         page.Choose(page.OwnFile, 1, new SongFormat { MediaBalance = 20 });
         Assert.Equal("20", page.Text("_mediaBalanceText")); // (stored nowhere)
     });
+
+    // The hand still holds a thumb when another clip comes under it: letting go changes nothing there.
+    [Fact]
+    public void ADragDoesNotGoToAnotherClip() => WithPage(page =>
+    {
+        foreach (string field in new[] { "_mediaVolume", "_mediaBalance", "_mediaBar" })
+        {
+            page.Choose(page.OwnFile, 1);
+            Assert.True(Until(() => page.On("_mediaBar")));
+            var slider = page.Slider(field);
+            int at = slider.Width * 9 / 10 | 10 << 16;
+            SendMessage(slider.Handle, 0x201, 1, at);
+            SendMessage(slider.Handle, 0x200, 1, at);
+            page.Choose(page.LiveFile, 2, new SongFormat { MediaVolume = 50 });
+            Assert.True(Until(() => page.On("_mediaBar")));
+            SendMessage(slider.Handle, 0x202, 0, at);
+            Assert.Equal((50.0, 0.0, 0.0), (page.Slider("_mediaVolume").Value, page.Slider("_mediaBalance").Value, page.Slider("_mediaBar").Value));
+        }
+    });
+
+    // The video's window takes the keyboard when it opens; the page gives it back to the main window.
+    [Fact]
+    public void AVideoPlayedFromThePageLeavesTheKeyboardWithTheMainWindow() =>
+        Assert.Matches(@"PlayMediaOnOutputMonitor\([^\n]*\);\s*Activate\(\);", LicenceWiringTests.Method("FrmMain.MediaPage", "PlayFrom(PageClip"));
 
     // A row without a balance of its own read "-1" (a missing number), which the page showed and the player played.
     [Theory]
@@ -461,6 +487,10 @@ public sealed class MediaPageRulesTests : IDisposable
         page.GoLive();
         var strip = page.Part<Control>("_mediaStrip");
         Assert.True(strip.Visible);
+        Assert.Same(page.Live, page.Show.MediaPlayer);
+        Gf.ShowLiveCam = true;
+        Assert.Null(page.Show.MediaPlayer); // (the window is the camera's now)
+        Gf.ShowLiveCam = false;
         Gf.Show.MediaLocation = "";
         page.Refresh();
         Assert.False(strip.Visible);

@@ -136,7 +136,7 @@ public partial class FrmMain
     private void PlaceMediaButtons(int width)
     {
         int gap = LogicalToDeviceUnits(8), height = LogicalToDeviceUnits(28), top = 0;
-        int each = Math.Clamp((width - 4 * gap) / 5, 1, LogicalToDeviceUnits(64)), left = 0;
+        int each = Math.Clamp((width - 4 * gap) / 5, 1, LogicalToDeviceUnits(90)), left = 0;
         foreach (var button in new Control[] { _mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward })
         {
             button.SetBounds(left, top, each, height);

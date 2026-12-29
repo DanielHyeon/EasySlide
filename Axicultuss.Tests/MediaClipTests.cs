@@ -121,6 +121,49 @@ public class MediaClipTests(ITestOutputHelper output)
         finally { (live.Type, live.ItemID, live.Format) = kept; }
     }, seconds: 1);
 
+    // The bar moved after the end: the clip waits at that place and does not play by itself.
+    [Fact]
+    public void AnEndedClipMovedByTheBarWaitsThere() => WithPlayer((player, file) =>
+    {
+        var live = Gf.LiveItem;
+        var kept = (live.Type, live.ItemID, live.Format);
+        try
+        {
+            (live.Type, live.ItemID) = ("M", file);
+            live.Format = new SongFormat { MediaOption = 2, MediaLocation = file };
+            player.PreparePlayer();
+            if (player.Remote_PlayItem() == 0) { output.WriteLine("No sound device here: not checked."); return; }
+            for (var end = DateTime.UtcNow.AddSeconds(5); player.PlayingOrPaused && DateTime.UtcNow < end; System.Threading.Thread.Sleep(10)) System.Windows.Forms.Application.DoEvents();
+            player.Seek(0);
+            Assert.Equal((PlayState.Paused, 0, false), (player.ClipState, player.ClipPosition, player.Remote_ItemPlayingStatus()));
+            System.Threading.Thread.Sleep(300);
+            Assert.Equal(0, player.ClipPosition);
+        }
+        finally { (live.Type, live.ItemID, live.Format) = kept; }
+    }, seconds: 1);
+
+    // The camera button's camera keeps the settings' sound (no camera is there: only its options are read).
+    [Fact]
+    public void TheLiveCameraHasTheSettingsSound() => WithPlayer((player, _) =>
+    {
+        var set = Gf.MediaOutput;
+        var kept = (set.CamVolume, set.CamBalance, set.CamMute, Gf.ShowLiveCam);
+        try
+        {
+            CaptureDevices.Lister = () => [];
+            CaptureDevices.DevicesChanged();
+            (set.CamVolume, set.CamBalance, set.CamMute) = (35, -20, true);
+            player.GetType().GetMethod("LoadLiveCam", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(player, null);
+            Assert.Equal((35, -20, true), (player.ClipVolume, player.ClipBalance, player.ClipMuted));
+        }
+        finally
+        {
+            (set.CamVolume, set.CamBalance, set.CamMute, Gf.ShowLiveCam) = kept;
+            CaptureDevices.Lister = CaptureDevices.List;
+            CaptureDevices.DevicesChanged();
+        }
+    });
+
     // A live clip's repeat chosen on the page stays through a pause (each start read the live item's again).
     [Fact]
     public void ALiveClipsChosenRepeatStaysThroughAPause() => WithPlayer((player, file) =>
