@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Input;
 using Axicultus.Wpf.Media;
+using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
 using Xunit;
@@ -143,6 +144,38 @@ public partial class MainViewModelTests
         rig.Vm.PlayOutputMediaCommand.Execute(null);
         rows.Playback.Current.Source.Should().Be(row == "video" ? rows.Clip : rig.Linked);
         rig.Window.Sounding.Should().BeTrue("the player is the sent row's");
+    }
+
+    // The list's default medium is every row's that has none of its own, but not a deck's (FrmLaunchShow.LoadItem).
+    [Fact]
+    public async Task ASoundStartedByHand_WithADefaultMedium_StopsForASong_NotForADeck()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        rows.Settings.Set(AxicultusSettingKeys.DefaultMediaPath, rig.Linked);
+        await StartByHandAsync(rig);
+
+        await rig.SendAsync("deck");
+        rig.Plays.Should().BeTrue();
+        await rig.SendAsync("song");
+        (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
+    }
+
+    // The live song only has the sound's title: the sound stays the operator's, so another one replaces it here.
+    [Fact]
+    public async Task ASoundStartedByHand_OfTheLiveSongsTitle_IsReplacedByAnotherRowsSound()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await StartByHandAsync(rig);
+        await rig.SendAsync("prelude");
+
+        await PlayRowAsync(rows, rig.Vm.Queue.Single(item => item.Id == "other sound"), "double click");
+
+        rows.Launched.Should().BeEmpty();
+        (rows.Playback.Current.State, rows.Playback.Current.Source).Should().Be((MediaPlaybackState.Playing, rig.Linked));
     }
 
     // Its own row is sent while it plays: from then on it is the live row's sound, with a live row's rules.
