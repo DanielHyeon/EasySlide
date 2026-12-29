@@ -433,6 +433,47 @@ public partial class MainViewModelTests
         rig.Vm.LiveRow.Should().BeSameAs(liveRow);
     }
 
+    // The live row was taken off the list: what is live still has the player.
+    [Fact]
+    public async Task PlayMedia_WhileTheSoundOfALiveRowThatLeftTheListPlays_GoesToWindowsPlayer()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var (song, second, rows) = OpenSoundRows(folder, rig);
+        rig.Vm.SelectedItem = rows[1];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.LoadQueue([rows[0], rows[2]]);
+        rig.Vm.LiveRow.Should().BeNull();
+        var before = rig.Playback.Current;
+        (before.Source, before.State).Should().Be((song, MediaPlaybackState.Playing));
+
+        await PlayRowAsync(rig, rig.Vm.Queue[1], "double click");
+
+        rig.Launched.Should().Equal(second);
+        rig.Playback.Current.Should().Be(before);
+    }
+
+    // No show runs, and the video of the output pane is stopped: nobody sees it.
+    [Fact]
+    public async Task SongRowMenu_WithoutAShow_WhileTheOutputPanesVideoIsStopped_PlaysInTheApp()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        var song = SongRow(rig, folder, "own", ".mp3", out string file);
+        rig.Vm.SelectedItem = song;
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.Media.StopCommand.Execute(null);
+        rig.Vm.IsShowRunning.Should().BeFalse();
+        rig.Vm.Media.HasSentVideo.Should().BeTrue();
+
+        rig.Vm.PlaySelectedWorshipMediaCommand.Execute(null);
+
+        rig.Launched.Should().BeEmpty();
+        (rig.Playback.Current.Source, rig.Playback.Current.State).Should().Be((file, MediaPlaybackState.Playing));
+    }
+
     [Fact]
     public async Task SoundRow_InAShow_WhileASoundPlaysThatIsNotTheLiveRows_ReplacesIt()
     {

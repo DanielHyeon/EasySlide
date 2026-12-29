@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Input;
+using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Media;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
@@ -234,5 +235,93 @@ public partial class MainViewModelTests
         await rig.Vm.StopLiveCommand.ExecuteAsync(null);
 
         (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
+    }
+
+    // A failure after it has played (its sound device is gone) is told; Windows' player would start the music over, in a window.
+    [Theory]
+    [InlineData("song", 7, 0)]
+    [InlineData("sound", 7, 0)] // (its own row is live)
+    [InlineData("song", 0, 1)]
+    public async Task ASoundStartedByHand_ThatFails_GoesToWindowsPlayerOnlyAtItsStart(string live, int second, int launched)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync(live);
+        await PlayRowAsync(rows, rig.Vm.Queue[0], "double click");
+        rows.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        if (second > 0) rows.Playback.ReportFilePosition(rig.Sound, System.TimeSpan.FromSeconds(second), System.TimeSpan.FromSeconds(60));
+
+        for (int i = 0; i < 2; i++) rows.Playback.ReportFileFailure(rig.Sound, new MediaPlaybackException("device gone"));
+
+        rows.Launched.Should().Equal(System.Linq.Enumerable.Repeat(rig.Sound, launched));
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Failed);
+        if (launched == 0) rig.Vm.StatusText.Should().Be(rig.Vm.Media.StatusText).And.Contain("device gone");
+        else rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "MediaPlaying", "prelude.mp3"));
+    }
+
+    [Theory]
+    [InlineData("song with a sound")] // (its own sound, that nobody started)
+    [InlineData("prelude")] // (only the sound's title)
+    public async Task RefreshOutput_LeavesASoundStartedByHand(string live)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync(live);
+        await StartByHandAsync(rig);
+        int loads = rig.Listener.Loads;
+
+        rig.Vm.RefreshOutputCommand.Execute(null);
+
+        rig.Plays.Should().BeTrue();
+        (rig.Listener.Loads, rows.Playback.Current.Position).Should().Be((loads, System.TimeSpan.FromSeconds(7)));
+        await rig.SendAsync("song 2");
+        rig.Plays.Should().BeTrue("it is still the operator's");
+    }
+
+    // As before: the live row's own medium is loaded again and plays on; a sound that failed holds nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshOutput_LoadsTheLiveRowsOwnMediumAgain(bool afterAFailedSound)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync("song with a sound");
+        if (afterAFailedSound)
+        {
+            await StartByHandAsync(rig);
+            rows.Playback.ReportFileFailure(rig.Sound, new MediaPlaybackException("device gone"));
+        }
+        else rig.Vm.PlayOutputMediaCommand.Execute(null);
+        int loads = rig.Window.Loads;
+
+        rig.Vm.RefreshOutputCommand.Execute(null);
+
+        (rows.Playback.Current.Source, rows.Playback.Current.State).Should().Be((rig.Linked, afterAFailedSound ? MediaPlaybackState.Ready : MediaPlaybackState.Playing));
+        rig.Window.Loads.Should().Be(loads + 1);
+        rig.Window.Sounding.Should().Be(!afterAFailedSound);
+    }
+
+    [Theory]
+    [InlineData("prelude")]
+    [InlineData("deck")]
+    public async Task ASoundStartedByHand_KeepsItsOptions_WhenARowOfItsTitleIsSent(string row)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        rig.Vm.LoadQueue([rig.Vm.Queue[0] with { FormatData = "52=10>53=20>54=3>", UseIndividualFormatting = true }, .. rig.Vm.Queue.Skip(1)]);
+        await StartByHandAsync(rig);
+        var options = rows.Options;
+        (options.Volume, options.Balance, options.Muted, options.Repeat).Should().Be((10, 20, true, true));
+
+        await rig.SendAsync("song");
+        await rig.SendAsync(row);
+
+        rig.Plays.Should().BeTrue();
+        rows.Options.Should().Be(options);
     }
 }

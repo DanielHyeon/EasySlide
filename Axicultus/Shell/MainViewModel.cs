@@ -7736,9 +7736,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));
             var rowSound = _rowSound;
             _rowSound = null;
-            if (Media.State == MediaPlaybackState.Failed && rowSound != null) OpenInWindowsPlayer(rowSound);
+            // (only at its start: a sound that played, whose device is gone, would begin again in a window of that player)
+            if (Media.State == MediaPlaybackState.Failed && rowSound != null && Media.Position == TimeSpan.Zero) OpenInWindowsPlayer(rowSound);
         }
-        if (e.PropertyName == nameof(Media.StatusText) && Media.PlayerDisplay != null && Media.State == MediaPlaybackState.Failed)
+        if (e.PropertyName == nameof(Media.StatusText) && Media.State == MediaPlaybackState.Failed
+            && (Media.PlayerDisplay != null || Media.Position > TimeSpan.Zero))
             StatusText = Media.StatusText;
         if (e.PropertyName is nameof(Media.Source)
             or nameof(Media.State)
@@ -9075,6 +9077,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (Media.IsByHand && !HasOwnMedium(projection)) return;
+
         if (Media.PlayerDisplay is null && IsOutputMediaOf(projection))
         {
             // The same clip goes on as this item's, also when it stopped: Space and the player's own button only play what is loaded.
@@ -9082,7 +9086,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (HasOwnMedium(projection)) Media.MarkByHand(false);
             return;
         }
-        if (Media.IsByHand && !HasOwnMedium(projection)) return;
 
         if (Media.PlayerDisplay is null && !(Media.IsPlayingOrPaused || (Media.State == MediaPlaybackState.Stopped && !Media.HasSoundFile))) return;
 
@@ -9499,7 +9502,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var shouldResumeOutputMedia = Media.State == MediaPlaybackState.Playing;
         _session.Refresh();
         StatusText = UiText.Get("MainViewModel", "OutputRefreshed");
-        if (TryRefreshOutputMedia(shouldResumeOutputMedia, out var refreshedMediaName))
+        // (a126: a sound the operator started by its row is not the output's)
+        if (!(Media.IsByHand && Media.IsPlayingOrPaused) && TryRefreshOutputMedia(shouldResumeOutputMedia, out var refreshedMediaName))
         {
             StatusText = UiText.Format("MainViewModel", "OutputMediaRefreshed", refreshedMediaName);
         }
