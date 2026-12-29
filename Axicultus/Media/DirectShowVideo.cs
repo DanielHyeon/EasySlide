@@ -244,6 +244,23 @@ internal sealed class DirectShowVideo : IDisposable
         finally { Release(previous); Release(decoder); Release(input); Release(output); Release(sinkIn); Release(sink); Release(renderer); }
     }
 
+    /// <summary>a140: a file's length, zero when it cannot be told. The graph never runs, so nothing is seen or heard, and the file is
+    /// let go at once. It can take long (a slow disk, a network path): not for the UI thread.</summary>
+    internal static TimeSpan ReadLength(string file)
+    {
+        IFilterGraph2? graph = null;
+        try
+        {
+            if (!System.IO.File.Exists(file)) return TimeSpan.Zero;
+            graph = (IFilterGraph2)new FilterGraph();
+            DsError.ThrowExceptionForHR(graph.RenderFile(file, null));
+            DsError.ThrowExceptionForHR(((IMediaSeeking)graph).GetDuration(out long length));
+            return TimeSpan.FromTicks(Math.Max(0, length));
+        }
+        catch (Exception) { return TimeSpan.Zero; } // (its play tells why it cannot be played)
+        finally { Release(graph); }
+    }
+
     private static IBaseFilter? FindVideoRenderer(IFilterGraph2 graph)
     {
         DsError.ThrowExceptionForHR(graph.EnumFilters(out var enumerator));

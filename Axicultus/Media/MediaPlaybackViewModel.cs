@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Axicultus.Wpf.Localization;
@@ -20,7 +21,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public string FileSource => FileOf(Source);
     private static string FileOf(string source) => source.StartsWith("<<", StringComparison.Ordinal) ? string.Empty : source;
     /// <summary>a128: the clip of the selected row, while the live row's video that stands still keeps the player. The media page is
-    /// about this clip then, and its play button loads it. The same while that video is set aside. Its length is not known before that.</summary>
+    /// about this clip then, and its play button loads it. The same while that video is set aside.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PageSource), nameof(PageStatusText), nameof(PagePositionText), nameof(PageDurationText))]
     [NotifyPropertyChangedFor(nameof(PagePositionSeconds), nameof(PageDurationSeconds), nameof(CanSeekPage))]
@@ -33,7 +34,28 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public string PageSource => Waiting is { } clip ? FileOf(clip.Source) : FileSource;
     public string PageStatusText => Waiting is null ? CameraProblem ?? StatusText : UiText.Get(nameof(MediaPlaybackViewModel), nameof(MediaPlaybackState.Ready));
     public string PagePositionText => Waiting is null ? PositionText : FormatTime(TimeSpan.Zero);
-    public string PageDurationText => Waiting is null ? DurationText : FormatTime(TimeSpan.Zero);
+    public string PageDurationText => Waiting is null ? DurationText : FormatTime(_waitingLength);
+    // a140: the waiting clip's length is read apart from the one player, which serves the other clip.
+    private TimeSpan _waitingLength;
+    internal Func<string, TimeSpan> ReadLength { get; set; } = DirectShowVideo.ReadLength;
+
+    partial void OnWaitingChanged(MediaPlaybackRequest? oldValue, MediaPlaybackRequest? newValue)
+    {
+        if (newValue?.Source == oldValue?.Source) return;
+        _waitingLength = TimeSpan.Zero;
+        if (newValue is { SourceKind: MediaSourceKind.File } clip) _ = ReadWaitingLengthAsync(clip.Source);
+    }
+
+    private async Task ReadWaitingLengthAsync(string file)
+    {
+        await Task.Delay(200); // (rows that are only stepped through are not opened)
+        if (Waiting?.Source != file) return;
+        var length = await Task.Run(() => ReadLength(file));
+        if (Waiting?.Source != file) return;
+        _waitingLength = length;
+        OnPropertyChanged(nameof(PageDurationText));
+    }
+
     // a140: the page's position bar. While the operator drags it, it shows the hand's place; the player is moved once, at the release.
     private (string Source, double Seconds, bool Moved)? _drag;
     public double PageDurationSeconds => Waiting is null ? Duration.TotalSeconds : 0;
@@ -106,9 +128,9 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
         RestartCommand = new RelayCommand(Restart, CanUsePlaybackControls);
         PagePlayCommand = new RelayCommand(() => { if (!PlayWaiting()) PlayPause(); }, CanPlayPage);
         PageRestartCommand = new RelayCommand(() => { if (!PlayWaiting()) Restart(); }, CanPlayPage);
-        PageStopCommand = new RelayCommand(_playback.Stop, IsPageTheLoadedClips);
-        FastForwardCommand = new RelayCommand(() => _playback.Seek(Position + DefaultSeekIncrement), IsPageTheLoadedClips);
-        FastReverseCommand = new RelayCommand(() => _playback.Seek(Position - DefaultSeekIncrement), IsPageTheLoadedClips);
+        PageStopCommand = new RelayCommand(_playback.Stop, () => Waiting is null && IsPlayingOrPaused);
+        FastForwardCommand = new RelayCommand(() => _playback.Seek(Position + DefaultSeekIncrement), CanWindPage);
+        FastReverseCommand = new RelayCommand(() => _playback.Seek(Position - DefaultSeekIncrement), CanWindPage);
         ToggleMuteCommand = new RelayCommand(() => _playback.SetMuted(!IsMuted), CanUsePlaybackControls);
         ToggleRepeatCommand = new RelayCommand(() => _playback.SetRepeatEnabled(!IsRepeatEnabled), CanUsePlaybackControls);
         PageToggleMuteCommand = new RelayCommand(() => _playback.SetMuted(!IsMuted), IsPageTheLoadedClips);
@@ -234,6 +256,9 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private bool CanPlayPage() => Waiting is not null || CanUsePlaybackControls();
 
     private bool IsPageTheLoadedClips() => Waiting is null && CanUsePlaybackControls();
+
+    // (a camera has no place to go to)
+    private bool CanWindPage() => Waiting is null && HasFilePlayback;
 
     private bool CanUsePlaybackControls()
         => State is MediaPlaybackState.Ready

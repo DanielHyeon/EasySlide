@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Threading;
 using DataBinding = System.Windows.Data.Binding;
 using Axicultus.Wpf.Media;
 using FluentAssertions;
@@ -252,6 +253,70 @@ public class MediaPlaybackViewModelTests
         (sut.CanSeekPage, bar.IsEnabled).Should().Be((false, false));
         backend.Seeks.Should().BeEmpty();
     });
+
+    // Read off the UI thread; an answer for a clip that waits no more is dropped, and rows that are stepped through are not opened.
+    [Fact]
+    public void TheWaitingClipsLength_LandsOnItsOwnPageOnly() => StaHelper.RunOnSta(() =>
+    {
+        System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        using var slow = new System.Threading.ManualResetEventSlim();
+        var (read, answered, onUi) = (new System.Collections.Concurrent.ConcurrentQueue<string>(), 0, false);
+        int ui = Environment.CurrentManagedThreadId;
+        var sut = new MediaPlaybackViewModel(new MediaPlaybackService())
+        {
+            ReadLength = file =>
+            {
+                read.Enqueue(file);
+                onUi |= Environment.CurrentManagedThreadId == ui;
+                if (file == "slow.mp4") slow.Wait(5000);
+                System.Threading.Interlocked.Increment(ref answered);
+                return TimeSpan.FromSeconds(file == "slow.mp4" ? 99 : 3725);
+            }
+        };
+        string shown = sut.PageDurationText; // (the page reads it only when it is told)
+        sut.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(sut.PageDurationText)) shown = sut.PageDurationText; };
+        void Wait(string source) => sut.Waiting = DefaultRequest() with { Source = source };
+        void Pump(Func<bool> done)
+        {
+            for (var end = DateTime.UtcNow.AddSeconds(10); !done() && DateTime.UtcNow < end; System.Threading.Thread.Sleep(5))
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+            done().Should().BeTrue();
+        }
+
+        Wait("passed.mp4");
+        var soon = DateTime.UtcNow.AddMilliseconds(30);
+        Pump(() => DateTime.UtcNow > soon);
+        Wait("slow.mp4");
+        sut.PageDurationText.Should().Be("00:00");
+        Pump(() => !read.IsEmpty);
+        Wait("long.mp4");
+        sut.PageDurationText.Should().Be("00:00");
+        Pump(() => shown == "1:02:05");
+        slow.Set();
+        Pump(() => answered == 2);
+        var later = DateTime.UtcNow.AddMilliseconds(100);
+        Pump(() => DateTime.UtcNow > later);
+
+        sut.PageDurationText.Should().Be("1:02:05", "the late answer is of another file");
+        read.Should().Equal("slow.mp4", "long.mp4");
+        onUi.Should().BeFalse();
+        Wait("next.mp4");
+        shown.Should().Be("00:00", "its own length is not read yet");
+        sut.Waiting = null;
+        sut.PageDurationText.Should().Be("00:00", "the loaded clip's");
+    });
+
+    [Fact]
+    public void ACamera_IsNotWound()
+    {
+        var sut = new MediaPlaybackViewModel(new MediaPlaybackService());
+        sut.LoadLiveCamera("1");
+        sut.PlayPauseCommand.Execute(null);
+        (sut.FastForwardCommand.CanExecute(null), sut.FastReverseCommand.CanExecute(null)).Should().Be((false, false), "it has no place to go to");
+        sut.PageStopCommand.CanExecute(null).Should().BeTrue();
+        sut.Load(DefaultRequest());
+        (sut.FastForwardCommand.CanExecute(null), sut.FastReverseCommand.CanExecute(null)).Should().Be((true, true));
+    }
 
     private static readonly string Clip = System.IO.Path.GetFullPath("intro.mp4");
 

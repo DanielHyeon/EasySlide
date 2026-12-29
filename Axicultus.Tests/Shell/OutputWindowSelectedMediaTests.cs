@@ -615,6 +615,26 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
     });
 
+    // a140: the clip that waits shows its length, read apart from the one player, which keeps the live video as it is.
+    [Fact]
+    public void AClipThatWaits_ShowsItsLength_AndTouchesNothing() => Run(s =>
+    {
+        RealClip(s);
+        File.Copy(s.Clip.ContentPath!, s.Clip2.ContentPath!, overwrite: true);
+        SendIn(s, MediaPlaybackState.Ready);
+        var (loaded, open) = (s.Playback.Current, s.Window.Scene.OutputMediaElement.Source);
+
+        s.Vm.SelectedItem = s.Clip2;
+
+        Until(() => s.Vm.Media.PageDurationText == "00:05").Should().BeTrue();
+        s.Vm.Media.PagePositionText.Should().Be("00:00");
+        s.Playback.Current.Source.Should().Be(loaded.Source);
+        s.Playback.Current.State.Should().Be(loaded.State);
+        s.Window.Scene.OutputMediaElement.Source.Should().BeSameAs(open);
+        (s.Vm.Media.CanSeekPage, s.Vm.Media.PageDurationSeconds, s.Vm.Media.CanSetPageVolume, s.Vm.Media.FastForwardCommand.CanExecute(null)).Should().Be((false, 0d, false, false));
+        using (File.Open(s.Clip2.ContentPath!, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // (let go)
+    });
+
     // The file of a video that waits for its row stays open: known, not a wish.
     [Fact]
     public void AVideoSetAside_HoldsItsFile_UntilItIsLetGo() => Run(s =>
@@ -1498,7 +1518,9 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         ThroughAShow(s, step =>
         {
             on.Should().Be(button.CanExecute(null), step);
-            on.Should().Be(plays || !(step.StartsWith("another", StringComparison.Ordinal) || step == "the live clip failed"), step);
+            // (stop: only what plays or is paused; on a clip that stands still it did nothing the operator could see)
+            on.Should().Be(name == "PageStopCommand" ? step is "playing" or "its place" or "paused" or "the other played"
+                : plays || !(step.StartsWith("another", StringComparison.Ordinal) || step == "the live clip failed"), step);
         });
     });
 
