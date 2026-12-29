@@ -76,6 +76,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     private Uri? _file; // the video, also while it is closed (a sound has no picture: it stays open)
     private bool _seen = true;
     private bool _played; // since it was opened: it has a still picture, so it stays open while it is hidden
+    private TimeSpan _place; // a141: where the operator set it before it plays (a closed element has no place)
 
     internal void SetSeen(bool seen)
     {
@@ -83,8 +84,16 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         _seen = seen;
         if (_file == null || _played) return;
         if (!seen) { if (_element.NaturalDuration.HasTimeSpan) CloseFile(); return; }
-        OpenFile();
-        _element.Stop(); // (sent, not played: it opens now)
+        OpenFile(); // (sent, not played: it opens now, and waits on the picture of its place)
+        if (_place == TimeSpan.Zero) { _element.Stop(); return; }
+        _element.Pause();
+        _element.Position = _place;
+    }
+
+    // a141: a file that opens paused forgets the place it was given meanwhile.
+    internal void GoToPlace()
+    {
+        if (_element.Position < _place) _element.Position = _place;
     }
 
     // paused: set aside before it was open, it waits with its first picture.
@@ -172,7 +181,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     {
         if (!_seen && _file != null)
         {
-            var place = _element.Position; // (a paused clip goes on from there)
+            var place = _played ? _element.Position : _place; // (a paused clip goes on from there)
             OpenFile();
             _element.Position = place;
         }
@@ -189,12 +198,17 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     public void Stop()
     {
         CancelSwitch();
+        _place = TimeSpan.Zero;
         if (_directShow != null) { _directShow.Stop(); return; }
         _element.Stop();
         _element.Position = TimeSpan.Zero;
     }
 
-    public void Seek(TimeSpan position) { if (_directShow == null) _element.Position = position; else if (FileGraph != null) _directShow.Seek(position); }
+    public void Seek(TimeSpan position)
+    {
+        _place = position;
+        if (_directShow == null) _element.Position = position; else if (FileGraph != null) _directShow.Seek(position);
+    }
 
     public void Unload()
     {
@@ -212,6 +226,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         // 출력 창에서 미디어가 사라지고 그 아래의 가사/타이틀이 다시 보인다.
         _file = null;
         _played = false;
+        _place = TimeSpan.Zero;
         _element.Stop();
         _element.Source = null;
         _element.Position = TimeSpan.Zero;

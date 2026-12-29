@@ -42,7 +42,6 @@ public sealed record MediaPlaybackRequest(
 {
     internal OutputDisplay? PlayerDisplay { get; init; }
     internal string? CameraDevicePath { get; init; }
-    internal bool ByHand { get; init; }
 }
 
 public sealed record MediaPlaybackSnapshot(
@@ -68,8 +67,8 @@ public sealed record MediaPlaybackSnapshot(
     internal string? CameraDevicePath { get; init; }
     /// <summary>a128: the live item this media was sent or played for; null while it is only loaded.</summary>
     internal string? SentFor { get; init; }
-    /// <summary>a126: a sound file the operator started by its row, beside the live item: it plays on across sends without a medium and
-    /// the show's end, until it is stopped or replaced.</summary>
+    /// <summary>a126: a sound file the operator started himself, beside the live item: it plays on across sends without a medium and
+    /// the show's start and end, until it is stopped or replaced.</summary>
     internal bool ByHand { get; init; }
     internal bool IsVideoFile => SourceKind == MediaSourceKind.File && MediaType != "Audio";
     /// <summary>a video that was sent or played for its own row while another row is live: paused, it is hidden and waits for its row.</summary>
@@ -103,12 +102,16 @@ public interface IMediaPlaybackService
     MediaPlaybackSnapshot Current { get; }
     string? CurrentCameraPath { get; }
     CameraStatus? CameraStatus { get; }
+    /// <summary>a141: false when nothing would play what is loaded: a video with no output window.</summary>
+    bool CanPlay { get; }
 
     void Load(MediaPlaybackRequest request);
     void ApplyItemOptions(MediaPlaybackRequest request, bool newStart = false);
     void SetOutputDisplay(string displayId);
     void MarkSent(string? liveItemId);
     void MarkByHand(bool byHand);
+    /// <summary>a141: the length of the loaded file, read apart from the player that has not opened it.</summary>
+    void ReportLength(string source, TimeSpan length);
     void LoadFromMediaDirectory(string fileName, TimeSpan duration, string mediaType);
     void LoadLiveCamera(TimeSpan duration, bool isWidescreen = true, string? outputDisplayId = null);
     void Play();
@@ -151,6 +154,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
     public MediaPlaybackSnapshot Current { get; private set; } = MediaPlaybackSnapshot.Empty;
     public string? CurrentCameraPath => _backend.CurrentCameraPath ?? Current.CameraDevicePath;
     public CameraStatus? CameraStatus => _backend.CameraStatus;
+    public bool CanPlay => _backend.CanPlay;
 
     private ItemMediaOptions? _loadedItemOptions;
     private CancellationTokenSource? _pendingCamera;
@@ -176,7 +180,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             effectiveRequest.IsRepeatEnabled,
             effectiveRequest.IsWidescreen,
             effectiveRequest.OutputDisplayId,
-            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath, ByHand = request.ByHand,
+            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath,
                 // (the same file loaded again, by a refresh or its other row, stays its live row's)
                 SentFor = string.Equals(effectiveRequest.Source, Current.Source, StringComparison.OrdinalIgnoreCase) ? Current.SentFor : null };
 
@@ -216,6 +220,11 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
     public void MarkSent(string? liveItemId) => Update(Current with { SentFor = liveItemId });
 
     public void MarkByHand(bool byHand) => Update(Current with { ByHand = byHand });
+
+    public void ReportLength(string source, TimeSpan length)
+    {
+        if (HasLoadedMedia && Current.Source == source && Current.Duration == TimeSpan.Zero) Update(Current with { Duration = ClampDuration(length) });
+    }
 
     internal void ReportFilePosition(string source, TimeSpan position, TimeSpan duration)
     {

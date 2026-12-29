@@ -5,14 +5,15 @@ using Axicultus.Wpf.Input;
 using Axicultus.Wpf.Media;
 using Axicultus.Wpf.Platform;
 using Axicultus.Wpf.Rendering;
+using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
 using Xunit;
 
 namespace Axicultus.Wpf.Tests.Shell;
 
-// a116: a sound file opens no window. These tests hold it to the rules that media on the audience output keeps:
-// Esc, the show's end, the window closing, a failure, the song's own end.
+// a116: a sound file opens no window. These tests hold it to its rules: Esc, the show's end, the window closing (a141: the
+// operator's sound outlives both), a failure, the song's own end.
 public partial class MainViewModelTests
 {
     private sealed class SoundRecorder : IMediaPlaybackBackend
@@ -20,11 +21,12 @@ public partial class MainViewModelTests
         public bool Sounding;
         public bool Holds; // a clip it holds is seen where it is drawn, stopped too
         public int Loads;
-        public void Load(MediaPlaybackSnapshot snapshot) { Sounding = false; Holds = true; Loads++; }
+        public TimeSpan At; // the place it was sent to since it has the clip
+        public void Load(MediaPlaybackSnapshot snapshot) { Sounding = false; Holds = true; Loads++; At = default; }
         public void Play() => Sounding = true;
         public void Pause() => Sounding = false;
-        public void Stop() => Sounding = false;
-        public void Seek(TimeSpan position) { }
+        public void Stop() { Sounding = false; At = default; }
+        public void Seek(TimeSpan position) => At = position;
         public void ApplySettings(MediaPlaybackSnapshot snapshot) { }
         public void Unload() => Sounding = Holds = false;
     }
@@ -34,7 +36,7 @@ public partial class MainViewModelTests
 
     // The real view model, playback service and bridge. The three backends record; the window's one is attached and
     // detached as the real audience window does it.
-    private static SoundRig CreateSoundRig(TempSettingsFolder folder, HeldPowerPointShow? show = null)
+    private static SoundRig CreateSoundRig(TempSettingsFolder folder, HeldPowerPointShow? show = null, ISettingsService? settings = null)
     {
         var file = Path.Combine(folder.Root, "carol.mp3");
         File.WriteAllText(file, "test media placeholder");
@@ -51,7 +53,7 @@ public partial class MainViewModelTests
         };
         var renderer = new FixedSlideCountPowerPointRenderService(3);
         var vm = show == null
-            ? CreateSut(output: output, seedSampleQueue: false, playback: playback)
+            ? CreateSut(output: output, seedSampleQueue: false, playback: playback, settings: settings)
             : CreateSut(output: output, seedSampleQueue: false, playback: playback, powerPointSlideShow: show,
                 powerPoint: new PowerPointPreviewViewModel(renderer, _ => Frozen()),
                 outputPowerPoint: new PowerPointPreviewViewModel(renderer, _ => Frozen()));
@@ -70,7 +72,7 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task SoundFileOnOutput_PlaysInThePlayer_AndTheShowsEndStopsIt()
+    public async Task SoundFileOnOutput_PlaysInNoWindow_AndOutlivesTheShow()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
@@ -80,21 +82,19 @@ public partial class MainViewModelTests
 
         rig.Vm.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
 
-        rig.Player.Sounding.Should().BeTrue("the player plays it (its window stays hidden for a sound file)");
-        rig.Window.Sounding.Should().BeFalse();
-        rig.Listener.Sounding.Should().BeFalse();
-        rig.Vm.Media.IsOutputPlayerVisible.Should().BeTrue("the rules of output media hold for it");
+        (rig.Listener.Sounding, rig.Player.Sounding, rig.Window.Sounding).Should().Be((true, false, false));
         rig.Vm.Media.IsOutputPlayerOverSlides.Should().BeFalse("nothing is over the slide show");
 
         await EndShowAndCloseAsync(rig);
 
-        rig.Player.Sounding.Should().BeFalse();
-        rig.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
+        rig.Listener.Sounding.Should().BeTrue();
+        rig.Vm.AudienceOutputOn.Should().BeTrue("the audience hears it");
+        rig.Vm.Media.StopCommand.Execute(null);
         rig.Vm.AudienceOutputOn.Should().BeFalse("nothing plays: the mark must not stay held");
     }
 
     [Fact]
-    public async Task SoundFileOnOutput_Esc_EndsTheShow_AndTheMusicWithIt()
+    public async Task SoundFileOnOutput_Esc_EndsTheShow_AndTheNextOneTheMusic()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
@@ -107,7 +107,9 @@ public partial class MainViewModelTests
         await Task.Delay(200);
 
         rig.Vm.IsShowRunning.Should().BeFalse("Esc is the show's; the music has Ctrl+Shift+M");
-        rig.Player.Sounding.Should().BeFalse("nothing plays on after the show");
+        rig.Listener.Sounding.Should().BeTrue("the operator started it (a141)");
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        rig.Listener.Sounding.Should().BeFalse();
         rig.Vm.AudienceOutputOn.Should().BeFalse();
     }
 
@@ -123,8 +125,8 @@ public partial class MainViewModelTests
 
         rig.Playback.ReportFileEnded(rig.Mp3.ContentPath!);
 
-        rig.Vm.Media.PlayerDisplay.Should().BeNull();
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready, "the selected row can be played again");
+        rig.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
+        rig.Vm.Media.PagePlayCommand.CanExecute(null).Should().BeTrue("the selected row can be played again");
         rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
         rig.Vm.Session.Current.CurrentLyricsPageIndex.Should().Be(1, "Space stays with the lyrics");
     }
@@ -144,7 +146,7 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task SoundFilePlayedWithNoWindow_EndsWhenTheAudienceWindowCloses_AndPlaysAgain()
+    public async Task TheSentRowsSound_EndsWhenTheAudienceWindowCloses_AndPlaysAgain()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
@@ -169,31 +171,27 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task SoundFileLoadedIntoTheOpenWindow_StopsWhenItCloses_AndPlaysAgainWithNoWindow()
+    public async Task SoundFilePlayedWhileTheWindowIsOpen_PlaysOnWhenItCloses()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
         rig.Vm.SelectedItem = rig.Song;
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
-        rig.Vm.SelectedItem = rig.Mp3; // (loaded while the window is open: it goes to the window's backend)
+        rig.Vm.SelectedItem = rig.Mp3; // (loaded while the window is open: it is not the window's, a141)
         rig.Vm.Media.Source.Should().Be(rig.Mp3.ContentPath);
         rig.Vm.Media.PlayPauseCommand.Execute(null);
-        rig.Window.Sounding.Should().BeTrue();
+        (rig.Listener.Sounding, rig.Window.Sounding).Should().Be((true, false));
 
         await EndShowAndCloseAsync(rig);
 
-        rig.Window.Sounding.Should().BeFalse();
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Stopped, "a state that says playing with no sound would hold the mark and the play button");
-        rig.Vm.AudienceOutputOn.Should().BeFalse();
-
-        rig.Vm.Media.PlayPauseCommand.Execute(null);
-
-        rig.Listener.Sounding.Should().BeTrue("with the window gone the file plays in the sound-only backend");
+        rig.Output.Current.IsOpen.Should().BeFalse();
+        rig.Listener.Sounding.Should().BeTrue();
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Vm.AudienceOutputOn.Should().BeTrue();
     }
 
     [Fact]
-    public void SoundFilePlayedWithNoWindow_GoesOnWhileTheWindowOpensAndMoves_AndEndsWhenItCloses()
+    public void SoundFilePlayedWithNoWindow_GoesOnWhileTheWindowOpensMovesAndCloses()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
@@ -206,13 +204,13 @@ public partial class MainViewModelTests
         rig.Output.MoveTo(second, true);
         rig.Output.Open(second, false);
 
-        rig.Listener.Sounding.Should().BeTrue("only the window closing ends the sound, no other change of the output");
+        rig.Listener.Sounding.Should().BeTrue();
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
 
         rig.Output.Close();
 
-        rig.Listener.Sounding.Should().BeFalse();
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Stopped);
+        rig.Listener.Sounding.Should().BeTrue("a141");
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
     }
 
     private sealed class ExternalKeys : IGlobalKeySource
@@ -242,7 +240,7 @@ public partial class MainViewModelTests
         File.WriteAllText(mp3, "test media placeholder");
         File.WriteAllText(deck, "test deck placeholder");
         var player = new SoundRecorder();
-        var playback = new MediaPlaybackService(new AttachableMediaPlaybackBackend(() => player, () => new SoundRecorder()));
+        var playback = new MediaPlaybackService(new AttachableMediaPlaybackBackend(() => new SoundRecorder(), () => player));
         var show = new RecordingPowerPointSlideShowControl { ActualSlide = 1 };
         var renderer = new FixedSlideCountPowerPointRenderService(3);
         using var vm = CreateSut(seedSampleQueue: false, powerPointSlideShow: show, playback: playback,
@@ -280,7 +278,7 @@ public partial class MainViewModelTests
         keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
         await Task.Delay(200);
         vm.IsShowRunning.Should().BeFalse("no video is on screen: Esc ends the show");
-        player.Sounding.Should().BeFalse("and the music with it");
+        player.Sounding.Should().BeTrue("the operator's music plays on (a141)");
     }
 
     private sealed class RevealCounter : IPowerPointSlideShowControl

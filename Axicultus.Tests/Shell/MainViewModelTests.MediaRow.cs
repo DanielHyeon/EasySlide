@@ -1182,6 +1182,7 @@ public partial class MainViewModelTests
         PlayFirstRow(opened).Should().Be((80, 0, false, false, true, (string?)null));
         opened.Vm.Queue.RemoveAt(0);
         PlayFirstRow(opened).Should().Be((60, 0, false, false, true, (string?)null));
+        opened.Playback.Stop(); // (a141: the button is the playing clip's)
         opened.Vm.OutputItem = new LiveQueueItem("song", "Song", LiveItemKinds.Song) { Lyrics = "one" };
         opened.Vm.PlayOutputMediaCommand.Execute(null);
         Path.GetFileName(opened.Playback.Current.Source).Should().Be("Song.mp4");
@@ -1350,6 +1351,7 @@ public partial class MainViewModelTests
         PlayFirstRow(rig).Should().Be((80, 0, false, false, true, (string?)null));
         // An item without a medium has the file of its name, as before the save: the list does not say "no media" (50=0).
         UseMediaFolder(rig, folder, "Song.mp4");
+        rig.Playback.Stop(); // (a141: the button is the playing clip's)
         rig.Vm.OutputItem = new LiveQueueItem("song", "Song", LiveItemKinds.Song) { Lyrics = "one" };
         rig.Vm.PlayOutputMediaCommand.Execute(null);
         Path.GetFileName(rig.Playback.Current.Source).Should().Be("Song.mp4");

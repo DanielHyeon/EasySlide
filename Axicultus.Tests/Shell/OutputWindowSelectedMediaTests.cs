@@ -926,6 +926,44 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
     });
 
+    // a141: the place set on the bar was lost when its row was sent: the file is opened again then, or for the first time in a window
+    // that opens with the send.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARowSentAfterItsBarWasMoved_StandsAndPlaysAtThatPlace(bool windowOpen) => Run(s =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        File.WriteAllBytes(s.Clip.ContentPath!, WhiteClip(320, 176, 150));
+        if (windowOpen) { RealClip(s); s.GoLive(s.Song); }
+        s.Vm.SelectedItem = s.Clip;
+        Until(() => s.Vm.Media.CanSeekPage).Should().BeTrue();
+        s.Vm.Media.Duration.Should().Be(TimeSpan.FromSeconds(5));
+        s.Vm.Media.PagePositionSeconds = 3;
+        if (!windowOpen) { s.Open(); Arrange(s); }
+        var player = s.Window.Scene.OutputMediaElement;
+        int opened = 0;
+        player.MediaOpened += (_, _) => opened++;
+
+        s.GoLive(s.Clip);
+
+        Until(() => opened > 0).Should().BeTrue();
+        for (var end = DateTime.UtcNow.AddSeconds(1.2); DateTime.UtcNow < end;) Until(() => true); // (the clock has read the player twice)
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready, "it waits for Space");
+        player.Position.Should().BeCloseTo(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(0.1));
+        s.Vm.Media.PagePositionSeconds.Should().BeApproximately(3, 0.1);
+
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > TimeSpan.FromSeconds(3.3)).Should().BeTrue();
+        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(4.5));
+
+        s.Vm.Media.StopCommand.Execute(null);
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > TimeSpan.Zero).Should().BeTrue();
+        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(1), "the place was used once");
+    }, attach: windowOpen);
+
     [Fact]
     public void AClipPlayedBeforeItsLengthIsRead_PlaysOn() => Run(s =>
     {
@@ -1372,10 +1410,15 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     private static void RealClip(Screen s)
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        Arrange(s);
+        File.WriteAllBytes(s.Clip.ContentPath!, WhiteClip(320, 176, 150));
+    }
+
+    private static void Arrange(Screen s)
+    {
         var root = (FrameworkElement)s.Window.Content;
         root.Measure(new Size(640, 360));
         root.Arrange(new Rect(0, 0, 640, 360));
-        File.WriteAllBytes(s.Clip.ContentPath!, WhiteClip(320, 176, 150));
     }
 
     private static bool Until(Func<bool> done)

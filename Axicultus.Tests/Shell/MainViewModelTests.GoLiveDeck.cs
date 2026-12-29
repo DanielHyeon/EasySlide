@@ -459,13 +459,13 @@ public partial class MainViewModelTests
         rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeFalse("nor is one that waits");
 
         sut.SelectedItem = rig.Mp3;
-        rig.Window.Sounding.Should().BeFalse();
+        rig.Listener.Sounding.Should().BeFalse();
         rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeTrue();
 
-        rig.Window.Sounding.Should().BeTrue();
+        rig.Listener.Sounding.Should().BeTrue();
         sut.Media.Source.Should().Be(rig.Mp3.ContentPath);
         rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeTrue();
-        rig.Window.Sounding.Should().BeFalse("it is paused");
+        rig.Listener.Sounding.Should().BeFalse("it is paused");
     }
 
     // a116's rows "a show, no video" hold while a paused video is set aside.
@@ -551,9 +551,9 @@ public partial class MainViewModelTests
         sut.SelectedItem = rig.Mp3;
         sut.Media.PlayPauseCommand.Execute(null);
         sut.SelectedItem = next;
-        rig.Window.Sounding.Should().BeTrue("it plays on beside the show");
+        rig.Listener.Sounding.Should().BeTrue("it plays on beside the show");
         rig.Keys.TryInvoke(MainCommandIds.SoundStop).Should().BeTrue();
-        rig.Window.Sounding.Should().BeFalse();
+        rig.Listener.Sounding.Should().BeFalse();
 
         if (how == "Black") await sut.ToggleOutputBlackCommand.ExecuteAsync(null);
         if (how == "Hide") await sut.HideOutputCommand.ExecuteAsync(null);
@@ -563,7 +563,7 @@ public partial class MainViewModelTests
         sut.Session.Current.CurrentItemId.Should().Be(next.Id);
 
         rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeTrue("Ctrl+M is the sound's");
-        rig.Window.Sounding.Should().BeTrue();
+        rig.Listener.Sounding.Should().BeTrue();
         sut.Media.Source.Should().Be(rig.Mp3.ContentPath);
     }
 

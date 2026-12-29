@@ -1,0 +1,617 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Media;
+using Axicultus.Wpf.Settings;
+using Axicultus.Wpf.Shell;
+using FluentAssertions;
+using Xunit;
+
+namespace Axicultus.Wpf.Tests.Shell;
+
+// a141: the media rules that differed between Axicultus and Axicultuss. A sound file the operator started plays on, whatever button
+// started it; a video needs no output window; the output strip is there without a show; a place set on the bar is where a send starts.
+public partial class MainViewModelTests
+{
+    // Every other way to start a sound file than its row's own (those: MainViewModelTests.HandSound).
+    private static void StartSound(HandRig rig, string how)
+    {
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        (how switch
+        {
+            "page" => rig.Vm.Media.PagePlayCommand,
+            "page restart" => rig.Vm.Media.PageRestartCommand,
+            "tool row" => rig.Vm.Media.PlayPauseCommand,
+            _ => rig.Vm.PlaySelectedWorshipMediaOnOutputCommand,
+        }).Execute(null);
+        rig.Rows.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Rows.Playback.ReportFilePosition(rig.Sound, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
+    }
+
+    [Theory]
+    [InlineData("page", "stop")]
+    [InlineData("page", "esc")]
+    [InlineData("page", "close")]
+    [InlineData("page", "x")]
+    [InlineData("page restart", "stop")]
+    [InlineData("tool row", "esc")]
+    [InlineData("output", "stop")]
+    [InlineData("output", "esc")]
+    [InlineData("output", "close")]
+    [InlineData("output", "x")]
+    public async Task ASoundTheOperatorStarted_PlaysOn_FromBeforeTheShowToAfterIt(string how, string end)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        StartSound(rig, how);
+        int loads = rig.Listener.Loads;
+
+        foreach (string row in new[] { "song", "bible", "deck", "text" })
+        {
+            await rig.SendAsync(row);
+            rig.Plays.Should().BeTrue($"'{row}' has no medium");
+        }
+        await rig.Vm.ToggleOutputBlackCommand.ExecuteAsync(null);
+        rig.Plays.Should().BeTrue("Black hides pictures");
+        await rig.Vm.ToggleOutputBlackCommand.ExecuteAsync(null);
+        await EndAsync(rig, end);
+
+        rig.Vm.IsShowRunning.Should().BeFalse();
+        rig.Plays.Should().BeTrue();
+        (rig.Listener.Loads, rows.Playback.Current.Position).Should().Be((loads, TimeSpan.FromSeconds(7)), "it was not started again");
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue("with no show Esc ends the sound");
+        rig.Listener.Sounding.Should().BeFalse();
+        rig.Vm.AudienceOutputOn.Should().Be(rows.Output.Current.IsOpen);
+    }
+
+    private static async Task EndAsync(HandRig rig, string end)
+    {
+        if (end == "esc") rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        else if (end == "stop") await rig.Vm.StopLiveCommand.ExecuteAsync(null);
+        else if (end == "close") await rig.Vm.CloseOutputCommand.ExecuteAsync(null);
+        else rig.Rows.Output.Close();
+        await Task.Delay(100);
+    }
+
+    // The output window is open when it starts: the sound is not that window's.
+    [Theory]
+    [InlineData("page", "stop", false)]
+    [InlineData("page", "x", false)]
+    [InlineData("page", "close", true)]
+    [InlineData("tool row", "x", false)]
+    [InlineData("output", "stop", false)]
+    [InlineData("output", "x", true)]
+    public async Task ASoundTheOperatorStartedInAShow_PlaysOn_OverSendsAndTheShowsEnd(string how, string end, bool paused)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync("song");
+        StartSound(rig, how);
+        if (paused) rig.Vm.Media.PagePlayCommand.Execute(null);
+
+        await rig.SendAsync("song 2");
+        await EndAsync(rig, end);
+        if (paused) rig.Vm.Media.PagePlayCommand.Execute(null);
+
+        rig.Plays.Should().BeTrue();
+        rows.Playback.Current.Position.Should().Be(TimeSpan.FromSeconds(7));
+    }
+
+    [Theory]
+    [InlineData("page", "video")]
+    [InlineData("page", "song with a sound")]
+    [InlineData("output", "video")]
+    [InlineData("output", "other sound")]
+    public async Task ASoundTheOperatorStarted_Stops_WhenARowWithItsOwnMediumIsSent(string how, string row)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync("song");
+        StartSound(rig, how);
+
+        await rig.SendAsync(row);
+
+        (rig.Listener.Sounding || rig.Window.Sounding || rig.Vm.Media.IsPlayingOrPaused).Should().BeFalse();
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rows.Playback.Current.Source.Should().Be(row == "video" ? rows.Clip : rig.Linked);
+    }
+
+    // The sound of the sent row keeps its rule, whichever button starts it.
+    [Theory]
+    [InlineData("page", false)]
+    [InlineData("output", false)]
+    [InlineData("page", true)]
+    [InlineData("output", true)]
+    public async Task TheSentRowsOwnSound_EndsWithItsRow(string how, bool startedBefore)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        if (startedBefore) StartSound(rig, how);
+        await rig.SendAsync("sound");
+        if (!startedBefore) StartSound(rig, how);
+        (rig.Plays, rig.Vm.Media.IsByHand).Should().Be((true, false));
+
+        await rig.SendAsync("text");
+
+        (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
+    }
+
+    // In a show too the page is the chosen row's again once the operator's sound is over.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AfterTheOperatorsSound_ThePageIsTheChosenRows_InAShowToo(bool endsByItself)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync("song");
+        StartSound(rig, "output");
+        rig.Vm.SelectedItem = rig.Vm.Queue.Single(item => item.Id == "other sound");
+
+        if (endsByItself) rows.Playback.ReportFileEnded(rig.Sound); else rig.Vm.Media.StopCommand.Execute(null);
+
+        (rig.Vm.Media.PageSource, rig.Vm.Media.State).Should().Be((rig.Linked, MediaPlaybackState.Ready));
+    }
+
+    // ── A video with no output window ─────────────────────────────────────────────────────────────
+
+    private static SoundRig VideoRig(TempSettingsFolder folder, out LiveQueueItem clip, ISettingsService? settings = null)
+    {
+        var rig = CreateSoundRig(folder, settings: settings);
+        rig.Vm.Media.ReadLength = _ => TimeSpan.FromSeconds(60);
+        clip = AddClip(rig, folder);
+        return rig;
+    }
+
+    private static void PressPlay(SoundRig rig, LiveQueueItem clip, string how)
+    {
+        rig.Vm.SelectedItem = clip;
+        if (how == "strip") rig.Vm.OutputItem = clip;
+        (how switch
+        {
+            "page" => rig.Vm.Media.PagePlayCommand,
+            "page restart" => rig.Vm.Media.PageRestartCommand,
+            "tool row" => rig.Vm.Media.PlayPauseCommand,
+            "strip" => rig.Vm.PlayOutputMediaCommand,
+            _ => rig.Vm.PlaySelectedWorshipMediaOnOutputCommand,
+        }).Execute(null);
+    }
+
+    [Theory]
+    [InlineData("page")]
+    [InlineData("page restart")]
+    [InlineData("tool row")]
+    [InlineData("strip")]
+    [InlineData("output")]
+    public void AVideoPlayedWithNoOutputWindow_OpensItsOwn_AndStartsNoShow(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+
+        PressPlay(rig, clip, how);
+
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+        (how == "output" ? rig.Player : rig.Window).Sounding.Should().BeTrue();
+        rig.Output.Current.IsOpen.Should().Be(how != "output", "'play on output' has a window of its own");
+        if (how != "output") rig.Output.Current.Placement.IsWindowed.Should().BeFalse("it covers the output monitor");
+        rig.Vm.IsShowRunning.Should().BeFalse();
+        rig.Vm.OutputItem.Should().Be(how == "strip" ? clip : null);
+        rig.Vm.OutputLyricsText.Should().BeEmpty();
+        rig.Vm.IsVideoOnScreen.Should().BeTrue("Space and Esc are the video's");
+    }
+
+    [Theory]
+    [InlineData("page", "stop")]
+    [InlineData("page", "esc")]
+    [InlineData("page", "end")]
+    [InlineData("page", "failure")]
+    [InlineData("page", "esc while paused")]
+    [InlineData("tool row", "stop")]
+    [InlineData("strip", "stop")]
+    [InlineData("strip", "end")]
+    [InlineData("output", "stop")]
+    [InlineData("output", "esc")]
+    [InlineData("output", "end")]
+    public void TheVideosWindow_ClosesWithIt_AndTheStripGoes(string how, string end)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        PressPlay(rig, clip, how);
+        rig.Vm.IsOutputMediaContext.Should().BeTrue();
+
+        if (end == "esc while paused") rig.Vm.Media.PlayPauseCommand.Execute(null);
+        if (end == "stop") rig.Vm.Media.PageStopCommand.Execute(null);
+        else if (end == "end") rig.Playback.ReportFileEnded(clip.ContentPath!);
+        else if (end == "failure") rig.Playback.ReportFileFailure(clip.ContentPath!, new MediaPlaybackException("broken"));
+        else rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+
+        rig.Output.Current.IsOpen.Should().BeFalse("no black window stays on the output monitor");
+        (rig.Window.Holds, rig.Player.Sounding).Should().Be((false, false));
+        rig.Vm.OutputItem.Should().Be(how == "strip" ? clip : null);
+        rig.Vm.IsOutputMediaContext.Should().Be(how == "strip", "only the output area's own item has a strip now");
+        rig.Vm.AudienceOutputOn.Should().BeFalse();
+        if (end == "failure") return;
+
+        rig.Vm.Media.PagePlayCommand.CanExecute(null).Should().BeTrue();
+        PressPlay(rig, clip, "page");
+        (rig.Output.Current.IsOpen, rig.Window.Sounding, rig.Window.At).Should().Be((true, true, TimeSpan.Zero), "it plays again, from its beginning");
+    }
+
+    [Fact]
+    public void AVideoThatRepeats_KeepsItsWindow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        PressPlay(rig, clip, "page");
+        rig.Vm.Media.PageToggleRepeatCommand.Execute(null);
+
+        rig.Playback.ReportFileEnded(clip.ContentPath!);
+
+        (rig.Output.Current.IsOpen, rig.Window.Sounding, rig.Vm.Media.State).Should().Be((true, true, MediaPlaybackState.Playing));
+    }
+
+    // A window the operator opened is the operator's.
+    [Fact]
+    public void TheVideosWindow_OpenedByTheOperatorMeanwhile_StaysOpen()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        PressPlay(rig, clip, "page");
+
+        rig.Vm.OpenOutputCommand.Execute(null);
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        rig.Output.Current.IsOpen.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AVideoPlayedInAWindowThatWasOpen_LeavesItOpen()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.OpenOutputCommand.Execute(null);
+        PressPlay(rig, clip, "page");
+
+        rig.Vm.Media.PageStopCommand.Execute(null);
+
+        rig.Output.Current.IsOpen.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("page", "song", false)]
+    [InlineData("page", "song", true)]
+    [InlineData("page", "clip", false)]
+    [InlineData("page", "clip", true)]
+    [InlineData("strip", "song", false)]
+    [InlineData("output", "song", false)]
+    [InlineData("output", "clip", true)]
+    public async Task AShowThatStarts_EndsTheVideo_AndHasTheMonitor(string how, string row, bool paused)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        PressPlay(rig, clip, how);
+        rig.Playback.ReportFilePosition(clip.ContentPath!, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
+        if (paused) rig.Vm.Media.PlayPauseCommand.Execute(null);
+
+        await GoLiveAsync(rig, row == "song" ? rig.Song : clip);
+
+        AnySound(rig).Should().BeFalse();
+        rig.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
+        rig.Player.Holds.Should().BeFalse();
+        rig.Output.Current.IsOpen.Should().BeTrue("the show's");
+        if (row == "clip") (rig.Vm.Media.State, rig.Vm.Media.Position, rig.Playback.Current.SentFor).Should().Be((MediaPlaybackState.Ready, TimeSpan.Zero, "clip"));
+
+        PressPlay(rig, clip, "page");
+        rig.Vm.Media.StopCommand.Execute(null);
+        rig.Output.Current.IsOpen.Should().BeTrue("in the show a video's stop leaves the show's window");
+    }
+
+    [Theory]
+    [InlineData("page")]
+    [InlineData("page restart")]
+    [InlineData("strip")]
+    [InlineData("output")]
+    public void OutputMonitorNone_NoVideoPlays_AndTheStatusLineSaysWhy(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        settings.Set(AxicultusSettingKeys.DefaultOutputMonitorId, "None").Succeeded.Should().BeTrue();
+        var rig = VideoRig(folder, out var clip, settings);
+
+        for (int press = 0; press < 2; press++)
+        {
+            rig.Vm.StatusText = "";
+            PressPlay(rig, clip, how);
+            rig.Vm.StatusText.Should().Be(UiText.Get("MainViewModel", "OutputDisabled"), "each press is answered");
+        }
+
+        AnySound(rig).Should().BeFalse();
+        rig.Output.Current.IsOpen.Should().BeFalse();
+        rig.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
+    }
+
+    // The window a video opened is taken over by what is put in it next.
+    [Fact]
+    public void TheLiveCameraTurnedOnOverSuchAVideo_HasTheWindow_AndClosesIt()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        PressPlay(rig, clip, "page");
+
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        (rig.Output.Current.IsOpen, rig.Vm.IsOutputCameraOn, rig.Window.Sounding).Should().Be((true, true, true));
+
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        rig.Output.Current.IsOpen.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ACameraRowPlayedOnTheOutputOverSuchAVideo_HasTheWindow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.LoadQueue([.. rig.Vm.Queue, CameraRow(1) with { Id = "camera" }]);
+        PressPlay(rig, clip, "page");
+
+        PressPlay(rig, rig.Vm.Queue[^1], "output");
+
+        (rig.Output.Current.IsOpen, rig.Window.Sounding, rig.Vm.Media.HasCamera).Should().Be((true, true, true));
+    }
+
+    // Its row names a monitor: there, as the strip's button always did.
+    [Theory]
+    [InlineData("page")]
+    [InlineData("strip")]
+    public async Task AVideoWhoseRowHasAMonitor_OpensItsWindowThere(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        SoundRecorder window = new();
+        var bridge = new AttachableMediaPlaybackBackend(() => new SoundRecorder(), () => new SoundRecorder());
+        using var rig = await OpenMediaListAsync(folder, bridge, "", $"56={ThirdScreen}>");
+        rig.Output.OutputChanged += (_, e) => { if (e.State.IsOpen && !bridge.IsAttached) bridge.Attach(window); else if (!e.State.IsOpen) bridge.Detach(); };
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        if (how == "strip") rig.Vm.OutputItem = rig.Vm.Queue[0];
+
+        (how == "strip" ? rig.Vm.PlayOutputMediaCommand : rig.Vm.Media.PagePlayCommand).Execute(null);
+
+        window.Sounding.Should().BeTrue();
+        rig.Output.Current.Display!.Id.Should().Be(ThirdScreen);
+        rig.Vm.Media.StopCommand.Execute(null);
+        rig.Output.Current.IsOpen.Should().BeFalse();
+    }
+
+    // ── The output strip ──────────────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("page")]
+    [InlineData("output")]
+    public void AVideoOnTheOutputMonitor_HasTheStrip_WithNoShowAndNoOutputItem(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        var vm = rig.Vm;
+        vm.SelectedItem = clip;
+        vm.IsOutputMediaContext.Should().BeFalse("it is only chosen");
+        bool shown = false;
+        string title = "", source = "", status = "";
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.IsOutputMediaContext)) shown = vm.IsOutputMediaContext;
+            if (e.PropertyName == nameof(vm.OutputMediaTitle)) title = vm.OutputMediaTitle;
+            if (e.PropertyName == nameof(vm.OutputMediaSourceText)) source = vm.OutputMediaSourceText;
+            if (e.PropertyName == nameof(vm.OutputMediaStatusText)) status = vm.OutputMediaStatusText;
+        };
+        int asked = 0;
+        vm.PlayOutputMediaCommand.CanExecuteChanged += (_, _) => asked++;
+
+        PressPlay(rig, clip, how);
+        rig.Playback.ReportFilePosition(clip.ContentPath!, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
+
+        (shown, title, source).Should().Be((true, clip.Title, clip.ContentPath));
+        status.Should().Be(UiText.Get("MediaPlaybackViewModel", "Playing") + " 00:07/01:00 | welcome.mp4");
+        vm.OutputMediaPlayPauseSymbol.Should().Be(Axicultus.Wpf.Theme.EsIcons.MediaPause);
+        asked.Should().BeGreaterThan(0);
+
+        vm.PlayOutputMediaCommand.CanExecute(null).Should().BeTrue();
+        vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused);
+        status.Should().StartWith(UiText.Get("MediaPlaybackViewModel", "Paused"));
+        shown.Should().BeTrue("paused, it is still there");
+        vm.PlayOutputMediaCommand.Execute(null);
+        (rig.Vm.Media.State, rig.Vm.Media.Position).Should().Be((MediaPlaybackState.Playing, TimeSpan.FromSeconds(7)));
+        vm.OutputItem.Should().BeNull();
+
+        rig.Vm.Media.StopCommand.Execute(null);
+        shown.Should().BeFalse();
+        vm.PlayOutputMediaCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    // With no show the clip on the monitor has the strip, whatever item stands in the output area; without a clip the item has it.
+    [Theory]
+    [InlineData("page")]
+    [InlineData("output")]
+    public void TheStrip_IsTheClipsOnTheMonitor_BeforeTheOutputItems(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.OutputItem = rig.Mp3;
+        rig.Vm.OutputMediaTitle.Should().Be(rig.Mp3.Title);
+
+        PressPlay(rig, clip, how);
+        rig.Vm.OutputMediaTitle.Should().Be(clip.Title);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        (rig.Vm.Media.Source, rig.Vm.Media.State).Should().Be((clip.ContentPath, MediaPlaybackState.Paused));
+        rig.Vm.OutputItem.Should().BeSameAs(rig.Mp3);
+
+        rig.Vm.Media.StopCommand.Execute(null);
+        rig.Vm.OutputMediaTitle.Should().Be(rig.Mp3.Title);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        (rig.Vm.Media.Source, rig.Vm.Media.State).Should().Be((rig.Mp3.ContentPath, MediaPlaybackState.Playing));
+    }
+
+    // In a show too, over an item without a medium. A sound file is on no monitor.
+    [Theory]
+    [InlineData("page")]
+    [InlineData("output")]
+    public async Task AVideoOverALiveSong_HasTheStrip_ASoundDoesNot(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        await GoLiveAsync(rig, rig.Song);
+        PressPlay(rig, rig.Mp3, how);
+        rig.Vm.IsOutputMediaContext.Should().BeFalse();
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        PressPlay(rig, clip, how);
+
+        rig.Vm.OutputMediaTitle.Should().Be(clip.Title);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused);
+        rig.Vm.Session.Current.CurrentItemId.Should().Be("song");
+        rig.Vm.OutputItem!.Id.Should().Be("song");
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+    }
+
+    [Fact]
+    public void TheLiveCamera_HasTheStrip_WithNoShow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out _);
+        rig.Vm.Cameras = [new("usb-1", "USB Capture HDMI", 1)];
+
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+
+        (rig.Vm.IsOutputMediaContext, rig.Vm.OutputMediaTitle, rig.Vm.OutputMediaSourceText).Should().Be((true, "USB Capture HDMI", "USB Capture HDMI"));
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        rig.Vm.IsOutputMediaContext.Should().BeFalse();
+    }
+
+    // ── The place set on the bar ──────────────────────────────────────────────────────────────────
+
+    private static async Task SetPlaceAsync(SoundRig rig, LiveQueueItem row, int seconds)
+    {
+        rig.Vm.SelectedItem = row;
+        for (int i = 0; i < 100 && !rig.Vm.Media.CanSeekPage; i++) await Task.Delay(50);
+        rig.Vm.Media.CanSeekPage.Should().BeTrue("the bar of a chosen video is on with no output window");
+        rig.Vm.Media.PageDurationText.Should().Be("01:00");
+        rig.Vm.Media.PagePositionSeconds = seconds;
+        rig.Vm.Media.PagePositionText.Should().Be($"00:{seconds:00}");
+    }
+
+    [Fact]
+    public async Task AVideoRowSentAfterItsBarWasMoved_StandsAtThatPlace_OnceAndWaitsForSpace()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        await SetPlaceAsync(rig, clip, 40);
+
+        await GoLiveAsync(rig, clip);
+
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready, "a sent video waits for Space");
+        rig.Window.Sounding.Should().BeFalse();
+        (rig.Window.At, rig.Vm.Media.Position).Should().Be((TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(40)));
+        PressMediaKey(rig, Key.Space).Should().BeTrue();
+        (rig.Window.Sounding, rig.Window.At).Should().Be((true, TimeSpan.FromSeconds(40)));
+
+        foreach (bool paused in new[] { false, true })
+        {
+            rig.Playback.ReportFilePosition(clip.ContentPath!, TimeSpan.FromSeconds(43), TimeSpan.FromSeconds(60));
+            if (paused) PressMediaKey(rig, Key.Space).Should().BeTrue();
+            await GoLiveAsync(rig, clip);
+            (rig.Vm.Media.State, rig.Vm.Media.Position).Should().Be((paused ? MediaPlaybackState.Paused : MediaPlaybackState.Playing, TimeSpan.FromSeconds(43)), "sent again it keeps its place");
+        }
+
+        rig.Vm.Media.StopCommand.Execute(null);
+        await GoLiveAsync(rig, clip);
+        (rig.Window.At, rig.Vm.Media.Position).Should().Be((TimeSpan.Zero, TimeSpan.Zero), "the place was used once");
+    }
+
+    [Theory]
+    [InlineData("page")]
+    [InlineData("tool row")]
+    [InlineData("strip")]
+    public async Task AVideoPlayedAfterItsBarWasMoved_StartsAtThatPlace_InItsOwnWindow(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        await SetPlaceAsync(rig, clip, 40);
+
+        PressPlay(rig, clip, how);
+        (rig.Window.Sounding, rig.Window.At, rig.Vm.Media.Position).Should().Be((true, TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(40)));
+
+        rig.Vm.Media.StopCommand.Execute(null);
+        await GoLiveAsync(rig, clip);
+        rig.Window.At.Should().Be(TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task APlaceSet_IsDroppedWhenAnotherRowIsChosen()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        await SetPlaceAsync(rig, clip, 40);
+        rig.Vm.SelectedItem = rig.Song;
+
+        await GoLiveAsync(rig, clip);
+
+        (rig.Window.At, rig.Vm.Media.Position).Should().Be((TimeSpan.Zero, TimeSpan.Zero));
+    }
+
+    // Another row of the file is the file loaded again: its length is read again, there is no window to tell it.
+    [Fact]
+    public async Task TheFilesOtherRow_HasItsBarToo()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.LoadQueue([.. rig.Vm.Queue, clip with { Id = "clip again" }]);
+        await SetPlaceAsync(rig, rig.Vm.Queue.Single(row => row.Id == "clip"), 40);
+
+        await SetPlaceAsync(rig, rig.Vm.Queue[^1], 20);
+    }
+
+    // Closed and opened again, the window has the clip where the bar stands.
+    [Fact]
+    public async Task APlaceSetWhileTheWindowWasOpen_IsStillThereInTheNextWindow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.OpenOutputCommand.Execute(null);
+        rig.Vm.SelectedItem = clip;
+        rig.Playback.ReportFilePosition(clip.ContentPath!, TimeSpan.Zero, TimeSpan.FromSeconds(60));
+        rig.Vm.Media.PagePositionSeconds = 40;
+        rig.Output.Close();
+
+        await GoLiveAsync(rig, clip);
+
+        (rig.Window.At, rig.Vm.Media.Position).Should().Be((TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(40)));
+    }
+
+    [Theory]
+    [InlineData("double click", 0)]
+    [InlineData("menu", 0)]
+    [InlineData("page", 40)]
+    [InlineData("send", 40)]
+    public async Task ASoundRowWhoseBarWasMoved_StartsThere_ButNotByItsDoubleClickOrMenu(string how, int from)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        rows.Playback.ReportFilePosition(rig.Sound, TimeSpan.Zero, TimeSpan.FromSeconds(60));
+        rig.Vm.Media.PagePositionSeconds = 40;
+
+        if (how == "send") await rig.SendAsync("sound");
+        if (how is "page" or "send") rig.Vm.Media.PagePlayCommand.Execute(null); else await PlayRowAsync(rows, rig.Vm.Queue[0], how);
+
+        rig.Plays.Should().BeTrue();
+        (rig.Listener.At, rows.Playback.Current.Position).Should().Be((TimeSpan.FromSeconds(from), TimeSpan.FromSeconds(from)));
+    }
+}

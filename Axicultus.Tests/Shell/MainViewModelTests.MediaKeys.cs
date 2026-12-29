@@ -116,30 +116,40 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task ASlideShowThatPowerPointEndedItself_StopsTheSound_Once()
+    public async Task ASlideShowThatPowerPointEndedItself_StopsTheVideo_Once_AndLeavesTheOperatorsSound() // (a141)
     {
         using var folder = TempSettingsFolder.Create();
         var show = new HeldPowerPointShow();
         var rig = CreateSoundRig(folder, show);
         var deck = new LiveQueueItem("deck", "Deck", LiveItemKinds.PowerPoint) { ContentPath = Path.Combine(folder.Root, "deck.pptx") };
         File.WriteAllText(deck.ContentPath, "test deck placeholder");
-        rig.Vm.LoadQueue([rig.Song, rig.Mp3, deck]);
+        var clip = AddClip(rig, folder);
+        rig.Vm.LoadQueue([rig.Song, rig.Mp3, clip, deck]);
         await GoLiveAsync(rig, deck);
         show.Shown.Should().BeTrue();
-        Play(rig, rig.Mp3, "player");
+        Play(rig, clip, "preview");
 
         show.Poll = () => null; // PowerPoint is busy, or black: it says nothing about the show's end
         await rig.Vm.SyncNativePowerPointPositionAsync();
-        rig.Player.Sounding.Should().BeTrue();
+        rig.Window.Sounding.Should().BeTrue();
 
         show.Poll = () => Axicultus.Wpf.Rendering.PowerPointOutputPosition.ShowGone;
         await rig.Vm.SyncNativePowerPointPositionAsync();
         AnySound(rig).Should().BeFalse();
         rig.Vm.Media.State.Should().NotBe(MediaPlaybackState.Playing);
 
-        Play(rig, rig.Mp3, "player");
+        Play(rig, clip, "preview");
         await rig.Vm.SyncNativePowerPointPositionAsync();
-        rig.Player.Sounding.Should().BeTrue("the operator started it after the show was gone");
+        rig.Window.Sounding.Should().BeTrue("the operator started it after the show was gone");
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        show.Poll = () => null;
+        await GoLiveAsync(rig, rig.Song);
+        await GoLiveAsync(rig, deck);
+        Play(rig, rig.Mp3, "player");
+        show.Poll = () => Axicultus.Wpf.Rendering.PowerPointOutputPosition.ShowGone;
+        await rig.Vm.SyncNativePowerPointPositionAsync();
+        rig.Listener.Sounding.Should().BeTrue();
     }
 
     [Fact]
@@ -313,7 +323,7 @@ public partial class MainViewModelTests
     [InlineData("x", "preview", false)]
     [InlineData("x", "preview", true)]
     [InlineData("x", "player", true)]
-    public async Task HoweverTheShowEnds_NothingPlaysOn(string end, string where, bool video)
+    public async Task HoweverTheShowEnds_NoVideoPlaysOn_AndTheOperatorsSoundDoes(string end, string where, bool video) // (a141)
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
@@ -329,8 +339,8 @@ public partial class MainViewModelTests
         await Task.Delay(100);
 
         rig.Vm.IsShowRunning.Should().BeFalse();
-        AnySound(rig).Should().BeFalse();
-        rig.Vm.Media.State.Should().NotBe(MediaPlaybackState.Playing).And.NotBe(MediaPlaybackState.Paused);
+        AnySound(rig).Should().Be(!video);
+        rig.Vm.Media.IsPlayingOrPaused.Should().Be(!video);
     }
 
     [Fact]
@@ -365,13 +375,12 @@ public partial class MainViewModelTests
         external.Press(LegacyKeys.Escape, LegacyKeys.None, 5).Should().BeFalse("it is the other program's key");
         await Task.Delay(100);
         rig.Vm.IsShowRunning.Should().BeTrue();
-        rig.Player.Sounding.Should().BeTrue();
 
         rig.Keys.IsPowerPointOutputWindow = window => window == SlideShowWindow;
         external.Press(LegacyKeys.Escape, LegacyKeys.None, SlideShowWindow).Should().BeTrue("PowerPoint must not act on it too");
         await Task.Delay(100);
         rig.Vm.IsShowRunning.Should().BeFalse();
-        rig.Player.Sounding.Should().BeFalse();
+        rig.Listener.Sounding.Should().BeTrue("one Esc, one thing: the operator's sound has the next one (a141)");
     }
 
     [Theory]
@@ -393,7 +402,7 @@ public partial class MainViewModelTests
         rig.Vm.Media.Source.Should().Be(rig.Mp3.ContentPath, "the media page shows the selected row again");
         rig.Vm.Media.PlayPauseCommand.CanExecute(null).Should().BeTrue();
         rig.Vm.Media.PlayPauseCommand.Execute(null);
-        (show ? rig.Window : rig.Listener).Sounding.Should().BeTrue();
+        rig.Listener.Sounding.Should().BeTrue();
     }
 
     [Theory]
@@ -431,31 +440,6 @@ public partial class MainViewModelTests
         rig.Vm.Media.Source.Should().Be(clip.ContentPath);
         rig.Vm.Media.MediaType.Should().Be("Video");
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AVideoPlayedWithNoOutputWindow_IsNotReportedAsPlaying_AndTheStatusLineSaysWhy(bool restart)
-    {
-        using var folder = TempSettingsFolder.Create();
-        var rig = CreateSoundRig(folder);
-        rig.Vm.SelectedItem = AddClip(rig, folder);
-        var button = restart ? rig.Vm.Media.RestartCommand : rig.Vm.Media.PlayPauseCommand;
-
-        button.Execute(null);
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready);
-        rig.Vm.StatusText.Should().Be(UiText.Get("MainViewModel", "OpenOutputFirst"));
-        rig.Vm.StatusText = "";
-        button.Execute(null);
-        rig.Vm.StatusText.Should().Be(UiText.Get("MainViewModel", "OpenOutputFirst"), "each press is answered");
-
-        rig.Vm.OpenOutputCommand.Execute(null);
-        rig.Window.Loads.Should().Be(1, "a clip loaded before the window opened is in it");
-        rig.Window.Sounding.Should().BeFalse("the refused press is not kept for later");
-        button.Execute(null);
-        rig.Window.Sounding.Should().BeTrue();
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
     }
 
     private static LiveQueueItem CameraRow(int number) => new("song", "Song", LiveItemKinds.Song)
@@ -726,6 +710,7 @@ public partial class MainViewModelTests
         sut.Cameras = [];
         sut.OutputMediaSourceText.Should().Be("Door");
 
+        sut.Media.StopCommand.Execute(null); // (a141: while it plays the strip is that camera's)
         sut.OutputItem = sut.Queue[1];
         sut.OutputMediaSourceText.Should().Be(UiText.Get("MainWindow", "LiveCamera") + " 2", "camera 1 is the loaded one");
         settings.Set(AxicultusSettingKeys.LiveCameraPath, "b").Succeeded.Should().BeTrue();

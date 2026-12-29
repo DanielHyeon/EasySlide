@@ -9453,7 +9453,7 @@ public partial class MainViewModelTests
 
         sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
 
-        sut.Media.PlayerDisplay.Should().NotBeNull("it goes to the player (whose window stays hidden), so the rules of output media hold");
+        sut.Media.PlayerDisplay.Should().BeNull("a sound needs no window: it is the operator's, as from every other button (a141)");
         sut.Media.IsOutputPlayerOverSlides.Should().BeFalse("a sound file covers no slide show");
         output.Current.IsOpen.Should().BeFalse();
         sut.Media.Source.Should().Be(mediaFile);
@@ -10090,7 +10090,7 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public void OutputMediaPlayPauseSymbol_FollowsOutputMediaPathNotPreviewPlayback()
+    public void OutputMediaPlayPauseSymbol_IsTheClipsOnTheMonitor_ThenTheOutputItems() // (a141: it was the output item's alone)
     {
         using var folder = TempSettingsFolder.Create();
         var mediaRoot = Path.Combine(folder.Root, "Media");
@@ -10112,8 +10112,9 @@ public partial class MainViewModelTests
         sut.Media.State.Should().Be(MediaPlaybackState.Playing);
         sut.Media.Source.Should().Be(previewMedia);
 
-        sut.OutputMediaPlayPauseSymbol.Should().Be(EsIcons.MediaPlay,
-            "FrmMain OutputBtnMedia should not show pause just because a different Preview/media source is playing");
+        sut.OutputMediaPlayPauseSymbol.Should().Be(EsIcons.MediaPause, "the audience sees that clip: the strip is about it");
+        sut.Media.StopCommand.Execute(null);
+        sut.OutputMediaPlayPauseSymbol.Should().Be(EsIcons.MediaPlay);
 
         sut.PlayOutputMediaCommand.Execute(null);
 
