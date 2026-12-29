@@ -207,7 +207,7 @@ namespace Axicultus;
 		public void Remote_StopItem()
 		{
 			SetPlayingUnseen(false);
-			ended = false;
+			ended = WaitsAfterEnd = false;
 			if (Gf.WMP_Present)
 			{
 				DShowPlayer.CloseClip();
@@ -224,12 +224,16 @@ namespace Axicultus;
 
 		public void Remote_PausePlayItem()
 		{
+			WaitsAfterEnd = false;
 			if (ended) PlayFrom(NextStart); // (DShowLib still calls it running: a pause of it said "stopped" while the next press played it)
 			else if (Gf.WMP_Present)
 			{
 				DShowPlayer.PausePlayClip();
 			}
 		}
+
+		/// <summary>The clip ended and was moved since: it is paused there for its next play, not by the operator (a141).</summary>
+		internal bool WaitsAfterEnd { get; private set; }
 
 		internal bool PlayingOrPaused => !ended && DShowPlayer.currentState is PlayState.Running or PlayState.Paused;
 
@@ -302,6 +306,9 @@ namespace Axicultus;
 		/// <summary>Why the clip's camera shows nothing now; "" while it plays or none is asked for.</summary>
 		internal string CameraProblem => DShowPlayer.CaptureProblem;
 
+		/// <summary>The error (HRESULT) that broke the clip off; 0 when it played to its end.</summary>
+		internal int ClipError => DShowPlayer.AbortError;
+
 		/// <summary>What the clip's camera last told, connected too; "" for a file or after a stop.</summary>
 		internal string CameraStatus => DShowPlayer.CaptureStatus;
 
@@ -338,7 +345,7 @@ namespace Axicultus;
 			if (ended)
 			{
 				DShowPlayer.PauseClip();
-				ended = false;
+				(ended, WaitsAfterEnd) = (false, true);
 			}
 			DShowPlayer.SetCurrentPosition(Math.Clamp(seconds, 0, length));
 		}
@@ -366,7 +373,7 @@ namespace Axicultus;
 
 		internal void PlayFrom(double start)
 		{
-			ended = false;
+			ended = WaitsAfterEnd = false;
 			if (Gf.WMP_Present)
 			{
 				(DShowPlayer.StartAt, NextStart) = (start, 0);
@@ -491,7 +498,7 @@ namespace Axicultus;
 				DShowPlayer.CloseClip();
 				return 0;
 			}
-			ended = false;
+			ended = WaitsAfterEnd = false;
 			NextStart = 0;
 			SetLiveCamera(false);
 			bool capture = DataUtil.Left(mediaLocation, "<<Capture>>".Length) == "<<Capture>>";

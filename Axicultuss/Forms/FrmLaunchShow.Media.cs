@@ -174,6 +174,7 @@ namespace Axicultus;
 			}
 			else if (Gf.LiveItem.Type == "M" && !DShowLib.IsCaptureSource(Gf.Show.MediaLocation)) // (a camera has no times)
 			{
+				LiveMediaDuration = ""; // (with no player, as for a missing file, nobody sets it: the last clip's stayed)
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_GetMediaTimings);
 				if (LiveMediaDuration != "")
 				{

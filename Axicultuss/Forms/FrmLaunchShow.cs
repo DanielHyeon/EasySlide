@@ -467,7 +467,7 @@ namespace Axicultus;
 			CaptureDevices.Report("", lost: false); // (the camera went with the show: its status too)
 			Gf.Alert.StopLive();
 			Gf.Show.Running = false;
-			FrmMain.frmMain?.CloseMediaPlayer(); // (a116: nothing plays on after the show; a126: but a sound started by its row)
+			FrmMain.frmMain?.CloseMediaPlayer(); // (a116: nothing plays on after the show; a141: but a sound the operator started)
 			TimerRotate.Stop();
 			TimerSingleScreen.Stop();
 			TimerRemote.Stop();
@@ -838,8 +838,9 @@ namespace Axicultus;
 				Gf.Show.RestartItemActioned = true;
 				Gf.Show.RestartCurrentItem = true;
 			}
-			FrmMain.frmMain?.CloseMediaPlayer();
 			string itemTypeCode = DataUtil.Left(InIDString, 1);
+			if (itemTypeCode == "M") FrmMain.frmMain?.KeepPlace(DataUtil.Mid(InIDString, 1), InItem.CurItemNo); // (the player closed below may have it open)
+			FrmMain.frmMain?.CloseMediaPlayer();
 			// Set again below when this item runs a slide show. The serial tells the main form this state is new.
 			Gf.PowerPointRuns.LiveRun = Gf.LivePowerPointRun.None;
 			Gf.PowerPointRuns.LiveLoadSerial++;
@@ -958,9 +959,11 @@ namespace Axicultus;
 			Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
 			Gf.KeepSlideInRange(InItem);
-			// a141: a media row sent again while its clip plays or is paused keeps it as it is; one that was stopped or has ended is loaded.
+			// a141: a media row sent again while its clip plays or is paused keeps it as it is; one that was stopped or has ended is loaded,
+			// also when it was moved after its end and waits there.
 			bool keepsClip = InItem.Type == "M" && mediaBackgroundStyle == MediaBackgroundStyle.SameAsPrevious && MediaPlayer is { } clip
-				&& (clip.ClipState == PlayState.Running || (clip.ClipState == PlayState.Paused && Gf.Show.MediaRow == InItem.CurItemNo));
+				&& (clip.ClipState == PlayState.Running || (clip.ClipState == PlayState.Paused && !clip.WaitsAfterEnd && Gf.Show.MediaRow == InItem.CurItemNo));
+			if (keepsClip) FrmMain.frmMain?.TakeMediaStart(InItem); // (no place is left for a later send)
 			// A media row whose file is missing plays nothing, and the operator is told while the audience sees the output.
 			bool missing = InItem.Type == "M" && mediaBackgroundStyle != MediaBackgroundStyle.None && !keepsClip && !Gf.MediaIsThere(Gf.Show.MediaLocation);
 			if (missing && !Gf.Show.Black && !Gf.Show.Clear) FrmMain.TellMediaMissing(Gf.Show.MediaLocation, "OutputMediaNotFound");

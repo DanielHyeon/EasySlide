@@ -39,7 +39,7 @@ public partial class FrmMain
     private SongFormat _mediaOptions = new();
     private bool _mediaRowPlayed;
     private double _mediaStart; // where its next play starts, in seconds
-    private double _sendStart; // the same for the item that is being sent while the page's row moves on
+    private (string Row, double Start) _kept; // the same for the item on the output, while the page's row has moved on (KeepPlace)
     private MediaLengthReader _lengths;
 
     // The page's clip: loaded in a player, the show's (Live) or the app's own; Player null: the chosen row's, not loaded.
@@ -257,7 +257,9 @@ public partial class FrmMain
         bool sound = clip.Player == null ? !VideoOnScreen && Gf.IsAudioFile(clip.File) : clip.Player.UnseenFile != null;
         // What starts on the output asks as "play on the output monitor", a file from outside the order as its sending; a sound
         // file's own playing asks nothing, as its row's double click.
-        if (!sound && !(clip.Player == null ? MaySendPreview() : Licence.Allows(LicenceAction.SendOrderItem))) return;
+        // (not a strip's play of a clip that is not loaded: StripPlayOrPause has asked, for the output's item)
+        if (clip.Options == null || clip.Player != null)
+            if (!sound && !(clip.Player == null ? MaySendPreview() : Licence.Allows(LicenceAction.SendOrderItem))) return;
         if (!Gf.MediaIsThere(clip.File))
         {
             TellMediaMissing(clip.File, clip.Live || clip.Options != null ? "OutputMediaNotFound" : "MediaFileNotFound");
@@ -278,19 +280,43 @@ public partial class FrmMain
             PlayMediaOnOutputMonitor(clip.File, options, start);
             Activate(); // (the video's window took the keyboard; it stays on top)
         }
-        if (_mediaPlayerWindow is not { IsDisposed: false, InUse: true }) return; // (nothing plays: the output is "None", or a file it cannot open)
+        // (it did not start: the output is "None", or a file it cannot open; the operator's sound may still play)
+        if (_mediaPlayerWindow is not { IsDisposed: false, InUse: true } || !SameFile(_mediaPlayerWindow.ClipFile, clip.File)) return;
         _mediaPlayerRow = clip.Row;
         if (clip.Options == null) (_mediaRowPlayed, _mediaStart) = (true, 0);
+        else TakeMediaStart(Gf.OutputItem);
     }
 
-    /// <summary>Where the page's bar was set for this item's next play, in seconds; 0 without that. It is used up by asking (a141).</summary>
+    private static string RowKey(string file, int row) => $"{file}|{row}|";
+
+    private bool IsPageRow(string key) => _mediaRow?.StartsWith(key, StringComparison.OrdinalIgnoreCase) == true;
+
+    // Where a media row's next play starts, in seconds: the place the bar shows (a141). It is that of its clip in the app's own player,
+    // or of the live one that was moved after its end; else the place set for a play to come. 0 without one.
+    private double PlaceSet(string file, int row)
+    {
+        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true, PlayingOrPaused: true } own && _mediaPlayerRow == row && SameFile(own.ClipFile, file)) return own.ClipPosition;
+        var live = LiveShow?.MediaPlayer;
+        if (live is { WaitsAfterEnd: true } && Gf.Show.MediaRow == row && SameFile(live.ClipFile, file)) return live.ClipPosition;
+        string key = RowKey(file, row);
+        if (IsPageRow(key)) return Math.Max(_mediaStart, live?.NextStart ?? 0); // (one of them: a stopped clip's place is its player's)
+        return SameFile(_kept.Row, key) ? _kept.Start : 0;
+    }
+
+    /// <summary>Keeps a media row's place for its next play while the page's row moves on or the player that has it open is closed (a141).</summary>
+    internal void KeepPlace(string file, int row)
+    {
+        string key = RowKey(file, row);
+        _kept = (key, PlaceSet(file, row));
+        if (IsPageRow(key)) _mediaStart = _kept.Start;
+    }
+
+    /// <summary>Where this item's play starts, in seconds; 0 without a place set. It is used up by asking (a141).</summary>
     internal double TakeMediaStart(SongSettings item)
     {
-        double start = _sendStart;
-        _sendStart = 0;
-        if (start > 0 || item.Type != "M" || _mediaRow?.StartsWith($"{item.ItemID}|{item.CurItemNo}|", StringComparison.OrdinalIgnoreCase) != true) return start;
-        start = Math.Max(_mediaStart, LiveShow?.MediaPlayer?.NextStart ?? 0); // (one of them: a stopped clip's place is its player's)
-        _mediaStart = 0;
+        double start = item.Type == "M" ? PlaceSet(item.ItemID, item.CurItemNo) : 0;
+        if (IsPageRow(RowKey(item.ItemID, item.CurItemNo))) _mediaStart = 0;
+        _kept = default;
         return start;
     }
 
@@ -356,7 +382,8 @@ public partial class FrmMain
             : $"{Gf.PreviewItem.ItemID}|{Gf.PreviewItem.CurItemNo}|{format.MediaVolume}|{format.MediaBalance}|{format.MediaMute}|{format.MediaRepeat}|{format.MediaWidescreen}";
         if (row != _mediaRow)
         {
-            (_mediaRow, _mediaRowPlayed, _mediaStart) = (row, false, 0);
+            (_mediaRow, _mediaRowPlayed) = (row, false);
+            _mediaStart = _kept.Row != null && IsPageRow(_kept.Row) ? _kept.Start : 0; // (back on the output's item: its place is still kept)
             // (a stopped clip's too: its next play, by the strip or a key, would start there with nothing on the page to tell it)
             foreach (var stopped in new[] { _mediaPlayerWindow, LiveShow?.MediaPlayer }) if (stopped != null) stopped.NextStart = 0;
             _mediaPage.AutoScrollPosition = Point.Empty;
@@ -550,7 +577,7 @@ public partial class FrmMain
         else if (Licence.Allows(LicenceAction.SendOrderItem))
         {
             if (clip.Live) LiveShow.PlayLiveMediaAgain();
-            else if (Licence.AllowsSending(Gf.OutputItem.Source, Gf.OutputItem.CurItemNo)) PlayFrom(clip, TakeMediaStart(Gf.OutputItem));
+            else if (Licence.AllowsSending(Gf.OutputItem.Source, Gf.OutputItem.CurItemNo)) PlayFrom(clip, PlaceSet(clip.File, clip.Row));
         }
     }
 

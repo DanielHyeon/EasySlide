@@ -220,21 +220,17 @@ public class UnseenAudioTests(ITestOutputHelper output)
         finally { Gf.Show.Running = running; }
     });
 
-    // The sent item's own medium takes over, unless its file is missing (asked only while such a sound is in use: on a network share that is
-    // gone the question holds the send up); the live camera shows no medium of the item. (LoadItem needs the real
-    // show: harness phase a134, sound=1.)
+    // (what a send does to such a sound: MediaPageRulesTests, ASongsOwnMediumEndsTheOperatorsSoundOnlyWhenItPlays)
     [Fact]
-    public void TheSentItemsOwnMediumStopsIt()
+    public void AMediumIsThereWhenItsFileIsOrItIsACamera()
     {
-        string body = LicenceWiringTests.Method("FrmLaunchShow", "void LoadItem(");
-        int at = body.IndexOf("if (mediaBackgroundStyle != MediaBackgroundStyle.None && !missing && FrmMain.frmMain is { SoundFileInUse: true } main", StringComparison.Ordinal);
-        Assert.InRange(at, body.IndexOf("if (liveCameraOverridesItem)", StringComparison.Ordinal), body.IndexOf("Remote_LoadItem", StringComparison.Ordinal));
         string file = Path.GetTempFileName();
         Assert.True(Gf.MediaIsThere(file));
         File.Delete(file);
         Assert.False(Gf.MediaIsThere(file));
         Assert.True(Gf.MediaIsThere("<<Capture>>1"), "a camera is no file");
     }
+
 
     // A file the player cannot open goes to Windows' player, as before a126: no message, and the player is free.
     [Fact]

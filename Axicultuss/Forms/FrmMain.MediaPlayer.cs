@@ -196,6 +196,11 @@ public partial class FrmMain
         if (itemType == "M")
         {
             if (PlaySoundRow(idValue)) return;
+            if (DShowLib.IsCaptureSource(idValue))
+            {
+                ReportErrorNotice(UiText.Format(nameof(FrmMain), "CameraOpensInOutput", CaptureDevices.SlotName(idValue)));
+                return;
+            }
             if (!File.Exists(idValue))
             {
                 TellMediaMissing(idValue);
@@ -347,7 +352,12 @@ public partial class FrmMain
                 if (_mediaPlayerWindow is { InUse: false }) StopMediaPlayer(); // (it ended by itself: the keyboard hook goes too)
             };
             // The window is taken down with its video, or it would stay on the output in black, over a show too (a140, a141).
-            _mediaPlayerWindow.VideoEnded += (_, _) => StopMediaPlayer();
+            _mediaPlayerWindow.VideoEnded += (_, _) =>
+            {
+                var (file, error) = (_mediaPlayerWindow.ClipFile, _mediaPlayerWindow.ClipError);
+                StopMediaPlayer();
+                if (error != 0) ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaPlayError", $"{file} (0x{error:X8})"));
+            };
 
             // Double click closes it
             _mediaPlayerWindow.DoubleClick += (s, e) =>

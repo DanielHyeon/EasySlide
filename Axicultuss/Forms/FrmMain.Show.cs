@@ -139,6 +139,8 @@ public partial class FrmMain
     // the selected row comes back instead: the row after it would skip what the operator had queued.
     private void MoveOnAfterSend()
     {
+        // (with no show, or under the live camera, the item plays later: the row that moves on must not drop its place, a141)
+        if (Gf.OutputItem.Type == "M") KeepPlace(Gf.OutputItem.ItemID, Gf.OutputItem.CurItemNo);
         if (Gf.PreviewItem.Source == ItemSource.WorshipList || Gf.PreviewItem.ItemID == "") ManualMoveToItem(Gf.PreviewItem, KeyDirection.NextOne);
         else if (WorshipListItems.SelectedItems.Count > 0) WorshipListIndexChanged();
     }
@@ -1145,12 +1147,9 @@ public partial class FrmMain
             CopyPreviewToOutput();
         }
         else if (!Gf.Show.Running && !MayStartShow()) return false; // the item on the output would go live
-        // (a141: the show loads the item after the row has moved on, which drops the place set on the media page)
-        if (!Gf.Show.Running) _sendStart = TakeMediaStart(Gf.OutputItem);
         MoveOnAfterSend();
         FocusOutputArea();
         GoLive(InStatus: true);
-        _sendStart = 0;
         return true;
     });
 
