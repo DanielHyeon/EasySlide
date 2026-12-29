@@ -7,8 +7,10 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Forms;
 using Axicultus.Module;
+using DirectShowLib;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -163,6 +165,155 @@ public class MediaPageTests(ITestOutputHelper output)
             (row.Type, row.ItemID, Gf.LiveItem.Type, Gf.LiveItem.ItemID, Gf.LiveItem.Format, _, Gf.Show.MediaLocation) = kept;
             live.Remote_StopItem();
             File.Delete(liveFile);
+        }
+    });
+
+    // ---- the length before the clip plays ----
+
+    private static bool Until(Func<bool> done)
+    {
+        for (var end = DateTime.Now.AddSeconds(10); DateTime.Now < end; Thread.Sleep(5))
+        {
+            if (done()) return true;
+            Application.DoEvents();
+        }
+        return done();
+    }
+
+    [Fact]
+    public void AFilesLengthIsReadWithoutAPlayerAndAFileThatCannotBeOpenedSaysWhy()
+    {
+        string file = Path.Combine(Path.GetTempPath(), $"axicultuss-length-{Guid.NewGuid():N}.wav");
+        UnseenAudioTests.WriteSilence(file, halfSeconds: 121);
+        try
+        {
+            Assert.Equal(new MediaLength(60.5, ""), MediaLength.Read(file));
+            File.WriteAllText(file, "no sound");
+            var broken = MediaLength.Read(file);
+            Assert.Equal(0, broken.Seconds);
+            Assert.NotEqual("", broken.Problem);
+            File.Delete(file); // (the graph has let it go)
+            var missing = MediaLength.Read(file);
+            Assert.Equal(0, missing.Seconds);
+            Assert.Contains(Path.GetFileName(file), missing.Problem);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void OnlyTheFileAskedForLastIsAnsweredAndOneIsReadAtATime() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        using var context = new Control(); // (its synchronization context: the answers come back to this thread)
+        using var gate = new SemaphoreSlim(0);
+        var read = new List<string>();
+        int answers = 0, readers = 0, most = 0, ui = Environment.CurrentManagedThreadId;
+        bool offUi = true;
+        var lengths = new MediaLengthReader(file =>
+        {
+            offUi &= Environment.CurrentManagedThreadId != ui;
+            most = Math.Max(most, Interlocked.Increment(ref readers));
+            lock (read) read.Add(file);
+            gate.Wait(5000);
+            Interlocked.Decrement(ref readers);
+            return new(file.Length, "");
+        }, () => answers++);
+        bool Reads(int files) => Until(() => { lock (read) return read.Count == files; });
+
+        lengths.Ask("a");
+        Assert.True(Reads(1), "it is read");
+        foreach (string file in new[] { "bb", "ccc", "dddd" }) lengths.Ask(file);
+        gate.Release(); // (a's answer comes late)
+        Assert.True(Reads(2));
+        Assert.Null(lengths.Length);
+        gate.Release();
+        Assert.True(Until(() => answers == 1));
+        Assert.Equal(4, lengths.Length?.Seconds);
+        Assert.Equal(["a", "dddd"], read);
+        lengths.Ask("dddd"); // (known)
+        Assert.Equal(4, lengths.Length?.Seconds);
+
+        // The page is hidden while a file is read: its answer is dropped, and the next one asked for is read.
+        lengths.Ask("eeeee");
+        Assert.True(Reads(3));
+        lengths.Ask(null);
+        gate.Release();
+        Assert.True(Until(() => answers == 2));
+        Assert.Null(lengths.Length);
+        lengths.Ask("ff");
+        gate.Release();
+        Assert.True(Until(() => lengths.Length?.Seconds == 2));
+        Assert.Equal((1, true, 4), (most, offUi, read.Count));
+    });
+
+    // The bar of a row that is only chosen: its length is known, the place set is where its next play starts, and neither
+    // player is opened, moved or stopped for it.
+    [Fact]
+    public void AChosenRowHasItsLengthAndItsStartPlaceAndNoPlayerIsTouched() => MediaClipTests.WithPlayer((player, file) =>
+    {
+        var form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain));
+        GC.SuppressFinalize(form);
+        var show = (FrmLaunchShow)RuntimeHelpers.GetUninitializedObject(typeof(FrmLaunchShow));
+        GC.SuppressFinalize(show);
+        Set(form, "_mediaPlayerWindow", player);
+        Set(form, "LiveShow", show);
+        var row = Gf.PreviewItem;
+        var kept = (row.Type, row.ItemID, Gf.LiveItem.Type, Gf.LiveItem.ItemID, Gf.LiveItem.Format, Gf.Show.Running, Gf.Show.MediaLocation);
+        string rowFile = file + ".row.wav", liveFile = file + ".live.wav";
+        UnseenAudioTests.WriteSilence(rowFile, halfSeconds: 80);
+        File.Copy(file, liveFile);
+        using var live = new FrmLaunchMediaPlayer();
+        object Clip() => typeof(FrmMain).GetMethod("ClipOfPage", Part)!.Invoke(form, null)!;
+        (int Length, double Position) Place() => ((int, double))typeof(FrmMain).GetMethod("PlaceOf", Part)!.Invoke(form, [Clip()])!;
+        void MoveTo(double seconds) => typeof(FrmMain).GetMethod("MoveClip", Part)!.Invoke(form, [Clip(), seconds]);
+        try
+        {
+            if (player.PlayStandaloneFile(file, unseen: true) == 0) { output.WriteLine("No sound device here: not checked."); return; }
+            player.Remote_PausePlayItem();
+            player.Seek(10);
+            (Gf.LiveItem.Type, Gf.LiveItem.ItemID) = ("M", liveFile);
+            Gf.LiveItem.Format = new SongFormat { MediaOption = 2, MediaLocation = liveFile };
+            live.PreparePlayer();
+            live.Remote_PlayItem();
+            live.Remote_PausePlayItem();
+            live.Seek(20);
+            Set(show, "liveMediaWindow", live);
+            (Gf.Show.MediaLocation, Gf.Show.Running) = (liveFile, true);
+            (row.Type, row.ItemID) = ("M", rowFile);
+
+            // Two clips are paused: the page is theirs, and nothing is read.
+            Assert.Equal((60, 10.0), Place());
+            Assert.Null(typeof(FrmMain).GetField("_lengths", Part)!.GetValue(form));
+
+            // Both stopped but loaded: the row waits.
+            player.Remote_StopItem();
+            live.Remote_StopItem();
+            var before = (player.ClipFile, player.ClipState, player.InUse, live.ClipFile, live.ClipState, live.InUse);
+            Assert.True(Until(() => Place().Length == 40), "the row's length");
+            Assert.Equal(0, Place().Position);
+            MoveTo(25);
+            Assert.Equal((40, 25.0), Place());
+            MoveTo(99);
+            Assert.Equal((40, 40.0), Place());
+            MoveTo(-3);
+            Assert.Equal((40, 0.0), Place());
+            Assert.Equal(before, (player.ClipFile, player.ClipState, player.InUse, live.ClipFile, live.ClipState, live.InUse));
+
+            // The stopped live clip's own row: its length too, and its next play starts at the place.
+            row.ItemID = liveFile;
+            Assert.True(Until(() => Place().Length == 60));
+            MoveTo(30);
+            Assert.Equal((60, 30.0), Place());
+            Assert.Equal((PlayState.Stopped, 0.0), (live.ClipState, player.NextStart));
+            row.ItemID = "<<Capture>>1";
+            Assert.Equal((0, 0.0), Place());
+        }
+        finally
+        {
+            Gf.Show.Running = kept.Running;
+            (row.Type, row.ItemID, Gf.LiveItem.Type, Gf.LiveItem.ItemID, Gf.LiveItem.Format, _, Gf.Show.MediaLocation) = kept;
+            live.Remote_StopItem();
+            File.Delete(liveFile);
+            File.Delete(rowFile);
         }
     });
 

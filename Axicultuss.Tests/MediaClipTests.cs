@@ -75,6 +75,29 @@ public class MediaClipTests(ITestOutputHelper output)
         Assert.Equal((PlayState.Stopped, 0, 0), (player.ClipState, player.ClipSeconds, player.ClipPosition));
     });
 
+    // The place set before the play is where the clip begins, also after a stop; the play after it begins at the start again.
+    [Fact]
+    public void AClipStartsAtThePlaceSetForItOnce() => WithPlayer((player, file) =>
+    {
+        if (player.PlayStandaloneFile(file, unseen: true, start: 30) == 0) { output.WriteLine("No sound device here: not checked."); return; }
+        Assert.Equal((PlayState.Running, 30), (player.ClipState, player.ClipPosition));
+        player.Remote_ResumeItemFromStart();
+        Assert.Equal((PlayState.Running, 0), (player.ClipState, player.ClipPosition));
+
+        player.Remote_StopItem();
+        player.NextStart = 40;
+        player.PausePlayOrRestart(); // (the key and the media button)
+        Assert.Equal((PlayState.Running, 40, 0.0), (player.ClipState, player.ClipPosition, player.NextStart));
+        player.Remote_StopItem();
+        player.PausePlayOrRestart();
+        Assert.Equal(0, player.ClipPosition);
+
+        player.Remote_StopItem();
+        player.NextStart = 40;
+        player.PlayStandaloneFile(file, unseen: true); // (loaded anew: another row's play)
+        Assert.Equal((0, 0.0), (player.ClipPosition, player.NextStart));
+    });
+
     // A live clip's repeat chosen on the page stays through a pause (each start read the live item's again).
     [Fact]
     public void ALiveClipsChosenRepeatStaysThroughAPause() => WithPlayer((player, file) =>

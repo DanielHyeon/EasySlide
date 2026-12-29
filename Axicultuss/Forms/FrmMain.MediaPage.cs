@@ -34,6 +34,8 @@ public partial class FrmMain
     private string _mediaRow;
     private SongFormat _mediaOptions = new();
     private bool _mediaRowPlayed;
+    private double _mediaStart; // where its next play starts, in seconds
+    private MediaLengthReader _lengths;
 
     private CaptureDevice[] _cameras = [];
     private bool _camerasRead; // (WM_DEVICECHANGE: read again)
@@ -73,11 +75,11 @@ public partial class FrmMain
         _mediaBar.Released += seconds => OnPageClip("move the clip", clip => MoveClip(clip, seconds));
 
         _mediaButtons = new FlowLayoutPanel { Name = "mediaButtons", WrapContents = true };
-        _mediaRewind = PageButton("mediaRewind", "rewind", "\u23EA", "MediaRewindTip", clip => MoveClip(clip, (clip.Player?.ClipPosition ?? 0) - MediaSeekSeconds));
+        _mediaRewind = PageButton("mediaRewind", "rewind", "\u23EA", "MediaRewindTip", clip => MoveClip(clip, PlaceOf(clip).Position - MediaSeekSeconds));
         _mediaPlay = PageButton("mediaPlay", "play_circle", "\u25B6", "MediaPlayPauseTip", PlayOrPause);
-        _mediaRestart = PageButton("mediaRestart", "arrow_counterclockwise", "\u21BA", "MediaRestartTip", PlayFromStart);
+        _mediaRestart = PageButton("mediaRestart", "arrow_counterclockwise", "\u21BA", "MediaRestartTip", clip => PlayFrom(clip, 0));
         _mediaStop = PageButton("mediaStop", "stop", "\u25A0", "MediaStopTip", StopClip);
-        _mediaForward = PageButton("mediaForward", "fast_forward", "\u23E9", "MediaForwardTip", clip => MoveClip(clip, (clip.Player?.ClipPosition ?? 0) + MediaSeekSeconds));
+        _mediaForward = PageButton("mediaForward", "fast_forward", "\u23E9", "MediaForwardTip", clip => MoveClip(clip, PlaceOf(clip).Position + MediaSeekSeconds));
         _mediaMute = PageToggle("mediaMute", "MediaMute", "MediaMuteTip", clip =>
         {
             if (clip.Live) LiveShow.ToggleLiveVideoMute();
@@ -189,27 +191,27 @@ public partial class FrmMain
             if (clip.Live) RemoteControlLiveShow(LiveShowAction.Remote_MediaItemPausePlay);
             else PausePlayMedia();
         }
-        else PlayFromStart(clip);
+        else PlayFrom(clip, clip.Player?.NextStart ?? _mediaStart);
     }
 
-    private void PlayFromStart(PageClip clip)
+    private void PlayFrom(PageClip clip, double start)
     {
         bool sound = clip.Player == null ? !VideoOnScreen && Gf.IsAudioFile(clip.File) : clip.Player.UnseenFile != null;
         // What starts on the output asks as "play on the output monitor"; a sound file's own playing as its row's double click.
         if (!sound && !Licence.Allows(LicenceAction.SendOrderItem)) return;
         if (clip.Player != null)
         {
-            clip.Player.Remote_ResumeItemFromStart();
+            clip.Player.PlayFrom(start);
             if (clip.Live) Gf.Show.MediaDoRotate = false; // (as a pause: the operator has the clip)
         }
-        else if (sound) PlaySoundFile(clip.File, _mediaOptions);
+        else if (sound) PlaySoundFile(clip.File, _mediaOptions, start);
         else if (!DShowLib.IsCaptureSource(clip.File) && !File.Exists(clip.File)) MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaFileNotFound", clip.File));
         else
         {
-            PlayMediaOnOutputMonitor(clip.File, _mediaOptions);
+            PlayMediaOnOutputMonitor(clip.File, _mediaOptions, start);
             Activate(); // (the video's window took the keyboard; it stays on top)
         }
-        _mediaRowPlayed = true;
+        (_mediaRowPlayed, _mediaStart) = (true, 0);
     }
 
     private void StopClip(PageClip clip)
@@ -220,10 +222,32 @@ public partial class FrmMain
         else RemoteControlLiveShow(LiveShowAction.Remote_SoundStop);
     }
 
-    private static void MoveClip(PageClip clip, double seconds)
+    private void MoveClip(PageClip clip, double seconds)
     {
-        clip.Player?.Seek(seconds);
+        if (!IsOpen(clip))
+        {
+            // (where its next play starts: nothing is opened or moved for it)
+            double start = Math.Clamp(seconds, 0, PlaceOf(clip).Length);
+            if (clip.Player != null) clip.Player.NextStart = start;
+            else _mediaStart = start;
+            return;
+        }
+        clip.Player.Seek(seconds);
         if (clip.Live) Gf.Show.MediaDoRotate = false;
+    }
+
+    // Whether a player has the clip's file open: after a stop it has not.
+    private static bool IsOpen(PageClip clip) => clip.Player is { } player && (player.PlayingOrPaused || player.ClipSeconds > 0);
+
+    // The clip's length and place in seconds. Of a file no player has open: read apart from them, and where its next play starts.
+    private (int Length, double Position) PlaceOf(PageClip clip)
+    {
+        if (IsOpen(clip)) return (clip.Player.ClipSeconds, clip.Player.ClipSeconds > 0 ? clip.Player.ClipPosition : 0);
+        if (clip.File == "" || DShowLib.IsCaptureSource(clip.File)) return (0, 0);
+        _lengths ??= new MediaLengthReader(MediaLength.Read, RefreshMediaViews);
+        _lengths.Ask(clip.File);
+        int length = (int)(_lengths.Length?.Seconds ?? 0); // (whole seconds, as the player tells it)
+        return (length, length > 0 ? clip.Player?.NextStart ?? _mediaStart : 0);
     }
 
     // ---- what they show ----
@@ -242,6 +266,8 @@ public partial class FrmMain
         {
             _mediaPage.Visible = false;
             _mediaBar.CancelDrag();
+            if (Gf.PreviewItem.Type != "M") _mediaRow = null; // (the row chosen again has its own options again)
+            if (_lengths is { Length: null }) _lengths.Ask(null); // (nothing is read for a page that is not shown)
             return;
         }
         // The row's options as they are now: another row, or options changed on it, bring theirs.
@@ -249,7 +275,8 @@ public partial class FrmMain
         string row = $"{Gf.PreviewItem.ItemID}|{Gf.PreviewItem.CurItemNo}|{format.MediaVolume}|{format.MediaBalance}|{format.MediaMute}|{format.MediaRepeat}|{format.MediaWidescreen}";
         if (row != _mediaRow)
         {
-            (_mediaRow, _mediaRowPlayed) = (row, false);
+            (_mediaRow, _mediaRowPlayed, _mediaStart) = (row, false, 0);
+            _lengths?.Ask(null); // (read again: the file may be another one now)
             _mediaOptions = new SongFormat { MediaVolume = format.MediaVolume, MediaBalance = format.MediaBalance, MediaMute = format.MediaMute, MediaRepeat = format.MediaRepeat, MediaWidescreen = format.MediaWidescreen };
         }
         var clip = ClipOfPage();
@@ -268,10 +295,12 @@ public partial class FrmMain
         }
         StyleMediaViews();
         bool sound = !clip.Waits;
-        int length = player?.ClipSeconds ?? 0, position = length > 0 ? player.ClipPosition : 0;
-        SetText(_mediaStatus, player != null ? ClipStatus(player) : StateText(_mediaRowPlayed ? PlayState.Stopped : PlayState.Init));
+        var (length, position) = PlaceOf(clip);
+        SetText(_mediaStatus, player != null ? ClipStatus(player)
+            : _lengths?.Length is { Problem.Length: > 0 } failed ? UiText.Format(nameof(FrmMain), "MediaStateFailed", failed.Problem)
+            : StateText(_mediaRowPlayed ? PlayState.Stopped : PlayState.Init));
         SetText(_mediaFile, DShowLib.IsCaptureSource(clip.File) ? SlotCameraName(clip.File) : clip.File);
-        SetText(_mediaTime, $"{DShowLib.TimeText(position)} / {DShowLib.TimeText(length)}");
+        SetText(_mediaTime, $"{DShowLib.TimeText((int)position)} / {DShowLib.TimeText(length)}");
         (_mediaBar.Maximum, _mediaBar.Value, _mediaBar.Enabled) = (length, position, length > 0);
         _mediaRewind.Enabled = _mediaForward.Enabled = length > 0;
         _mediaStop.Enabled = player is { PlayingOrPaused: true };

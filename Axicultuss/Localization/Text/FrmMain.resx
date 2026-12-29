@@ -477,5 +477,6 @@ No: open it as it is saved now (this window's last change is dropped).</value></
   <data name="MediaStatePlaying" xml:space="preserve"><value>PLAYING</value></data>
   <data name="MediaStatePaused" xml:space="preserve"><value>PAUSED</value></data>
   <data name="MediaStateStopped" xml:space="preserve"><value>STOPPED</value></data>
+  <data name="MediaStateFailed" xml:space="preserve"><value>FAILED: {0}</value></data>
   <data name="MediaStripReady" xml:space="preserve"><value>READY</value></data>
 </root>

@@ -221,11 +221,11 @@ namespace Axicultus;
 
 		internal bool PlayingOrPaused => !ended && DShowPlayer.currentState is PlayState.Running or PlayState.Paused;
 
-		/// <summary>Pause or play; a file that was stopped or has ended plays from its start.</summary>
+		/// <summary>Pause or play; a file that was stopped or has ended plays from its start, or where the page set it to.</summary>
 		internal void PausePlayOrRestart()
 		{
 			if (PlayingOrPaused) Remote_PausePlayItem();
-			else Remote_ResumeItemFromStart();
+			else PlayFrom(NextStart);
 		}
 
 		public int Remote_LoadItem()
@@ -251,10 +251,11 @@ namespace Axicultus;
 			return 0;
 		}
 
-		internal int PlayStandaloneFile(string path, bool unseen = false, SongFormat format = null)
+		internal int PlayStandaloneFile(string path, bool unseen = false, SongFormat format = null, double start = 0)
 		{
 			standalonePath = path;
 			standaloneFormat = format;
+			DShowPlayer.StartAt = start;
 			SetPlayingUnseen(unseen);
 			if (unseen)
 			{
@@ -332,11 +333,18 @@ namespace Axicultus;
 			return 0;
 		}
 
-		public void Remote_ResumeItemFromStart()
+		public void Remote_ResumeItemFromStart() => PlayFrom(0);
+
+		/// <summary>Where the page set a stopped clip's next play to start, in seconds.</summary>
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal double NextStart { get; set; }
+
+		internal void PlayFrom(double start)
 		{
 			ended = false;
 			if (Gf.WMP_Present)
 			{
+				(DShowPlayer.StartAt, NextStart) = (start, 0);
 				DShowPlayer.ResumeFromStart();
 				ApplySound(); // (after a stop the file was opened anew)
 			}
@@ -459,6 +467,7 @@ namespace Axicultus;
 				return 0;
 			}
 			ended = false;
+			NextStart = 0;
 			SetLiveCamera(false);
 			bool capture = DataUtil.Left(mediaLocation, "<<Capture>>".Length) == "<<Capture>>";
 			if (capture)

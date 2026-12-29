@@ -79,6 +79,9 @@ namespace Axicultus;
 
 		public bool ResumeFromPreviousPosition = false;
 
+		/// <summary>Where the next play of a file begins, in seconds (a140); used once.</summary>
+		internal double StartAt;
+
 		public int Default_Left = 0;
 
 		public int Default_Top = 0;
@@ -205,6 +208,8 @@ namespace Axicultus;
 					hr = InitPlayerWindow();
 					DsError.ThrowExceptionForHR(hr);
 				}
+				if (StartAt > 0) SetCurrentPosition(StartAt); // (before it runs: nothing of the file's start is seen or heard)
+				StartAt = 0;
 				hr = mediaControl.Run();
 				DsError.ThrowExceptionForHR(hr);
 				if (ResumeFromPreviousPosition)
@@ -627,7 +632,8 @@ namespace Axicultus;
 			try
 			{
 				mediaControl.Stop();
-				DsLong start = new(0L);
+				DsLong start = new((long)(StartAt * 10_000_000)); // (100 ns)
+				StartAt = 0;
 				if (mediaSeeking.SetPositions(start, AMSeekingSeekingFlags.AbsolutePositioning, null, AMSeekingSeekingFlags.NoPositioning) < 0)
 				{
 					return false;

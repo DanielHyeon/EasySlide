@@ -286,7 +286,7 @@ public partial class FrmMain
     // Windows' player (any other file, or a sound while that player shows a video on the output).
     private bool PlaySoundRow(string path) => PlaySoundFile(path, Gf.PreviewItem.Format);
 
-    private bool PlaySoundFile(string path, SongFormat format)
+    private bool PlaySoundFile(string path, SongFormat format, double start = 0)
     {
         if (!Gf.IsAudioFile(path)) return false;
         if (!File.Exists(path))
@@ -301,7 +301,7 @@ public partial class FrmMain
         {
             EnsureMediaPlayerWindow();
             AddHookMediaPlayer();
-            PlayUnseen(path, format);
+            PlayUnseen(path, format, start);
         }
         catch (Exception ex)
         {
@@ -310,9 +310,9 @@ public partial class FrmMain
         return true;
     }
 
-    private void PlayUnseen(string path, SongFormat format = null)
+    private void PlayUnseen(string path, SongFormat format = null, double start = 0)
     {
-        if (_mediaPlayerWindow.PlayStandaloneFile(path, unseen: true, format) == 0)
+        if (_mediaPlayerWindow.PlayStandaloneFile(path, unseen: true, format, start) == 0)
         {
             StopMediaPlayer();
             MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", path));
@@ -343,8 +343,8 @@ public partial class FrmMain
         }
     }
 
-    // format: a row's media options (the media page's, a140); none: as loud as the file, once.
-    private void PlayMediaOnOutputMonitor(string mediaFilePath, SongFormat format = null)
+    // format: a row's media options (the media page's, a140); none: as loud as the file, once. start: from there, in seconds.
+    private void PlayMediaOnOutputMonitor(string mediaFilePath, SongFormat format = null, double start = 0)
     {
         var output = DisplayInfo.ResolveLaunchDisplays();
         if (!output.Enabled)
@@ -365,7 +365,7 @@ public partial class FrmMain
 
             if (Gf.IsAudioFile(mediaFilePath))
             {
-                PlayUnseen(mediaFilePath, format);
+                PlayUnseen(mediaFilePath, format, start);
                 return;
             }
 
@@ -389,7 +389,7 @@ public partial class FrmMain
             // Load and play in one go. Loading paused and then calling
             // Remote_ResumeItemFromStart tore the graph down and rebuilt it,
             // which blanked the output once before the video started.
-            int result = _mediaPlayerWindow.PlayStandaloneFile(mediaFilePath, format: format);
+            int result = _mediaPlayerWindow.PlayStandaloneFile(mediaFilePath, format: format, start: start);
             if (result == 0)
             {
                 MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
