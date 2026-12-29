@@ -1,0 +1,284 @@
+// a141: the rules both apps share, on the real players and with real shows: a sound the operator started plays on over the show
+// whatever started it, Esc ends the show first; a video with no show has a window that goes with it; the output strip with no
+// show; the place of the page's bar for the next send; a missing file told in the status line (a message box would end the run,
+// Guards). The files are silent ones made here and the shared clip (muted). [A141] PASS/FAIL lines.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Axicultus;
+using Axicultus.Localization;
+using Axicultus.Module;
+using Axicultus.Util;
+using DirectShowLib;
+
+namespace Harness;
+
+internal static partial class Program
+{
+    private static void A141Check(bool pass, string what)
+    {
+        Log("A141", (pass ? "PASS " : "FAIL ") + what);
+        if (!pass) _failed++;
+    }
+
+    private static async Task A141Phase(FrmMain form)
+    {
+        Step("a141");
+        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5;
+        T Part<T>(string field) where T : class => Field<T>(form, field)!;
+        FrmLaunchMediaPlayer? Own() => Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow");
+        FrmLaunchMediaPlayer? Live() => Gf.Show.Running ? Field<FrmLaunchShow>(form, "LiveShow")?.MediaPlayer : null;
+        bool HandPlays() => Own() is { IsDisposed: false, InUse: true, Visible: false } own && own.Remote_ItemPlayingStatus();
+        bool OwnIsGone() => Own() is not { IsDisposed: false } own || !own.Visible && !own.InUse;
+        var strip = Part<Panel>("_mediaStrip");
+        string Seen() => $"strip {(strip.Visible ? "shown" : "hidden")} '{Part<Label>("_stripTitle").Text}' '{Part<Label>("_stripSource").Text}' '{Part<Label>("_stripStatus").Text}'; page '{Part<Label>("_mediaStatus").Text}' '{Part<Label>("_mediaFile").Text}'; "
+            + $"own {(Own() is { IsDisposed: false } own ? $"visible {own.Visible} {own.ClipState} at {own.ClipPosition}" : "none")}; live {(Live() is { } live ? $"visible {live.Visible} {live.ClipState} at {live.ClipPosition}" : "none")}; show {Gf.Show.Running} '{Gf.LiveItem.Title}'";
+        async Task Press(string button)
+        {
+            Part<Control>(button).AccessibilityObject.DoDefaultAction(); // (the mouse on them: a140)
+            await Settle(500);
+        }
+        async Task Choose(int row)
+        {
+            A135SelectNow(form, row);
+            await Settle(700); // (a row's length is read once it has stayed chosen)
+        }
+        async Task Send(int row)
+        {
+            await Choose(row);
+            form.CopyPreviewToOutput();
+            await Settle(1500);
+        }
+        async Task<bool> Start(int row)
+        {
+            await Choose(row);
+            form.CopyPreviewToOutput();
+            await Settle(500);
+            GoLiveMethod().Invoke(form, [true]);
+            bool runs = await Until(() => Gf.Show.Running, 10_000);
+            await Settle(1500);
+            return runs;
+        }
+        async Task End()
+        {
+            if (Gf.Show.Running) GoLiveMethod().Invoke(form, [false]);
+            await Until(() => !Gf.Show.Running, 10_000);
+            await Settle(1500);
+        }
+        // Esc as the main window gets it.
+        async Task Esc()
+        {
+            object[] key = [Message.Create(form.Handle, 0x100, (nint)Keys.Escape, 1), Keys.Escape];
+            typeof(FrmMain).GetMethod("ProcessCmdKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, key);
+            await Settle(500);
+        }
+        void SetPlace(double share)
+        {
+            var bar = Part<MediaSlider>("_mediaBar");
+            foreach (int message in new[] { 0x201, 0x200, 0x202 })
+                A140Send(bar.Handle, message, message == 0x202 ? 0 : 1, (nint)((int)(6 * bar.DeviceDpi / 96.0 + share * (bar.Width - 12 * bar.DeviceDpi / 96.0)) | bar.Height / 2 << 16));
+        }
+        var output = DisplayInfo.ResolveLaunchDisplays();
+        if (!output.Enabled || !output.IsDual) { Log("A141", $"NOTE SKIPPED: the copy gives no dual-monitor output ({output})"); return; }
+
+        string tone = A140Silence("a141 four minutes.wav", 240), brief = A140Silence("a141 six seconds.wav", 6);
+        string gone = Path.Combine(Gf.Paths.Root, "a141 gone.mp4"), goneSound = Path.Combine(Gf.Paths.Root, "a141 gone.wav");
+        if (!await ShowSongFolder(form, 1)) { A141Check(false, "a songs folder with a song"); return; }
+        var song = Part<ListView>("SongsList").Items.Cast<ListViewItem>().First(i => i.SubItems.Count > 1 && i.SubItems[1].Text.StartsWith('D'));
+        ServiceListEntry[] rows = [new(song.SubItems[1].Text, song.Text, "", ""), new("M" + tone, "a141 sound", "", "52=30>54=0>"), new("M" + MediaStartMeter.Clip, "a141 video", "", "52=60>54=1>"),
+            new("M" + gone, "a141 gone video", "", "54=0>"), new("M" + goneSound, "a141 gone sound", "", "54=0>"), new("M" + brief, "a141 short", "", "52=30>54=0>")];
+        if (!await OpenOwnList(form, "99.a141", rows)) { A141Check(false, "the phase's list is open"); return; }
+        List<string> told = [];
+        var hook = typeof(FrmMain).GetField("noticeGiven", BindingFlags.Static | BindingFlags.NonPublic)!;
+        hook.SetValue(null, (Action<string>)told.Add);
+        try
+        {
+            Part<RadioButton>("IndradioButtonText").Checked = true;
+
+            // ---- the operator's own sound over the show (1.2) ----
+            foreach (var (how, start) in new (string, Func<Task>)[] { ("the page's play button", () => Press("_mediaPlay")),
+                ("play on output", () => { Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty); return Settle(500); }), ("a double click", () => { Call(form, "WorshipListItems_DoubleClick", form, EventArgs.Empty); return Settle(500); }) })
+            {
+                Step("a141 own sound, " + how);
+                await Choose(Tone);
+                await start();
+                bool began = HandPlays();
+                told.Clear();
+                int from = Own()?.ClipPosition ?? -1;
+                bool started = await Start(Song);
+                A141Check(began && started && HandPlays() && Own()!.ClipPosition > from, $"{how}: it plays on over the show's start, {from} s -> {Seen()}");
+                await Send(Gone);
+                A141Check(HandPlays() && Gf.LiveItem.ItemID == gone && told.Any(text => text.Contains(gone)), $"{how}: a row with a missing file is sent: it plays on: {Seen()}");
+                await Esc();
+                await Until(() => !Gf.Show.Running, 10_000);
+                await Settle(1500);
+                A141Check(!Gf.Show.Running && HandPlays(), $"{how}: Esc in the show ends the show only: {Seen()}");
+                await Esc();
+                A141Check(OwnIsGone(), $"{how}: Esc with no show ends the sound: {Seen()}");
+            }
+            Step("a141 own media take over");
+            await Choose(Tone);
+            await Press("_mediaPlay");
+            await Start(Song);
+            await Send(Video);
+            A141Check(OwnIsGone() && Live() is { Visible: true, ClipState: PlayState.Running }, "a video row sent ends the operator's sound: " + Seen());
+            await End();
+
+            // ---- a video with no show (3.1, 3.2) ----
+            Step("a141 video with no show");
+            await Send(Song);
+            Call(form, "RefreshMediaViews");
+            A141Check(!strip.Visible, "a song in the output area, no show: no strip: " + Seen());
+            async Task Play()
+            {
+                await Choose(Video);
+                await Press("_mediaPlay");
+                await Settle(1200);
+            }
+            await Play();
+            A141Check(!Gf.Show.Running && Own() is { Visible: true, ClipState: PlayState.Running } && strip.Visible && Part<Label>("_stripSource").Text == MediaStartMeter.Clip && Part<Label>("_stripStatus").Text.StartsWith(UiText.Get("FrmMain", "MediaStatePlaying")), "play: its window, the strip is its: " + Seen());
+            await Press("_stripPlay");
+            A141Check(Own()!.ClipState == PlayState.Paused && Part<Label>("_stripStatus").Text.StartsWith(UiText.Get("FrmMain", "MediaStatePaused")), "the strip pauses it: " + Seen());
+            await Press("_stripPlay");
+            A141Check(Own()!.ClipState == PlayState.Running, "and plays it on: " + Seen());
+            await Press("_mediaStop");
+            A141Check(OwnIsGone() && !strip.Visible, "the page's stop closes its window, the strip goes: " + Seen());
+            await Play();
+            typeof(FrmMain).GetMethod("RunMediaKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [MediaKeyAction.StopPlaying]);
+            await Settle(700);
+            A141Check(OwnIsGone() && !strip.Visible, "the key S: the same: " + Seen());
+            await Play();
+            await Esc();
+            await Settle(500);
+            A141Check(OwnIsGone() && !strip.Visible, "Esc: the same: " + Seen());
+            await Play();
+            if (Own()!.ClipRepeats) await Press("_mediaRepeat");
+            SetPlace(0.97);
+            bool ended = await Until(OwnIsGone, 15_000);
+            await Settle(700);
+            A141Check(ended && !strip.Visible, "the video's own end: the same: " + Seen());
+            await Play();
+            if (!Own()!.ClipRepeats) await Press("_mediaRepeat");
+            SetPlace(0.97);
+            bool again = await Until(() => Own() is { Visible: true, ClipState: PlayState.Running, ClipPosition: < 3 }, 15_000);
+            A141Check(again && strip.Visible, "with repeat on it plays again in its window: " + Seen());
+            bool show = await Start(Song);
+            A141Check(show && OwnIsGone() && !strip.Visible, "a show starts: its window is closed, the show has the output: " + Seen());
+            await End();
+
+            Step("a141 the output area's item");
+            await Send(Video);
+            await Choose(Song);
+            A141Check(!Gf.Show.Running && OwnIsGone() && strip.Visible && Part<Label>("_stripSource").Text == MediaStartMeter.Clip, "a video in the output area, no show and no clip: the strip is its: " + Seen());
+            await Press("_stripPlay");
+            await Settle(1000);
+            A141Check(!Gf.Show.Running && Own() is { Visible: true, ClipState: PlayState.Running }, "the strip's button plays it in its own window: " + Seen());
+            form.StopMediaPlayer();
+
+            // ---- the place set before a send (3.3) ----
+            Step("a141 the place");
+            await Start(Song);
+            await Choose(Tone);
+            SetPlace(0.5);
+            form.CopyPreviewToOutput();
+            await Settle(1500);
+            A141Check(Live() is { PlayingOrPaused: true, ClipPosition: >= 118 and <= 124 }, "the bar set to the middle, then sent: it starts there: " + Seen());
+            int before = Live()!.ClipPosition;
+            form.CopyPreviewToOutput();
+            await Settle(1500);
+            A141Check(Live() is { ClipState: PlayState.Running } plays && plays.ClipPosition > before && plays.ClipPosition < before + 6, $"sent again while it plays: it goes on, {before} -> " + Seen());
+            await Press("_mediaPlay");
+            before = Live()!.ClipPosition;
+            form.CopyPreviewToOutput();
+            await Settle(1500);
+            A141Check(Live() is { ClipState: PlayState.Paused } paused && paused.ClipPosition == before, $"sent again while it is paused: still paused at {before}: " + Seen());
+            Call(form, "Menu_RestartCurrentItem_Click", form, EventArgs.Empty);
+            await Settle(1500);
+            A141Check(Live() is { ClipState: PlayState.Running, ClipPosition: <= 3 }, "restart the current item: it plays from its start: " + Seen());
+            await Press("_mediaStop");
+            form.CopyPreviewToOutput();
+            await Settle(1500);
+            A141Check(Live() is { ClipState: PlayState.Running, ClipPosition: <= 3 }, "stopped, then sent again: from the start: " + Seen());
+            await Send(Song);
+            await Choose(Tone);
+            SetPlace(0.5);
+            await Choose(Song);
+            await Send(Tone);
+            A141Check(Live() is { ClipState: PlayState.Running, ClipPosition: <= 3 }, "another row chosen in between: from the start: " + Seen());
+            await Send(Song);
+            await Choose(Tone);
+            SetPlace(0.5);
+            Call(form, "WorshipListItems_DoubleClick", form, EventArgs.Empty);
+            await Settle(700);
+            A141Check(HandPlays() && Own()!.ClipPosition <= 2, "a double click: from the start: " + Seen());
+            form.StopMediaPlayer();
+            await Send(Short);
+            bool over = await Until(() => Live() is { PlayingOrPaused: false }, 12_000);
+            form.CopyPreviewToOutput();
+            await Settle(1500);
+            A141Check(over && Live() is { PlayingOrPaused: true, ClipPosition: <= 3 }, "ended, then sent again: from the start: " + Seen());
+            await Send(Song);
+            await Choose(Video);
+            double middle = Part<MediaSlider>("_mediaBar").Maximum * 0.5;
+            SetPlace(0.5);
+            form.CopyPreviewToOutput();
+            await Settle(1200);
+            A141Check(middle >= 3 && Live() is { Visible: true, ClipState: PlayState.Running } video && video.ClipPosition >= middle - 1 && video.ClipPosition <= middle + 4, $"a video sent from the middle ({middle:0.0} s): " + Seen());
+
+            // ---- a missing file (2.1) ----
+            Step("a141 a missing file");
+            foreach (var (row, file) in new[] { (Gone, gone), (GoneSound, goneSound) })
+            {
+                await Send(Song);
+                foreach (int time in new[] { 1, 2 })
+                {
+                    told.Clear();
+                    await Send(row);
+                    string bar = Field<ToolStripStatusLabel>(form, "errorNoticeLabel") is { Visible: true } label ? label.Text ?? "" : "";
+                    A141Check(Gf.Show.Running && told.Count == 1 && told[0].Contains(file) && bar.Contains(file) && Live() is not { PlayingOrPaused: true }, $"send {time} of {Path.GetFileName(file)}: told [{string.Join(" || ", told)}], status line '{bar}': {Seen()}");
+                }
+                foreach (var (how, act) in new (string, Action)[] { ("double click", () => Call(form, "WorshipListItems_DoubleClick", form, EventArgs.Empty)), ("Play Media", () => Call(form, "CMenuWorship_Play_Click", form, EventArgs.Empty)),
+                    ("play on output", () => Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty)), ("the strip's button", () => Part<Control>("_stripPlay").AccessibilityObject.DoDefaultAction()) })
+                {
+                    told.Clear();
+                    act();
+                    await Settle(500);
+                    A141Check(told.Count == 1 && told[0].Contains(file) && OwnIsGone() && Live() is not { PlayingOrPaused: true }, $"{how}, {Path.GetFileName(file)}: told [{string.Join(" || ", told)}]");
+                }
+            }
+            await Send(Song);
+            Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+            await Settle(500);
+            told.Clear();
+            await Send(Gone);
+            A141Check(told.Count == 0 && Live() is not { PlayingOrPaused: true }, $"sent while the output is black: nothing plays, no notice [{string.Join(" || ", told)}]");
+            Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+            await End();
+
+            Step("a141 no output monitor");
+            var monitors = (Gf.Monitors.OutputName, Gf.Monitors.OutputOption);
+            try
+            {
+                Gf.Monitors.OutputName = MonitorLayout.None;
+                await Choose(Video);
+                told.Clear();
+                await Press("_mediaPlay");
+                A141Check(told.SequenceEqual([UiText.Get("FrmMain", "ConfigureOutputMonitor")]) && OwnIsGone() && !Gf.Show.Running, $"play with the output 'None': told [{string.Join(" || ", told)}]: {Seen()}");
+            }
+            finally { (Gf.Monitors.OutputName, Gf.Monitors.OutputOption) = monitors; }
+        }
+        finally
+        {
+            Step("a141 end");
+            hook.SetValue(null, null);
+            await End();
+            form.StopMediaPlayer();
+            await Settle(700);
+            foreach (string file in new[] { tone, brief }) File.Delete(file);
+        }
+    }
+}

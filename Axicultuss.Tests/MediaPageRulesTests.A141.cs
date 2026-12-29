@@ -236,10 +236,10 @@ public sealed partial class MediaPageRulesTests
         page.Refresh();
         Assert.Equal(("on the output", page.LiveFile), (page.Text("_stripTitle"), page.Text("_stripSource"))); // (the output item's again)
         Assert.StartsWith(Word("MediaStripReady"), page.Text("_stripStatus"));
-        Gf.OutputItem.Type = "P"; // (a deck has no medium, whatever its options say)
+        (Gf.OutputItem.Type, Gf.OutputItem.UseDefaultFormat) = ("P", false); // (a deck has no medium, whatever its options say)
         page.Refresh();
         Assert.False(page.Part<Control>("_mediaStrip").Visible);
-        (Gf.OutputItem.Type, Gf.OutputItem.ItemID) = ("M", "");
+        (Gf.OutputItem.Type, Gf.OutputItem.UseDefaultFormat, Gf.OutputItem.ItemID) = ("M", true, "");
         page.Refresh();
         Assert.False(page.Part<Control>("_mediaStrip").Visible);
     });

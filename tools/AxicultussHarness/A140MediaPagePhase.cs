@@ -343,12 +343,9 @@ internal static partial class Program
             await Press("_mediaPlay");
             A140Check(own.ClipState == PlayState.Paused, "pause: " + Seen());
             await Press("_mediaStop");
-            A140Check(own.Visible && own.ClipState == PlayState.Stopped && Text("_mediaStatus") == Word("MediaStateStopped"), "stop, as the key S: " + Seen());
+            A140Check(!own.Visible && !own.InUse && !strip.Visible && Text("_mediaStatus") == Word("MediaStateStopped"), "stop, as the key S: its window goes too (a141): " + Seen());
             await Choose(1);
-            A140Check(!volume.Enabled && Text("_mediaVolumeText") == "" && !Part<Control>("_mediaMute").Enabled && !Part<Control>("_mediaRepeat").Enabled && Part<Control>("_mediaPlay").Enabled, "a video still loaded, another row waits: " + Seen());
-            form.StopMediaPlayer();
-            Call(form, "RefreshMediaViews");
-            A140Check(volume.Enabled, "it is closed: the row waits no more");
+            A140Check(volume.Enabled && Part<Control>("_mediaMute").Enabled && Part<Control>("_mediaPlay").Enabled, "no video is left loaded, another row does not wait: " + Seen());
 
             // ---- the show ----
             Step("a140 show");
@@ -461,7 +458,7 @@ internal static partial class Program
             await Settle(1000);
         }
         Call(form, "RefreshMediaViews");
-        A140Check(!strip.Visible, "the show is off: no strip");
+        A140Check(strip.Visible, "the show is off: the strip is the output area's item's (a141): " + Seen());
         foreach (string file in new[] { tone, hour }) File.Delete(file);
     }
 }

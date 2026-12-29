@@ -1,7 +1,7 @@
 // The a126 case of the a134 phase (A134_CASE=decks=1,sound=1): a sound file started by hand and the show. First what the show's own media
 // do when a sound row is double clicked meanwhile (nothing of the show changes); then whether the sound plays on when the show starts,
-// another row is sent, the screen goes black or clear and the show ends: one started by its row (double click, Play Media) stops only for
-// a row with a medium of its own; one of "play on output" stops for each send and with the show (a116).
+// another row is sent, the screen goes black or clear and the show ends: whatever started it, it stops only for a row with a medium of
+// its own (a126, a141).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -90,7 +90,6 @@ internal static partial class Program
         foreach (string start in new[] { "WorshipListItems_DoubleClick", "CMenuWorship_Play_Click", "CMenuWorship_PlayOnOutput_Click" })
         {
             Step("a126 a sound started by hand, " + start);
-            bool byRow = start != "CMenuWorship_PlayOnOutput_Click";
             async Task Look(string what, bool expected, Func<Task> act)
             {
                 await Select(one);
@@ -108,13 +107,13 @@ internal static partial class Program
                 if (!pass) _failed++;
                 Log("A126", $"{(pass ? "PASS" : "FAIL")} {start}, then {what}: {(plays ? "PLAYS ON" : "stops")} (began {began} at {from} s, now {to} s, heard {meter.Sound}, show {Gf.Show.Running}, live '{Gf.LiveItem.Title}', its own {Gf.Show.MediaLocation})");
             }
-            await Look("the show started (song)", byRow, () => Send(0));
+            await Look("the show started (song)", true, () => Send(0));
             await Look("next slide", true, () => { form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne); return Settle(500); });
-            await Look("Bible sent", byRow, () => Send(1));
-            await Look("text sent", byRow, () => Send(2));
-            await Look("song sent", byRow, () => Send(0));
-            await Look("song whose sound is missing sent", byRow, () => Send(gone));
-            await Look("deck sent", byRow, () => Send(4));
+            await Look("Bible sent", true, () => Send(1));
+            await Look("text sent", true, () => Send(2));
+            await Look("song sent", true, () => Send(0));
+            await Look("song whose sound is missing sent", true, () => Send(gone));
+            await Look("deck sent", true, () => Send(4));
             await Look("video row sent", false, () => Send(3));
             await Look("sound row sent", false, () => Send(two));
             await Look("song with its own sound sent", false, () => Send(song));
@@ -125,7 +124,7 @@ internal static partial class Program
                 Call(form, screen, form, EventArgs.Empty);
                 await Settle(300);
             }
-            await Look("the show ended", byRow, async () => { GoLiveMethod().Invoke(form, [false]); await Settle(2500); });
+            await Look("the show ended", true, async () => { GoLiveMethod().Invoke(form, [false]); await Settle(2500); });
             form.StopMediaPlayer();
         }
     }
