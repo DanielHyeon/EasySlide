@@ -198,6 +198,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     {
         if (!_mayFail || _element.Position > _place) return false;
         OpenFile();
+        _element.Position = _place; // (given before it opens too: otherwise the screen is black once more)
         _element.Play();
         _played = true;
         _mayFail = false;

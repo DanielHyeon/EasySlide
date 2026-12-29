@@ -1045,7 +1045,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             backend.Stop();
             backend.SetSeen(true);
             Until(() => opened == 4).Should().BeTrue();
-            player.Position.Should().Be(TimeSpan.Zero, "it was stopped before it was sent");
+            player.Position.Should().BeLessThan(TimeSpan.FromSeconds(0.05), "it was stopped before it was sent"); // (a player at rest reads 1 or 2 ms at times)
             backend.Seek(TimeSpan.FromSeconds(4));
             backend.PlayAgain().Should().BeFalse("it was not played");
             backend.Play();
