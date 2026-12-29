@@ -16,6 +16,9 @@
 - [x] 2.5 Axicultus: volume control on the media page next to mute (the user, 2026-12-29); stored by the same rule as the page's mute toggle; off while a clip waits. Tests seen failing first; harness lines in `a140`.
 - [x] 2.6 Axicultus: balance control on the media page next to the volume (the user, 2026-12-29); same rules as the volume. Tests seen failing first; harness lines in `a140`.
 - [x] 2.3 Axicultus harness phase `a140`: camera row live, the name on the strip and status line equals the device name Windows gives.
+- [x] 2.7 Axicultus: the page's controls in four fixed rows at every width; a low window scrolls the page, the wheel over a slider scrolls and changes no value, another clip's page opens at its top; the sliders and the scroll area take no keyboard focus. Tests; harness lines in `a140`.
+- [x] 2.8 Axicultus: a camera that is not connected says so on the page and the strip instead of "playing"; the number of same-named cameras follows the list of now in every text, the settings window's too, and only the name in the text changes. Tests seen failing first.
+- [x] 2.9 Axicultus: one balance law for every player, (100 - |balance|) % on the quieter side; a saved -1 is read as 0 and is not rewritten. Tests seen failing first; the law measured per channel on the DirectShow player in `a140`.
 - [ ] 3.1 Independent review of each app's change; findings closed.
 - [ ] 3.2 Join of the two branches; both apps side by side: page and strip look the same (pictures in the report).
 - [ ] 3.3 Try by hand in both installed apps: page buttons with an mp3 and a video, strip in a show, camera name.
