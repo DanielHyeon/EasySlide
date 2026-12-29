@@ -1,4 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using DataBinding = System.Windows.Data.Binding;
 using Axicultus.Wpf.Media;
 using FluentAssertions;
 using Xunit;
@@ -142,6 +147,126 @@ public class MediaPlaybackViewModelTests
         sut.StopCommand.CanExecute(null).Should().BeFalse();
         sut.RestartCommand.CanExecute(null).Should().BeFalse();
         sut.ToggleMuteCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    // a140: the media page's bar.
+    [Fact]
+    public void ThePagesBar_FollowsThePlayer()
+    {
+        var (service, sut, _) = Playing(TimeSpan.FromMinutes(4));
+        (sut.PagePositionSeconds, sut.PageDurationSeconds, sut.CanSeekPage).Should().Be((0d, 240d, true));
+        service.ReportFilePosition(Clip, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(4));
+        sut.PagePositionSeconds.Should().Be(60);
+    }
+
+    [Theory]
+    [InlineData(false, 120, 120)]
+    [InlineData(true, 21, 21)] // (put back by the bar: it is where the player is)
+    public void DraggingThePagesBar_SeeksOnceAtItsRelease_AndThePlayerDoesNotPullItBack(bool canceled, double seconds, double shown) => StaHelper.RunOnSta(() =>
+    {
+        var (service, sut, backend) = Playing(TimeSpan.FromMinutes(4));
+        var bar = Bar(sut);
+        sut.BeginPageDrag();
+        bar.SetCurrentValue(RangeBase.ValueProperty, 60d);
+        service.ReportFilePosition(Clip, TimeSpan.FromSeconds(20), TimeSpan.FromMinutes(4));
+        bar.Value.Should().Be(60, "the operator holds it");
+        bar.SetCurrentValue(RangeBase.ValueProperty, 120d);
+        service.ReportFilePosition(Clip, TimeSpan.FromSeconds(21), TimeSpan.FromMinutes(4));
+        backend.Seeks.Should().BeEmpty();
+
+        sut.EndPageDrag(canceled);
+
+        backend.Seeks.Should().Equal(canceled ? [] : [TimeSpan.FromSeconds(seconds)]);
+        bar.Value.Should().Be(shown);
+        sut.State.Should().Be(MediaPlaybackState.Playing);
+        service.ReportFilePosition(Clip, TimeSpan.FromSeconds(122), TimeSpan.FromMinutes(4));
+        bar.Value.Should().Be(122, "it follows again");
+    });
+
+    [Fact]
+    public void AClickOnThePagesBar_WhilePaused_MovesAndStaysPaused() => StaHelper.RunOnSta(() =>
+    {
+        var (_, sut, backend) = Playing(TimeSpan.FromMinutes(4));
+        sut.PlayPauseCommand.Execute(null);
+
+        Bar(sut).SetCurrentValue(RangeBase.ValueProperty, 180d);
+
+        backend.Seeks.Should().Equal(TimeSpan.FromMinutes(3));
+        (sut.State, sut.PagePositionText).Should().Be((MediaPlaybackState.Paused, "03:00"));
+    });
+
+    [Fact]
+    public void ADragThatOutlivesItsClip_DoesNotMoveTheNextOne()
+    {
+        var (_, sut, backend) = Playing(TimeSpan.FromMinutes(4));
+        sut.BeginPageDrag();
+        sut.PagePositionSeconds = 100;
+        sut.Load(new("next.mp4", MediaSourceKind.File, TimeSpan.FromMinutes(3), "Video"));
+        sut.EndPageDrag(canceled: false);
+        backend.Seeks.Should().BeEmpty();
+        sut.PagePositionSeconds.Should().Be(0);
+    }
+
+    [Fact]
+    public void ThePagesBar_IsOff_WithoutALength_AndWhileAClipWaits_AndNeverMovesTheClipByItself() => StaHelper.RunOnSta(() =>
+    {
+        var backend = new SeekBackend();
+        var service = new MediaPlaybackService(backend);
+        var sut = new MediaPlaybackViewModel(service);
+        var bar = Bar(sut);
+        sut.CanSeekPage.Should().BeFalse("nothing is loaded");
+        sut.LoadLiveCamera("1");
+        sut.PlayPauseCommand.Execute(null);
+        sut.CanSeekPage.Should().BeFalse("a camera has no length");
+        sut.Load(new(Clip, MediaSourceKind.File, TimeSpan.Zero, "Video"));
+        sut.CanSeekPage.Should().BeFalse("its length is not read yet");
+        service.ReportFilePosition(Clip, TimeSpan.FromSeconds(50), TimeSpan.FromMinutes(1));
+        (sut.CanSeekPage, bar.Value).Should().Be((true, 50d));
+        service.ReportFilePosition(Clip, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(30));
+        bar.Value.Should().Be(20);
+
+        sut.Waiting = DefaultRequest();
+        (sut.CanSeekPage, sut.FastForwardCommand.CanExecute(null), bar.Value).Should().Be((false, false, 0d));
+        sut.PagePositionSeconds = 10;
+        sut.Waiting = null;
+        (sut.CanSeekPage, bar.Value).Should().Be((true, 20d));
+
+        service.ReportFileFailure(Clip, new InvalidOperationException("broken"));
+        sut.CanSeekPage.Should().BeFalse();
+        backend.Seeks.Should().BeEmpty();
+    });
+
+    private static readonly string Clip = System.IO.Path.GetFullPath("intro.mp4");
+
+    private static (MediaPlaybackService, MediaPlaybackViewModel, SeekBackend) Playing(TimeSpan duration)
+    {
+        var backend = new SeekBackend();
+        var service = new MediaPlaybackService(backend);
+        var sut = new MediaPlaybackViewModel(service);
+        sut.Load(new(Clip, MediaSourceKind.File, duration, "Video"));
+        sut.PlayPauseCommand.Execute(null);
+        return (service, sut, backend);
+    }
+
+    // The bar as the page binds it.
+    private static Slider Bar(MediaPlaybackViewModel media)
+    {
+        var bar = new Slider { DataContext = media };
+        bar.SetBinding(RangeBase.MaximumProperty, new DataBinding(nameof(media.PageDurationSeconds)) { Mode = BindingMode.OneWay });
+        bar.SetBinding(RangeBase.ValueProperty, new DataBinding(nameof(media.PagePositionSeconds)));
+        return bar;
+    }
+
+    private sealed class SeekBackend : IMediaPlaybackBackend
+    {
+        public List<TimeSpan> Seeks { get; } = [];
+        public void Load(MediaPlaybackSnapshot snapshot) { }
+        public void Play() { }
+        public void Pause() { }
+        public void Stop() { }
+        public void Seek(TimeSpan position) => Seeks.Add(position);
+        public void ApplySettings(MediaPlaybackSnapshot snapshot) { }
+        public void Unload() { }
     }
 
     private static MediaPlaybackRequest DefaultRequest(TimeSpan? duration = null)

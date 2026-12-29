@@ -1313,6 +1313,12 @@ public partial class MainWindow : Window
     private void FocusPreviewArea_Click(object sender, RoutedEventArgs e)
         => FocusPreviewArea();
 
+    private void MediaPosition_DragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e)
+        => _viewModel.Media.BeginPageDrag();
+
+    private void MediaPosition_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+        => _viewModel.Media.EndPageDrag(e.Canceled);
+
     private void FocusOutputArea_Click(object sender, RoutedEventArgs e)
         => FocusOutputArea();
 

@@ -14,7 +14,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private readonly IMediaPlaybackService _playback;
     private bool _disposed;
 
-    [ObservableProperty] private MediaPlaybackState _state = MediaPlaybackState.Empty;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSeekPage))] private MediaPlaybackState _state = MediaPlaybackState.Empty;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(FileSource), nameof(PageSource))] private string _source = string.Empty;
     /// <summary>The file's path for the media page. Empty for a camera: its source is an inner token ("&lt;&lt;Capture&gt;&gt;1").</summary>
     public string FileSource => FileOf(Source);
@@ -23,6 +23,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     /// about this clip then, and its play button loads it. The same while that video is set aside. Its length is not known before that.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PageSource), nameof(PageStatusText), nameof(PagePositionText), nameof(PageDurationText))]
+    [NotifyPropertyChangedFor(nameof(PagePositionSeconds), nameof(PageDurationSeconds), nameof(CanSeekPage))]
     [NotifyPropertyChangedFor(nameof(PageIsMuted), nameof(PageMuteSymbol), nameof(PageIsRepeatEnabled))]
     [NotifyCanExecuteChangedFor(nameof(PagePlayCommand), nameof(PageRestartCommand), nameof(PageStopCommand))]
     [NotifyCanExecuteChangedFor(nameof(FastForwardCommand), nameof(FastReverseCommand))]
@@ -32,13 +33,37 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public string PageStatusText => Waiting is null ? StatusText : UiText.Get(nameof(MediaPlaybackViewModel), nameof(MediaPlaybackState.Ready));
     public string PagePositionText => Waiting is null ? PositionText : FormatTime(TimeSpan.Zero);
     public string PageDurationText => Waiting is null ? DurationText : FormatTime(TimeSpan.Zero);
+    // a140: the page's position bar. While the operator drags it, it shows the hand's place; the player is moved once, at the release.
+    private (string Source, double Seconds)? _drag;
+    public double PageDurationSeconds => Waiting is null ? Duration.TotalSeconds : 0;
+    public bool CanSeekPage => IsPageTheLoadedClips() && Duration > TimeSpan.Zero;
+    public double PagePositionSeconds
+    {
+        get => _drag?.Seconds ?? (Waiting is null ? Position.TotalSeconds : 0);
+        set
+        {
+            if (_drag is { } drag) _drag = drag with { Seconds = value };
+            else if (CanSeekPage) _playback.Seek(TimeSpan.FromSeconds(value));
+        }
+    }
+
+    internal void BeginPageDrag() => _drag = (Source, PagePositionSeconds);
+
+    internal void EndPageDrag(bool canceled)
+    {
+        if (_drag is not { } drag) return;
+        _drag = null;
+        if (!canceled && drag.Source == Source) PagePositionSeconds = drag.Seconds;
+        OnPropertyChanged(nameof(PagePositionSeconds));
+    }
+
     // (null, neither on nor off: the loaded clip's switches are not those of the clip that waits)
     public bool? PageIsMuted => Waiting is null ? IsMuted : null;
     public bool? PageIsRepeatEnabled => Waiting is null ? IsRepeatEnabled : null;
     public SymbolRegular PageMuteSymbol => Waiting is null ? MuteSymbol : EsIcons.MediaUnmute;
     [ObservableProperty] private string _mediaType = string.Empty;
-    [ObservableProperty] private TimeSpan _position = TimeSpan.Zero;
-    [ObservableProperty] private TimeSpan _duration = TimeSpan.Zero;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PagePositionSeconds))] private TimeSpan _position = TimeSpan.Zero;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageDurationSeconds), nameof(CanSeekPage))] private TimeSpan _duration = TimeSpan.Zero;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PagePositionText))] private string _positionText = "00:00";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PageDurationText))] private string _durationText = "00:00";
     [ObservableProperty] private int _volume = 50;

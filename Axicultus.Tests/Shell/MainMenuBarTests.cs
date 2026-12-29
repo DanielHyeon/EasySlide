@@ -2353,6 +2353,9 @@ public class MainMenuBarTests
     [InlineData("IsChecked=\"{Binding Media.PageIsMuted, Mode=OneWay}\"")]
     [InlineData("IsChecked=\"{Binding Media.PageIsRepeatEnabled, Mode=OneWay}\"")]
     [InlineData("Text=\"{Binding LiveCameraName, Mode=OneWay}\"")] // (a140: not its number)
+    [InlineData("Maximum=\"{Binding Media.PageDurationSeconds, Mode=OneWay}\"")]
+    [InlineData("Value=\"{Binding Media.PagePositionSeconds}\"")]
+    [InlineData("IsEnabled=\"{Binding Media.CanSeekPage}\"")]
     public void MediaPage_IsBoundToItsOwnMembers(string binding)
         => Xaml.Should().Contain(binding);
 
@@ -2365,6 +2368,7 @@ public class MainMenuBarTests
     [InlineData("빨리감기")]
     [InlineData("음소거 토글")]
     [InlineData("반복 토글")]
+    [InlineData("재생 위치")]
     public void MediaControls_KeepAccessibleNames(string name)
         => Xaml.Should().Contain($"AutomationProperties.Name=\"{name}\"", $"{name} 버튼의 접근성 이름이 남아 있어야 함");
 

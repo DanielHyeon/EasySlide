@@ -3841,6 +3841,17 @@
                                                        Style="{StaticResource Type.Caption.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Tertiary}"
                                                        Margin="0,2,0,0" />
+                                            <!-- a140: it takes no keyboard focus: the arrow keys stay the show's and the preview's -->
+                                            <Slider Maximum="{Binding Media.PageDurationSeconds, Mode=OneWay}"
+                                                    Value="{Binding Media.PagePositionSeconds}"
+                                                    IsEnabled="{Binding Media.CanSeekPage}"
+                                                    IsMoveToPointEnabled="True"
+                                                    Focusable="False"
+                                                    Thumb.DragStarted="MediaPosition_DragStarted"
+                                                    Thumb.DragCompleted="MediaPosition_DragCompleted"
+                                                    PreviewMouseLeftButtonUp="FocusPreviewArea_Click"
+                                                    Margin="0,8,0,0"
+                                                    AutomationProperties.Name="재생 위치" />
                                         </StackPanel>
 
                                         <TextBlock Grid.Row="1"
