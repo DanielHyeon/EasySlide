@@ -444,15 +444,22 @@ public sealed class MediaPageRulesTests : IDisposable
 
     // A row without a balance of its own read "-1" (a missing number), which the page showed and the player played.
     [Theory]
-    [InlineData("52=30>", 0)]
-    [InlineData("52=30>53=>", 0)]
+    [InlineData("", 30)]
+    [InlineData("52=30>", 30)]
+    [InlineData("52=30>53=>", 30)]
     [InlineData("53=-1>", -1)]
     [InlineData("53=-5>", -5)]
     public void ARowWithoutABalanceHasTheLists(string options, int balance)
     {
         var item = new SongSettings { Type = "M", ItemID = "a.mp3" };
-        Gf.LoadIndividualFormatData(item, options);
-        Assert.Equal(balance, item.Format.MediaBalance);
+        int list = Gf.ListFormat.MediaBalance;
+        try
+        {
+            Gf.ListFormat.MediaBalance = 30;
+            Gf.LoadIndividualFormatData(item, options);
+            Assert.Equal(balance, item.Format.MediaBalance);
+        }
+        finally { Gf.ListFormat.MediaBalance = list; }
     }
 
     // -1 is an old "no balance" in a saved list: heard and shown as the middle, and kept as it is stored.
