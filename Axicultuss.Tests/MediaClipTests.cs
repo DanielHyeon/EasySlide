@@ -98,6 +98,29 @@ public class MediaClipTests(ITestOutputHelper output)
         Assert.Equal((0, 0.0), (player.ClipPosition, player.NextStart));
     });
 
+    // DShowLib calls an ended clip running: the media button's first press paused it, the second played it, "stopped" all the while.
+    [Fact]
+    public void AnEndedLiveClipPlayedAgainByTheMediaButtonIsCalledPlaying() => WithPlayer((player, file) =>
+    {
+        var live = Gf.LiveItem;
+        var kept = (live.Type, live.ItemID, live.Format);
+        try
+        {
+            (live.Type, live.ItemID) = ("M", file);
+            live.Format = new SongFormat { MediaOption = 2, MediaLocation = file };
+            player.PreparePlayer();
+            if (player.Remote_PlayItem() == 0) { output.WriteLine("No sound device here: not checked."); return; }
+            for (var end = DateTime.UtcNow.AddSeconds(5); player.PlayingOrPaused && DateTime.UtcNow < end; System.Threading.Thread.Sleep(10)) System.Windows.Forms.Application.DoEvents();
+            Assert.Equal(PlayState.Stopped, player.ClipState);
+            foreach (var state in new[] { PlayState.Running, PlayState.Paused, PlayState.Running })
+            {
+                player.Remote_PausePlayItem();
+                Assert.Equal((state, state == PlayState.Running), (player.ClipState, player.Remote_ItemPlayingStatus()));
+            }
+        }
+        finally { (live.Type, live.ItemID, live.Format) = kept; }
+    }, seconds: 1);
+
     // A live clip's repeat chosen on the page stays through a pause (each start read the live item's again).
     [Fact]
     public void ALiveClipsChosenRepeatStaysThroughAPause() => WithPlayer((player, file) =>

@@ -340,15 +340,17 @@ public class MediaPageTests(ITestOutputHelper output)
     [Fact]
     public void ACapturesNameIsItsDevicesAndStaysAfterItWentAndNoTokenIsShown()
     {
-        var form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain));
-        GC.SuppressFinalize(form);
         var paths = Gf.MediaOutput.CaptureSlotPaths;
         var kept = (string[])paths.Clone();
-        string Name(int slot) => (string)typeof(FrmMain).GetMethod("SlotCameraName", Part)!.Invoke(form, ["<<Capture>>" + slot])!;
-        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["b"] = "USB Capture HDMI", ["gone"] = "Old Camera" };
-        Set(form, "_cameraNames", names);
-        Set(form, "_cameras", new CaptureDevice[] { new("USB Capture HDMI", "b") });
-        Set(form, "_camerasRead", true);
+        static string Name(int slot) => CaptureDevices.SlotName("<<Capture>>" + slot);
+        static void Connected(params CaptureDevice[] present)
+        {
+            CaptureDevices.Lister = () => present;
+            CaptureDevices.DevicesChanged();
+            CaptureDevices.Present();
+        }
+        Connected(new CaptureDevice("Old Camera", "gone"));
+        Connected(new CaptureDevice("USB Capture HDMI", "b"));
         try
         {
             (paths[0], paths[1], paths[2], paths[3], paths[4]) = ("never", "B", "gone", "", "");
@@ -359,7 +361,12 @@ public class MediaPageTests(ITestOutputHelper output)
             Assert.Equal(["never", "B", "gone", "", ""], paths); // (naming binds nothing)
             Assert.EndsWith(" 1", CaptureDevices.UnknownName(1));
         }
-        finally { kept.CopyTo(paths, 0); }
+        finally
+        {
+            kept.CopyTo(paths, 0);
+            CaptureDevices.Lister = CaptureDevices.List;
+            CaptureDevices.DevicesChanged();
+        }
     }
 
     // ---- one way for a button and its key ----
@@ -373,7 +380,6 @@ public class MediaPageTests(ITestOutputHelper output)
         Assert.Contains("RunMediaKey(VideoOnScreen ? MediaKeyAction.StopPlaying : MediaKeyAction.StopSound);", stop);
         Assert.Contains("LiveShow.StopLiveVideo();", stop);
         Assert.Contains("RemoteControlLiveShow(LiveShowAction.Remote_SoundStop);", stop);
-        Assert.Contains("OutputBtnMedia_Click(s, e)", LicenceWiringTests.Method("FrmMain.MediaPage", "BuildMediaStrip()"));
         Assert.Single(Regex.Matches(LicenceWiringTests.Method("FrmMain.MediaPage", "BuildMediaPage()"), @"\.Seek\(|MoveClip\(clip, seconds\)"));
     }
 }

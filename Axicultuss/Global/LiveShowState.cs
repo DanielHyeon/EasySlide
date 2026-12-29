@@ -74,6 +74,13 @@ internal sealed class LiveShowState
 	public DateTime MediaStartTime;
 	public TimeSpan MediaPlayedTime;
 
+	/// <summary>The live clip was moved to a place (a140): a rotation that follows it counts on from there.</summary>
+	public void MediaMovedTo(double seconds, DateTime now)
+	{
+		MediaPlayedTime = TimeSpan.FromSeconds(seconds);
+		MediaStartTime = now - MediaPlayedTime;
+	}
+
 	// The worship list item the show window loads from (dual monitor: kept apart from StartPresAt).
 	public int LaunchStartPresAt;
 

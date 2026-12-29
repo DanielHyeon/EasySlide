@@ -140,6 +140,9 @@ internal unsafe partial class Gf
 			return true;
 		}
 
+		/// <summary>The title shown for a camera's media row (its path is the inner "&lt;&lt;Capture&gt;&gt;n", a140); null for a file.</summary>
+		internal static string MediaTitle(string path) => DShowLib.IsCaptureSource(path) ? CaptureDevices.UnknownName(CaptureDevices.SlotOf(path)) : null;
+
 		private static readonly EnumerationOptions MediaSubdirectoryOptions = new()
 		{
 			AttributesToSkip = FileAttributes.ReparsePoint,

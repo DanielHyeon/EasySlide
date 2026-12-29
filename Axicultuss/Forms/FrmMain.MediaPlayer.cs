@@ -320,6 +320,8 @@ public partial class FrmMain
         SetStatusBarMediaTimings(); // (which sound file plays)
     }
 
+    private int _mediaPlayerRow; // the row the app's own player was last started for
+
     // Create the FrmLaunchMediaPlayer instance, or reuse it
     private void EnsureMediaPlayerWindow()
     {
@@ -328,6 +330,8 @@ public partial class FrmMain
             _mediaPlayerWindow = new FrmLaunchMediaPlayer();
             WatchOnAir(_mediaPlayerWindow);
             _mediaPlayerWindow.PlayingUnseenChanged += (_, _) => SetStatusBarMediaTimings(); // (its end)
+            // Over a show the window is taken down with its video, or it would hide the show in black (a140).
+            _mediaPlayerWindow.VideoEnded += (_, _) => { if (Gf.Show.Running) StopMediaPlayer(); };
 
             // Double click closes it
             _mediaPlayerWindow.DoubleClick += (s, e) =>
@@ -341,6 +345,7 @@ public partial class FrmMain
                 if (!Gf.Show.Running) RemoveHookMediaPlayer();
             };
         }
+        _mediaPlayerRow = Gf.PreviewItem.CurItemNo;
     }
 
     // format: a row's media options (the media page's, a140); none: as loud as the file, once. start: from there, in seconds.
@@ -392,6 +397,7 @@ public partial class FrmMain
             int result = _mediaPlayerWindow.PlayStandaloneFile(mediaFilePath, format: format, start: start);
             if (result == 0)
             {
+                StopMediaPlayer(); // (first: the message must not open on the output, over a black window there)
                 MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
             }
             else
@@ -525,7 +531,8 @@ public partial class FrmMain
                 StopMediaPlayer();
                 break;
             case MediaKeyAction.StopPlaying when VideoOnScreen:
-                _mediaPlayerWindow.Remote_StopItem();
+                if (Gf.Show.Running) StopMediaPlayer(); // (a140: its black window would hide the show)
+                else _mediaPlayerWindow.Remote_StopItem();
                 break;
             case MediaKeyAction.Mute when VideoOnScreen || SoundFileAlone:
                 _mediaPlayerWindow.ToggleStandaloneMute();

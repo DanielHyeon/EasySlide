@@ -22,14 +22,16 @@ public partial class FrmMain
     private const int MediaSeekSeconds = 5;
 
     private Panel _mediaPage, _mediaStrip;
-    private Label _mediaStatus, _mediaFile, _mediaTime, _mediaVolumeText, _mediaFolderLabel, _mediaFolder, _mediaCamera;
+    private Label _mediaStatus, _mediaFile, _mediaTime, _mediaVolumeText, _mediaBalanceText, _mediaFolderLabel, _mediaFolder, _mediaCamera;
+    private Label _balanceLeft, _balanceRight;
     private Label _stripTitle, _stripSource, _stripStatus;
-    private MediaSlider _mediaBar, _mediaVolume;
+    private MediaSlider _mediaBar, _mediaVolume, _mediaBalance;
     private FlowLayoutPanel _mediaButtons;
     private Button _mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward, _stripPlay;
     private RailToggle _mediaMute, _mediaRepeat;
     private bool? _mediaModern; // the look the page has now
     private string _mediaShown = ""; // the file the page names
+    private string _stripItem = ""; // the live item the strip names (LiveItemKey)
     // The chosen row's clip while it is not loaded: the row's options, then what the page changed. Stored nowhere.
     private string _mediaRow;
     private SongFormat _mediaOptions = new();
@@ -37,13 +39,10 @@ public partial class FrmMain
     private double _mediaStart; // where its next play starts, in seconds
     private MediaLengthReader _lengths;
 
-    private CaptureDevice[] _cameras = [];
-    private bool _camerasRead; // (WM_DEVICECHANGE: read again)
-    private readonly Dictionary<string, string> _cameraNames = new(StringComparer.OrdinalIgnoreCase); // the last name of each
-
     // The page's clip: loaded in a player, the show's (Live) or the app's own; Player null: the chosen row's, not loaded.
     // Waits: another clip is loaded; the switches for the sound are off then, so that no one takes them for that clip's.
-    private readonly record struct PageClip(string File, FrmLaunchMediaPlayer Player, bool Live, bool Waits);
+    // Row: the list's row it was started for (two rows may have one file).
+    private readonly record struct PageClip(string File, FrmLaunchMediaPlayer Player, bool Live, bool Waits, int Row);
 
     private static bool SameFile(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
@@ -51,23 +50,24 @@ public partial class FrmMain
     {
         string row = Gf.PreviewItem.Type == "M" ? Gf.PreviewItem.ItemID : "";
         List<PageClip> loaded = [];
-        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true } own) loaded.Add(new(own.ClipFile, own, false, false));
-        if (Gf.Show.Running && Gf.Show.MediaLocation != "" && LiveShow?.MediaPlayer is { } live) loaded.Add(new(live.ClipFile, live, true, false));
+        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true } own) loaded.Add(new(own.ClipFile, own, false, false, _mediaPlayerRow));
+        if (Gf.Show.Running && Gf.Show.MediaLocation != "" && LiveShow?.MediaPlayer is { } live) loaded.Add(new(live.ClipFile, live, true, false, Gf.LiveItem.CurItemNo));
         var inPlay = loaded.Where(clip => clip.Player.PlayingOrPaused).ToList();
         foreach (var clip in inPlay.Where(clip => SameFile(clip.File, row)).Concat(inPlay).Concat(loaded.Where(clip => SameFile(clip.File, row))))
             return clip;
-        return new(row, null, false, loaded.Count > 0);
+        return new(row, null, false, loaded.Count > 0, Gf.PreviewItem.CurItemNo);
     }
 
     // ---- the page ----
 
     private void BuildMediaPage()
     {
-        _mediaPage = new Panel { Name = "mediaPage", Dock = DockStyle.Fill, Visible = false };
+        _mediaPage = new Panel { Name = "mediaPage", Dock = DockStyle.Fill, Visible = false, AutoScroll = true };
         _mediaStatus = MediaLabel("mediaStatus", ellipsis: false);
-        _mediaStatus.Font = new Font(Font.FontFamily, Font.Size * 1.3f, FontStyle.Bold);
+        _mediaStatus.Font = new Font(Font.FontFamily, Font.Size * 12 / 11, FontStyle.Bold); // (the WPF page's sizes: 12 beside a text of 11)
         _mediaFile = MediaLabel("mediaFile");
         _mediaTime = MediaLabel("mediaTime");
+        _mediaTime.Font = new Font(Font.FontFamily, Font.Size * 12 / 11);
         _mediaTime.TextAlign = ContentAlignment.MiddleCenter;
         _mediaBar = new MediaSlider { Name = "mediaBar" };
         SetTip(_mediaBar, "MediaPosition");
@@ -86,7 +86,7 @@ public partial class FrmMain
             else if (clip.Player != null) clip.Player.ToggleStandaloneMute();
             else _mediaOptions.MediaMute = 1 - _mediaOptions.MediaMute;
         });
-        _mediaVolume = new MediaSlider { Name = "mediaVolume", Maximum = 100, Size = new Size(LogicalToDeviceUnits(74), LogicalToDeviceUnits(28)), Margin = Padding.Empty };
+        _mediaVolume = new MediaSlider { Name = "mediaVolume", Maximum = 100 };
         SetTip(_mediaVolume, "MediaVolume");
         _mediaVolume.Dragged += volume => OnPageClip("change the volume", clip =>
         {
@@ -94,15 +94,29 @@ public partial class FrmMain
             else _mediaOptions.MediaVolume = (int)Math.Round(volume);
         });
         _mediaVolumeText = MediaLabel("mediaVolumeText");
-        _mediaVolumeText.Size = new Size(LogicalToDeviceUnits(28), LogicalToDeviceUnits(28));
-        _mediaVolumeText.TextAlign = ContentAlignment.MiddleLeft;
-        _mediaVolumeText.Margin = new Padding(LogicalToDeviceUnits(4), 0, LogicalToDeviceUnits(8), LogicalToDeviceUnits(8));
+        _mediaBalance = new MediaSlider { Name = "mediaBalance", Minimum = -100, Maximum = 100, Step = 10 };
+        SetTip(_mediaBalance, "MediaBalance");
+        _mediaBalance.Dragged += balance => OnPageClip("change the balance", clip =>
+        {
+            if (clip.Player != null) clip.Player.SetClipBalance((int)Math.Round(balance));
+            else _mediaOptions.MediaBalance = (int)Math.Round(balance);
+        });
+        _mediaBalanceText = MediaLabel("mediaBalanceText");
+        Label Side(string name)
+        {
+            var side = MediaLabel(name, ellipsis: false);
+            side.Text = UiText.Get(nameof(FrmMain), name);
+            return side;
+        }
         _mediaRepeat = PageToggle("mediaRepeat", "MediaLoop", "MediaLoopTip", clip =>
         {
             if (clip.Player != null) clip.Player.ToggleRepeat();
             else _mediaOptions.MediaRepeat = 1 - _mediaOptions.MediaRepeat;
         });
-        _mediaButtons.Controls.AddRange([_mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward, _mediaMute, _mediaVolume, _mediaVolumeText, _mediaRepeat]);
+        _mediaButtons.Controls.AddRange([_mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward, _mediaMute,
+            SoundGroup((_mediaVolume, 0, 90), (_mediaVolumeText, 4, 30)),
+            SoundGroup((_balanceLeft = Side("MediaBalanceLeft"), 0, 0), (_mediaBalance, 0, 90), (_balanceRight = Side("MediaBalanceRight"), 0, 0), (_mediaBalanceText, 2, 36)),
+            _mediaRepeat]);
 
         _mediaFolderLabel = MediaLabel("mediaFolderLabel");
         _mediaFolderLabel.Text = UiText.Get(nameof(FrmMain), "MediaFolder");
@@ -115,6 +129,22 @@ public partial class FrmMain
 
     private static Label MediaLabel(string name, bool ellipsis = true) =>
         new() { Name = name, AutoSize = false, AutoEllipsis = ellipsis, UseMnemonic = false, BackColor = Color.Transparent };
+
+    // A slider with its texts, one part of the row of buttons (it wraps as a whole); widths and gaps at 96 DPI, width 0: as wide as the text.
+    private Panel SoundGroup(params (Control Part, int Gap, int Width)[] parts)
+    {
+        int left = 0, height = LogicalToDeviceUnits(28);
+        var group = new Panel { Margin = new Padding(0, 0, LogicalToDeviceUnits(8), LogicalToDeviceUnits(8)) };
+        foreach (var (part, gap, width) in parts)
+        {
+            part.SetBounds(left += LogicalToDeviceUnits(gap), 0, width > 0 ? LogicalToDeviceUnits(width) : TextRenderer.MeasureText(part.Text, Font).Width, height);
+            left += part.Width;
+            if (part is Label label) label.TextAlign = ContentAlignment.MiddleLeft;
+            group.Controls.Add(part);
+        }
+        group.Size = new Size(left, height);
+        return group;
+    }
 
     private Button PageButton(string name, string icon, string fallback, string tip, Action<PageClip> act)
     {
@@ -149,21 +179,33 @@ public partial class FrmMain
     }
 
     // From the top: status, file, bar; from the foot: camera, folder, the buttons over them; the time in the room between.
+    // A low pane scrolls: by the wheel and the scroll bar, neither of which takes the keyboard.
     private void PlaceMediaPage()
     {
-        int pad = LogicalToDeviceUnits(12), gap = LogicalToDeviceUnits(8), width = _mediaPage.ClientSize.Width - 2 * pad, line = _mediaPage.Font.Height + 2;
+        int pad = LogicalToDeviceUnits(12), gap = LogicalToDeviceUnits(8), line = _mediaPage.Font.Height + 2, bar = LogicalToDeviceUnits(20);
+        int width = _mediaPage.Width - 2 * pad;
+        int StatusHeight() => TextRenderer.MeasureText(_mediaStatus.Text + " ", _mediaStatus.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height;
+        int Needed() => pad + StatusHeight() + 2 + line + gap + bar + 2 * line + _mediaButtons.GetPreferredSize(new Size(width, 0)).Height + 3 * line + gap + pad;
+        int needed = Needed();
+        if (needed > _mediaPage.Height)
+        {
+            width -= SystemInformation.VerticalScrollBarWidth;
+            needed = Needed();
+        }
         if (width <= 0) return;
-        int top = pad;
+        var scroll = needed > _mediaPage.Height ? new Size(0, needed) : Size.Empty;
+        if (_mediaPage.AutoScrollMinSize != scroll) _mediaPage.AutoScrollMinSize = scroll;
+        int start = _mediaPage.AutoScrollPosition.Y, top = start + pad;
         void Down(Control part, int height, int after)
         {
             part.SetBounds(pad, top, width, height);
             top += height + after;
         }
-        Down(_mediaStatus, TextRenderer.MeasureText(_mediaStatus.Text + " ", _mediaStatus.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height, 2);
+        Down(_mediaStatus, StatusHeight(), 2);
         Down(_mediaFile, line, gap);
-        Down(_mediaBar, LogicalToDeviceUnits(20), 0);
+        Down(_mediaBar, bar, 0);
         var buttons = _mediaButtons.GetPreferredSize(new Size(width, 0));
-        int foot = Math.Max(top + 2 * line + buttons.Height + 3 * line + gap, _mediaPage.ClientSize.Height - pad); // (a low pane: the last lines are cut, not the buttons)
+        int foot = start + Math.Max(needed, _mediaPage.Height) - pad;
         _mediaCamera.SetBounds(pad, foot - line, width, line);
         _mediaFolder.SetBounds(pad, foot - 2 * line - gap / 2, width, line);
         _mediaFolderLabel.SetBounds(pad, foot - 3 * line - gap / 2, width, line);
@@ -197,14 +239,17 @@ public partial class FrmMain
     private void PlayFrom(PageClip clip, double start)
     {
         bool sound = clip.Player == null ? !VideoOnScreen && Gf.IsAudioFile(clip.File) : clip.Player.UnseenFile != null;
-        // What starts on the output asks as "play on the output monitor"; a sound file's own playing as its row's double click.
-        if (!sound && !Licence.Allows(LicenceAction.SendOrderItem)) return;
+        // What starts on the output asks as "play on the output monitor", a file from outside the order as its sending; a sound
+        // file's own playing asks nothing, as its row's double click.
+        if (!sound && !(clip.Player == null ? MaySendPreview() : Licence.Allows(LicenceAction.SendOrderItem))) return;
         if (clip.Player != null)
         {
-            clip.Player.PlayFrom(start);
-            if (clip.Live) Gf.Show.MediaDoRotate = false; // (as a pause: the operator has the clip)
+            bool rotates = clip.Live && Gf.Show.MediaDoRotate;
+            clip.Player.PlayFrom(start); // (it ends the rotation's following of a clip that is not loaded anew)
+            if (rotates) RotateFrom(start);
+            return;
         }
-        else if (sound) PlaySoundFile(clip.File, _mediaOptions, start);
+        if (sound) PlaySoundFile(clip.File, _mediaOptions, start);
         else if (!DShowLib.IsCaptureSource(clip.File) && !File.Exists(clip.File)) MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaFileNotFound", clip.File));
         else
         {
@@ -233,7 +278,14 @@ public partial class FrmMain
             return;
         }
         clip.Player.Seek(seconds);
-        if (clip.Live) Gf.Show.MediaDoRotate = false;
+        if (clip.Live && Gf.Show.MediaDoRotate) RotateFrom(Math.Clamp(seconds, 0, clip.Player.ClipSeconds));
+    }
+
+    // An item that rotates with its clip ends with it, wherever the clip was moved to.
+    private static void RotateFrom(double seconds)
+    {
+        Gf.Show.MediaDoRotate = true;
+        Gf.Show.MediaMovedTo(seconds, DateTime.Now);
     }
 
     // Whether a player has the clip's file open: after a stop it has not.
@@ -286,26 +338,33 @@ public partial class FrmMain
             _mediaShown = clip.File;
             _mediaBar.CancelDrag();
             _mediaVolume.CancelDrag();
+            _mediaBalance.CancelDrag();
         }
-        if (player != null && SameFile(clip.File, Gf.PreviewItem.ItemID))
+        if (player != null && SameFile(clip.File, Gf.PreviewItem.ItemID) && clip.Row == Gf.PreviewItem.CurItemNo)
         {
             // (kept as the page left them for the next play of this row: a sound that ends is no longer loaded)
-            _mediaRowPlayed = true;
-            (_mediaOptions.MediaVolume, _mediaOptions.MediaMute, _mediaOptions.MediaRepeat) = (player.ClipVolume, player.ClipMuted ? 1 : 0, player.ClipRepeats ? 1 : 0);
+            (_mediaRowPlayed, _mediaStart) = (true, 0);
+            (_mediaOptions.MediaVolume, _mediaOptions.MediaBalance) = (player.ClipVolume, player.ClipBalance);
+            (_mediaOptions.MediaMute, _mediaOptions.MediaRepeat) = (player.ClipMuted ? 1 : 0, player.ClipRepeats ? 1 : 0);
         }
         StyleMediaViews();
         bool sound = !clip.Waits;
         var (length, position) = PlaceOf(clip);
-        SetText(_mediaStatus, player != null ? ClipStatus(player)
+        string status = player != null ? ClipStatus(player)
             : _lengths?.Length is { Problem.Length: > 0 } failed ? UiText.Format(nameof(FrmMain), "MediaStateFailed", failed.Problem)
-            : StateText(_mediaRowPlayed ? PlayState.Stopped : PlayState.Init));
-        SetText(_mediaFile, DShowLib.IsCaptureSource(clip.File) ? SlotCameraName(clip.File) : clip.File);
+            : StateText(_mediaRowPlayed ? PlayState.Stopped : PlayState.Init);
+        if (_mediaStatus.Text != status)
+        {
+            _mediaStatus.Text = status;
+            _mediaPage.PerformLayout(); // (a long one takes more lines)
+        }
+        SetText(_mediaFile, DShowLib.IsCaptureSource(clip.File) ? CaptureDevices.SlotName(clip.File) : clip.File);
         SetText(_mediaTime, $"{DShowLib.TimeText((int)position)} / {DShowLib.TimeText(length)}");
         (_mediaBar.Maximum, _mediaBar.Value, _mediaBar.Enabled) = (length, position, length > 0);
         _mediaRewind.Enabled = _mediaForward.Enabled = length > 0;
         _mediaStop.Enabled = player is { PlayingOrPaused: true };
         ShowPlayIcon(_mediaPlay, player is { ClipState: PlayState.Running });
-        (_mediaMute.Enabled, _mediaVolume.Enabled, _mediaRepeat.Enabled) = (sound, sound, sound);
+        (_mediaMute.Enabled, _mediaVolume.Enabled, _mediaBalance.Enabled, _mediaRepeat.Enabled) = (sound, sound, sound, sound);
         _mediaMute.Checked = sound && (player?.ClipMuted ?? _mediaOptions.MediaMute > 0);
         _mediaRepeat.Checked = sound && (player?.ClipRepeats ?? _mediaOptions.MediaRepeat > 0);
         ToggleIcon(_mediaMute, _mediaMute.Checked ? "speaker_mute" : "speaker_2");
@@ -313,6 +372,9 @@ public partial class FrmMain
         int volume = player?.ClipVolume ?? _mediaOptions.MediaVolume;
         _mediaVolume.Value = sound ? volume : 0;
         SetText(_mediaVolumeText, sound ? volume.ToString() : "");
+        int balance = player?.ClipBalance ?? _mediaOptions.MediaBalance;
+        _mediaBalance.Value = sound ? balance : 0;
+        SetText(_mediaBalanceText, sound ? balance.ToString() : "");
         SetText(_mediaFolder, Gf.Paths.MediaDir);
         SetText(_mediaCamera, UiText.Get(nameof(FrmMain), "LiveCamera") + " " + LiveCameraName());
         if (_mediaPage.Visible) return;
@@ -333,12 +395,8 @@ public partial class FrmMain
         _ => "MediaStateReady",
     });
 
-    // A camera that shows nothing says why: it is not playing, whatever the player calls it.
-    private static string ClipStatus(FrmLaunchMediaPlayer player) => CameraProblem(player) ?? StateText(player.ClipState);
-
-    // (The operator's own pause or stop comes before it.)
-    private static string CameraProblem(FrmLaunchMediaPlayer player) =>
-        player is { CameraProblem.Length: > 0, ClipState: not (PlayState.Paused or PlayState.Stopped) } ? player.CameraProblem : null;
+    // A camera that shows nothing says why (a stop clears it): neither "playing" nor "stopped" would tell the operator.
+    private static string ClipStatus(FrmLaunchMediaPlayer player) => player.CameraProblem != "" ? player.CameraProblem : StateText(player.ClipState);
 
     private static void ShowPlayIcon(Button button, bool playing)
     {
@@ -355,8 +413,8 @@ public partial class FrmMain
             second = modern ? ModernUiPalette.TextSecondary : SystemColors.WindowText, line = modern ? ModernUiPalette.Border : SystemColors.ControlDark;
         _mediaPage.BackColor = _mediaStrip.BackColor = back;
         _mediaStatus.ForeColor = _stripTitle.ForeColor = text;
-        foreach (var label in new[] { _mediaFile, _mediaTime, _mediaVolumeText, _mediaFolderLabel, _mediaFolder, _mediaCamera, _stripSource, _stripStatus }) label.ForeColor = second;
-        _mediaBar.FillColour = _mediaVolume.FillColour = modern ? ModernUiPalette.PreviewAccent : SystemColors.Highlight;
+        foreach (var label in new[] { _mediaFile, _mediaTime, _mediaVolumeText, _mediaBalanceText, _balanceLeft, _balanceRight, _mediaFolderLabel, _mediaFolder, _mediaCamera, _stripSource, _stripStatus }) label.ForeColor = second;
+        _mediaBar.FillColour = _mediaVolume.FillColour = _mediaBalance.FillColour = modern ? ModernUiPalette.PreviewAccent : SystemColors.Highlight;
         foreach (var button in new ButtonBase[] { _mediaRewind, _mediaPlay, _mediaRestart, _mediaStop, _mediaForward, _mediaMute, _mediaRepeat, _stripPlay })
         {
             button.BackColor = back;
@@ -379,10 +437,10 @@ public partial class FrmMain
     {
         _mediaStrip = new Panel { Name = "mediaStrip", Dock = DockStyle.Bottom, Visible = false };
         _mediaStrip.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, _mediaStrip.Width, 0);
-        // The live tool row's media button itself, with the clip's state for a picture.
         _stripPlay = IconButton("play_circle", "\u25B6", UiText.Get(nameof(FrmMain), "MediaStripTip"), (s, e) =>
         {
-            Guard("pause or play the live media", () => OutputBtnMedia_Click(s, e));
+            Guard("pause or play the live media", StripPlayOrPause);
+            FocusOutputArea(); // (as the live tool row's buttons)
             RefreshMediaViews();
         });
         _stripPlay.Name = "mediaStripPlay";
@@ -411,9 +469,29 @@ public partial class FrmMain
         _stripStatus.SetBounds(left + room - status, pad, status, 2 * line);
     }
 
-    private void RefreshMediaStrip()
+    private static string LiveItemKey() => $"{Gf.LiveItem.CurItemNo}|{Gf.LiveItem.Title}|{Gf.Show.MediaLocation}";
+
+    // The live item's clip. Player null: a sound's stop closed it, or the live camera has the window.
+    private PageClip LiveClip()
     {
         string media = Gf.Show.Running ? Gf.Show.MediaLocation : "";
+        return new(media, LiveShow?.MediaPlayer is { } live && SameFile(live.ClipFile, media) ? live : null, true, false, Gf.LiveItem.CurItemNo);
+    }
+
+    // The button of the strip acts on the live clip the strip names, never on the app's own player (that is the tool row's
+    // button), and on none when another item went live since the last tick. After a stop it plays the clip again.
+    private void StripPlayOrPause()
+    {
+        var clip = LiveClip();
+        if (clip.File == "" || Gf.ShowLiveCam || LiveItemKey() != _stripItem) return;
+        if (clip.Player != null) PlayOrPause(clip);
+        else if (Licence.Allows(LicenceAction.SendOrderItem)) LiveShow.PlayLiveMediaAgain();
+    }
+
+    private void RefreshMediaStrip()
+    {
+        var (media, player, _, _, _) = LiveClip();
+        _stripItem = LiveItemKey();
         if (media == "")
         {
             _mediaStrip.Visible = false;
@@ -421,19 +499,19 @@ public partial class FrmMain
         }
         StyleMediaViews();
         bool camera = DShowLib.IsCaptureSource(media);
-        string name = camera ? SlotCameraName(media) : Path.GetFileName(media);
-        var player = LiveShow?.MediaPlayer is { } live && SameFile(live.ClipFile, media) ? live : null;
-        SetText(_stripTitle, DShowLib.IsCaptureSource(Gf.LiveItem.Title) ? name : Gf.LiveItem.Title); // (a media row's title is its file's name)
+        string name = camera ? CaptureDevices.SlotName(media) : Path.GetFileName(media);
+        SetText(_stripTitle, Gf.LiveItem.Title);
         SetText(_stripSource, camera ? name : media);
-        string status = StripStatus(player == null ? UiText.Get(nameof(FrmMain), "MediaStripReady") : ClipStatus(player), player?.ClipPosition ?? 0, player?.ClipSeconds ?? 0, name);
-        if (CameraProblem(player) is { } problem) status = problem; // (it names the camera itself)
+        string status = player is { CameraProblem.Length: > 0 } ? player.CameraProblem // (it names the camera itself)
+            : StripStatus(player != null ? ClipStatus(player) : Gf.ShowLiveCam ? UiText.Get(nameof(FrmMain), "MediaStripReady") : StateText(PlayState.Stopped),
+                player?.ClipPosition ?? 0, player?.ClipSeconds ?? 0, name);
         if (_stripStatus.Text != status)
         {
             _stripStatus.Text = status;
             PlaceMediaStrip();
         }
-        // The button pauses the app's own player before the show's (PausePlayMedia): its picture is of the one it acts on.
-        ShowPlayIcon(_stripPlay, (_mediaPlayerWindow is { IsDisposed: false, InUse: true } own ? own : player) is { ClipState: PlayState.Running });
+        ShowPlayIcon(_stripPlay, player is { ClipState: PlayState.Running });
+        _stripPlay.Enabled = !Gf.ShowLiveCam; // (the live camera has the window: the item's media waits)
         // Docked before the lists that fill the area (docked from the back; a list sent to the back would take its room).
         if (panelOutputTop.Controls.GetChildIndex(_mediaStrip) != panelOutputTop.Controls.Count - 1)
             panelOutputTop.Controls.SetChildIndex(_mediaStrip, panelOutputTop.Controls.Count - 1);
@@ -446,33 +524,13 @@ public partial class FrmMain
 
     // ---- the cameras' names ----
 
-    // Windows' list of the cameras, read when a name is first shown and after a device came or went.
-    private CaptureDevice[] CamerasNow()
-    {
-        if (_camerasRead) return _cameras;
-        _cameras = CaptureDevices.List();
-        _camerasRead = true;
-        foreach (var camera in _cameras) _cameraNames[camera.Path] = CaptureDevices.DisplayName(_cameras, camera.Path);
-        return _cameras;
-    }
-
     // The settings' live camera: its name, also while it is unplugged; its number while no name is known.
-    private string LiveCameraName()
+    private static string LiveCameraName()
     {
-        var present = CamerasNow();
+        var present = CaptureDevices.Present();
         var chosen = Gf.MediaOutput;
         string path = !string.IsNullOrEmpty(chosen.CamDevicePath) ? chosen.CamDevicePath
             : chosen.CamNumber >= 1 && chosen.CamNumber <= present.Length ? present[chosen.CamNumber - 1].Path : "";
-        if (_cameraNames.TryGetValue(path, out string name) && name != "") return name;
-        return path != "" && !string.IsNullOrEmpty(chosen.CamDeviceName) ? chosen.CamDeviceName : chosen.CamNumber.ToString();
-    }
-
-    // The camera "<<Capture>>n" means: the device bound to that number (nothing is bound here, as CaptureDevices.ForSlot does).
-    private string SlotCameraName(string media)
-    {
-        int slot = Math.Clamp(DataUtil.StringToInt(DataUtil.Mid(media, "<<Capture>>".Length)), 1, CaptureDevices.Slots);
-        var bound = Gf.MediaOutput.CaptureSlotPaths;
-        string path = CaptureDevices.SlotDevices(CamerasNow(), bound)[slot - 1]?.Path ?? bound[slot - 1] ?? "";
-        return _cameraNames.TryGetValue(path, out string name) && name != "" ? name : CaptureDevices.UnknownName(slot);
+        return CaptureDevices.ShownName(path, path != "" && !string.IsNullOrEmpty(chosen.CamDeviceName) ? chosen.CamDeviceName : chosen.CamNumber.ToString());
     }
 }

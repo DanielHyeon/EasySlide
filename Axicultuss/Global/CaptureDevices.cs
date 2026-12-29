@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Axicultus.Localization;
+using Axicultus.Util;
 using Axicultus.Wpf.Media;
 using DirectShowLib;
 
@@ -26,7 +27,10 @@ internal static class CaptureDevices
 	internal static CameraOwnership Ownership { get; } = new();
 
 	/// <summary>What the main window's status bar says about the camera; "" when there is nothing to say.</summary>
-	internal static string StatusText { get; private set; } = "";
+	internal static string StatusText => _status();
+
+	// (made when it is read: the camera's name may have got its "(n)" since)
+	private static Func<string> _status = () => "";
 
 	/// <summary>Whether the camera that should play is not connected (unplugged, or the remembered one is missing).</summary>
 	internal static bool Lost { get; private set; }
@@ -41,12 +45,16 @@ internal static class CaptureDevices
 	/// <summary>"Capture n is now camera X", for 10 s after a number was bound on first use; "" otherwise.</summary>
 	internal static string BoundNotice => Environment.TickCount64 - _boundAt < 10_000 ? _boundNotice : "";
 
-	internal static void Report(string text, bool lost)
+	internal static void Report(string text, bool lost) => Report(() => text, lost);
+
+	internal static void Report(Func<string> status, bool lost)
 	{
+		string text = status();
 		// (the caption tab's status first: the camera's release sets it back to idle while this text may be unchanged)
 		if (text.Length > 0 && !Ownership.ObsOwnsCamera) Ownership.Status = text;
-		if (StatusText == text && Lost == lost) return;
-		(StatusText, Lost) = (text, lost);
+		bool same = StatusText == text && Lost == lost;
+		(_status, Lost) = (status, lost);
+		if (same) return;
 		StatusChanged?.Invoke();
 	}
 
@@ -71,6 +79,50 @@ internal static class CaptureDevices
 		if (Find(present, path) is not { } device) return "";
 		int place = present.ToList().IndexOf(device) + 1;
 		return device.Name.Length > 0 && present.Count(other => other.Name == device.Name) > 1 ? $"{device.Name} ({place})" : device.Name;
+	}
+
+	// The one source of the cameras' names in the texts (a140: page, strip, status line): Windows' list, read when a name is
+	// first shown and after a device came or went. Each path keeps its last name after its device went.
+	private static CaptureDevice[] _present = [];
+	private static bool _presentRead;
+	private static readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
+
+	/// <summary>Who lists the devices for the names (a test gives its own).</summary>
+	internal static Func<CaptureDevice[]> Lister { get; set; } = List;
+
+	/// <summary>A device came or went (WM_DEVICECHANGE): the list is read again when a name is next shown.</summary>
+	internal static void DevicesChanged() => _presentRead = false;
+
+	/// <summary>The devices as they were listed last. When Windows fails to list them the old list stays until the next change.</summary>
+	internal static CaptureDevice[] Present()
+	{
+		if (_presentRead) return _present;
+		_presentRead = true;
+		try
+		{
+			_present = Lister();
+			foreach (var camera in _present) _names[camera.Path] = DisplayName(_present, camera.Path);
+		}
+		catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Listing the cameras: " + ex.Message); }
+		return _present;
+	}
+
+	/// <summary>The device's name in the texts, also while it is not connected; <paramref name="unknown"/> when it was never listed.</summary>
+	internal static string ShownName(string? path, string unknown)
+	{
+		Present();
+		return _names.TryGetValue(path ?? "", out var name) && name != "" ? name : unknown;
+	}
+
+	/// <summary>The number in "&lt;&lt;Capture&gt;&gt;n".</summary>
+	internal static int SlotOf(string media) => Math.Clamp(DataUtil.StringToInt(DataUtil.Mid(media, "<<Capture>>".Length)), 1, Slots);
+
+	/// <summary>The name of the camera "&lt;&lt;Capture&gt;&gt;n" means: the device bound to that number (nothing is bound here, as ForSlot does).</summary>
+	internal static string SlotName(string media)
+	{
+		int slot = SlotOf(media);
+		var bound = Gf.MediaOutput.CaptureSlotPaths;
+		return ShownName(SlotDevices(Present(), bound)[slot - 1]?.Path ?? bound[slot - 1], UnknownName(slot));
 	}
 
 	/// <summary>What a capture number is called while no name of its device was ever known.</summary>
@@ -106,7 +158,7 @@ internal static class CaptureDevices
 			if (string.IsNullOrEmpty(bound[slot - 1]))
 			{
 				Gf.MediaOutput.SaveCaptureSlot(slot, device.Path);
-				(_boundNotice, _boundAt) = (UiText.Format("FrmMain", "CaptureSlotBound", slot, device.Name), Environment.TickCount64);
+				(_boundNotice, _boundAt) = (UiText.Format("FrmMain", "CaptureSlotBound", slot, ShownName(device.Path, device.Name)), Environment.TickCount64);
 				StatusChanged?.Invoke();
 			}
 			return device;

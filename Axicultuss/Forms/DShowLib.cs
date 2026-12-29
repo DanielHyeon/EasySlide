@@ -55,7 +55,7 @@ namespace Axicultus;
 		internal string CaptureDeviceName = "";
 
 		/// <summary>Told of the capture's state on the UI thread: the status text and whether the device is lost (a069).</summary>
-		internal Action<string, bool> CaptureReport;
+		internal Action<Func<string>, bool> CaptureReport;
 
 		// Tries the capture device again while it is missing or lost (a069: unplugged and plugged back on the same path).
 		private System.Windows.Forms.Timer reconnectTimer;
@@ -249,7 +249,7 @@ namespace Axicultus;
 			isVideo = false;
 			CloseInterfaces();
 			EndCapture();
-			CaptureProblem = "";
+			captureState = "";
 			SetPlayState(PlayState.Init);
 			Media_Width = 0;
 			Media_Height = 0;
@@ -789,10 +789,9 @@ namespace Axicultus;
 		public void CaptureVideo()
 		{
 			reconnectTimer?.Stop();
-			string name = CaptureDeviceName.Length > 0 ? CaptureDeviceName : "?";
 			if (string.IsNullOrEmpty(CaptureDevicePath))
 			{
-				ReportCapture(UiText.Get(nameof(DShowLib), "NoCamera"), lost: true); // (no path to wait for: the operator picks a camera)
+				ReportCapture("NoCamera", lost: true); // (no path to wait for: the operator picks a camera)
 				return;
 			}
 			IBaseFilter baseFilter = null;
@@ -802,23 +801,23 @@ namespace Axicultus;
 				baseFilter = FindCaptureDevice(CaptureDevicePath, ref found);
 				if (baseFilter == null)
 				{
-					ReportCapture(UiText.Format(nameof(DShowLib), "CameraNotConnected", name), lost: true);
+					ReportCapture("CameraNotConnected", lost: true);
 					WaitForCaptureDevice();
 					return;
 				}
-				CaptureDeviceName = name = found;
+				CaptureDeviceName = found;
 				// (the camera is owned only once it is there: a missing one keeps nobody else from a camera)
 				if (!ownsCamera)
 				{
 					if (CaptureDevices.Ownership.ObsOwnsCamera)
 					{
-						ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
+						ReportCapture("ObsOwnsCamera", lost: false);
 						WaitForCaptureDevice(); // (opens once the camera is free)
 						return;
 					}
 					if (!CaptureDevices.Ownership.TryAcquire(this))
 					{
-						ReportCapture(UiText.Get(nameof(DShowLib), "CameraInUse"), lost: false);
+						ReportCapture("CameraInUse", lost: false);
 						WaitForCaptureDevice(); // (opens once the camera is free)
 						return;
 					}
@@ -848,7 +847,7 @@ namespace Axicultus;
 				DsError.ThrowExceptionForHR(hr);
 				isVideo = true;
 				SetPlayState(PlayState.Running);
-				ReportCapture(UiText.Format(nameof(DShowLib), "CameraConnected", name), lost: false);
+				ReportCapture("CameraConnected", lost: false);
 			}
 			catch (Exception ex)
 			{
@@ -856,7 +855,7 @@ namespace Axicultus;
 				DebugMessage("CaptureVideo: " + ex.Message);
 				CloseInterfaces();
 				isVideo = false;
-				ReportCapture(UiText.Format(nameof(DShowLib), "CameraFailed", name), lost: true);
+				ReportCapture("CameraFailed", lost: true);
 				EndCapture(); // (let go while it cannot be opened)
 				// (slower: a device another program holds fails every time, and each try builds a graph on the UI thread)
 				WaitForCaptureDevice(5000);
@@ -875,7 +874,7 @@ namespace Axicultus;
 			CloseInterfaces();
 			isVideo = false;
 			Media_Width = Media_Height = 0;
-			ReportCapture(UiText.Format(nameof(DShowLib), "CameraLost", CaptureDeviceName.Length > 0 ? CaptureDeviceName : "?"), lost: true);
+			ReportCapture("CameraLost", lost: true);
 			WaitForCaptureDevice();
 		}
 
@@ -930,17 +929,26 @@ namespace Axicultus;
 			CloseInterfaces();
 			isVideo = false;
 			EndCapture();
-			ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
+			ReportCapture("ObsOwnsCamera", lost: false);
 			WaitForCaptureDevice();
 		}
 
-		/// <summary>The last report of a camera that shows nothing; "" while it plays or after the clip was closed.</summary>
-		internal string CaptureProblem { get; private set; } = "";
+		private string captureState = ""; // (the text's name in this class's texts)
 
-		private void ReportCapture(string text, bool lost)
+		/// <summary>What the camera's last report says, with its name as every text has it now; "" after the clip was closed.</summary>
+		internal string CaptureStatus => captureState == "" ? "" : StatusOf(captureState, CaptureDevicePath, CaptureDeviceName);
+
+		/// <summary>The last report of a camera that shows nothing; "" while it plays or after the clip was closed.</summary>
+		internal string CaptureProblem => graphBuilder == null ? CaptureStatus : "";
+
+		private static string StatusOf(string state, string path, string name) =>
+			UiText.Format(nameof(DShowLib), state, CaptureDevices.ShownName(path, string.IsNullOrEmpty(name) ? "?" : name));
+
+		private void ReportCapture(string state, bool lost)
 		{
-			CaptureProblem = graphBuilder == null ? text : "";
-			try { CaptureReport?.Invoke(text, lost); }
+			captureState = state;
+			var (path, name) = (CaptureDevicePath, CaptureDeviceName);
+			try { CaptureReport?.Invoke(() => StatusOf(state, path, name), lost); }
 			catch (Exception ex) { DebugMessage("CaptureReport: " + ex.Message); }
 		}
 

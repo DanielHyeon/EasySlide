@@ -36,6 +36,9 @@ namespace Axicultus;
 		// The clip played to its end; DShowLib still calls it running then.
 		private bool ended;
 
+		/// <summary>The clip in the shown window played to its end (a140). Posted; not raised when it plays again by then.</summary>
+		internal event EventHandler VideoEnded;
+
 		private bool ItemFirstPlay = false;
 
 		private Rectangle? outputBounds;
@@ -58,6 +61,7 @@ namespace Axicultus;
 				DShowPlayer.BeginInvoke((MethodInvoker)(() =>
 				{
 					if (playingUnseen) Remote_StopItem();
+					else if (ended && Visible) VideoEnded?.Invoke(this, EventArgs.Empty);
 				}));
 			};
 		}
@@ -113,7 +117,7 @@ namespace Axicultus;
 		}
 
 		/// <summary>Where the capture's state goes (the main window's status bar and the caption tab); the live show's player sets it.</summary>
-		internal void ReportCaptureTo(Action<string, bool> report) => DShowPlayer.CaptureReport = report;
+		internal void ReportCaptureTo(Action<Func<string>, bool> report) => DShowPlayer.CaptureReport = report;
 
 		private void DShowPlayer_ForeColorChanged(object sender, EventArgs e)
 		{
@@ -197,6 +201,7 @@ namespace Axicultus;
 		public void Remote_StopItem()
 		{
 			SetPlayingUnseen(false);
+			ended = false;
 			if (Gf.WMP_Present)
 			{
 				DShowPlayer.CloseClip();
@@ -213,7 +218,8 @@ namespace Axicultus;
 
 		public void Remote_PausePlayItem()
 		{
-			if (Gf.WMP_Present)
+			if (ended) PlayFrom(NextStart); // (DShowLib still calls it running: a pause of it said "stopped" while the next press played it)
+			else if (Gf.WMP_Present)
 			{
 				DShowPlayer.PausePlayClip();
 			}
@@ -290,7 +296,13 @@ namespace Axicultus;
 		/// <summary>Why the clip's camera shows nothing now; "" while it plays or none is asked for.</summary>
 		internal string CameraProblem => DShowPlayer.CaptureProblem;
 
+		/// <summary>What the clip's camera last told, connected too; "" for a file or after a stop.</summary>
+		internal string CameraStatus => DShowPlayer.CaptureStatus;
+
 		internal int ClipVolume => clipVolume;
+
+		/// <summary>-100 (left) to 100 (right).</summary>
+		internal int ClipBalance => clipBalance;
 
 		internal bool ClipMuted => clipMuted;
 
@@ -300,6 +312,13 @@ namespace Axicultus;
 		internal void SetClipVolume(int volume)
 		{
 			clipVolume = volume;
+			ApplySound();
+		}
+
+		/// <summary>The clip's balance at once.</summary>
+		internal void SetClipBalance(int balance)
+		{
+			clipBalance = balance;
 			ApplySound();
 		}
 

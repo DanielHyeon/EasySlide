@@ -7,9 +7,9 @@ using System.Windows.Forms;
 namespace Axicultus;
 
 /// <summary>
-/// a140: the media page's playback bar and volume. Like RailButton it takes no keyboard focus, so the arrow keys and the media
+/// a140: the media page's playback bar, volume and balance. Like RailButton it takes no keyboard focus, so the arrow keys and the media
 /// keys go where they went (the system's TrackBar takes both). A press on the track jumps there, a press on the thumb holds it;
-/// a press on the thumb without a move changes nothing.
+/// a press on the thumb without a move changes nothing. With a minimum below 0 its middle is marked and it fills from there.
 /// </summary>
 internal sealed class MediaSlider : Control
 {
@@ -46,6 +46,14 @@ internal sealed class MediaSlider : Control
         }
     }
 
+    /// <summary>0 or, for a balance, the left end's value.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal double Minimum { get; init; }
+
+    /// <summary>The hand's places are multiples of it (0: any place), so that the middle is easy to hit.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal double Step { get; init; }
+
     /// <summary>The thumb's place; while the hand holds it, the hand's (a set is left out then).</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal double Value
@@ -66,12 +74,14 @@ internal sealed class MediaSlider : Control
 
     private int Track => Math.Max(1, Width - Thumb);
 
-    private int ThumbMiddle => Thumb / 2 + (_maximum > 0 ? (int)Math.Round(Track * Math.Clamp(_value / _maximum, 0, 1)) : 0);
+    private int ThumbMiddle => PlaceOf(_value);
+
+    private int PlaceOf(double value) => Thumb / 2 + (_maximum > Minimum ? (int)Math.Round(Track * Math.Clamp((value - Minimum) / (_maximum - Minimum), 0, 1)) : 0);
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button != MouseButtons.Left || _maximum <= 0) return;
+        if (e.Button != MouseButtons.Left || _maximum <= Minimum) return;
         _held = true;
         _moved = false;
         _grip = Math.Abs(e.X - ThumbMiddle) <= Thumb / 2 ? e.X - ThumbMiddle : 0;
@@ -109,7 +119,8 @@ internal sealed class MediaSlider : Control
 
     private void MoveTo(int middle)
     {
-        double value = Math.Clamp((middle - Thumb / 2) / (double)Track, 0, 1) * _maximum;
+        double value = Math.Clamp((middle - Thumb / 2) / (double)Track, 0, 1) * (_maximum - Minimum) + Minimum;
+        if (Step > 0) value = Math.Round(value / Step) * Step;
         if (value == _value) return;
         _value = value;
         _moved = true;
@@ -122,12 +133,14 @@ internal sealed class MediaSlider : Control
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         int middle = ThumbMiddle, line = LogicalToDeviceUnits(4), top = (Height - line) / 2;
-        bool on = Enabled && _maximum > 0;
+        bool on = Enabled && _maximum > Minimum;
         using var rest = new SolidBrush(SystemColors.ControlDark);
         using var fill = new SolidBrush(on ? FillColour : SystemColors.ControlDark);
         g.FillRectangle(rest, Thumb / 2, top, Track, line);
+        int zero = PlaceOf(0);
+        if (Minimum < 0) g.FillRectangle(rest, zero - line / 4f, top - 2 * line, line / 2f, 5 * line); // (taller than the thumb)
         if (!on) return; // (off: the line alone)
-        g.FillRectangle(fill, Thumb / 2, top, middle - Thumb / 2, line);
+        g.FillRectangle(fill, Math.Min(zero, middle), top, Math.Abs(middle - zero), line);
         g.FillEllipse(fill, middle - Thumb / 2, (Height - Thumb) / 2, Thumb, Thumb);
     }
 

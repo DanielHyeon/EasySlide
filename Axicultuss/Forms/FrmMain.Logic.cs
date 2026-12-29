@@ -1568,7 +1568,8 @@ public partial class FrmMain : Form
                 musicTitle2 = Gf.TempItem1.Title;
                 musicTitle = Gf.TempItem1.Title2;
             }
-            Gf.GetDisplayNameOnly(ref DisplayName1, UpdateByRef: true);
+            if (reference.Kind == LegacyListItemKind.Media && Gf.MediaTitle(DisplayName1) is { } camera) DisplayName1 = camera;
+            else Gf.GetDisplayNameOnly(ref DisplayName1, UpdateByRef: true);
         }
         if (DisplayName1 != "")
         {

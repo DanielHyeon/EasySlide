@@ -198,7 +198,7 @@ public partial class FrmMain : Form
             }
             return;
         }
-        if (m.Msg == Util.DiNative.WM_DEVICECHANGE) _camerasRead = false; // (read again when a camera's name is next shown)
+        if (m.Msg == Util.DiNative.WM_DEVICECHANGE) CaptureDevices.DevicesChanged();
         base.WndProc(ref m);
     }
 

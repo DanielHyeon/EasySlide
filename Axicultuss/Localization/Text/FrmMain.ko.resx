@@ -467,6 +467,9 @@
   <data name="MediaMuteTip" xml:space="preserve"><value>음소거 토글 (화면의 동영상, 쇼 없이 음악만 있을 때: M)</value></data>
   <data name="MediaMute" xml:space="preserve"><value>음소거</value></data>
   <data name="MediaVolume" xml:space="preserve"><value>음량</value></data>
+  <data name="MediaBalance" xml:space="preserve"><value>좌우 균형</value></data>
+  <data name="MediaBalanceLeft" xml:space="preserve"><value>좌</value></data>
+  <data name="MediaBalanceRight" xml:space="preserve"><value>우</value></data>
   <data name="MediaLoopTip" xml:space="preserve"><value>반복 재생 토글</value></data>
   <data name="MediaLoop" xml:space="preserve"><value>반복</value></data>
   <data name="MediaFolder" xml:space="preserve"><value>미디어 폴더</value></data>

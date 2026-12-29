@@ -467,6 +467,9 @@ No: open it as it is saved now (this window's last change is dropped).</value></
   <data name="MediaMuteTip" xml:space="preserve"><value>Toggle mute (video on screen, or music with no show: M)</value></data>
   <data name="MediaMute" xml:space="preserve"><value>Mute</value></data>
   <data name="MediaVolume" xml:space="preserve"><value>Volume</value></data>
+  <data name="MediaBalance" xml:space="preserve"><value>Balance</value></data>
+  <data name="MediaBalanceLeft" xml:space="preserve"><value>L</value></data>
+  <data name="MediaBalanceRight" xml:space="preserve"><value>R</value></data>
   <data name="MediaLoopTip" xml:space="preserve"><value>Toggle loop playback</value></data>
   <data name="MediaLoop" xml:space="preserve"><value>Loop</value></data>
   <data name="MediaFolder" xml:space="preserve"><value>Media folder</value></data>
