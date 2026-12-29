@@ -199,7 +199,11 @@ namespace Axicultus;
 		/// <summary>The live item's media from its start after its stop closed the player (a sound's does, a140).</summary>
 		internal void PlayLiveMediaAgain()
 		{
-			if (Gf.Show.MediaLocation != "") RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
+			if (Gf.Show.MediaLocation == "") return;
+			bool rotates = Gf.Show.MediaRotates; // (the load forgets it, and no Start_ItemRotate comes after this one)
+			var playing = RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
+			Gf.Show.MediaRotates = rotates;
+			if (rotates && playing != MediaBackgroundStyle.None) Gf.Show.MediaDoRotate = true;
 		}
 
 		/// <summary>Stops the live video and keeps its (black) window and the show; sending the item again plays it.</summary>
