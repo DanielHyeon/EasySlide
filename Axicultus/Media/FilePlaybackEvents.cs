@@ -41,7 +41,7 @@ internal sealed class FilePlaybackEvents : IDisposable
             }
             catch (Exception ex) { _clock.Stop(); _playback.ReportFileFailure(path, ex); }
         }
-        else if (_element.Source is { IsFile: true } uri && _element.NaturalDuration.HasTimeSpan)
+        else if (!_backend.IsLettingGo && _element.Source is { IsFile: true } uri && _element.NaturalDuration.HasTimeSpan)
         {
             _backend.NoteGoodStart();
             _playback.ReportFilePosition(uri.LocalPath, _backend.Position, _element.NaturalDuration.TimeSpan);
@@ -51,7 +51,7 @@ internal sealed class FilePlaybackEvents : IDisposable
 
     private void Opened(object sender, RoutedEventArgs e)
     {
-        if (!OwnsPlayback || _backend.FileGraph != null) return; // (told late: DirectShow has the file)
+        if (!OwnsPlayback || _backend.IsLettingGo || _backend.FileGraph != null) return; // (told late: DirectShow has the file)
         _clock.Interval = TimeSpan.FromMilliseconds(500);
         _clock.Start();
         _backend.GoToPlace();
@@ -61,12 +61,12 @@ internal sealed class FilePlaybackEvents : IDisposable
 
     private void Ended(object sender, RoutedEventArgs e)
     {
-        if (OwnsPlayback && _element.Source is { IsFile: true } uri) _playback.ReportFileEnded(uri.LocalPath);
+        if (OwnsPlayback && !_backend.IsLettingGo && _element.Source is { IsFile: true } uri) _playback.ReportFileEnded(uri.LocalPath);
     }
 
     private void Failed(object? sender, ExceptionRoutedEventArgs e)
     {
-        if (!OwnsPlayback || _element.Source is not { IsFile: true } uri) return;
+        if (!OwnsPlayback || _backend.IsLettingGo || _element.Source is not { IsFile: true } uri) return;
         if (_playback.Current.State == MediaPlaybackState.Playing && _backend.PlayAgain()) return;
         if (_backend.TryFileFallback(_playback.Current, _playback.Current.Position, out var details))
         {

@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Axicultus.Wpf.Localization;
 
 namespace Axicultus.Wpf.Media;
@@ -62,14 +65,22 @@ public sealed class NoOpMediaPlaybackBackend : IMediaPlaybackBackend
     }
 }
 
-public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element, Image? cameraSurface = null, CameraOwnership? ownership = null) : IMediaPlaybackBackend, ILiveCameraSwitchBackend
+public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBackend, ILiveCameraSwitchBackend
 {
-    private readonly MediaElement _element = element ?? throw new ArgumentNullException(nameof(element));
+    private readonly MediaElement _element;
 
-    private readonly Image? _videoSurface = cameraSurface;
+    private readonly Image? _videoSurface;
     private DirectShowVideo? _directShow;
 
-    private readonly CameraOwnership? _ownership = ownership;
+    private readonly CameraOwnership? _ownership;
+
+    public WpfMediaElementPlaybackBackend(MediaElement element, Image? cameraSurface = null, CameraOwnership? ownership = null)
+    {
+        _element = element ?? throw new ArgumentNullException(nameof(element));
+        (_videoSurface, _ownership) = (cameraSurface, ownership);
+        element.MediaOpened += (_, _) => Told(); // (first of all: a failure is answered with a new opening)
+        element.MediaFailed += (_, _) => Told();
+    }
 
     // a128: a player that is loaded and not drawn failed in some 2 of 100 first plays on the second monitor. So a video nobody sees
     // is open only until its length is read; sent or played, it is opened again. (The output window says what is seen.)
@@ -81,13 +92,71 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     private TimeSpan _held; // where it was paused
     private long _playedOn; // when it was played on from there (not yet: the far future)
 
+    // a141: a file that Windows' player was still opening when it was let go ended the whole program now and then, when it was no
+    // video (once in some thousands of such openings: a write to nowhere on a thread of its own). So it is let go once it has opened or failed; until then the
+    // element is silent and hidden, and what is asked of it waits.
+    private bool _opening;
+    private List<Action>? _waiting;
+    private DispatcherTimer? _limit;
+    internal static TimeSpan LetGoLimit { get; } = TimeSpan.FromSeconds(1); // (then it is let go all the same: a slow network file)
+
+    /// <summary>The element still has a file that was given up: what it tells is not about the file that is loaded.</summary>
+    internal bool IsLettingGo => _waiting != null;
+
+    private void Opens(Uri? file)
+    {
+        _opening = true;
+        _element.Source = file;
+    }
+
+    private void Told()
+    {
+        _opening = false;
+        if (_waiting != null) _element.Dispatcher.BeginInvoke(DispatcherPriority.Send, LetGo); // (the others are told first)
+    }
+
+    private void GiveUp()
+    {
+        _waiting = [];
+        _element.IsMuted = true;
+        _element.Visibility = Visibility.Collapsed;
+        _limit ??= new DispatcherTimer(LetGoLimit, DispatcherPriority.Send, (_, _) => LetGo(), _element.Dispatcher);
+        _limit.Start();
+    }
+
+    private void LetGo()
+    {
+        if (_waiting is not { } asked) return;
+        _limit!.Stop();
+        Empty();
+        _element.ClearValue(UIElement.VisibilityProperty);
+        _waiting = null;
+        foreach (var next in asked) next();
+    }
+
+    private void Empty()
+    {
+        _opening = false;
+        _element.ScrubbingEnabled = false;
+        _element.Stop();
+        _element.Source = null;
+        _element.Position = TimeSpan.Zero;
+    }
+
+    private bool Waits(Action next)
+    {
+        if (_waiting == null || _directShow != null) return false;
+        _waiting.Add(next);
+        return true;
+    }
+
     internal void SetSeen(bool seen)
     {
         if (seen == _seen) return;
         _seen = seen;
-        if (_file == null || _played) return;
+        if (_file == null || _played || _waiting != null) return;
         if (!seen) { if (_element.NaturalDuration.HasTimeSpan) CloseFile(); return; }
-        OpenFile(); // (sent, not played: it opens now)
+        if (!_opening) OpenFile(); // (sent, not played: it opens now)
         _element.Stop();
     }
 
@@ -108,12 +177,12 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     private void OpenFile()
     {
         CloseFile();
-        _element.Source = _file;
+        Opens(_file);
     }
 
     private void CloseFile()
     {
-        _played = false;
+        _opening = _played = false; // (its length can be known a moment before the player tells that it opened)
         _held = TimeSpan.Zero;
         _element.Close();
         _element.Source = null;
@@ -147,15 +216,22 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         else
         {
             var file = CreateSourceUri(snapshot);
-            if (snapshot.MediaType != "Audio")
-            {
-                _file = file;
-                // a141: it draws the picture it stands on, also that of a new place. Opened without it, an H.264 clip was black for 1 to
-                // 2 s in 18 of 100 first plays (a128f).
-                _element.ScrubbingEnabled = true;
-            }
-            _element.Source = file;
+            if (!Waits(() => Open(snapshot, file))) Open(snapshot, file);
+            return;
         }
+        ApplySettings(snapshot);
+    }
+
+    private void Open(MediaPlaybackSnapshot snapshot, Uri file)
+    {
+        if (snapshot.MediaType != "Audio")
+        {
+            _file = file;
+            // a141: it draws the picture it stands on, also that of a new place. Opened without it, an H.264 clip was black for 1 to
+            // 2 s in 18 of 100 first plays (a128f).
+            _element.ScrubbingEnabled = true;
+        }
+        Opens(file);
         ApplySettings(snapshot);
     }
 
@@ -187,7 +263,8 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
 
     public void Play()
     {
-        if (!_seen && _file != null)
+        if (Waits(Play)) return;
+        if (!_seen && _file != null && !_opening)
         {
             if (_played) _place = Position; // (a paused clip goes on from there, not from where the bar was set before)
             OpenFile();
@@ -230,6 +307,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     public void Pause()
     {
         CancelSwitch();
+        if (Waits(Pause)) return;
         _held = Position;
         _playedOn = long.MaxValue;
         if (_directShow != null) _directShow.Pause(); else _element.Pause();
@@ -238,6 +316,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     public void Stop()
     {
         CancelSwitch();
+        if (Waits(Stop)) return;
         _place = _held = TimeSpan.Zero;
         if (_directShow != null) { _directShow.Stop(); return; }
         _element.Stop();
@@ -246,6 +325,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
 
     public void Seek(TimeSpan position)
     {
+        if (Waits(() => Seek(position))) return;
         _place = position;
         _held = TimeSpan.Zero;
         if (_directShow == null) _element.Position = position; else if (FileGraph != null) _directShow.Seek(position);
@@ -268,14 +348,14 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         _file = null;
         _played = _mayFail = false;
         _place = _held = TimeSpan.Zero;
-        _element.ScrubbingEnabled = false;
-        _element.Stop();
-        _element.Source = null;
-        _element.Position = TimeSpan.Zero;
+        if (_waiting != null) _waiting.Clear();
+        else if (_opening) GiveUp();
+        else Empty();
     }
 
     public void ApplySettings(MediaPlaybackSnapshot snapshot)
     {
+        if (Waits(() => ApplySettings(snapshot))) return;
         _directShow?.SetAudio(snapshot);
         // A camera keeps its aspect on black (a069: a 4:3 webcam was stretched over a 16:9 output when not "widescreen").
         var stretch = snapshot.PlayerDisplay != null ? Stretch.UniformToFill
@@ -283,7 +363,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         _videoSurface?.Stretch = stretch;
         _element.Volume = snapshot.Volume / 100d;
         _element.Balance = snapshot.Balance / 100d;
-        _element.IsMuted = snapshot.IsMuted;
+        _element.IsMuted = snapshot.IsMuted || IsLettingGo;
         _element.Stretch = stretch;
     }
 

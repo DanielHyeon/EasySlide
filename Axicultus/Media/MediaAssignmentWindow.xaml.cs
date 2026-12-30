@@ -122,6 +122,7 @@ public partial class MediaAssignmentWindow : Window
     }
     private void PlaybackFailed(object sender, ExceptionRoutedEventArgs e)
     {
+        if (_preview.IsLettingGo) return; // (the file before this one)
         string? details = null;
         if (_loaded != null && _preview.TryFileFallback(_loaded, Player.Position, out details)) { _clock.Start(); return; }
         _loaded = null;
