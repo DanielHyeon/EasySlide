@@ -131,10 +131,11 @@ internal static partial class Program
                     var back = await Watch("PreviousOutputItemCommand");
                     // Loaded anew and not played: such a player draws black.
                     if (state == "playing") { Log("A124", $"NOTE {with}back on the clip (loaded anew): black {Row(back, A128Black)}, clip {Row(back, s => s.Count(IsClip) / (double)s.Length)}"); continue; }
-                    double off = back.Max(s => Outside(s.Shot, one, held));
-                    int fading = back.Count(s => A128Changed(s.Shot, one) > 0.01 && A128Changed(s.Shot, held) > 0.01);
-                    A124(_vm.Session.Current.CurrentItemId == video.Id && fading >= 2 && off <= soft && A128Changed(back[^1].Shot, held) <= 0.001,
-                        $"{with}back on the clip: from the song to the held picture in {fading} readings, most outside both {off:P2}; clip {Row(back, s => s.Count(IsClip) / (double)s.Length)}");
+                    // (It plays on at once, a141: its picture changes, so only the song's leaving and the end are compared.)
+                    int fading = back.Count(s => A128Changed(s.Shot, one) > 0.01 && s.Shot.Count(IsClip) < s.Shot.Length * 0.9);
+                    double dark = back.Max(s => A128Black(s.Shot));
+                    A124(_vm.Session.Current.CurrentItemId == video.Id && _vm.Media.State == MediaPlaybackState.Playing && fading >= 2 && dark < 0.01 && back[^1].Shot.Count(IsClip) > back[^1].Shot.Length * 0.9,
+                        $"{with}back on the clip: from the song to the clip that plays in {fading} readings, black at most {dark:P2}; clip {Row(back, s => s.Count(IsClip) / (double)s.Length)}");
                     FromTheClip("the clip shown again, to the song", await Watch("NextOutputItemCommand"));
                 }
                 Transition("None");
