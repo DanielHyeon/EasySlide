@@ -100,7 +100,8 @@ internal static partial class Program
             }
             await Settle(250);
             nint now = A140Focus();
-            if (now != focus) A140Check(false, $"{field}: the keyboard went from {focus:X} ({Control.FromHandle(focus)?.Name}) to {now:X} ({Control.FromChildHandle(now)?.Name}); the active window is {Form.ActiveForm?.Name ?? "another program's"}");
+            // (a141: after a press on the page the keyboard is the preview's, as in Axicultus; the strip leaves it where it is)
+            if (field.StartsWith("_media") ? !Part<Control>("flowLayoutPreviewLyrics").ContainsFocus : now != focus) A140Check(false, $"{field}: the keyboard went from {focus:X} ({Control.FromHandle(focus)?.Name}) to {now:X} ({Control.FromChildHandle(now)?.Name}); the active window is {Form.ActiveForm?.Name ?? "another program's"}");
         }
         async Task Choose(int row)
         {
@@ -365,11 +366,10 @@ internal static partial class Program
             A140Check(live.ClipState == PlayState.Paused && Text("_stripStatus").StartsWith(Word("MediaStatePaused")) && Text("_mediaStatus") == Word("MediaStatePaused"), "the page pauses the live video: " + Seen());
             await Press("_stripPlay");
             A140Check(live.ClipState == PlayState.Running, "the strip's button plays it: " + Seen());
-            Call(form, "PlaySoundRow", tone); // (a double click on the sound's row)
+            Call(form, "PlaySoundRow", tone); // (what a double click on the sound's row asks first; then it is Windows' player's, a141)
             await Settle(700);
             await Press("_stripPlay");
-            A140Check(live.ClipState == PlayState.Paused && own.UnseenFile == tone && own.Remote_ItemPlayingStatus(), "a sound plays beside it: the strip's button pauses the clip the strip names: " + Seen());
-            form.StopMediaPlayer();
+            A140Check(live.ClipState == PlayState.Paused && Own() is not { InUse: true }, "a sound's row while it plays: the app's own player leaves the audience's clip alone, the strip's button pauses it: " + Seen());
             await Press("_stripPlay");
             await Choose(1);
             A140Check(Text("_mediaFile") == MediaStartMeter.Clip && live.PlayingOrPaused, "another row chosen: nothing changes for the audience, the page stays the live video's: " + Seen());

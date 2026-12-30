@@ -28,7 +28,7 @@ internal static partial class Program
     private static async Task A141Phase(FrmMain form)
     {
         Step("a141");
-        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5, Plain = 6, PlainVideo = 7;
+        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5, Plain = 6, PlainVideo = 7, SongVideo = 8;
         T Part<T>(string field) where T : class => Field<T>(form, field)!;
         FrmLaunchMediaPlayer? Own() => Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow");
         FrmLaunchMediaPlayer? Live() => Gf.Show.Running ? Field<FrmLaunchShow>(form, "LiveShow")?.MediaPlayer : null;
@@ -91,7 +91,7 @@ internal static partial class Program
         var song = Part<ListView>("SongsList").Items.Cast<ListViewItem>().First(i => i.SubItems.Count > 1 && i.SubItems[1].Text.StartsWith('D'));
         ServiceListEntry[] rows = [new(song.SubItems[1].Text, song.Text, "", ""), new("M" + tone, "a141 sound", "", "52=30>54=0>"), new("M" + MediaStartMeter.Clip, "a141 video", "", "52=60>54=1>"),
             new("M" + gone, "a141 gone video", "", "54=0>"), new("M" + goneSound, "a141 gone sound", "", "54=0>"), new("M" + brief, "a141 short", "", "52=30>54=0>"), new("M" + brief, "a141 short, the list's format", "", ""),
-            new("M" + MediaStartMeter.Clip, "a141 video, the list's format", "", "")];
+            new("M" + MediaStartMeter.Clip, "a141 video, the list's format", "", ""), new(song.SubItems[1].Text, song.Text, "", $"50=2>51={MediaStartMeter.Clip}>52=60>54=1>")];
         if (!await OpenOwnList(form, "99.a141", rows)) { A141Check(false, "the phase's list is open"); return; }
         List<string> told = [];
         var hook = typeof(FrmMain).GetField("noticeGiven", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -225,7 +225,7 @@ internal static partial class Program
             await Until(() => Live() is { PlayingOrPaused: false }, 12_000);
             SetPlace(0.5);
             await Settle(500);
-            bool waits = Live() is { ClipState: PlayState.Paused, ClipPosition: >= 2 and <= 4 };
+            bool waits = Live() is { ClipState: PlayState.Stopped, ClipPosition: >= 2 and <= 4 };
             form.CopyPreviewToOutput();
             await Settle(700);
             A141Check(waits && Live() is { ClipState: PlayState.Running, ClipPosition: >= 2 }, "ended, moved to the middle, then sent again: it plays from there: " + Seen());
@@ -244,7 +244,7 @@ internal static partial class Program
             SetPlace(0.5);
             await Settle(500);
             await ChangeTheFormat();
-            A141Check(Live() is { ClipState: PlayState.Paused, ClipPosition: >= 2 and <= 4 }, "ended and moved, then the format changed: it waits there: " + Seen());
+            A141Check(Live() is { ClipState: PlayState.Stopped, ClipPosition: >= 2 and <= 4 }, "ended and moved, then the format changed: it waits there: " + Seen());
             form.CopyPreviewToOutput();
             await Settle(700);
             A141Check(Live() is { ClipState: PlayState.Running, ClipPosition: >= 2 }, "and its send plays it from there: " + Seen());
@@ -343,6 +343,36 @@ internal static partial class Program
             form.CopyPreviewToOutput();
             await Settle(1200);
             A141Check(middle >= 3 && Live() is { Visible: true, ClipState: PlayState.Running } video && video.ClipPosition >= middle - 1 && video.ClipPosition <= middle + 4, $"a video sent from the middle ({middle:0.0} s): " + Seen());
+
+            // ---- as Axicultus (round 4): one clip, what is paused waits for its row, a song's video for the button ----
+            Step("a141 one clip");
+            Live()!.Seek(4);
+            await Press("_stripPlay");
+            bool wasPaused = Live() is { ClipState: PlayState.Paused };
+            await Send(Song);
+            bool away = Live() == null && !strip.Visible;
+            await Send(Video);
+            A141Check(wasPaused && away && Live() is { Visible: true, ClipState: PlayState.Running, ClipPosition: >= 4 and <= 8 }, "a paused video, a song sent, the video sent again: it plays on from its place: " + Seen());
+            await Press("_mediaStop");
+            A141Check(Live() is { Visible: true, ClipState: PlayState.Stopped, ClipPosition: 0 } && Pictures(), "the live video stopped: it stands on its first picture: " + Seen());
+            await Choose(Tone);
+            await Press("_mediaPlay");
+            A141Check(HandPlays() && Live() == null && !Pictures(), "the page plays a sound: the video that stood there leaves the output: " + Seen());
+            await Send(SongVideo);
+            string readied = Part<Label>("_stripStatus").Text;
+            A141Check(OwnIsGone() && Live() == null && strip.Visible && readied.StartsWith(UiText.Get("FrmMain", "MediaStripReady")), "a song with a video sent: the operator's sound ends, the video waits: " + Seen());
+            await Press("_stripPlay");
+            await Settle(1000);
+            A141Check(Live() is { Visible: true, ClipState: PlayState.Running } && Pictures(), "the strip's button plays the song's video: " + Seen());
+            Call(form, "SetLiveCamera", true);
+            await Settle(3000);
+            bool camera = Gf.ShowLiveCam;
+            await Send(Video);
+            bool under = Gf.ShowLiveCam;
+            Call(form, "SetLiveCamera", false);
+            await Settle(1500);
+            if (!camera) Log("A141", "NOTE SKIPPED: the live camera did not go on");
+            else A141Check(under && Live() == null && Part<Label>("_stripStatus").Text.StartsWith(UiText.Get("FrmMain", "MediaStripReady")), "a video sent under the live camera: it does not start, nor when the camera goes off: " + Seen());
 
             // ---- a missing file (2.1) ----
             Step("a141 a missing file");
