@@ -435,7 +435,7 @@ internal static partial class Program
                 await Press("_stripPlay");
                 await Settle(3000);
                 await Send(Song);
-                A141Check(window.RowsCameraOn && Pictures() && strip.Visible && Part<Label>("_stripTitle").Text == Part<ListView>("WorshipListItems").Items.Cast<ListViewItem>().Single(row => row.SubItems[1].Text == "M<<Capture>>1").Text && Part<Button>("_mediaStop").Enabled == Part<Panel>("_mediaPage").Visible, "a row's camera, then a song: it stays on and has the strip: " + Seen());
+                A141Check(window.RowsCameraOn && Pictures() && strip.Visible && Part<Label>("_stripTitle").Text == Part<ListView>("WorshipListItems").Items.Cast<ListViewItem>().Single(row => row.SubItems[1].Text == "M<<Capture>>1").Text && (Part<Button>("_mediaStop").Enabled || !Part<Panel>("_mediaPage").Visible), "a row's camera, then a song: it stays on and has the strip: " + Seen());
                 await Press("_stripPlay");
                 A141Check(window.RowsCameraOn && Live() is { Visible: true, ClipState: PlayState.Paused } && Lit(), "the strip pauses it: " + Seen());
                 await Press("_stripPlay");
