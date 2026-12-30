@@ -208,11 +208,22 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public IRelayCommand ToggleMuteCommand { get; }
     public IRelayCommand ToggleRepeatCommand { get; }
 
-    public void LoadLiveCamera(string displayId) => _playback.LoadLiveCamera(TimeSpan.Zero, outputDisplayId: displayId);
+    public void LoadLiveCamera(string displayId)
+    {
+        _rowsCamera = null;
+        _playback.LoadLiveCamera(TimeSpan.Zero, outputDisplayId: displayId);
+    }
+
+    private string? _rowsCamera; // the camera of a row of the list, not of the live camera's switch
+    /// <summary>a141: the live camera's own switch is on (not a row's camera), playing or paused.</summary>
+    internal bool IsLiveCameraOn => HasCamera && IsPlayingOrPaused && Source != _rowsCamera;
 
     // (the clip that waited keeps the length that was read, until the player tells its own)
     public void Load(MediaPlaybackRequest request)
-        => _playback.Load(request.Source == Waiting?.Source && _waitingLength > TimeSpan.Zero ? request with { Duration = _waitingLength } : request);
+    {
+        _rowsCamera = request.SourceKind == MediaSourceKind.CaptureDevice ? request.Source : null;
+        _playback.Load(request.Source == Waiting?.Source && _waitingLength > TimeSpan.Zero ? request with { Duration = _waitingLength } : request);
+    }
 
     internal void Seek(TimeSpan position) => _playback.Seek(position);
 

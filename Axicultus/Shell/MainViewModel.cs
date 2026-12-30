@@ -1350,6 +1350,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _queueRevision++;
             IsQueueEmpty = Queue.Count == 0;
+            // An edited row is a new object in the old one's place.
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Replace && ReferenceEquals(e.OldItems![0], _sentRow))
+                _sentRow = (LiveQueueItem?)e.NewItems![0];
             // A replacing load clears first and then adds; it checks once at its end.
             if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove) EndShowIfQueueEmpty();
             if (!_replacingQueue) SettleSentVideo();
@@ -2089,6 +2092,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         _knownListFormat = GetSessionFormat();
 
+        int sentAt = IndexOfReference(_sentRow);
         _replacingQueue = true;
         try
         {
@@ -2098,6 +2102,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Queue.Add(item);
             }
 
+            // (the same list loaded again: the sent row is the one in its place, else the first with its id)
+            if (sentAt >= 0) _sentRow = Queue.ElementAtOrDefault(sentAt) is { } there && there.Id == _sentRow!.Id ? there : Queue.FirstOrDefault(row => row.Id == _sentRow!.Id);
             SelectedItem = Queue.FirstOrDefault();
         }
         catch
@@ -9242,20 +9248,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // a141: a media row's file plays at the send, also under Black or Clear (FrmLaunchShow.LoadItem). Asked before the send: where it
     // starts, which is where the bar stands. Null: nothing is to be played, or its clip stays as it is: it plays, or the operator
-    // paused it and its row is still live. A file that is missing plays nothing, and the live camera keeps the output.
+    // paused it and its row is still live. A file that is missing plays nothing, and the live camera keeps the output while its own
+    // switch is on. (A row's camera gives way to it.)
     private TimeSpan? StartOfSentMedia(LiveQueueItem projection)
     {
-        // (Two rows of one file have the same id. A row whose options were edited is another object, and the old one is not in the list.)
-        bool sameRow = ReferenceEquals(_outputFormatSource, _sentRow) || (_sentRow is { } last && IndexOfReference(last) < 0);
+        // (Two rows of one file have the same id. Items from outside the list: a new preview of the same file is the same item.)
+        bool sameRow = ReferenceEquals(_outputFormatSource, _sentRow)
+            || (_sentRow is { } last && IndexOfReference(last) < 0 && IndexOfReference(_outputFormatSource) < 0);
         _sentRow = _outputFormatSource;
-        if (!HasOwnMediaFile(projection) || !TryResolveExistingFile(projection.ContentPath, out _) || (Media.HasCamera && Media.IsPlayingOrPaused)) return null;
+        if (!HasOwnMediaFile(projection) || !TryResolveExistingFile(projection.ContentPath, out _) || Media.IsLiveCameraOn) return null;
         if (!IsLoaded(projection.ContentPath)) return TimeSpan.Zero;
         bool stays = Media.PlayerDisplay is null && (Media.State == MediaPlaybackState.Playing
             || (Media.State == MediaPlaybackState.Paused && _session.Current.CurrentItemId == projection.Id && sameRow));
         return stays ? null : Media.Position;
     }
 
-    private LiveQueueItem? _sentRow; // the row of the last send
+    private LiveQueueItem? _sentRow; // the row of the last send, as the list has it now
 
     private void PlaySentMedia(LiveQueueItem projection, TimeSpan? start)
     {
