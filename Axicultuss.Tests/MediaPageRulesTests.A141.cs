@@ -930,7 +930,11 @@ public sealed partial class MediaPageRulesTests
     {
         bool outside = what.StartsWith("an edit");
         var list = KeptAndMovedOn(page, outside ? 0 : 1);
-        if (what == "its bar moved") SetPlace(page, page.OwnFile, 2);
+        if (what == "its bar moved")
+        {
+            SetPlace(page, page.OwnFile, 2);
+            page.Drag("_mediaBar", 0.25); // (another place than the kept one)
+        }
         else if (what == "played") DoubleClick(page, page.OwnFile);
         else if (outside)
         {
