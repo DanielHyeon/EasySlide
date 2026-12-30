@@ -291,14 +291,20 @@ namespace Axicultus;
 			}
 		}
 
-		private (string Source, SongFormat Options, bool Held, string Monitor)? keptCamera;
+		private (string Source, SongFormat Options, PlayState State, string Monitor)? keptCamera;
 
 		/// <summary>A row's camera was on at the show's end: its switch stays lit, and the next show has it again (a141, as Axicultus' one player).</summary>
 		internal bool KeepsCamera => keptCamera != null;
 
+		/// <summary>A row's camera that was stopped, also in the show before; null: none. The next row that is chosen takes its player (a141, as Axicultus).</summary>
+		internal string StoppedCamera => RowsCameraOn ? (liveMediaWindow.PlayingOrPaused ? null : liveMediaWindow.ClipFile)
+			: keptCamera is { State: PlayState.Stopped } kept ? kept.Source : null;
+
 		private void CloseMediaOfTheShow()
 		{
-			if (RowsCameraOn) keptCamera = (liveMediaWindow.ClipFile, liveMediaWindow.CameraOptions, liveMediaWindow.ClipState != PlayState.Running, MediaOnAudience ? "" : liveMediaPlacement.DeviceName);
+			// (a stopped one gives the player to the media row that is chosen)
+			if (RowsCameraOn && (StoppedCamera == null || Gf.PreviewItem.Type != "M" || Gf.PreviewItem.ItemID == StoppedCamera))
+				keptCamera = (liveMediaWindow.ClipFile, liveMediaWindow.CameraOptions, liveMediaWindow.ClipState, MediaOnAudience ? "" : liveMediaPlacement.DeviceName);
 			CloseLiveMediaWindow();
 		}
 
@@ -310,7 +316,7 @@ namespace Axicultus;
 			var placement = ResolveLiveMedia(camera.Monitor);
 			if (Gf.ShowLiveCam || !Gf.WMP_Present || !placement.Enabled) return;
 			PrepareLivePlayer(placement);
-			liveMediaWindow.PlayCamera(camera.Source, camera.Options, camera.Held);
+			liveMediaWindow.PlayCamera(camera.Source, camera.Options, camera.State);
 			ShowLiveMediaWindow();
 		}
 

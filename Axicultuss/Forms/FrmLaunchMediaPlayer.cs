@@ -536,11 +536,12 @@ namespace Axicultus;
 		/// <summary>A camera's options as they are now, for <see cref="PlayCamera"/>.</summary>
 		internal SongFormat CameraOptions => new() { MediaVolume = clipVolume, MediaBalance = clipBalance, MediaMute = clipMuted ? 1 : 0, MediaWidescreen = itemOptions?.Item5 ?? 0 };
 
-		/// <summary>A row's camera again, whatever item is live now (a141). held: it was paused.</summary>
-		internal void PlayCamera(string source, SongFormat options, bool held)
+		/// <summary>A row's camera again, whatever item is live now, as it was: played, paused or stopped (a141).</summary>
+		internal void PlayCamera(string source, SongFormat options, PlayState state)
 		{
 			LoadMedia(ResumeFromPreviousPosition: false, FirstLoad: false, source, options);
-			if (held) DShowPlayer.HoldCapture(true);
+			if (state != PlayState.Running) DShowPlayer.HoldCapture(true);
+			stands = state == PlayState.Stopped;
 		}
 
 		private int LoadMedia(bool ResumeFromPreviousPosition, bool FirstLoad, string camera = null, SongFormat cameraOptions = null)

@@ -60,7 +60,7 @@ public partial class FrmMain
         List<PageClip> loaded = [];
         if (_mediaPlayerWindow is { IsDisposed: false, InUse: true } own) loaded.Add(new(own.ClipFile, own, false, false, MediaPlayerRow));
         if (Gf.Show.Running && LiveShow?.MediaPlayer is { } live) loaded.Add(new(live.ClipFile, live, true, false, Gf.LiveItem.CurItemNo));
-        var inPlay = loaded.Where(clip => clip.Player.PlayingOrPaused).ToList();
+        var inPlay = loaded.Where(clip => clip.Player.PlayingOrPaused || clip.Player.HasCamera).ToList(); // (a stopped camera has the page until another row is chosen)
         foreach (var clip in inPlay.Where(clip => SameFile(clip.File, row)).Concat(inPlay).Concat(loaded.Where(clip => SameFile(clip.File, row))))
             return clip;
         return new(row, null, false, !IsAside(row) && (loaded.Count > 0 || _aside.File != null), Gf.PreviewItem.CurItemNo);
@@ -468,6 +468,7 @@ public partial class FrmMain
         {
             _soundOver = default;
             if (Gf.Show.Running && LiveShow is { HasClipInUse: false } && !SameFile(Gf.Show.MediaLocation, Gf.PreviewItem.ItemID)) LiveShow.LetClipGo();
+            else if (LiveShow?.StoppedCamera is { } camera && !SameFile(camera, Gf.PreviewItem.ItemID)) LiveShow.LetClipGo();
         }
         // The row's options as they are now: another row, or options changed on it, bring theirs. null: no media row.
         var format = Gf.PreviewItem.Format;

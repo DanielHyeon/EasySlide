@@ -140,6 +140,37 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal((null, false, false), (show.MediaPlayer, CameraLit(page), Gf.LiveItem.Format.MediaTransparent));
     });
 
+    // MainViewModel.LoadSelectedMediaAgain leaves a stopped camera the player in a show, LoadSelectedMedia gives it to a row chosen after
+    // the stop; the show's end gives it to the media row that is chosen.
+    [Theory]
+    [InlineData("in the show")]
+    [InlineData("after the show")]
+    [InlineData("at its end")]
+    public void AStoppedCameraHasThePageUntilAnotherRowIsChosen(string when) => WithFilm((page, show, send, film, song) =>
+    {
+        PlayCameraRow(page, show, send);
+        var camera = show.MediaPlayer;
+        send("T" + song, 2);
+        page.Choose(film, 3);
+        page.Press("_mediaStop");
+        page.Press("_mediaPlay");
+        Assert.Equal((camera, PlayState.Running, false), (show.MediaPlayer, camera.ClipState, page.Own.InUse));
+        page.Press("_mediaStop");
+        if (when == "after the show") page.Choose("<<Capture>>5", 1);
+        if (when != "in the show") EndShow(page, show);
+        Assert.Equal(when != "at its end", CameraLit(page));
+        if (when == "after the show") // (the next one has it as it was)
+        {
+            Gf.Show.Running = true;
+            Call(show, "OpenKeptCamera");
+            Assert.Equal(PlayState.Stopped, show.MediaPlayer?.ClipState);
+            EndShow(page, show);
+        }
+        page.Choose(film, 4);
+        Assert.Equal((null, false), (show.MediaPlayer, CameraLit(page)));
+        Assert.False(show.KeepsCamera);
+    });
+
     // MainViewModel.IsLoadedTheLiveItems: the live row's sound that is over is the live item's from whichever button it plays.
     [Theory]
     [InlineData("stopped")]
