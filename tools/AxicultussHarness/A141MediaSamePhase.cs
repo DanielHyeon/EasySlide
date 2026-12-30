@@ -560,7 +560,7 @@ internal static partial class Program
                     await Settle(3000);
                     var seenFrames = frames();
                     var held = seenFrames.Where(frame => frame.Camera).ToList();
-                    long changed = seenFrames.FirstOrDefault(frame => MeanDifference(frame.Picture, seenFrames[0].Picture) > 5).At;
+                    long changed = seenFrames.Skip(1).FirstOrDefault(frame => MeanDifference(frame.Picture, seenFrames[0].Picture) > 5).At;
                     A141Check(on && Gf.Show.Running && Live() is { Visible: true, ClipState: PlayState.Running } && !Lit() && held.Count == 0, $"a row's camera kept, the next show starts with a video: it plays, the output changed after {changed} ms, the camera was open in {held.Count} of {seenFrames.Count} pictures, the nearest to the camera's {seenFrames.Min(frame => MeanDifference(cameraPicture, frame.Picture)):0.0}: " + Seen());
                     foreach (var (_, _, picture) in seenFrames) picture.Dispose();
                 }
