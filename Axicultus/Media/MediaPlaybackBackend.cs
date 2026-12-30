@@ -89,10 +89,10 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         _element.Stop();
     }
 
-    // a141: a file that opens forgets the place it was given before; from now on it stands on that picture.
+    // a141: a file that opens forgets the place it was given before; from now on it stands on that picture. (A sound at 0 is there.)
     internal void GoToPlace()
     {
-        if (_place > TimeSpan.Zero) _element.Position = _place;
+        if (_file != null || _place > TimeSpan.Zero) _element.Position = _place;
     }
 
     // paused: set aside before it was open, it waits with its first picture.
@@ -144,7 +144,13 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         else
         {
             var file = CreateSourceUri(snapshot);
-            if (snapshot.MediaType != "Audio") _file = file;
+            if (snapshot.MediaType != "Audio")
+            {
+                _file = file;
+                // a141: it draws the picture it stands on, also that of a new place. Opened without it, an H.264 clip was black for 1 to
+                // 2 s in 18 of 100 first plays (a128f).
+                _element.ScrubbingEnabled = true;
+            }
             _element.Source = file;
         }
         ApplySettings(snapshot);
@@ -187,7 +193,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         if (_directShow != null) _directShow.Play(); else _element.Play();
         if (!_played)
         {
-            if (_place > TimeSpan.Zero) _element.Position = _place; // a141: the first play of a file starts at 0
+            GoToPlace(); // a141: the first play of a file starts at 0
             _mayFail = true;
         }
         _played = true;
@@ -225,7 +231,6 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     public void Seek(TimeSpan position)
     {
         _place = position;
-        _element.ScrubbingEnabled = true; // a141: a clip that stands shows the picture of its new place
         if (_directShow == null) _element.Position = position; else if (FileGraph != null) _directShow.Seek(position);
     }
 

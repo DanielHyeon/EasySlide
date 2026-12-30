@@ -1110,6 +1110,22 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         PlaysFrom(0, "it was the other clip's");
     });
 
+    // Measured with a128f: opened like this no H.264 clip started black (0 of 100), without it 18 of 100 did.
+    [Theory]
+    [InlineData("Video", true)]
+    [InlineData("Audio", false)]
+    public void AVideoIsOpened_SoThatItDrawsThePictureItStandsOn(string type, bool draws) => StaHelper.RunOnSta(() =>
+    {
+        string file = Path.Combine(_folder.FullName, "clip.avi");
+        File.WriteAllBytes(file, WhiteClip(320, 176, 15));
+        var player = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual };
+        var backend = new WpfMediaElementPlaybackBackend(player);
+        backend.Load(new(MediaPlaybackState.Ready, file, MediaSourceKind.File, TimeSpan.Zero, TimeSpan.Zero, type, 0, 0, true, false, false, null, null));
+        player.ScrubbingEnabled.Should().Be(draws);
+        backend.Unload();
+        player.ScrubbingEnabled.Should().BeFalse();
+    });
+
     // On a screen (here a window beside it) the player draws the place it stands on only when told to, and starts its first play at 0.
     [Fact]
     public void AClipThatStandsAtItsPlace_ShowsThatPicture_AndPlaysFromThere() => StaHelper.RunOnSta(() =>
