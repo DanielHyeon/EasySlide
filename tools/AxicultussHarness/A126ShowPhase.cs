@@ -1,5 +1,6 @@
 // The a126 case of the a134 phase (A134_CASE=decks=1,sound=1): a sound file started by hand and the show. First what the show's own media
-// do when a sound row is double clicked meanwhile (nothing of the show changes); then whether the sound plays on when the show starts,
+// do when a sound row is double clicked meanwhile (nothing of the show changes: the sound goes to Windows' player, as in Axicultus, which is
+// really started and ended here); then whether the sound plays on when the show starts,
 // another row is sent, the screen goes black or clear and the show ends: whatever started it, it stops only for a row with a medium of
 // its own (a126, a141).
 using System;
@@ -65,14 +66,17 @@ internal static partial class Program
             string item = $"{Gf.LiveItem.Type}{Gf.LiveItem.ItemID} {Gf.LiveItem.CurSlide} {Gf.Show.MediaLocation}", before = State();
             int from = Own() is { IsDisposed: false } at ? At(at) : -1;
             await Select(pressed);
+            bool watched = meter.WatchPlayerOf(".wav"); // (false: one runs already)
             Call(form, "WorshipListItems_DoubleClick", form, EventArgs.Empty);
             await Settle(1800);
             string after = State();
             int to = Own() is { IsDisposed: false } still ? At(still) : -1;
             bool stopped = what.EndsWith("stopped");
-            bool pass = after == before && (stopped || (before.StartsWith("playing True") && to > from)) && item == $"{Gf.LiveItem.Type}{Gf.LiveItem.ItemID} {Gf.LiveItem.CurSlide} {Gf.Show.MediaLocation}" && HandPlays();
+            bool pass = after == before && (stopped || (before.StartsWith("playing True") && to > from)) && item == $"{Gf.LiveItem.Type}{Gf.LiveItem.ItemID} {Gf.LiveItem.CurSlide} {Gf.Show.MediaLocation}" && !HandPlays()
+                && (!watched || meter.PlayerProcesses.Length > 0);
             if (!pass) _failed++;
-            Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}: the show's player before [{before}, {from} s], after [{after}, {to} s]; the sound row plays in the app's other player {HandPlays()}");
+            Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}: the show's player before [{before}, {from} s], after [{after}, {to} s]; the sound row plays in the app's other player {HandPlays()}, in Windows' player {(watched ? meter.PlayerProcesses.Length > 0 : "not looked at, one ran already")}");
+            meter.EndPlayer();
             form.StopMediaPlayer();
         }
         GoLiveMethod().Invoke(form, [false]);
@@ -115,7 +119,9 @@ internal static partial class Program
             await Look("song whose sound is missing sent", true, () => Send(gone));
             await Look("deck sent", true, () => Send(4));
             await Look("video row sent", false, () => Send(3));
+            await Send(0); // (a sound pressed while the show's own medium plays goes to Windows' player)
             await Look("sound row sent", false, () => Send(two));
+            await Send(0);
             await Look("song with its own sound sent", false, () => Send(song));
             await Send(0);
             foreach (string screen in new[] { "Menu_BlackScreen_Click", "Menu_ClearScreen_Click" })
