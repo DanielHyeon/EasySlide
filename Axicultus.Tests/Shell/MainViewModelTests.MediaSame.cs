@@ -148,22 +148,72 @@ public partial class MainViewModelTests
         (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
     }
 
-    // In a show too the page is the chosen row's again once the operator's sound is over.
+    // a116: Ctrl+Shift+M and Ctrl+M are the sound's in a show, whatever row is chosen; it stays theirs after its own end too.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AfterTheOperatorsSound_ThePageIsTheChosenRows_InAShowToo(bool endsByItself)
+    [InlineData("other sound", false)]
+    [InlineData("other sound", true)]
+    [InlineData("video", false)]
+    [InlineData("video", true)]
+    public async Task TheOperatorsSoundThatIsOverInAShow_StartsAgainByCtrlM(string chosen, bool endsByItself)
     {
         using var folder = TempSettingsFolder.Create();
         var rig = await OpenHandRigAsync(folder);
         using var rows = rig.Rows;
         await rig.SendAsync("song");
-        StartSound(rig, "output");
-        rig.Vm.SelectedItem = rig.Vm.Queue.Single(item => item.Id == "other sound");
+        StartSound(rig, "page");
+        rig.Vm.SelectedItem = rig.Vm.Queue.Single(item => item.Id == chosen);
 
-        if (endsByItself) rows.Playback.ReportFileEnded(rig.Sound); else rig.Vm.Media.StopCommand.Execute(null);
+        if (endsByItself) rows.Playback.ReportFileEnded(rig.Sound); else rig.Keys.TryInvoke(MainCommandIds.SoundStop).Should().BeTrue();
+        rig.Listener.Sounding.Should().BeFalse();
+        rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeTrue();
 
-        (rig.Vm.Media.PageSource, rig.Vm.Media.State).Should().Be((rig.Linked, MediaPlaybackState.Ready));
+        rig.Plays.Should().BeTrue();
+        rig.Vm.Media.IsByHand.Should().BeTrue();
+    }
+
+    // Pause and play are not a start: under a notice too it is the sent row's sound, and ends with it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheSentRowsSound_PausedAndPlayed_IsNotTheOperators(bool notice)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync("sound");
+        if (notice) rig.Vm.PublishNotice("come in").Should().BeTrue();
+        rig.Vm.Media.PlayPauseCommand.Execute(null);
+        rig.Vm.Media.PlayPauseCommand.Execute(null);
+        (rig.Plays, rig.Vm.Media.IsByHand).Should().Be((true, false));
+
+        await rig.SendAsync("song");
+
+        rig.Listener.Sounding.Should().BeFalse();
+    }
+
+    // The scenario "직접 재생한 소리가 나고 있다" (media-row-options).
+    [Theory]
+    [InlineData("double click", false)]
+    [InlineData("page", false)]
+    [InlineData("page", true)]
+    public async Task ARowWhoseFileIsMissing_TakesNothingOver_TheOperatorsSoundPlaysOn(string how, bool black)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync("song");
+        if (how == "page") StartSound(rig, how); else await StartByHandAsync(rig);
+        if (black) await rig.Vm.ToggleOutputBlackCommand.ExecuteAsync(null);
+        File.Delete(rows.Clip);
+
+        rig.Vm.SelectedItem = rig.Vm.Queue.Single(item => item.Id == "video");
+        if (black) rig.Vm.CopyPreviewToOutputCommand.Execute(null); else await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+
+        rig.Vm.Session.Current.CurrentItemId.Should().Be("video");
+        rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "OutputMediaNotFound", rows.Clip));
+        (rig.Plays, rig.Vm.Media.IsByHand).Should().Be((true, true));
+        await rig.SendAsync("song");
+        rig.Plays.Should().BeTrue();
     }
 
     // ── A video with no output window ─────────────────────────────────────────────────────────────
@@ -297,6 +347,101 @@ public partial class MainViewModelTests
         rig.Output.Current.IsOpen.Should().BeTrue();
     }
 
+    // In a show a notice leaves the video of the player over the slides alone.
+    [Fact]
+    public async Task ANoticeInAShow_LeavesTheVideoPlaying()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        await GoLiveAsync(rig, rig.Song);
+        PressPlay(rig, clip, "output");
+
+        rig.Vm.PublishNotice("come in").Should().BeTrue();
+
+        (rig.Player.Sounding, rig.Vm.Media.State).Should().Be((true, MediaPlaybackState.Playing));
+    }
+
+    // The window is gone with its video: what is played after it is not ended for it.
+    [Fact]
+    public async Task ASoundStartedAfterSuchAVideo_PlaysOnOverTheNextSend()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        PressPlay(rig, clip, "page");
+        rig.Vm.Media.StopCommand.Execute(null);
+        PressPlay(rig, rig.Mp3, "page");
+
+        await GoLiveAsync(rig, rig.Song);
+
+        (rig.Listener.Sounding, rig.Vm.Media.Source).Should().Be((true, rig.Mp3.ContentPath));
+    }
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("end")]
+    public void AfterTheVideosWindow_TheLiveBarNamesNoMonitor(string end)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        PressPlay(rig, clip, "page");
+        rig.Vm.LiveBar.OutputMonitorName.Should().NotBeEmpty();
+
+        if (end == "stop") rig.Vm.Media.StopCommand.Execute(null); else rig.Playback.ReportFileEnded(clip.ContentPath!);
+
+        rig.Vm.LiveBar.OutputMonitorName.Should().BeEmpty();
+    }
+
+    // There is one player, so a file that is played turns the camera off: the window the camera opened goes with the file then.
+    // (The page and the tool row are the camera's while it is on.)
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("end")]
+    public void AVideoPlayedOverTheLiveCamera_LeavesNoBlackWindow(string end)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        rig.Output.Current.IsOpen.Should().BeTrue();
+        PressPlay(rig, clip, "output");
+        (rig.Vm.Media.Source, rig.Vm.Media.State).Should().Be((clip.ContentPath, MediaPlaybackState.Playing));
+
+        if (end == "stop") rig.Vm.Media.StopCommand.Execute(null); else rig.Playback.ReportFileEnded(clip.ContentPath!);
+
+        rig.Output.Current.IsOpen.Should().BeFalse("no black window stays");
+        rig.Vm.IsOutputCameraOn.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ASoundPlayedOverTheLiveCamera_LeavesNoBlackWindow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out _);
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+
+        PressPlay(rig, rig.Mp3, "output");
+
+        (rig.Listener.Sounding, rig.Output.Current.IsOpen).Should().Be((true, false));
+    }
+
+    // What was sent to the camera's window meanwhile keeps it (a083).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AVideoPlayedOverTheCamera_LeavesTheWindow_ThatIsNotTheCamerasAlone(bool show)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        if (!show) rig.Vm.OpenOutputCommand.Execute(null);
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        if (show) await GoLiveAsync(rig, rig.Song);
+        PressPlay(rig, clip, "output");
+        rig.Vm.Media.Source.Should().Be(clip.ContentPath);
+
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        rig.Output.Current.IsOpen.Should().BeTrue();
+    }
+
     // A window the operator opened is the operator's.
     [Fact]
     public void TheVideosWindow_OpenedByTheOperatorMeanwhile_StaysOpen()
@@ -424,6 +569,7 @@ public partial class MainViewModelTests
 
         window.Sounding.Should().BeTrue();
         rig.Output.Current.Display!.Id.Should().Be(ThirdScreen);
+        rig.Output.Current.Placement.IsWindowed.Should().BeFalse("it covers that monitor");
         rig.Vm.Media.StopCommand.Execute(null);
         rig.Output.Current.IsOpen.Should().BeFalse();
     }

@@ -128,7 +128,8 @@ public partial class MainViewModelTests
 
         rig.Playback.ReportFileEnded(rig.Mp3.ContentPath!);
 
-        rig.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
+        rig.Vm.Media.PlayerDisplay.Should().BeNull();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Stopped, "it is the operator's sound (a141): it stays, for Ctrl+M (a116)");
         rig.Vm.Media.PagePlayCommand.CanExecute(null).Should().BeTrue("the selected row can be played again");
         rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
         rig.Vm.Session.Current.CurrentLyricsPageIndex.Should().Be(1, "Space stays with the lyrics");

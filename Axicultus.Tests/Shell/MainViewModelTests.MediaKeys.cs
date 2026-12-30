@@ -379,6 +379,7 @@ public partial class MainViewModelTests
         external.Press(LegacyKeys.Escape, LegacyKeys.None, 5).Should().BeFalse("it is the other program's key");
         await Task.Delay(100);
         rig.Vm.IsShowRunning.Should().BeTrue();
+        rig.Listener.Sounding.Should().BeTrue();
 
         rig.Keys.IsPowerPointOutputWindow = window => window == SlideShowWindow;
         external.Press(LegacyKeys.Escape, LegacyKeys.None, SlideShowWindow).Should().BeTrue("PowerPoint must not act on it too");

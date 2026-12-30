@@ -1140,4 +1140,31 @@ public partial class MainViewModelTests
         Becomes(sut, licence, Valid);
         told.Should().BeEmpty();
     }
+
+    // a141: the strip's button plays nothing on the output either, whatever clip is there.
+    [Theory]
+    [InlineData("the row's")]
+    [InlineData("another item's")]
+    [InlineData("no row's")]
+    public void StripsButton_OnAPausedVideo_IsRefused(string clip)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var licence = LicenceOf(Grace);
+        using var sut = CreateSut(seedSampleQueue: false, licence: licence, output: new OutputWindowService(),
+            playback: new MediaPlaybackService(new AttachableMediaPlaybackBackend(() => new SoundRecorder(), () => new SoundRecorder())));
+        string file = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(file, "clip");
+        sut.LoadQueue([new("clip", "clip", LiveItemKinds.Media) { ContentPath = file }, new("song", "song", LiveItemKinds.Song) { Lyrics = "one" }]);
+        sut.SelectedItem = sut.Queue[0];
+        if (clip == "another item's") sut.OutputItem = sut.Queue[1];
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        if (clip == "no row's") sut.LoadQueue([sut.Queue[1]]);
+        sut.PlayOutputMediaCommand.Execute(null);
+        sut.Media.State.Should().Be(MediaPlaybackState.Paused);
+
+        Becomes(sut, licence, Locked);
+        sut.PlayOutputMediaCommand.Execute(null);
+
+        sut.Media.State.Should().Be(MediaPlaybackState.Paused);
+    }
 }

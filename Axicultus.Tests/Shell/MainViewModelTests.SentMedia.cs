@@ -305,6 +305,25 @@ public partial class MainViewModelTests
     }
 
     // The live camera keeps the output (it has its own switch).
+    // The show starts from the output area with another video than the one that plays in its own window, a song chosen.
+    [Fact]
+    public async Task AShowThatStartsWithAnotherVideoRow_NotChosen_PlaysThatOne()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        string other = Path.Combine(folder.Root, "other.mp4");
+        File.WriteAllText(other, "clip");
+        rig.Vm.LoadQueue([.. rig.Vm.Queue, new("other", "Other", LiveItemKinds.Media) { ContentPath = other }]);
+        PressPlay(rig, clip, "page");
+        rig.Vm.SelectedItem = rig.Song;
+        rig.Vm.OutputItem = rig.Vm.Queue[^1];
+
+        await rig.Vm.ToggleOutputLiveCommand.ExecuteAsync(null);
+
+        (rig.Vm.IsShowRunning, rig.Vm.Session.Current.CurrentItemId).Should().Be((true, "other"));
+        (rig.Vm.Media.Source, rig.Vm.Media.State, rig.Window.Sounding, rig.Playback.Current.SentFor).Should().Be((other, MediaPlaybackState.Playing, true, "other"));
+    }
+
     [Fact]
     public async Task AVideoRowSentUnderTheLiveCamera_DoesNotTakeItDown()
     {
