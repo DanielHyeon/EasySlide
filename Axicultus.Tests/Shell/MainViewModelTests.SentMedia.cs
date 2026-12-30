@@ -376,7 +376,6 @@ public partial class MainViewModelTests
         sut.LicenceRefusalText.Should().NotBeEmpty();
     }
 
-    // The live camera keeps the output (it has its own switch).
     // The show starts from the output area with another video than the one that plays in its own window, a song chosen.
     [Fact]
     public async Task AShowThatStartsWithAnotherVideoRow_NotChosen_PlaysThatOne()
@@ -396,6 +395,7 @@ public partial class MainViewModelTests
         (rig.Vm.Media.Source, rig.Vm.Media.State, rig.Window.Sounding, rig.Playback.Current.SentFor).Should().Be((other, MediaPlaybackState.Playing, true, "other"));
     }
 
+    // The live camera keeps the output: it has its own switch.
     [Fact]
     public async Task AVideoRowSentUnderTheLiveCamera_DoesNotTakeItDown()
     {
@@ -407,6 +407,175 @@ public partial class MainViewModelTests
         await GoLiveAsync(rig, clip);
 
         (rig.Vm.IsOutputCameraOn, rig.Window.Sounding).Should().Be((true, true));
+        (rig.Vm.Session.Current.CurrentItemId, rig.Vm.LiveRow!.Id, rig.Vm.Media.HasCamera).Should().Be(("clip", "clip", true));
+    }
+
+    // A camera that shows nothing any more keeps nothing.
+    [Theory]
+    [InlineData("off")]
+    [InlineData("stopped")]
+    [InlineData("failed")]
+    public async Task AVideoRowSentAfterTheLiveCamera_PlaysAtOnce(string camera)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        await GoLiveAsync(rig, rig.Song);
+        if (camera == "failed") rig.Window.Broken = true;
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        rig.Window.Broken = false;
+        if (camera == "off") rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        else if (camera == "stopped") rig.Vm.Media.StopCommand.Execute(null);
+        rig.Vm.Media.State.Should().Be(camera switch { "off" => MediaPlaybackState.Empty, "stopped" => MediaPlaybackState.Stopped, _ => MediaPlaybackState.Failed });
+
+        await GoLiveAsync(rig, clip);
+
+        (Clip(rig), rig.Window.Sounding).Should().Be(((MediaPlaybackState.Playing, clip.ContentPath, TimeSpan.Zero), true));
+    }
+
+    // The camera of a ROW ends like any other row's medium when a media row is sent; it is not the live camera's switch.
+    [Theory]
+    [InlineData("strip", "clip", "next")]
+    [InlineData("strip", "clip", "live")]
+    [InlineData("strip", "mp3", "next")]
+    [InlineData("strip", "mp3", "live")]
+    [InlineData("output", "clip", "next")]
+    [InlineData("output", "clip", "copy")]
+    public async Task AMediaRowSentAfterACameraRow_PlaysAtOnce(string cameraBy, string row, string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        var sent = row == "clip" ? clip : rig.Mp3;
+        rig.Vm.LoadQueue([CameraRow(1) with { Id = "camera" }, sent]);
+        await GoLiveAsync(rig, rig.Vm.Queue[0]);
+        (cameraBy == "strip" ? rig.Vm.PlayOutputMediaCommand : rig.Vm.PlaySelectedWorshipMediaOnOutputCommand).Execute(null);
+        rig.Vm.IsOutputCameraOn.Should().BeTrue();
+
+        if (how == "next") await rig.Vm.NextOutputItemCommand.ExecuteAsync(null); else await SendClipAsync(rig, sent, how);
+
+        rig.Vm.Session.Current.CurrentItemId.Should().Be(sent.Id);
+        (rig.Vm.Media.Source, rig.Vm.Media.State, rig.Vm.IsOutputCameraOn).Should().Be((sent.ContentPath, MediaPlaybackState.Playing, false));
+        (row == "clip" ? rig.Window : rig.Listener).Sounding.Should().BeTrue();
+    }
+
+    // The camera of a row, and then the live camera's own switch: it is the switch's camera.
+    [Fact]
+    public async Task TheLiveCameraSwitchedOnAfterACameraRow_KeepsTheOutput()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.LoadQueue([CameraRow(1) with { Id = "camera" }, clip]);
+        await GoLiveAsync(rig, rig.Vm.Queue[0]);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        rig.Vm.IsOutputCameraOn.Should().BeFalse();
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+
+        await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
+
+        (rig.Vm.Session.Current.CurrentItemId, rig.Vm.IsOutputCameraOn).Should().Be(("clip", true));
+    }
+
+    // What Axicultus does today: a song has no medium that would take the player, so a row's camera stays on until its switch or a medium.
+    [Fact]
+    public async Task ASongSentAfterACameraRow_LeavesTheCameraOn()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out _);
+        rig.Vm.LoadQueue([CameraRow(1) with { Id = "camera" }, rig.Song]);
+        await GoLiveAsync(rig, rig.Vm.Queue[0]);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
+
+        (rig.Vm.Session.Current.CurrentItemId, rig.Vm.IsOutputCameraOn, rig.Window.Sounding).Should().Be((rig.Song.Id, true, true));
+    }
+
+    // The same file stands in two rows. Which one was sent last is known by the list, also when its row was edited or the list loaded again.
+    [Theory]
+    [InlineData("nothing", "other", true)]
+    [InlineData("first row edited", "other", true)]
+    [InlineData("list loaded again", "other", true)]
+    [InlineData("first row deleted", "other", true)]
+    [InlineData("nothing", "same", false)]
+    [InlineData("first row edited", "same", false)]
+    [InlineData("list loaded again", "same", false)]
+    public async Task TheClipIsPaused_AndARowOfItsFileIsSent(string before, string row, bool plays)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.LoadQueue([.. rig.Vm.Queue, clip with { Title = "second" }]);
+        int first = rig.Vm.Queue.Count - 2;
+        await GoLiveAsync(rig, rig.Vm.Queue[first]);
+        At(rig, 7);
+        PressMediaKey(rig, Key.Space).Should().BeTrue();
+        if (before == "first row edited") rig.Vm.Queue[first] = rig.Vm.Queue[first] with { UseIndividualFormatting = true };
+        else if (before == "list loaded again") rig.Vm.LoadQueue([.. rig.Vm.Queue.Select(r => r with { })]);
+        else if (before == "first row deleted") rig.Vm.Queue.RemoveAt(first);
+
+        await GoLiveAsync(rig, row == "same" ? rig.Vm.Queue[first] : rig.Vm.Queue[^1]);
+
+        Clip(rig).Should().Be((plays ? MediaPlaybackState.Playing : MediaPlaybackState.Paused, clip.ContentPath, TimeSpan.FromSeconds(7)));
+    }
+
+    // The rotation's tick is a send like any other: a clip that ended or was stopped begins again. The one live row that is paused
+    // stays paused, as at any send of the same row.
+    [Theory]
+    [InlineData("ended", 1, true, 0)]
+    [InlineData("stopped", 1, true, 0)]
+    [InlineData("paused", 1, false, 7)]
+    [InlineData("paused", 2, true, 7)]
+    [InlineData("stopped", 2, true, 0)]
+    public async Task TheRotationsTick_IsASend(string state, int rows, bool plays, int at)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.LoadQueue(rows == 1 ? [clip] : [clip, rig.Song with { Lyrics = "one" }]);
+        await GoLiveAsync(rig, rig.Vm.Queue[0]);
+        rig.Vm.ActiveAutoRotateMode = AutoRotateMode.GroupRepeat;
+        rig.Vm.IsAutoRotating = true;
+        At(rig, 7);
+        if (state == "paused") rig.Vm.Media.PlayPauseCommand.Execute(null);
+        else if (state == "stopped") rig.Vm.Media.StopCommand.Execute(null);
+        else rig.Playback.ReportFileEnded(clip.ContentPath!);
+
+        for (int i = 0; i < rows; i++)
+        {
+            rig.Vm.AdvanceAutoRotation();
+            await Task.Delay(50);
+            if (i < rows - 1) (rig.Vm.Session.Current.CurrentItemId, rig.Window.Sounding).Should().Be((rig.Song.Id, false));
+        }
+
+        rig.Vm.Session.Current.CurrentItemId.Should().Be("clip");
+        (Clip(rig), rig.Window.Sounding).Should().Be(((plays ? MediaPlaybackState.Playing : MediaPlaybackState.Paused, clip.ContentPath, TimeSpan.FromSeconds(at)), plays));
+    }
+
+    // The monitor is set to "None" while the show runs: a send is refused, covered or not.
+    [Theory]
+    [InlineData("", "copy")]
+    [InlineData("black", "copy")]
+    [InlineData("clear", "copy")]
+    [InlineData("hide", "copy")]
+    [InlineData("black", "next")]
+    [InlineData("clear", "next")]
+    [InlineData("hide", "next")]
+    [InlineData("black", "live and next")]
+    public async Task TheMonitorSetToNoneInAShow_ASentVideoRowDoesNotPlay(string cover, string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        var rig = VideoRig(folder, out var clip, settings);
+        rig.Vm.LoadQueue([rig.Song, clip, rig.Mp3]);
+        await GoLiveAsync(rig, rig.Song);
+        if (cover == "black") await rig.Vm.ToggleOutputBlackCommand.ExecuteAsync(null);
+        else if (cover == "clear") await rig.Vm.ToggleOutputClearCommand.ExecuteAsync(null);
+        else if (cover == "hide") await rig.Vm.HideOutputCommand.ExecuteAsync(null);
+        settings.Set(AxicultusSettingKeys.DefaultOutputMonitorId, "None").Succeeded.Should().BeTrue();
+        rig.Vm.IsOutputDisabled.Should().BeTrue();
+
+        await SendClipAsync(rig, clip, how);
+
+        (AnySound(rig), rig.Vm.Media.IsPlayingOrPaused).Should().Be((false, false));
+        rig.Vm.StatusText.Should().Be(UiText.Get("MainViewModel", "OutputDisabled"));
     }
 
     // What is no send starts nothing: the row is only chosen, or the live item is drawn again.

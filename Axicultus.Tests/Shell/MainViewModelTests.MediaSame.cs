@@ -457,6 +457,81 @@ public partial class MainViewModelTests
         rig.Output.Current.IsOpen.Should().BeTrue();
     }
 
+    // The window the operator opened over the live camera, or after closing the camera's, is his: no file and no camera closes it.
+    [Theory]
+    [InlineData("over the camera", "mp3")]
+    [InlineData("closed and opened", "mp3")]
+    [InlineData("over the camera", "video")]
+    [InlineData("closed and opened", "video")]
+    [InlineData("over the camera", "camera off")]
+    [InlineData("closed and opened", "camera off")]
+    public void TheOperatorsWindow_OpenedWhileTheLiveCameraIsOn_StaysOpen(string how, string then)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        if (how == "closed and opened") rig.Output.Close();
+        rig.Vm.OpenOutputCommand.Execute(null);
+        rig.Output.Current.IsOpen.Should().BeTrue();
+
+        if (then == "camera off") rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        else PressPlay(rig, then == "mp3" ? rig.Mp3 : clip, "output");
+        if (then == "video") rig.Vm.Media.StopCommand.Execute(null);
+
+        rig.Output.Current.IsOpen.Should().BeTrue("the operator opened it");
+    }
+
+    // The camera's window was closed and something else opened one: it is not the camera's.
+    [Fact]
+    public void AWindowOpenedAfterTheCamerasWasClosed_IsNotTheCameras()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        rig.Output.Close();
+        rig.Output.Open(rig.Vm.OutputDisplays[0], windowed: true);
+
+        PressPlay(rig, clip, "output");
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        rig.Output.Current.IsOpen.Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheCamerasWindow_WithAnotherItemPreparedMeanwhile_StaysOpen()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        rig.Vm.SelectedItem = rig.Song;
+        rig.Vm.CopyPreviewToOutputCommand.Execute(null);
+        rig.Vm.OutputItem!.Id.Should().Be(rig.Song.Id);
+        rig.Vm.IsShowRunning.Should().BeFalse();
+
+        PressPlay(rig, clip, "output");
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        rig.Output.Current.IsOpen.Should().BeTrue("the song waits in it");
+    }
+
+    // The monitor is set to "None" while a video plays in its own window: the strip's button does nothing but say so.
+    [Fact]
+    public void TheStripsButton_WithTheMonitorSetToNone_IsRefused()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        var rig = VideoRig(folder, out var clip, settings);
+        PressPlay(rig, clip, "page");
+        settings.Set(AxicultusSettingKeys.DefaultOutputMonitorId, "None").Succeeded.Should().BeTrue();
+        rig.Vm.IsOutputDisabled.Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Vm.StatusText.Should().Be(UiText.Get("MainViewModel", "OutputDisabled"));
+    }
+
     // A window the operator opened is the operator's.
     [Fact]
     public void TheVideosWindow_OpenedByTheOperatorMeanwhile_StaysOpen()

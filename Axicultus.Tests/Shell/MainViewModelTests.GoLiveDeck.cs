@@ -438,8 +438,10 @@ public partial class MainViewModelTests
     }
 
     // A selection leaves a video that stands still on the screen (a128); the sound that is selected is still Ctrl+M's.
-    [Fact]
-    public async Task CtrlM_PlaysTheSelectedSound_WhileTheLiveVideoStandsStill()
+    [Theory]
+    [InlineData("stopped")]
+    [InlineData("not played")] // (it failed and the output was refreshed)
+    public async Task CtrlM_PlaysTheSelectedSound_WhileTheLiveVideoStandsStill(string video)
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
@@ -449,7 +451,13 @@ public partial class MainViewModelTests
         sut.LoadQueue([new("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file }, rig.Mp3, rig.Song, new("other", "other.mp4", LiveItemKinds.Media) { ContentPath = file + "2" }]);
         sut.SelectedItem = sut.Queue[0];
         await sut.GoLiveCommand.ExecuteAsync(null);
-        sut.Media.StopCommand.Execute(null);
+        if (video == "stopped") sut.Media.StopCommand.Execute(null);
+        else
+        {
+            rig.Playback.ReportFileFailure(file, new MediaPlaybackException("broken"));
+            sut.RefreshOutputCommand.Execute(null);
+            sut.Media.State.Should().Be(MediaPlaybackState.Ready);
+        }
         rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeFalse("a video is not the sound keys'");
         sut.SelectedItem = sut.Queue[3];
         sut.Media.Waiting.Should().NotBeNull();
