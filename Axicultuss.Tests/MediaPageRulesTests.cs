@@ -434,8 +434,11 @@ public sealed partial class MediaPageRulesTests : IDisposable
 
     // The video's window takes the keyboard when it opens; the page gives it back to the main window.
     [Fact]
-    public void AVideoPlayedFromThePageLeavesTheKeyboardWithTheMainWindow() =>
-        Assert.Matches(@"PlayMediaOnOutputMonitor\([^\n]*\);\s*Activate\(\);", LicenceWiringTests.Method("FrmMain.MediaPage", "PlayFrom(PageClip"));
+    public void AVideoPlayedFromThePageLeavesTheKeyboardWithTheMainWindow()
+    {
+        Assert.Contains("pages: true)", LicenceWiringTests.Method("FrmMain.MediaPage", "PlayFrom(PageClip"));
+        Assert.Contains("if (pages) Activate();", LicenceWiringTests.Method("FrmMain.MediaPlayer", "PlayMediaOnOutputMonitor(string"));
+    }
 
     // A row without a balance of its own read "-1" (a missing number), which the page showed and the player played.
     [Theory]
