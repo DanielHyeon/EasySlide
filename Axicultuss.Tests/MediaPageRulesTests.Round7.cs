@@ -486,6 +486,15 @@ public sealed partial class MediaPageRulesTests
         page.Choose("song", 1);
         Gf.PreviewItem.Type = "T";
         Assert.Equal("송출 미디어 파일을 찾을 수 없습니다: our song", TellOf("WorshipListPlayOnOutputMonitor"));
+        // (several: the one in the preview, else the first)
+        while (list.Items.Count < 3) list.Items.Add(new ListViewItem(["another", "Tanother"]));
+        foreach (ListViewItem row in list.Items) row.Selected = true;
+        list.Items[2].Text = "the third";
+        foreach (var (previewed, played) in new[] { (3, "the third"), (9, "our song") })
+        {
+            Gf.PreviewItem.CurItemNo = previewed;
+            Assert.EndsWith(played, TellOf("WorshipListPlayOnOutputMonitor"));
+        }
         Assert.Contains("\"MediaOpenFailed\", idValue", LicenceWiringTests.Method("FrmMain.MediaPlayer", "WorshipListPlay()"));
     }));
 
