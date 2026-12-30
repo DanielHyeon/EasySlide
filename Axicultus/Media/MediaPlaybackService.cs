@@ -42,6 +42,7 @@ public sealed record MediaPlaybackRequest(
 {
     internal OutputDisplay? PlayerDisplay { get; init; }
     internal string? CameraDevicePath { get; init; }
+    internal bool IsRowsCamera { get; init; }
 }
 
 public sealed record MediaPlaybackSnapshot(
@@ -70,6 +71,8 @@ public sealed record MediaPlaybackSnapshot(
     /// <summary>a126: a sound file the operator started himself, beside the live item: it plays on across sends without a medium and
     /// the show's start and end, until it is stopped or replaced.</summary>
     internal bool ByHand { get; init; }
+    /// <summary>a141: the camera of a row of the list, not the live camera, however that one was chosen (its button or its menu).</summary>
+    internal bool IsRowsCamera { get; init; }
     internal bool IsVideoFile => SourceKind == MediaSourceKind.File && MediaType != "Audio";
     /// <summary>a video that was sent or played for its own row while another row is live: paused, it is hidden and waits for its row.</summary>
     internal bool IsSetAside(string liveItemId) => IsVideoFile && SentFor is { } row && liveItemId.Length > 0 && row != liveItemId;
@@ -180,7 +183,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             effectiveRequest.IsRepeatEnabled,
             effectiveRequest.IsWidescreen,
             effectiveRequest.OutputDisplayId,
-            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath,
+            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath, IsRowsCamera = request.IsRowsCamera,
                 // (the same file loaded again, by a refresh or its other row, stays its live row's)
                 SentFor = string.Equals(effectiveRequest.Source, Current.Source, StringComparison.OrdinalIgnoreCase) ? Current.SentFor : null };
 
@@ -284,7 +287,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             IsMuted = camera?.CameraMuted ?? Current.IsMuted, IsWidescreen = camera?.CameraWide ?? Current.IsWidescreen,
             State = MediaPlaybackState.Playing, SourceKind = MediaSourceKind.CaptureDevice,
             MediaType = "Live Camera", Source = CreateLiveCameraSource(device.CameraNumber), CameraDevicePath = device.Id,
-            Duration = TimeSpan.Zero, Position = TimeSpan.Zero, OutputDisplayId = displayId, PlayerDisplay = null, SentFor = null, ByHand = false, ErrorMessage = null
+            Duration = TimeSpan.Zero, Position = TimeSpan.Zero, OutputDisplayId = displayId, PlayerDisplay = null, SentFor = null, ByHand = false, IsRowsCamera = false, ErrorMessage = null
         };
         if (_pendingCamera != null) throw new MediaPlaybackException(UiText.Get("MediaPlaybackService", "CameraSwitching"));
         using var pending = CancellationTokenSource.CreateLinkedTokenSource(ct);

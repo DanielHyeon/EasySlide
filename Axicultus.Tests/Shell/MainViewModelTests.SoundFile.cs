@@ -16,7 +16,7 @@ namespace Axicultus.Wpf.Tests.Shell;
 // operator's sound outlives both), a failure, the song's own end.
 public partial class MainViewModelTests
 {
-    private sealed class SoundRecorder : IMediaPlaybackBackend
+    private sealed class SoundRecorder : IMediaPlaybackBackend, ILiveCameraSwitchBackend
     {
         public bool Sounding;
         public bool Holds; // a clip it holds is seen where it is drawn, stopped too
@@ -30,6 +30,7 @@ public partial class MainViewModelTests
         public void Seek(TimeSpan position) => At = position;
         public void ApplySettings(MediaPlaybackSnapshot snapshot) { }
         public void Unload() => Sounding = Holds = false;
+        public Task SwitchCameraAsync(InputDevice device, MediaPlaybackSnapshot next, System.Threading.CancellationToken ct) { Load(next); Play(); return Task.CompletedTask; }
     }
 
     private sealed record SoundRig(MainViewModel Vm, MediaPlaybackService Playback, SoundRecorder Window, SoundRecorder Player,

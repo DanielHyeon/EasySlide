@@ -479,6 +479,25 @@ public partial class MainViewModelTests
         (rig.Vm.Session.Current.CurrentItemId, rig.Vm.IsOutputCameraOn).Should().Be(("clip", true));
     }
 
+    // The live camera chosen in the camera button's menu: the switch's camera too, also the one a row had before.
+    [Theory]
+    [InlineData("the row's camera is on")]
+    [InlineData("the row's camera was switched off")]
+    public async Task TheRowsCameraChosenInTheCameraMenu_KeepsTheOutput(string before)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        rig.Vm.LoadQueue([CameraRow(1) with { Id = "camera" }, clip]);
+        await GoLiveAsync(rig, rig.Vm.Queue[0]);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        if (before != "the row's camera is on") rig.Vm.ToggleOutputCameraCommand.Execute(null);
+
+        await rig.Playback.SwitchLiveCameraAsync(new("camera", "camera", 1), rig.Vm.EnsureCameraOutputDisplay().Id, default);
+        await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
+
+        (rig.Vm.Session.Current.CurrentItemId, rig.Vm.IsOutputCameraOn, rig.Vm.Media.HasCamera).Should().Be(("clip", true, true));
+    }
+
     // What Axicultus does today: a song has no medium that would take the player, so a row's camera stays on until its switch or a medium.
     [Fact]
     public async Task ASongSentAfterACameraRow_LeavesTheCameraOn()
