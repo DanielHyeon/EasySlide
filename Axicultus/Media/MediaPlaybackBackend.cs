@@ -79,6 +79,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     private TimeSpan _place; // a141: where the operator set it before it plays (a closed element has no place)
     private bool _mayFail; // its first play
     private TimeSpan _held; // where it was paused
+    private long _playedOn; // when it was played on from there (not yet: the far future)
 
     internal void SetSeen(bool seen)
     {
@@ -192,6 +193,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
             OpenFile();
             _element.Position = _place;
         }
+        _playedOn = Environment.TickCount64;
         if (_directShow != null) _directShow.Play(); else _element.Play();
         if (!_played)
         {
@@ -222,13 +224,14 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         if (_element.Position > _place + TimeSpan.FromSeconds(1)) _mayFail = false;
     }
 
-    // Played on after a pause, the player answers for a moment with the place it was last given.
-    internal TimeSpan Position => _element.Position is var now && now < _held ? _held : now; // (read once: it changes meanwhile)
+    // Played on after a pause, the player answers for a moment with the place it was last given. (Longer than that it is really there.)
+    internal TimeSpan Position => _element.Position is var now && now < _held && Environment.TickCount64 - _playedOn < 1000 ? _held : now; // (read once: it changes meanwhile)
 
     public void Pause()
     {
         CancelSwitch();
         _held = Position;
+        _playedOn = long.MaxValue;
         if (_directShow != null) _directShow.Pause(); else _element.Pause();
     }
 

@@ -408,7 +408,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         WentOnFrom(s, player, paused ? place : TimeSpan.Zero, back);
     });
 
-    // Paused just after its return, the clip stands where it was left and no further than the time since then.
+    // Paused just after its return, the clip stands where it was left and no further than the time since then. Played on, it moves.
     private static void WentOnFrom(Screen s, MediaElement player, TimeSpan place, System.Diagnostics.Stopwatch back)
     {
         s.Vm.Media.PlayPauseCommand.Execute(null);
@@ -417,6 +417,11 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         var most = place + back.Elapsed + frame;
         for (var end = DateTime.UtcNow.AddMilliseconds(400); DateTime.UtcNow < end;) Frame(); // (the player's place settles)
         player.Position.Should().BeGreaterThanOrEqualTo(place - frame).And.BeLessThan(most);
+
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        Until(() => player.Position > most).Should().BeTrue("it plays: the player's own clock moves, not only the app's word");
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        for (var end = DateTime.UtcNow.AddMilliseconds(400); DateTime.UtcNow < end;) Frame();
     }
 
     // Join review J8: the video and its mark went on after the show, and nothing would have come back for them.
@@ -942,7 +947,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         Until(() => opened > 0).Should().BeTrue();
         FirstPlace(player).Should().BeGreaterThan(TimeSpan.FromSeconds(2.9));
         WentOnFrom(s, player, TimeSpan.FromSeconds(3), sent);
-        s.Vm.Media.PagePositionSeconds.Should().BeApproximately(player.Position.TotalSeconds, 0.1);
+        Until(() => Math.Abs(s.Vm.Media.PagePositionSeconds - player.Position.TotalSeconds) < 0.1).Should().BeTrue("the bar stands there (it reads the place twice a second)");
 
         s.Vm.Media.StopCommand.Execute(null);
         s.Vm.Media.PagePositionSeconds.Should().Be(0);
@@ -1083,6 +1088,54 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         finally { playback.Unload(); }
     });
 
+    // On a loaded PC the second opening fails now and then too. The clip then plays through DirectShow: the audience sees it move and
+    // the bar runs, while the element stays at 0 for good (a128j read that as a clip that stands still).
+    [Fact]
+    public void AVideoThatFailsTwice_MovesThroughDirectShow_AlsoStoppedAndPlayedAgain() => StaHelper.RunOnSta(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        string file = Path.Combine(_folder.FullName, "clip.avi");
+        File.WriteAllBytes(file, WhiteClip(320, 176, 150, black: 45));
+        var player = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual };
+        var picture = new Image();
+        var backend = new WpfMediaElementPlaybackBackend(player, picture);
+        using var bridge = new AttachableMediaPlaybackBackend();
+        using var playback = new MediaPlaybackService(bridge);
+        bridge.Attach(backend);
+        using var events = new FilePlaybackEvents(player, backend, playback, standalone: false);
+        void Fails() => player.RaiseEvent((ExceptionRoutedEventArgs)typeof(ExceptionRoutedEventArgs).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)[0]
+            .Invoke([MediaElement.MediaFailedEvent, player, new InvalidOperationException("no video memory")]));
+        bool White()
+        {
+            if (picture.Source is not WriteableBitmap shown) return false;
+            var pixels = new byte[shown.PixelWidth * shown.PixelHeight * 4];
+            shown.CopyPixels(pixels, shown.PixelWidth * 4, 0);
+            return pixels[0] > 200;
+        }
+        playback.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.Zero, "Video", Volume: 0));
+        try
+        {
+            Until(() => playback.Current.Duration > TimeSpan.Zero).Should().BeTrue();
+            playback.Play();
+            Fails();
+            Fails();
+
+            backend.FileGraph.Should().NotBeNull();
+            for (int play = 0; play < 2; play++)
+            {
+                Until(() => picture.Source is not null && !White()).Should().BeTrue("it begins with its black second");
+                Until(White).Should().BeTrue("the picture moves on");
+                playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+                Until(() => playback.Current.Position > TimeSpan.FromSeconds(1.4)).Should().BeTrue("the bar runs");
+                player.Position.Should().Be(TimeSpan.Zero, "the element has no file: its place says nothing");
+                playback.Stop();
+                playback.Seek(TimeSpan.Zero);
+                playback.Play();
+            }
+        }
+        finally { playback.Unload(); }
+    });
+
     [Fact]
     public void ThePlaceOfAClipThatIsOnlyChosen_IsUsedOnce_AndByThatClipAlone() => Run(s =>
     {
@@ -1153,6 +1206,13 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             var least = TimeSpan.MaxValue;
             Until(() => { var now = Shown(); if (now < least) least = now; return now > paused + TimeSpan.FromSeconds(0.5); }).Should().BeTrue();
             least.Should().BeGreaterThan(paused - frame);
+
+            // A player that really goes on from an earlier place is shown there, not where it was paused.
+            playback.Pause();
+            player.Position = TimeSpan.Zero;
+            playback.Play();
+            Until(() => Shown() < paused - frame || playback.Current.State != MediaPlaybackState.Playing);
+            playback.Current.State.Should().Be(MediaPlaybackState.Playing, "the bar tells where the clip is before the clip ends");
 
             playback.Pause();
             playback.Seek(TimeSpan.FromSeconds(0.5));
