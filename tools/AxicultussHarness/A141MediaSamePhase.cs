@@ -364,6 +364,9 @@ internal static partial class Program
             await Press("_stripPlay");
             await Settle(1000);
             A141Check(Live() is { Visible: true, ClipState: PlayState.Running } && Pictures(), "the strip's button plays the song's video: " + Seen());
+            Call(form, "RunMediaKey", MediaKeyAction.StopPlaying);
+            await Settle(500);
+            A141Check(Live() == null && !Pictures() && !Field<FrmLaunchShow>(form, "LiveShow")!.LiveVideoShown && Part<Label>("_stripStatus").Text.StartsWith(UiText.Get("FrmMain", "MediaStripReady")), "and stopped it leaves the lyrics, Space is the next verse again: " + Seen());
             Call(form, "SetLiveCamera", true);
             await Settle(3000);
             bool camera = Gf.ShowLiveCam;
@@ -373,6 +376,19 @@ internal static partial class Program
             await Settle(1500);
             if (!camera) Log("A141", "NOTE SKIPPED: the live camera did not go on");
             else A141Check(under && Live() == null && Part<Label>("_stripStatus").Text.StartsWith(UiText.Get("FrmMain", "MediaStripReady")), "a video sent under the live camera: it does not start, nor when the camera goes off: " + Seen());
+            if (camera)
+            {
+                await Send(Song);
+                await Choose(Video);
+                Call(form, "SetLiveCamera", true);
+                await Settle(3000);
+                under = Gf.ShowLiveCam;
+                await Press("_mediaPlay");
+                await Settle(1500);
+                A141Check(under && !Gf.ShowLiveCam && Live() == null && Own() is { Visible: true, ClipState: PlayState.Running, ClipPosition: >= 1 }, "a video the page plays over the live camera takes its place: " + Seen());
+                await Press("_mediaStop");
+                A141Check(OwnIsGone() && !Gf.ShowLiveCam && Gf.Show.Running && !Pictures(), "and stopped, the live item is there again: " + Seen());
+            }
 
             // ---- a missing file (2.1) ----
             Step("a141 a missing file");
