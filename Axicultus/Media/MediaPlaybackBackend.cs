@@ -180,9 +180,9 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     {
         if (!_seen && _file != null)
         {
-            var place = _element.Position; // (a paused clip goes on from there)
+            if (_played) _place = _element.Position; // (a paused clip goes on from there, not from where the bar was set before)
             OpenFile();
-            _element.Position = place;
+            _element.Position = _place;
         }
         if (_directShow != null) _directShow.Play(); else _element.Play();
         if (!_played && _place > TimeSpan.Zero)
@@ -194,9 +194,10 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     }
 
     // a141: a clip that stood at its place and is played fails now and then (2 of some 300, H.264). Opened again, once, it plays.
+    // (Not a sound: its failure is no matter of the place, and is told.)
     internal bool PlayAgain()
     {
-        if (!_mayFail || _element.Position > _place) return false;
+        if (_file == null || !_mayFail || _element.Position > _place) return false;
         OpenFile();
         _element.Position = _place; // (given before it opens too: otherwise the screen is black once more)
         _element.Play();

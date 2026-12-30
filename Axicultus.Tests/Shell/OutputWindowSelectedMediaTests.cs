@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -933,14 +934,142 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
 
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
         Until(() => opened > 0).Should().BeTrue();
+        FirstPlace(player).Should().BeGreaterThan(TimeSpan.FromSeconds(2.9));
         Until(() => player.Position > TimeSpan.FromSeconds(3.3)).Should().BeTrue();
-        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(4.5));
 
         s.Vm.Media.StopCommand.Execute(null);
         s.GoLive(s.Clip);
-        Until(() => player.Position > TimeSpan.Zero).Should().BeTrue();
-        player.Position.Should().BeLessThan(TimeSpan.FromSeconds(1), "the place was used once");
+        FirstPlace(player).Should().BeLessThan(TimeSpan.FromSeconds(2.9), "the place was used once");
     }, attach: windowOpen);
+
+    // Where a player that was started is first seen to be. (No upper limit of time: a loaded PC is slow.)
+    private static TimeSpan FirstPlace(MediaElement player)
+    {
+        var first = TimeSpan.Zero;
+        Until(() => player.HasVideo && (first = player.Position) > TimeSpan.FromSeconds(0.05)).Should().BeTrue();
+        return first;
+    }
+
+    // A clip that was played goes on from where it was paused, not from the place the bar was moved to before.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APausedClipSetAside_GoesOnFromItsPlace_AlsoAfterTheBarWasMoved(bool sentBack) => Run(s =>
+    {
+        RealClip(s);
+        s.GoLive(s.Clip);
+        var player = s.Window.Scene.OutputMediaElement;
+        FirstPlace(player);
+        s.Vm.Media.PagePositionSeconds = 1;
+        Until(() => player.Position > TimeSpan.FromSeconds(2)).Should().BeTrue();
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        for (int i = 0; i < 20; i++) Until(() => true); // (a pause is not at once)
+        var paused = player.Position;
+        s.GoLive(s.Song);
+        s.ClipIsSeen.Should().BeFalse();
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused, "set aside it does not play");
+
+        if (sentBack) s.GoLive(s.Clip);
+        else
+        {
+            s.Vm.SelectedItem = s.Clip;
+            s.Playback.Current.State.Should().Be(MediaPlaybackState.Paused, "nor when it is chosen");
+            s.Vm.Media.PlayPauseCommand.Execute(null);
+        }
+
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        // (A player that goes on answers for a moment with the place it was sent to last.)
+        var first = TimeSpan.Zero;
+        Until(() => (first = player.Position) > TimeSpan.FromSeconds(0.05) && first != TimeSpan.FromSeconds(1)).Should().BeTrue();
+        first.Should().BeGreaterThan(paused - TimeSpan.FromSeconds(0.1));
+        Until(() => player.Position > paused + TimeSpan.FromSeconds(0.2)).Should().BeTrue();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APlayedClipThatIsOpenedAgain_GoesOnFromWhereItWas(bool playedAgain) => StaHelper.RunOnSta(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        string file = Path.Combine(_folder.FullName, "clip.avi");
+        File.WriteAllBytes(file, WhiteClip(320, 176, 150));
+        var player = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual };
+        var backend = new WpfMediaElementPlaybackBackend(player);
+        int opened = 0;
+        player.MediaOpened += (_, _) => { opened++; backend.GoToPlace(); };
+        try
+        {
+            backend.Load(new(MediaPlaybackState.Ready, file, MediaSourceKind.File, TimeSpan.Zero, TimeSpan.Zero, "Video", 0, 0, true, false, false, null, null));
+            Until(() => opened == 1).Should().BeTrue();
+            backend.SetSeen(false);
+            backend.Seek(TimeSpan.FromSeconds(1));
+            backend.SetSeen(true);
+            backend.Play();
+            if (playedAgain) backend.PlayAgain().Should().BeTrue();
+            Until(() => player.Position > TimeSpan.FromSeconds(2)).Should().BeTrue();
+            backend.Pause();
+            for (int i = 0; i < 20; i++) Until(() => true);
+            var paused = player.Position;
+            int before = opened;
+
+            backend.SetSeen(false); // (hidden, it stays open and paused)
+            backend.SetSeen(true);
+            for (int i = 0; i < 20; i++) Until(() => true);
+            opened.Should().Be(before);
+            player.Position.Should().BeCloseTo(paused, TimeSpan.FromSeconds(0.05));
+            backend.SetSeen(false);
+            backend.Play();
+
+            Until(() => opened == before + 1).Should().BeTrue();
+            FirstPlace(player).Should().BeGreaterThan(paused - TimeSpan.FromSeconds(0.1));
+        }
+        finally { backend.Unload(); }
+    });
+
+    // A failure at the start is told, or the DirectShow way plays the file: never silence that is said to play. (The failure is raised
+    // by hand: no sound device was taken away.)
+    [Theory]
+    [InlineData("sound", false)]
+    [InlineData("sound", true)]
+    [InlineData("video", false)]
+    [InlineData("video", true)]
+    public void AFileThatFailsAtItsStart_IsPlayedAnotherWayOrTold(string kind, bool placed) => StaHelper.RunOnSta(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        string file = Path.Combine(_folder.FullName, kind == "sound" ? "silence.wav" : "clip.avi");
+        if (kind == "video") File.WriteAllBytes(file, WhiteClip(320, 176, 150));
+        else using (var b = new BinaryWriter(File.Create(file)))
+        {
+            b.Write("RIFF"u8); b.Write(36 + 80000); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write((short)1);
+            b.Write(8000); b.Write(16000); b.Write((short)2); b.Write((short)16); b.Write("data"u8); b.Write(80000); b.Write(new byte[80000]);
+        }
+        using var bridge = new AttachableMediaPlaybackBackend();
+        using var playback = new MediaPlaybackService(bridge);
+        var backend = WpfMediaElementPlaybackBackend.CreateSoundOnly(playback);
+        bridge.Attach(backend);
+        var element = (MediaElement)typeof(WpfMediaElementPlaybackBackend).GetField("_element", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(backend)!;
+        void Fails() => element.RaiseEvent((ExceptionRoutedEventArgs)typeof(ExceptionRoutedEventArgs).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)[0]
+            .Invoke([MediaElement.MediaFailedEvent, element, new InvalidOperationException("device gone")]));
+        playback.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.Zero, kind == "sound" ? "Audio" : "Video", Volume: 0));
+        try
+        {
+            Until(() => playback.Current.Duration > TimeSpan.Zero).Should().BeTrue();
+            if (placed) playback.Seek(TimeSpan.FromSeconds(3));
+            playback.Play();
+
+            Fails();
+            if (kind == "video" && placed) // (measured in a128f: the first play of an H.264 clip from a place fails now and then)
+            {
+                playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+                (element.Source, backend.FileGraph).Should().Be((new Uri(file), null), "it is played once more, from its place");
+                element.Position.Should().Be(TimeSpan.FromSeconds(3));
+                Fails();
+            }
+
+            (backend.FileGraph != null || playback.Current.State == MediaPlaybackState.Failed).Should().BeTrue($"{playback.Current.State}, source {element.Source?.ToString() ?? "none"}");
+        }
+        finally { playback.Unload(); }
+    });
 
     [Fact]
     public void ThePlaceOfAClipThatIsOnlyChosen_IsUsedOnce_AndByThatClipAlone() => Run(s =>
@@ -958,8 +1087,10 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         void PlaysFrom(double from, string because)
         {
             s.Vm.Media.PlayPauseCommand.Execute(null);
-            Until(() => player.HasVideo && player.Position > TimeSpan.FromSeconds(from + 0.4)).Should().BeTrue(because);
-            player.Position.Should().BeLessThan(TimeSpan.FromSeconds(from + 1.8), because);
+            var first = FirstPlace(player);
+            if (from > 0) first.Should().BeGreaterThan(TimeSpan.FromSeconds(from - 0.1), because);
+            else first.Should().BeLessThan(TimeSpan.FromSeconds(2.9), because); // (3: the place that was set)
+            Until(() => player.Position > first + TimeSpan.FromSeconds(0.4)).Should().BeTrue(because);
             s.Vm.Media.StopCommand.Execute(null);
         }
 
@@ -1028,8 +1159,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             backend.PlayAgain().Should().BeFalse("it was not played");
             backend.Play();
             backend.PlayAgain().Should().BeTrue("(as when its first play failed)");
-            Until(() => opened == 5 && player.Position > TimeSpan.FromSeconds(4.2)).Should().BeTrue();
-            player.Position.Should().BeLessThan(TimeSpan.FromSeconds(4.9));
+            Until(() => opened == 5).Should().BeTrue();
+            FirstPlace(player).Should().BeGreaterThan(TimeSpan.FromSeconds(3.9));
             backend.Stop();
             backend.PlayAgain().Should().BeFalse("once only");
             backend.Unload();
