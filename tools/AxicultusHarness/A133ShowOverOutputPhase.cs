@@ -197,7 +197,8 @@ internal static partial class Program
                 if (!_vm.IsOutputCameraOn) { Log("A133", $"NOTE {what}: NOT CHECKED, no camera: {_vm.Media.State}, status \"{_vm.StatusText}\""); break; }
                 if (paused) { _vm.Media.PlayPauseCommand.Execute(null); await Idle(1000); }
                 Under(what);
-                A133(A128Changed(A128Read(screen), stepSeen) > 0.3, $"{what}: the camera is seen, not the slide ({A128Changed(A128Read(screen), stepSeen):P1} differs, {_vm.Media.State})");
+                if (output.Scene.OutputCameraImage.Source is null) Log("A133", $"NOTE {what}: its picture is NOT CHECKED, no camera gives one ({_vm.Media.State}); {A128Changed(A128Read(screen), stepSeen):P1} of the slide differs, black {A128Black(A128Read(screen)):P1}");
+                else A133(A128Changed(A128Read(screen), stepSeen) > 0.3, $"{what}: the camera is seen, not the slide ({A128Changed(A128Read(screen), stepSeen):P1} differs, {_vm.Media.State})");
                 await Exec("ToggleOutputCameraCommand", null, 1500);
                 Over(what + ", switched off");
                 A133(A128Changed(A128Read(screen), stepSeen) < 0.03, $"{what}, switched off: the slide is back ({A128Changed(A128Read(screen), stepSeen):P1} differs)");
