@@ -28,7 +28,7 @@ internal static partial class Program
     private static async Task A141Phase(FrmMain form)
     {
         Step("a141");
-        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5, Plain = 6;
+        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5, Plain = 6, PlainVideo = 7;
         T Part<T>(string field) where T : class => Field<T>(form, field)!;
         FrmLaunchMediaPlayer? Own() => Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow");
         FrmLaunchMediaPlayer? Live() => Gf.Show.Running ? Field<FrmLaunchShow>(form, "LiveShow")?.MediaPlayer : null;
@@ -90,7 +90,8 @@ internal static partial class Program
         if (!await ShowSongFolder(form, 1)) { A141Check(false, "a songs folder with a song"); return; }
         var song = Part<ListView>("SongsList").Items.Cast<ListViewItem>().First(i => i.SubItems.Count > 1 && i.SubItems[1].Text.StartsWith('D'));
         ServiceListEntry[] rows = [new(song.SubItems[1].Text, song.Text, "", ""), new("M" + tone, "a141 sound", "", "52=30>54=0>"), new("M" + MediaStartMeter.Clip, "a141 video", "", "52=60>54=1>"),
-            new("M" + gone, "a141 gone video", "", "54=0>"), new("M" + goneSound, "a141 gone sound", "", "54=0>"), new("M" + brief, "a141 short", "", "52=30>54=0>"), new("M" + brief, "a141 short, the list's format", "", "")];
+            new("M" + gone, "a141 gone video", "", "54=0>"), new("M" + goneSound, "a141 gone sound", "", "54=0>"), new("M" + brief, "a141 short", "", "52=30>54=0>"), new("M" + brief, "a141 short, the list's format", "", ""),
+            new("M" + MediaStartMeter.Clip, "a141 video, the list's format", "", "")];
         if (!await OpenOwnList(form, "99.a141", rows)) { A141Check(false, "the phase's list is open"); return; }
         List<string> told = [];
         var hook = typeof(FrmMain).GetField("noticeGiven", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -247,6 +248,14 @@ internal static partial class Program
             form.CopyPreviewToOutput();
             await Settle(700);
             A141Check(Live() is { ClipState: PlayState.Running, ClipPosition: >= 2 }, "and its send plays it from there: " + Seen());
+            // A stopped video: its window is gone, and what the item draws does not make room for one.
+            bool Pictures() => (bool)typeof(FrmLaunchShow).GetField("MediaCurrentItemIsVideo", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+            await Send(PlainVideo);
+            bool shown = Pictures() && Live() is { ClipState: PlayState.Running };
+            Field<FrmLaunchShow>(form, "LiveShow")!.Remote_SoundStop();
+            loads = Gf.PowerPointRuns.LiveLoadSerial;
+            await ChangeTheFormat();
+            A141Check(shown && Gf.PowerPointRuns.LiveLoadSerial > loads && Live() == null && !Pictures(), "a video stopped, then the format changed: no video is drawn for: " + Seen());
             foreach (bool pause in new[] { false, true })
             {
                 await Send(Song);
