@@ -256,6 +256,7 @@ namespace Axicultus;
 			CloseInterfaces();
 			EndCapture();
 			captureState = "";
+			CaptureHeld = false;
 			SetPlayState(PlayState.Init);
 			Media_Width = 0;
 			Media_Height = 0;
@@ -864,6 +865,7 @@ namespace Axicultus;
 				DsError.ThrowExceptionForHR(hr);
 				isVideo = true;
 				SetPlayState(PlayState.Running);
+				if (CaptureHeld) PauseClip(); // (paused while it was away)
 				ReportCapture("CameraConnected", lost: false);
 			}
 			catch (Exception ex)
@@ -948,6 +950,15 @@ namespace Axicultus;
 			EndCapture();
 			ReportCapture("ObsOwnsCamera", lost: false);
 			WaitForCaptureDevice();
+		}
+
+		/// <summary>The capture is paused by the operator, also while its device is waited for (a141).</summary>
+		internal bool CaptureHeld { get; private set; }
+
+		internal void HoldCapture(bool hold)
+		{
+			CaptureHeld = hold;
+			if (currentState == (hold ? PlayState.Running : PlayState.Paused)) PausePlayClip();
 		}
 
 		private string captureState = ""; // (the text's name in this class's texts)

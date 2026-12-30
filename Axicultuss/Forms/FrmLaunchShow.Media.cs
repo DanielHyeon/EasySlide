@@ -66,15 +66,15 @@ namespace Axicultus;
 		/// </summary>
 		internal void Remote_LiveCamStartStop()
 		{
-			// (the item's own player, not a camera's that is chosen anew)
-			if (Gf.ShowLiveCam && liveMediaWindow is { IsDisposed: false } item && item.ClipFile == Gf.Show.MediaLocation && !DShowLib.IsCaptureSource(item.ClipFile))
-				clipIsOver = !item.PlayingOrPaused || item.WaitsAfterEnd;
 			CloseLiveMediaWindow();
 			if (!Gf.ShowLiveCam)
 			{
 				Reload(ReloadLiveItem);
 				return;
 			}
+			// (the camera took the one player Axicultus has: what it had loaded does not come back by itself)
+			clipIsOver = true;
+			FrmMain.frmMain?.CameraTakesPlayer();
 			Stop_TimerRotate();
 			if (Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.None)
 			{
@@ -102,8 +102,39 @@ namespace Axicultus;
 
 		private bool reloading;
 
-		// The live item's clip was stopped, or had ended before the live camera closed its player.
+		// The live item's clip is not in its player: a stop closed it, another clip or the live camera took the player, or it waits for the strip's button.
 		private bool clipIsOver;
+
+		/// <summary>The live sound was stopped by the operator, and nothing took the player since (a141).</summary>
+		internal bool SoundStopped { get; private set; }
+
+		/// <summary>The app's own player plays now: the live item's clip leaves the output, and the item is shown again (a141: one clip at a time, as Axicultus).</summary>
+		internal void LetClipGo()
+		{
+			SoundStopped = false;
+			if (MediaPlayer == null) return;
+			Gf.Show.MediaStopped(DateTime.Now);
+			CloseLiveMediaWindow();
+			clipIsOver = true;
+			ShowItemWithoutVideo();
+		}
+
+		private void ShowItemWithoutVideo()
+		{
+			if (!MediaCurrentItemIsVideo) return;
+			Remote_ItemIsNotVideo();
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+		}
+
+		// A clip that broke off: the operator is told why, and the audience sees the live item again.
+		private void LiveClipBrokeOff(object sender, EventArgs e)
+		{
+			if (sender is not FrmLaunchMediaPlayer clip || clip != liveMediaWindow) return;
+			Gf.Show.MediaStopped(DateTime.Now);
+			FrmMain.ReportErrorNotice(FrmMain.ClipErrorText(clip));
+			clip.Hide();
+			ShowItemWithoutVideo();
+		}
 
 		// The live item is loaded again, not sent: its clip is left as it is, and one that is over does not start (a141).
 		private void Reload(Action load)
@@ -246,7 +277,6 @@ namespace Axicultus;
 			var window = liveMediaWindow;
 			liveMediaWindow = null;
 			liveMediaPlacement = default;
-			CurMediaPlayingStatus = false;
 			if (window == null || window.IsDisposed)
 				return;
 			try
@@ -262,7 +292,7 @@ namespace Axicultus;
 
 		private MediaBackgroundStyle PlayLiveMedia()
 		{
-			clipIsOver = false;
+			clipIsOver = SoundStopped = false;
 			var placement = ResolveLiveMedia(Gf.LiveItem.Format.MediaOutputMonitorName);
 			if (!placement.Enabled)
 			{
@@ -273,11 +303,16 @@ namespace Axicultus;
 			{
 				liveMediaWindow = new FrmLaunchMediaPlayer();
 				liveMediaWindow.OnMessage += MediaPlayerWindow_OnMessage;
+				liveMediaWindow.BrokeOff += LiveClipBrokeOff;
 			}
 			liveMediaPlacement = placement;
 			liveMediaWindow.ApplyOutputMonitor(placement);
 			liveMediaWindow.PreparePlayer();
-			var style = (MediaBackgroundStyle)liveMediaWindow.Remote_PlayItem(FrmMain.frmMain?.TakeMediaStart(Gf.LiveItem) ?? 0);
+			var main = FrmMain.frmMain;
+			double start = main?.TakeMediaStart(Gf.LiveItem) ?? 0;
+			main?.EndSound(); // (a126, a141: the operator's sound ends when another clip plays; one of this file goes on here)
+			var style = (MediaBackgroundStyle)liveMediaWindow.Remote_PlayItem(start);
+			main?.GivePageOptions(liveMediaWindow, Gf.LiveItem);
 			// (an installed splitter may give an audio file's cover picture as a video)
 			if (style == MediaBackgroundStyle.Video && Gf.IsAudioFile(Gf.GetMediaLocation(Gf.LiveItem)))
 				style = MediaBackgroundStyle.Audio;
@@ -322,9 +357,6 @@ namespace Axicultus;
 						break;
 					case MediaPlayerWindowAction.Remote_PausePlayItem:
 						liveMediaWindow.Remote_PausePlayItem();
-						break;
-					case MediaPlayerWindowAction.Remote_ItemPlayingStatus:
-						CurMediaPlayingStatus = liveMediaWindow.Remote_ItemPlayingStatus();
 						break;
 					case MediaPlayerWindowAction.Remote_GetMediaTimings:
 						liveMediaWindow.Remote_GetMediaTimings(ref LiveMediaDuration, ref LiveMediaPosition,

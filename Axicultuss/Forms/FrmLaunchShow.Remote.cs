@@ -192,11 +192,19 @@ namespace Axicultus;
 		}
 
 		// The live item's media is a sound: its player's window is hidden.
-		private bool LiveItemHasSound => !Gf.ShowLiveCam && liveMediaWindow is { IsDisposed: false, Visible: false };
+		private bool LiveItemHasSound => !Gf.ShowLiveCam && liveMediaWindow is { IsDisposed: false, Visible: false, BrokenOff: false };
 
-		/// <summary>The live media item is a video over the audience output that plays or is paused (not stopped or ended).</summary>
-		internal bool LiveVideoPlaying => Gf.LiveItem.Type == "M" && !Gf.ShowLiveCam && MediaOnAudience
-			&& liveMediaWindow is { IsDisposed: false, Visible: true, PlayingOrPaused: true };
+		/// <summary>The live item's video is over the audience output, also one that stands still there.</summary>
+		internal bool LiveVideoShown => !Gf.ShowLiveCam && MediaOnAudience && liveMediaWindow is { IsDisposed: false, Visible: true };
+
+		/// <summary>It plays or is paused (not stopped or ended).</summary>
+		internal bool LiveVideoPlaying => LiveVideoShown && liveMediaWindow.PlayingOrPaused;
+
+		/// <summary>The live item's own clip has the audience: a video, also one that stands still, or a sound that plays or is paused.</summary>
+		internal bool HasClipInUse => MediaPlayer is { } clip && (clip.Visible || clip.PlayingOrPaused);
+
+		/// <summary>The live item's sound was stopped, has ended or broke off.</summary>
+		internal bool HasSoundToPlay => !HasClipInUse && (SoundStopped || (MediaPlayer != null && Gf.IsAudioFile(Gf.Show.MediaLocation)));
 
 		/// <summary>The live item's own player for the media page and strip (a140): none without media, or while the live camera holds the window.</summary>
 		internal FrmLaunchMediaPlayer MediaPlayer => Gf.ShowLiveCam || liveMediaWindow is not { IsDisposed: false } ? null : liveMediaWindow;
@@ -213,16 +221,21 @@ namespace Axicultus;
 			bool rotates = Gf.Show.MediaRotates; // (the load forgets it, and no Start_ItemRotate comes after this one)
 			var playing = RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
 			Gf.Show.MediaRotates = rotates;
+			if (playing == MediaBackgroundStyle.Video && !MediaCurrentItemIsVideo) // (a song's: it was not started at the send)
+			{
+				(MediaCurrentItemIsVideo, Gf.LiveItem.Format.MediaTransparent) = (true, MediaOnAudience);
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			}
 			if (!rotates || playing == MediaBackgroundStyle.None) return;
 			Gf.Show.MediaDoRotate = true;
 			CountFromTheClipsPlace();
 		}
 
-		/// <summary>Stops the live video and keeps its (black) window and the show; sending the item again plays it.</summary>
+		/// <summary>Stops the live video on its first picture (a141) and keeps the show; sending the item again plays it.</summary>
 		internal void StopLiveVideo()
 		{
 			Gf.Show.MediaStopped(DateTime.Now);
-			liveMediaWindow.Remote_StopItem();
+			liveMediaWindow.StopAtStart();
 		}
 
 		internal void ToggleLiveVideoMute() => liveMediaWindow.ToggleStandaloneMute();
@@ -230,6 +243,7 @@ namespace Axicultus;
 		public void Remote_SoundPausePlay()
 		{
 			if (LiveItemHasSound) Remote_MediaItemPausePlay();
+			else if (HasSoundToPlay) PlayLiveMediaAgain();
 		}
 
 		public void Remote_SoundStop()
@@ -238,7 +252,7 @@ namespace Axicultus;
 			{
 				Gf.Show.MediaStopped(DateTime.Now);
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopItem);
-				clipIsOver = true;
+				clipIsOver = SoundStopped = true;
 			}
 		}
 

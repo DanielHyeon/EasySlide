@@ -27,13 +27,13 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
     }
 
     // The router behind a pretended keyboard hook.
-    private void WithHook(KeyboardFront front, bool video, bool show, Action press, bool typing = false, bool liveVideo = false)
+    private void WithHook(KeyboardFront front, bool video, bool show, Action press, bool typing = false, bool liveVideo = false, bool stands = false)
     {
         HookManager.Platform = _api;
         var router = new GlobalShortcutRouter(_ => false, (_, _) => { }, _done.Add)
         {
             Front = () => front, VideoOnScreen = () => video, ShowRunning = () => show, TypingText = () => typing,
-            LiveVideoPlaying = () => liveVideo,
+            LiveVideoPlaying = () => liveVideo, LiveVideoShown = () => liveVideo || stands,
         };
         HookManager.KeyDown += router.OnMediaKeyDown;
         HookManager.KeyUp += router.OnMediaKeyUp;
@@ -55,6 +55,20 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
         bool up = _api.Key(key, down: false) == _api.NextResult;
         _api.Held.Clear();
         return (down, up);
+    }
+
+    // a141, as Axicultus (MainViewModel.IsVideoOnScreen): Space, Enter, S and M are a live video's that stands still too; Esc is the show's.
+    [Theory]
+    [InlineData(Keys.Space, "App", "PausePlay")]
+    [InlineData(Keys.Enter, "LiveDeck", "PausePlay")]
+    [InlineData(Keys.S, "App", "StopPlaying")]
+    [InlineData(Keys.M, "App", "Mute")]
+    [InlineData(Keys.Space, "Other", "")]
+    [InlineData(Keys.Escape, "LiveDeck", "EndShow")]
+    public void AVideoThatStandsStillHasItsKeysButEsc(Keys key, string front, string action)
+    {
+        WithHook(Enum.Parse<KeyboardFront>(front), video: false, show: true, () => Press(key), stands: true);
+        Assert.Equal(action, string.Join(",", _done));
     }
 
     [Theory]
@@ -464,12 +478,12 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
         Assert.False(Muted(player));
     }, mute: 1);
 
-    // The show's keys: a song over its background video, a live sound, the live camera, a video on another monitor, an ended one.
+    // The show's keys: also a song's video over its lyrics (a141), but not a live sound, the live camera, a video on another monitor, an ended one.
     [Fact]
-    public void OnlyAVideoItemThatPlaysOverTheOutputHasTheKeys() => WithLiveVideo((show, player, _) =>
+    public void OnlyAVideoThatPlaysOverTheOutputHasTheKeys() => WithLiveVideo((show, player, _) =>
     {
         Gf.LiveItem.Type = "D";
-        Assert.False(show.LiveVideoPlaying);
+        Assert.True(show.LiveVideoPlaying);
         Gf.LiveItem.Type = "M";
         bool camera = Gf.ShowLiveCam;
         Gf.ShowLiveCam = true;

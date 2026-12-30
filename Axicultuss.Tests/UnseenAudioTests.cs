@@ -276,7 +276,7 @@ public class UnseenAudioTests(ITestOutputHelper output)
         player.Remote_StopItem();
     });
 
-    // The medium given to the row comes first, then the list's; the file of its title only without one (a camera is no file to play).
+    // The medium given to the row comes first, then the list's; the file of its title only without one. A camera is told, and nothing plays (a141).
     [Theory]
     [InlineData("the row's", true)]
     [InlineData("the list's", true)]
@@ -301,6 +301,7 @@ public class UnseenAudioTests(ITestOutputHelper output)
             (format.MediaOption, format.MediaLocation) = medium switch { "the row's" => (2, file), "the row's camera" => (3, ""), _ => (0, "") };
             (listFormat.MediaOption, listFormat.MediaLocation) = medium == "the list's" ? (2, file) : (0, "");
             typeof(FrmMain).GetMethod("WorshipListPlay", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
+            if (medium == "the row's camera") { Assert.False(player.InUse); return; }
             if (!player.InUse) { NothingPlaysHere(file, play); return; }
             Assert.Equal(given ? file : titled, player.UnseenFile);
             player.Remote_StopItem();

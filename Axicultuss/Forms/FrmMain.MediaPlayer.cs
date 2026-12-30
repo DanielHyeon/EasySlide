@@ -191,16 +191,21 @@ public partial class FrmMain
         {
             // The medium given to the row, else the list's, as a send takes it; a camera is no file.
             string given = Gf.GetMediaLocation(Gf.PreviewItem);
-            if (given != "" && !given.StartsWith("<<Capture>>", StringComparison.Ordinal)) (itemType, idValue) = ("M", given);
+            if (DShowLib.IsCaptureSource(given))
+            {
+                ReportErrorNotice(UiText.Get(nameof(FrmMain), "CameraOpensInOutput"));
+                return;
+            }
+            if (given != "") (itemType, idValue) = ("M", given);
         }
         if (itemType == "M")
         {
-            if (PlaySoundRow(idValue)) return;
-            if (DShowLib.IsCaptureSource(idValue))
+            if (DShowLib.IsCaptureSource(idValue)) // (a row of a camera's token alone: no app writes one, and it is no file)
             {
-                ReportErrorNotice(UiText.Format(nameof(FrmMain), "CameraOpensInOutput", CaptureDevices.SlotName(idValue)));
+                TellMediaMissing(songTitle);
                 return;
             }
+            if (PlaySoundRow(idValue)) return;
             if (!File.Exists(idValue))
             {
                 TellMediaMissing(idValue);
@@ -294,10 +299,45 @@ public partial class FrmMain
     }
 
     // a126: a sound file (the row's own, from the menu also one linked to a song) plays in the app's own player with the row's
-    // options, from its start. False: not dealt with here, it goes to Windows' player (any other file, a sound while that player
-    // shows a video on the output, or one it cannot open). The show has a player of its own, which this never touches.
+    // options, from its start. False: not dealt with here, it goes to Windows' player (any other file, a sound while a clip or the live
+    // camera has the audience, which is left alone, or one it cannot open).
     // A file that is missing, whatever its kind, is told here and nothing plays in its place (a141).
-    private bool PlaySoundRow(string path) => PlaySoundFile(path, Gf.PreviewItem.Format);
+    private bool PlaySoundRow(string path) =>
+        !((Gf.ShowLiveCam || (Gf.Show.Running && LiveShow is { HasClipInUse: true })) && File.Exists(path)) && PlaySoundFile(path, Gf.PreviewItem.Format);
+
+    // The live item's own file, which its player has not loaded (a stop closed it, or another clip took the player): a play of it is the item's (a141).
+    private bool IsLiveItemsOwn(string file) => Gf.Show.Running && !Gf.ShowLiveCam && LiveShow is { MediaPlayer: null } && SameFile(file, Gf.Show.MediaLocation);
+
+    // One clip at a time (a141, as Axicultus' one player): what the app's own player starts takes the audience from the live item's clip or
+    // the live camera, and neither comes back by itself.
+    private void TakePlayer()
+    {
+        _aside = default;
+        if (Gf.ShowLiveCam) SetLiveCamera(false);
+        if (Gf.Show.Running) LiveShow?.LetClipGo();
+    }
+
+    private (string File, SongFormat Format, int Row) _soundOver; // the operator's sound that was stopped or ended: Ctrl+M plays it again
+
+    /// <summary>Stops the operator's sound for good: another clip or the live camera has the player.</summary>
+    internal void EndSound()
+    {
+        StopMediaPlayer();
+        _soundOver = default;
+    }
+
+    internal bool HasSound => SoundFileInUse || _soundOver.File != null;
+
+    // Ctrl+M with no sound that plays or is paused: the last one again, the operator's or the live item's, else the chosen row's (a141).
+    private void PlaySoundAgain()
+    {
+        if (_soundOver is { File: not null } over)
+        {
+            if (PlaySoundFile(over.File, over.Format)) SetMediaPlayerRow(over.Row);
+        }
+        else if (Gf.Show.Running && LiveShow is { HasSoundToPlay: true }) RemoteControlLiveShow(LiveShowAction.Remote_SoundPausePlay);
+        else if (Gf.PreviewItem.Type == "M" && Gf.IsAudioFile(Gf.PreviewItem.ItemID) && ClipOfPage() is { Player: null } clip) PlayFrom(clip, clip.Waits ? 0 : _mediaStart);
+    }
 
     private bool PlaySoundFile(string path, SongFormat format, double start = 0)
     {
@@ -307,6 +347,11 @@ public partial class FrmMain
             return true;
         }
         if (!Gf.IsAudioFile(path) || VideoOnScreen) return false;
+        if (IsLiveItemsOwn(path))
+        {
+            LiveShow.PlayLiveMediaAgain();
+            return true;
+        }
         try
         {
             EnsureMediaPlayerWindow();
@@ -332,7 +377,8 @@ public partial class FrmMain
     private bool PlayUnseen(string path, SongFormat format = null, double start = 0)
     {
         bool plays = _mediaPlayerWindow.PlayStandaloneFile(path, unseen: true, format, start) != 0;
-        if (!plays) StopMediaPlayer();
+        if (plays) TakePlayer();
+        else StopMediaPlayer();
         SetStatusBarMediaTimings(); // (which sound file plays)
         return plays;
     }
@@ -362,14 +408,20 @@ public partial class FrmMain
             _mediaPlayerWindow.PlayingUnseenChanged += (_, _) =>
             {
                 SetStatusBarMediaTimings(); // (its end)
-                if (_mediaPlayerWindow is { InUse: false }) StopMediaPlayer(); // (it ended by itself: the keyboard hook goes too)
+                if (_mediaPlayerWindow is not { InUse: false } over) return;
+                _soundOver = (over.ClipFile, new SongFormat { MediaVolume = over.ClipVolume, MediaBalance = over.ClipBalance, MediaMute = over.ClipMuted ? 1 : 0, MediaRepeat = over.ClipRepeats ? 1 : 0 }, MediaPlayerRow);
+                StopMediaPlayer(); // (it ended by itself: the keyboard hook goes too)
+            };
+            _mediaPlayerWindow.BrokeOff += (_, _) =>
+            {
+                _failed = (_mediaPlayerWindow.ClipFile, ClipErrorText(_mediaPlayerWindow));
+                ReportErrorNotice(_failed.Text);
             };
             // The window is taken down with its video, or it would stay on the output in black, over a show too (a140, a141).
             _mediaPlayerWindow.VideoEnded += (_, _) =>
             {
-                var (file, error) = (_mediaPlayerWindow.ClipFile, _mediaPlayerWindow.ClipError);
+                if (Gf.Show.Running) _mediaRowPlayed = false;
                 StopMediaPlayer();
-                if (error != 0) ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaPlayError", $"{file} (0x{error:X8})"));
             };
 
             // Double click closes it
@@ -385,6 +437,7 @@ public partial class FrmMain
             };
         }
         SetMediaPlayerRow(Gf.PreviewItem.CurItemNo);
+        (_failed, _soundOver) = (default, default);
     }
 
     private static Action<string> tellMediaProblem = text => MessageBox.Show(text); // (another one in the tests)
@@ -443,6 +496,7 @@ public partial class FrmMain
             }
             else
             {
+                TakePlayer();
                 // Keep it on top after playback starts
                 SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
                 SetForegroundWindow(handle);
@@ -458,7 +512,7 @@ public partial class FrmMain
     // For the show (a send, its end, an ended slide show, another output monitor): a sound the operator started plays on (a126, a141).
     public void CloseMediaPlayer()
     {
-        if (!Gf.Show.Running) _kept = default; // (the show's end)
+        if (!Gf.Show.Running) (_kept, _aside) = (default, default); // (the show's end)
         if (!SoundFileInUse) StopMediaPlayer();
     }
 
@@ -513,8 +567,11 @@ public partial class FrmMain
 
     private bool VideoOnScreen => _mediaPlayerWindow is { IsDisposed: false, Visible: true };
 
-    // The live media item is a video (the show window's own player); the player's window over it has the keys first.
+    // The live item's video (the show window's own player); the player's window over it has the keys first.
     private bool LiveVideoPlaying => !VideoOnScreen && Gf.Show.Running && LiveShow is { LiveVideoPlaying: true };
+
+    // Also one that was stopped or has ended and stands there: Space and Enter play it again, S and M are its too (a141, as Axicultus); Esc is the show's.
+    private bool LiveVideoShown => !VideoOnScreen && Gf.Show.Running && LiveShow is { LiveVideoShown: true };
 
     /// <summary>A sound file the operator started, in whatever way, plays or is paused with the player's window hidden.</summary>
     internal bool SoundFileInUse => _mediaPlayerWindow is { IsDisposed: false, Visible: false, InUse: true };
@@ -529,6 +586,7 @@ public partial class FrmMain
         _globalShortcuts.Front = KeyboardFrontNow;
         _globalShortcuts.VideoOnScreen = () => VideoOnScreen;
         _globalShortcuts.LiveVideoPlaying = () => LiveVideoPlaying;
+        _globalShortcuts.LiveVideoShown = () => LiveVideoShown;
         _globalShortcuts.ShowRunning = () => Gf.Show.Running;
         _globalShortcuts.TypingText = () => IsTextEntry(Control.FromChildHandle(GetFocus()));
         _globalShortcuts.CancelsADrag = PostCancelDrag;
@@ -551,7 +609,13 @@ public partial class FrmMain
         {
             case MediaKeyAction.SoundPausePlay when !VideoOnScreen:
                 if (SoundFileInUse) _mediaPlayerWindow.Remote_PausePlayItem();
-                else if (Gf.Show.Running) RemoteControlLiveShow(LiveShowAction.Remote_SoundPausePlay);
+                else if (Gf.ShowLiveCam) break;
+                else if (Gf.Show.Running && LiveShow?.MediaPlayer is { PlayingOrPaused: true }) RemoteControlLiveShow(LiveShowAction.Remote_SoundPausePlay);
+                else
+                {
+                    RefreshMediaViews(); // (a row chosen since the last tick)
+                    PlaySoundAgain();
+                }
                 break;
             case MediaKeyAction.StopSound when !VideoOnScreen:
                 if (SoundFileInUse) StopMediaPlayer();
@@ -560,22 +624,25 @@ public partial class FrmMain
             case MediaKeyAction.EndShow:
                 LiveShow?.PostEndShowRequest();
                 break;
-            case MediaKeyAction.PausePlay when LiveVideoPlaying:
+            case MediaKeyAction.PausePlay when LiveVideoShown:
                 LiveShow.Remote_MediaItemPausePlay();
                 break;
-            case MediaKeyAction.StopPlaying or MediaKeyAction.CloseVideo when LiveVideoPlaying:
+            case MediaKeyAction.StopPlaying when LiveVideoShown:
+            case MediaKeyAction.CloseVideo when LiveVideoPlaying:
                 LiveShow.StopLiveVideo();
                 break;
-            case MediaKeyAction.Mute when LiveVideoPlaying:
+            case MediaKeyAction.Mute when LiveVideoShown:
                 LiveShow.ToggleLiveVideoMute();
                 break;
             case MediaKeyAction.CloseVideo when VideoOnScreen:
+                if (Gf.Show.Running) _mediaRowPlayed = false; // (over another live item its row is only ready again, a141)
                 StopMediaPlayer();
                 break;
             case MediaKeyAction.PausePlay when VideoOnScreen || SoundFileAlone:
                 _mediaPlayerWindow.PausePlayOrRestart();
                 break;
             case MediaKeyAction.StopPlaying when VideoOnScreen || SoundFileAlone:
+                if (Gf.Show.Running) _mediaRowPlayed = false;
                 StopMediaPlayer(); // (its window too, which would stay in black: a140, a141)
                 break;
             case MediaKeyAction.Mute when VideoOnScreen || SoundFileAlone:
@@ -584,12 +651,11 @@ public partial class FrmMain
         }
     }
 
-    /// <summary>Pause or play (the live tool row's media button): the player's file, else the live item's own media, else with no show the output item's (a141).</summary>
+    /// <summary>Pause or play (the live tool row's media button): the same as the button of the output's media strip (a141).</summary>
     private void PausePlayMedia()
     {
-        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true }) _mediaPlayerWindow.PausePlayOrRestart();
-        else if (Gf.Show.Running) RemoteControlLiveShow(LiveShowAction.Remote_MediaItemPausePlay);
-        else StripPlayOrPause();
+        RefreshMediaViews();
+        StripPlayOrPause();
     }
 
     private static bool DShowPlayerPresent()

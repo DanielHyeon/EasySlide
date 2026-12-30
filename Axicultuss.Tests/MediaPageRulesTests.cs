@@ -328,17 +328,11 @@ public sealed partial class MediaPageRulesTests : IDisposable
 
     // The place set for the next play belongs to the row it was set on: neither that row chosen again nor the strip's button,
     // with another row on the page, starts there.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnotherRowDropsTheStartPlace(bool stoppedLiveClip) => WithPage(page =>
+    // (A live video that stands on the output keeps its place: ThePlaceOfAStoppedVideoIsKeptAndShownAgain.)
+    [Fact]
+    public void AnotherRowDropsTheStartPlace() => WithPage(page =>
     {
-        var (file, number) = stoppedLiveClip ? (page.LiveFile, 2) : (page.OwnFile, 1);
-        if (stoppedLiveClip)
-        {
-            page.GoLive();
-            page.Show.StopLiveVideo();
-        }
+        var (file, number) = (page.OwnFile, 1);
         void SetPlace()
         {
             page.Choose(file, number);
@@ -362,12 +356,6 @@ public sealed partial class MediaPageRulesTests : IDisposable
         SetPlace();
         Gf.PreviewItem.Type = "D"; // (a song's row, which has no page)
         page.Refresh();
-        if (stoppedLiveClip)
-        {
-            page.Press("_stripPlay");
-            Assert.Equal((PlayState.Running, 0), (page.Live.ClipState, page.Live.ClipPosition));
-            return;
-        }
         page.Choose(file, number);
         page.Press("_mediaPlay");
         Assert.Equal((PlayState.Running, 0), (page.Own.ClipState, page.Own.ClipPosition));
@@ -696,36 +684,16 @@ public sealed partial class MediaPageRulesTests : IDisposable
         Assert.Equal((PlayState.Running, 0), (page.Own.ClipState, page.Own.ClipPosition));
     });
 
-    // Beside a live clip: the page is the chosen row's of the two, the strip's button and the page's stop each act on their own clip.
+    // While the operator's sound plays, the page is that sound's, whatever media row is chosen.
     [Fact]
-    public void ASoundStartedByItsRowAndTheLiveClipAreActedOnApart() => WithPage(page =>
+    public void ThePageOfAnotherRowIsTheSoundThatPlays() => WithPage(page =>
     {
-        page.GoLive();
-        page.Choose(page.OwnFile, 1);
-        DoubleClick(page, page.OwnFile);
-        page.Press("_stripPlay");
-        Assert.Equal((PlayState.Running, PlayState.Paused), (page.Own.ClipState, page.Live.ClipState));
-        page.Choose(page.LiveFile, 2);
-        Assert.Equal((page.LiveFile, Word("MediaStatePaused")), (page.Text("_mediaFile"), page.Text("_mediaStatus")));
-        page.Choose(page.OwnFile, 1);
-        page.Press("_mediaStop");
-        Assert.Equal((false, PlayState.Paused, true), (page.Own.InUse, page.Live.ClipState, page.Part<bool>("_isMediaPlayerHookActive")));
-        page.Press("_stripPlay");
-        Assert.Equal(PlayState.Running, page.Live.ClipState);
-    });
-
-    [Fact]
-    public void WithBothInPlayThePageIsTheChosenRowsClipAndItsStopEndsThatOne() => WithPage(page =>
-    {
-        page.GoLive();
         page.Choose(page.OwnFile, 1);
         DoubleClick(page, page.OwnFile);
         page.Choose(page.OwnFile + ".other", 3);
-        Assert.Equal(page.OwnFile, page.Text("_mediaFile")); // (neither: the sound started by hand)
-        page.Choose(page.LiveFile, 2);
-        Assert.Equal(page.LiveFile, page.Text("_mediaFile"));
+        Assert.Equal(page.OwnFile, page.Text("_mediaFile"));
         page.Press("_mediaStop");
-        Assert.Equal((PlayState.Stopped, PlayState.Running, page.OwnFile), (page.Live.ClipState, page.Own.ClipState, page.Own.UnseenFile));
+        Assert.False(page.Own.InUse);
     });
 
     // A file the player cannot open: the page and "play on output" tell it and start no other program (its row's double click does).

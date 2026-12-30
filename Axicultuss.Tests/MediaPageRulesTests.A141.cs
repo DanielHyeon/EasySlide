@@ -295,9 +295,10 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal(PlayState.Paused, show.MediaPlayer.ClipState);
         Assert.InRange(show.MediaPlayer.ClipPosition, 30, 32);
 
-        // Another row with that file, while it is paused, is a play of its own.
+        // Another row with that file, while it is paused, plays it on (a141, as Axicultus).
         send("M" + page.LiveFile, 2);
-        Assert.Equal((PlayState.Running, 0), (show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
+        Assert.Equal(PlayState.Running, show.MediaPlayer.ClipState);
+        Assert.InRange(show.MediaPlayer.ClipPosition, 30, 33);
 
         // Stopped, the place was used: from the start; a place set after the stop is a new one.
         show.Remote_SoundStop();
@@ -418,20 +419,12 @@ public sealed partial class MediaPageRulesTests
         send("M" + page.OwnFile, 1);
         Assert.Equal(0, show.MediaPlayer.ClipPosition); // (used up)
 
-        // While the live clip is kept as it is, the place of the own player is not left for a later send.
+        // Another row with that file goes on from there too (a141, as Axicultus).
         page.Choose(page.LiveFile, 9);
-        Assert.NotEqual(0, page.Own.PlayStandaloneFile(page.OwnFile, unseen: true, start: 30));
-        send("M" + page.OwnFile, 1);
-        Assert.False(page.Own.InUse);
-        show.Remote_SoundStop();
-        send("M" + page.OwnFile, 1);
-        Assert.Equal(0, show.MediaPlayer.ClipPosition);
-
-        // Another row with that file is a play of its own.
         show.Remote_SoundStop();
         Assert.NotEqual(0, page.Own.PlayStandaloneFile(page.OwnFile, unseen: true, start: 30));
         send("M" + page.OwnFile, 2);
-        Assert.Equal(0, show.MediaPlayer.ClipPosition);
+        Assert.InRange(show.MediaPlayer.ClipPosition, 30, 32);
 
         // Another file in the row of that number too (another list was opened).
         show.Remote_SoundStop();
@@ -502,7 +495,7 @@ public sealed partial class MediaPageRulesTests
             Assert.True(Until(() => !show.MediaPlayer.PlayingOrPaused));
             page.Choose(page.LiveFile, 1);
             page.Drag("_mediaBar", share);
-            Assert.Equal(PlayState.Paused, show.MediaPlayer.ClipState);
+            Assert.Equal(PlayState.Stopped, show.MediaPlayer.ClipState);
         }
         send("M" + page.LiveFile, 1);
         EndAndMove();
@@ -607,8 +600,10 @@ public sealed partial class MediaPageRulesTests
         Gf.ShowLiveCam = true; // (in its own window, a084)
         SetOutputItem(page.OwnFile, 1);
         page.Refresh();
+        var buttons = Field(page.Form, "_stripOutputButtons");
+        buttons.SetValue(page.Form, Activator.CreateInstance(buttons.FieldType)); // (the camera's end sets them)
         page.Press("_stripPlay");
-        Assert.Equal(page.OwnFile, page.Own.UnseenFile);
+        Assert.Equal((page.OwnFile, false), (page.Own.UnseenFile, Gf.ShowLiveCam));
     });
 
     [Fact]
@@ -640,13 +635,13 @@ public sealed partial class MediaPageRulesTests
         Assert.InRange((DateTime.Now - Gf.Show.MediaStartTime).TotalSeconds, 28.5, 32);
     });
 
-    // The sent item's own medium ends the operator's sound, unless its file is missing or the live camera has the output.
+    // The sent song's own medium waits for the strip's button and ends the operator's sound, unless its file is missing or the live camera has the output.
     [Theory]
     [InlineData("there", false)]
     [InlineData("missing", true)]
     [InlineData("none", true)]
     [InlineData("under the camera", true)]
-    public void ASongsOwnMediumEndsTheOperatorsSoundOnlyWhenItPlays(string medium, bool playsOn) => WithShow((page, show, send) =>
+    public void ASongsOwnMediumEndsTheOperatorsSoundAtItsSend(string medium, bool playsOn) => WithShow((page, show, send) =>
     {
         string text = page.OwnFile + ".txt";
         File.WriteAllText(text, "a song");
@@ -656,7 +651,7 @@ public sealed partial class MediaPageRulesTests
             if (medium != "none") _songMedium = $"50=2>51={page.LiveFile}{(medium == "missing" ? ".gone.wav" : "")}>";
             Gf.ShowLiveCam = medium == "under the camera";
             send("T" + text, 2);
-            if (medium == "there") Assert.Equal((page.LiveFile, PlayState.Running), (show.MediaPlayer.ClipFile, show.MediaPlayer.ClipState));
+            Assert.Null(show.MediaPlayer);
             Assert.Equal(playsOn, page.Own is { InUse: true, ClipState: PlayState.Running });
         }
         finally
@@ -664,23 +659,6 @@ public sealed partial class MediaPageRulesTests
             _songMedium = "";
             File.Delete(text);
         }
-    });
-
-    // "Play" from the menu opens files; a camera is told by its name, never by the number it is stored under.
-    [Fact]
-    public void PlayFromTheMenuNamesACameraAsItsDevice() => WithPage(page =>
-    {
-        CaptureDevices.Lister = () => [new("USB Capture HDMI", "usb-5")];
-        CaptureDevices.DevicesChanged();
-        Gf.MediaOutput.CaptureSlotPaths[4] = "usb-5";
-        var list = page.Part<ListView>("WorshipListItems");
-        list.Items.Add(new ListViewItem(["camera", "M<<Capture>>5", ""]));
-        _ = list.Handle;
-        list.Items[0].Selected = true;
-        string told = Assert.Single(Told(() => Call(page.Form, "WorshipListPlay")));
-        Assert.Contains("USB Capture HDMI", told);
-        Assert.DoesNotContain("<<", told);
-        Assert.False(page.Own.InUse);
     });
 
     [Fact]
@@ -697,7 +675,7 @@ public sealed partial class MediaPageRulesTests
             graph.Notify(breaks ? EventCode.ErrorAbort : EventCode.Complete, breaks ? unchecked((int)0x80004005) : 0, IntPtr.Zero);
             Assert.True(Until(() => !own.Visible));
         });
-        Assert.Contains(page.OwnFile, Assert.Single(End(breaks: true)));
+        Assert.StartsWith(UiText.Format("FrmMain", "MediaStateFailed", ""), Assert.Single(End(breaks: true)));
         Assert.Empty(End(breaks: false)); // (played to its end)
         page.Other.Focus();
     });
@@ -731,7 +709,6 @@ public sealed partial class MediaPageRulesTests
         if (clip == "stopped") show.Remote_SoundStop();
         if (clip == "stopped, its window stays") show.MediaPlayer.Remote_StopItem();
         var (player, state, place) = (show.MediaPlayer, show.MediaPlayer?.ClipState, show.MediaPlayer?.ClipPosition);
-        DoubleClick(page, page.OwnFile); // (the operator's own sound beside it goes on as well)
         if (reload == "format") ChangeAFormat(page);
         else
         {
@@ -740,7 +717,6 @@ public sealed partial class MediaPageRulesTests
         }
         Assert.Equal((player, state), (show.MediaPlayer, show.MediaPlayer?.ClipState));
         if (place != null) Assert.InRange(show.MediaPlayer!.ClipPosition, place.Value, place.Value + 1);
-        Assert.Equal(PlayState.Running, page.Own.ClipState);
         // A send starts it, but one that plays or is paused.
         send("M" + page.LiveFile, 1);
         Assert.Equal(clip == "paused" ? PlayState.Paused : PlayState.Running, show.MediaPlayer!.ClipState);
@@ -771,16 +747,18 @@ public sealed partial class MediaPageRulesTests
         {
             _songMedium = $"50=2>51={page.LiveFile}>";
             send("T" + text, 2);
+            page.Refresh();
+            page.Press("_stripPlay");
             if (stopped) show.Remote_SoundStop();
             else show.MediaPlayer.Remote_PausePlayItem();
             // (a change of its own format too: that one's drawing comes first and needs a window that is shown)
             Assert.Contains("Remote_SongReloaded", LicenceWiringTests.Method("FrmMain.Layout", "ApplyPreviewChangesToLive()"));
             ChangeAFormat(page);
             Assert.Equal(stopped ? null : PlayState.Paused, show.MediaPlayer?.ClipState);
-            // Another song with that medium is a send.
+            // Another song with that medium does not start it either (a141, as Axicultus).
             File.Copy(text, text + ".txt");
             send("T" + text + ".txt", 3);
-            Assert.Equal(PlayState.Running, show.MediaPlayer?.ClipState);
+            Assert.Equal(stopped ? null : PlayState.Paused, show.MediaPlayer?.ClipState);
         }
         finally
         {
@@ -790,7 +768,7 @@ public sealed partial class MediaPageRulesTests
         }
     });
 
-    // Another item with that medium, which a slide key loads; and one whose player never opened (no monitor for it then).
+    // One whose player never opened (no monitor for it then). A song with that medium, which a slide key loads, waits as at its send.
     [Fact]
     public void WhatIsNoReloadOfAClipThatIsOverPlays() => WithShow((page, show, send) =>
     {
@@ -803,7 +781,7 @@ public sealed partial class MediaPageRulesTests
             SetOutputItem(text, 3);
             (Gf.OutputItem.Type, Gf.OutputItem.Format) = ("T", new SongFormat { FormatString = $"21=0>50=2>51={page.LiveFile}>" });
             _ = Record.Exception(() => show.Remote_SlideChanged(0));
-            Assert.Equal((text, PlayState.Running), (Gf.LiveItem.ItemID, show.MediaPlayer?.ClipState));
+            Assert.Equal((text, null), (Gf.LiveItem.ItemID, show.MediaPlayer));
 
             send("M" + page.OwnFile, 4);
             Call(show, "CloseLiveMediaWindow");
@@ -820,27 +798,14 @@ public sealed partial class MediaPageRulesTests
         finally { File.Delete(text); }
     });
 
-    // (its device may come back: it is waited for, not over)
-    [Fact]
-    public void ACameraRowIsNotOverWhileItsDeviceIsAway() => WithShow((page, show, send) =>
-    {
-        send("M" + page.LiveFile, 1);
-        show.MediaPlayer.Remote_StopItem();
-        Get<DShowLib>(show.MediaPlayer, "DShowPlayer").newFilename = Gf.Show.MediaLocation = "<<Capture>>5";
-        (Gf.ShowLiveCam, Gf.WMP_Present) = (true, false);
-        _ = Record.Exception(show.Remote_LiveCamStartStop);
-        (Gf.ShowLiveCam, Gf.WMP_Present) = (false, true);
-        Assert.False(Get<bool>(show, "clipIsOver"));
-    });
-
-    // The live camera closes the item's player; when it goes off the item is loaded again.
+    // The live camera takes the item's player; when it goes off the item is loaded again, and nothing starts (a141, as Axicultus).
     [Theory]
-    [InlineData("ended", false)]
-    [InlineData("ended and moved", false)]
-    [InlineData("stopped", false)]
-    [InlineData("plays", true)]
-    [InlineData("ended, sent under the camera", true)]
-    public void TheCamerasEndStartsNoClipThatHadEnded(string clip, bool plays) => WithShow((page, show, send) =>
+    [InlineData("ended")]
+    [InlineData("ended and moved")]
+    [InlineData("stopped")]
+    [InlineData("plays")]
+    [InlineData("ended, sent under the camera")]
+    public void TheCamerasEndStartsNoClip(string clip) => WithShow((page, show, send) =>
     {
         void Camera(bool on)
         {
@@ -860,9 +825,9 @@ public sealed partial class MediaPageRulesTests
             if (clip.EndsWith("under the camera")) send("M" + page.LiveFile, 1);
             Camera(true); // (another camera chosen)
             Camera(false);
-            Assert.Equal(plays ? PlayState.Running : null, show.MediaPlayer?.ClipState);
+            Assert.Null(show.MediaPlayer);
             ChangeAFormat(page);
-            Assert.Equal(plays ? PlayState.Running : null, show.MediaPlayer?.ClipState);
+            Assert.Null(show.MediaPlayer);
         }
         finally { Gf.ShowLiveCam = false; }
     }, seconds: 4);
@@ -966,7 +931,7 @@ public sealed partial class MediaPageRulesTests
         page.Drag("_mediaBar", 0.62);
         double place = show.MediaPlayer.ClipPlace;
         Assert.InRange(place, 2.2, 2.8);
-        Assert.Equal(place, (double)typeof(FrmMain).GetMethod("PlaceSet", Hidden)!.Invoke(page.Form, [page.LiveFile, 1])!, 2);
+        Assert.Equal(place, show.MediaPlayer.NextPlace, 2);
     }, seconds: 4);
 
     [Fact]
@@ -1128,7 +1093,7 @@ public sealed partial class MediaPageRulesTests
         AssertPlace(page, show, send, 1, 0);
     });
 
-    // A sound started by hand is its row's wherever the list moves that: the row is sent from where it plays, no other one is.
+    // A sound started by hand is its row's wherever the list moves that. Any row of its file is sent from where it plays (a141, as Axicultus).
     [Theory]
     [InlineData("a row put in", 2, 3)]
     [InlineData("a row deleted", 2, 1)]
@@ -1164,7 +1129,8 @@ public sealed partial class MediaPageRulesTests
             _ = Record.Exception(() => Call(page.Form, "MoveSelectedWorshipListRows", 3));
         }
         double Place(int row) => (double)typeof(FrmMain).GetMethod("PlaceSet", Hidden)!.Invoke(page.Form, [page.OwnFile, row])!;
-        for (int row = 0; row <= list.Items.Count; row++) Assert.Equal((row, row == after && row > 0 ? 12 : 0), (row, (int)Place(row)));
+        int row = (int)typeof(FrmMain).GetProperty("MediaPlayerRow", Hidden)!.GetValue(page.Form)!;
+        Assert.Equal((after, 12, 12), (Math.Max(row, 0), (int)Place(1), (int)Place(2)));
     });
 
     private static void DoubleClickRow(Page page, int row)
