@@ -211,7 +211,7 @@ internal static partial class Program
                 basicVideo.GetPreferredAspectRatio(out int aspectX, out int aspectY);
                 // (measured: the position comes in screen pixels here; taken back to the player's own)
                 var origin = dshow.PointToScreen(Point.Empty);
-                if (left >= origin.X && origin.X > 0) (left, top) = (left - origin.X, top - origin.Y);
+                (left, top) = (left - origin.X, top - origin.Y); // (a monitor left of the first one has negative places)
                 picture = new Rectangle(left, top, width, height);
                 double aspect = aspectX > 0 && aspectY > 0 ? (double)aspectX / aspectY : (double)videoWidth / Math.Max(1, videoHeight);
                 double shown = (double)width / Math.Max(1, height);
