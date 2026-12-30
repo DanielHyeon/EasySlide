@@ -189,6 +189,20 @@ internal static partial class Program
             if (_vm.Session.Current.State != LiveState.Active) await Exec("ToggleOutputClearCommand", null, 1500);
             Over($"both taken off ({_vm.Session.Current.State})");
 
+            // a141: a camera, playing or paused, is seen over the deck until it is switched off; then the slide is there without a new send.
+            foreach (bool paused in new[] { false, true })
+            {
+                string what = "camera " + (paused ? "paused" : "playing") + " over the deck";
+                await Exec("ToggleOutputCameraCommand", null, 4000);
+                if (!_vm.IsOutputCameraOn) { Log("A133", $"NOTE {what}: NOT CHECKED, no camera: {_vm.Media.State}, status \"{_vm.StatusText}\""); break; }
+                if (paused) { _vm.Media.PlayPauseCommand.Execute(null); await Idle(1000); }
+                Under(what);
+                A133(A128Changed(A128Read(screen), stepSeen) > 0.3, $"{what}: the camera is seen, not the slide ({A128Changed(A128Read(screen), stepSeen):P1} differs, {_vm.Media.State})");
+                await Exec("ToggleOutputCameraCommand", null, 1500);
+                Over(what + ", switched off");
+                A133(A128Changed(A128Read(screen), stepSeen) < 0.03, $"{what}, switched off: the slide is back ({A128Changed(A128Read(screen), stepSeen):P1} differs)");
+            }
+
             // 1.7: a message or an alert for the audience is drawn by the output window, so that window lies over the show while one is
             // up. "(as before a133)": what the audience sees is compared with the log of a run on the code before a133.
             var view = (OutputWindowViewModel)output.DataContext;
