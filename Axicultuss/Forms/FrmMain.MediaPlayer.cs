@@ -305,8 +305,16 @@ public partial class FrmMain
     private bool PlaySoundRow(string path) =>
         !((Gf.ShowLiveCam || (Gf.Show.Running && LiveShow is { HasClipInUse: true })) && File.Exists(path)) && PlaySoundFile(path, Gf.PreviewItem.Format);
 
-    // The live item's own file, which its player has not loaded (a stop closed it, or another clip took the player): a play of it is the item's (a141).
-    private bool IsLiveItemsOwn(string file) => Gf.Show.Running && !Gf.ShowLiveCam && LiveShow is { MediaPlayer: null } && SameFile(file, Gf.Show.MediaLocation);
+    // The live item's own file, which is over (a stop closed it, it ended, or another clip took the player): a play of it is the item's (a141).
+    private bool IsLiveItemsOwn(string file) => Gf.Show.Running && !Gf.ShowLiveCam && LiveShow is { HasClipInUse: false } && SameFile(file, Gf.Show.MediaLocation);
+
+    // Another row of the file may ask for it: the place and the options are given, not looked up for the live row.
+    private void PlayLiveItemsOwn(string file, SongFormat options, double start)
+    {
+        (_aside, _mediaStart) = ((file, start, PlayState.Stopped), 0);
+        LiveShow.PlayLiveMediaAgain();
+        if (LiveShow.MediaPlayer is { } player) GiveOptions(player, options);
+    }
 
     // One clip at a time (a141, as Axicultus' one player): what the app's own player starts takes the audience from the live item's clip or
     // the live camera, and neither comes back by itself.
@@ -349,7 +357,7 @@ public partial class FrmMain
         if (!Gf.IsAudioFile(path) || VideoOnScreen) return false;
         if (IsLiveItemsOwn(path))
         {
-            LiveShow.PlayLiveMediaAgain();
+            PlayLiveItemsOwn(path, format, start);
             return true;
         }
         try
@@ -389,13 +397,17 @@ public partial class FrmMain
     private int MediaPlayerRow => _mediaPlayerItem == null ? _mediaPlayerRow : _mediaPlayerItem.Index is >= 0 and var at ? at + 1 : -1;
 
     private void SetMediaPlayerRow(int row) =>
-        (_mediaPlayerRow, _mediaPlayerItem) = (row, row > 0 && row <= WorshipListItems?.Items.Count ? WorshipListItems.Items[row - 1] : null);
+        (_mediaPlayerRow, _mediaPlayerItem) = (row, ListRow(row));
 
-    // Two rows of the list exchanged what they show: the player's went to the other one.
+    private ListViewItem ListRow(int row) => row > 0 && row <= WorshipListItems?.Items.Count ? WorshipListItems.Items[row - 1] : null;
+
+    // Two rows of the list exchanged what they show: the player's went to the other one, and so did the chosen one.
     private void SwapMediaPlayerRow(ListViewItem one, ListViewItem other)
     {
         if (_mediaPlayerItem == one) _mediaPlayerItem = other;
         else if (_mediaPlayerItem == other) _mediaPlayerItem = one;
+        if (_previewRow.Row == one) _previewRow.Row = other;
+        else if (_previewRow.Row == other) _previewRow.Row = one;
     }
 
     // Create the FrmLaunchMediaPlayer instance, or reuse it

@@ -600,8 +600,6 @@ public sealed partial class MediaPageRulesTests
         Gf.ShowLiveCam = true; // (in its own window, a084)
         SetOutputItem(page.OwnFile, 1);
         page.Refresh();
-        var buttons = Field(page.Form, "_stripOutputButtons");
-        buttons.SetValue(page.Form, Activator.CreateInstance(buttons.FieldType)); // (the camera's end sets them)
         page.Press("_stripPlay");
         Assert.Equal((page.OwnFile, false), (page.Own.UnseenFile, Gf.ShowLiveCam));
     });

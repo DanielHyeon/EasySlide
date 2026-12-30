@@ -304,6 +304,7 @@ namespace Axicultus;
 				liveMediaWindow = new FrmLaunchMediaPlayer();
 				liveMediaWindow.OnMessage += MediaPlayerWindow_OnMessage;
 				liveMediaWindow.BrokeOff += LiveClipBrokeOff;
+				liveMediaWindow.VideoEnded += (sender, _) => { if (sender == liveMediaWindow) StopLiveVideo(); };
 			}
 			liveMediaPlacement = placement;
 			liveMediaWindow.ApplyOutputMonitor(placement);
@@ -317,15 +318,18 @@ namespace Axicultus;
 			if (style == MediaBackgroundStyle.Video && Gf.IsAudioFile(Gf.GetMediaLocation(Gf.LiveItem)))
 				style = MediaBackgroundStyle.Audio;
 			if (style == MediaBackgroundStyle.Video)
-			{
-				liveMediaWindow.TopMost = true;
-				liveMediaWindow.Show();
-				if (MediaOnAudience && Visible)
-					BringToFront();
-			}
+				ShowLiveMediaWindow();
 			else
 				liveMediaWindow.Hide();
 			return style;
+		}
+
+		private void ShowLiveMediaWindow()
+		{
+			liveMediaWindow.TopMost = true;
+			liveMediaWindow.Show();
+			if (MediaOnAudience && Visible)
+				BringToFront();
 		}
 
 		private MediaBackgroundStyle RemoteControlMediaPlayerWindow(MediaPlayerWindowAction action)

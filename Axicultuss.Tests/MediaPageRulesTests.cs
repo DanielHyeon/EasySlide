@@ -89,6 +89,7 @@ public sealed partial class MediaPageRulesTests : IDisposable
             Field(Form, "_mediaPlayerWindow").SetValue(Form, own);
             Field(Form, "LiveShow").SetValue(Form, Show);
             Field(Form, "_mediaOptions").SetValue(Form, new SongFormat());
+            Field(Form, "_stripOutputButtons").SetValue(Form, Activator.CreateInstance(Field(Form, "_stripOutputButtons").FieldType)); // (the camera's switch sets them)
             foreach (string text in new[] { "_mediaShown", "_stripItem" }) Field(Form, text).SetValue(Form, "");
             Field(Form, "_isMediaPlayerHookActive").SetValue(Form, true); // (no keyboard hook of a test)
             for (int i = 0; i < 4; i++) Part<StatusStrip>("statusStripMain").Items.Add("");

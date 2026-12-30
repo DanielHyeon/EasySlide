@@ -840,7 +840,7 @@ namespace Axicultus;
 			string itemTypeCode = DataUtil.Left(InIDString, 1);
 			if (!reloading && itemTypeCode != "M") FrmMain.frmMain?.SetLiveClipAside(MediaPlayer);
 			if (itemTypeCode == "M") FrmMain.frmMain?.KeepPlace(DataUtil.Mid(InIDString, 1), InItem.CurItemNo); // (the player closed below may have it open)
-			FrmMain.frmMain?.CloseMediaPlayer();
+			if (!reloading) FrmMain.frmMain?.CloseMediaPlayer(); // (a video the operator plays may be what took the camera off)
 			// Set again below when this item runs a slide show. The serial tells the main form this state is new.
 			Gf.PowerPointRuns.LiveRun = Gf.LivePowerPointRun.None;
 			Gf.PowerPointRuns.LiveLoadSerial++;
@@ -937,7 +937,12 @@ namespace Axicultus;
 				}
 				CurItemRotates = false;
 				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, RedoBackground: true);
-				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ClearScreen);
+				if (RowsCameraOn)
+				{
+					liveMediaWindow.Hide(); // (the deck covers it)
+					MediaCurrentItemIsVideo = false;
+				}
+				else RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ClearScreen);
 				SetScreenOnTop(StartTimer: true);
 				return;
 			}
@@ -994,7 +999,13 @@ namespace Axicultus;
 			else
 			{
 				if (!missing && !waits) ResetMediaSettings(); // (the media strip names the missing file, and the one that waits)
-				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopItem);
+				if (RowsCameraOn)
+				{
+					keepsClip = true;
+					playingMedia = MediaBackgroundStyle.Video;
+					ShowLiveMediaWindow();
+				}
+				else RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopItem);
 				// The operator's sound ends at the send of an item with a medium of its own, or goes on as the item's when it is that medium.
 				// (a126: not for one that is missing; asked for only while there is such a sound: on a network share that is gone it takes 20 s)
 				if (waits && !reloading && FrmMain.frmMain is { HasSound: true } main && Gf.MediaIsThere(Gf.Show.MediaLocation))

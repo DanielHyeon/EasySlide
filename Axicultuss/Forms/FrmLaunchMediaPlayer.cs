@@ -68,12 +68,7 @@ namespace Axicultus;
 				{
 					if (BrokenOff) BrokeOff?.Invoke(this, EventArgs.Empty);
 					if (playingUnseen) Remote_StopItem();
-					else if (ended && Visible && standalonePath != null) VideoEnded?.Invoke(this, EventArgs.Empty);
-					else if (ended && Visible && !BrokenOff)
-					{
-						Gf.Show.MediaStopped(DateTime.Now); // (an item that ends with its clip moves on by its own clock)
-						StopAtStart();
-					}
+					else if (ended && Visible && (standalonePath != null || !BrokenOff)) VideoEnded?.Invoke(this, EventArgs.Empty);
 				}));
 			};
 		}

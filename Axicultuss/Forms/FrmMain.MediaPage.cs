@@ -89,10 +89,15 @@ public partial class FrmMain
     internal void GivePageOptions(FrmLaunchMediaPlayer player, SongSettings item)
     {
         if (item.Type != "M" || !IsPageRow(RowKey(item.ItemID, item.CurItemNo)) || MediaOptionsOf(_mediaOptions) == MediaOptionsOf(Gf.PreviewItem.Format)) return;
-        player.SetClipVolume(_mediaOptions.MediaVolume);
-        player.SetClipBalance(_mediaOptions.MediaBalance);
-        if (player.ClipMuted != _mediaOptions.MediaMute > 0) player.ToggleStandaloneMute();
-        if (player.ClipRepeats != _mediaOptions.MediaRepeat > 0) player.ToggleRepeat();
+        GiveOptions(player, _mediaOptions);
+    }
+
+    private static void GiveOptions(FrmLaunchMediaPlayer player, SongFormat options)
+    {
+        player.SetClipVolume(options.MediaVolume);
+        player.SetClipBalance(options.MediaBalance);
+        if (player.ClipMuted != options.MediaMute > 0) player.ToggleStandaloneMute();
+        if (player.ClipRepeats != options.MediaRepeat > 0) player.ToggleRepeat();
     }
 
     /// <summary>Why a clip broke off, for the operator.</summary>
@@ -317,8 +322,7 @@ public partial class FrmMain
         }
         if (IsLiveItemsOwn(clip.File))
         {
-            (_aside, _mediaStart) = (default, start);
-            LiveShow.PlayLiveMediaAgain();
+            PlayLiveItemsOwn(clip.File, clip.Options ?? _mediaOptions, start);
             return;
         }
         var options = clip.Options ?? _mediaOptions;
@@ -451,17 +455,21 @@ public partial class FrmMain
         if (_mediaStrip == null || MainFormClosing) return;
         Guard("refresh the media page", RefreshMediaPage);
         Guard("refresh the media strip", RefreshMediaStrip);
+        if (_liveCameraMenu != null && _liveCameraMenu.Checked != IsCameraOn) Guard("show the live camera's state", SyncLiveCameraUi); // (a row's camera)
     }
 
-    private string _previewRow; // the chosen row at the last tick, of whatever kind
+    private (string Item, int Number, ListViewItem Row) _previewRow; // the chosen row at the last tick, of whatever kind
 
     private void RefreshMediaPage()
     {
         // Another row was chosen: Axicultus' one player goes to it, but from a clip that plays, is paused or stands on the output.
-        string chosen = Gf.PreviewItem.Type + RowKey(Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo);
-        if (chosen != _previewRow)
+        // (a list edit may give it another number: it is still that row)
+        var chosen = (Item: Gf.PreviewItem.Type + Gf.PreviewItem.ItemID, Number: Gf.PreviewItem.CurItemNo, Row: ListRow(Gf.PreviewItem.CurItemNo));
+        bool another = chosen.Item != _previewRow.Item || (chosen.Number != _previewRow.Number && (chosen.Row == null || chosen.Row != _previewRow.Row));
+        _previewRow = chosen;
+        if (another)
         {
-            (_previewRow, _soundOver) = (chosen, default);
+            _soundOver = default;
             if (Gf.Show.Running && LiveShow is { HasClipInUse: false } && !SameFile(Gf.Show.MediaLocation, Gf.PreviewItem.ItemID)) LiveShow.LetClipGo();
         }
         // The row's options as they are now: another row, or options changed on it, bring theirs. null: no media row.

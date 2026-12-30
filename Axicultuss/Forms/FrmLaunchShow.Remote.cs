@@ -192,10 +192,14 @@ namespace Axicultus;
 		}
 
 		// The live item's media is a sound: its player's window is hidden.
-		private bool LiveItemHasSound => !Gf.ShowLiveCam && liveMediaWindow is { IsDisposed: false, Visible: false, BrokenOff: false };
+		private bool LiveItemHasSound => !Gf.ShowLiveCam && !RowsCameraOn && liveMediaWindow is { IsDisposed: false, Visible: false, BrokenOff: false };
 
-		/// <summary>The live item's video is over the audience output, also one that stands still there.</summary>
-		internal bool LiveVideoShown => !Gf.ShowLiveCam && MediaOnAudience && liveMediaWindow is { IsDisposed: false, Visible: true };
+		/// <summary>The live item's video is over the audience output, also one that stands still there. A black screen covers it, and a camera has no media keys.</summary>
+		internal bool LiveVideoShown => !Gf.ShowLiveCam && !Gf.Show.Black && MediaOnAudience && liveMediaWindow is { IsDisposed: false, Visible: true } clip
+			&& !DShowLib.IsCaptureSource(clip.ClipFile);
+
+		/// <summary>The camera of a row or a song is on: only its switch and another medium end it (a141, as Axicultus).</summary>
+		internal bool RowsCameraOn => MediaPlayer is { PlayingOrPaused: true } clip && DShowLib.IsCaptureSource(clip.ClipFile);
 
 		/// <summary>It plays or is paused (not stopped or ended).</summary>
 		internal bool LiveVideoPlaying => LiveVideoShown && liveMediaWindow.PlayingOrPaused;
@@ -233,10 +237,15 @@ namespace Axicultus;
 			CountFromTheClipsPlace();
 		}
 
-		/// <summary>Stops the live video on its first picture (a141) and keeps the show; sending the item again plays it.</summary>
+		/// <summary>Stops the live video and keeps the show: a media row's stands on its first picture (a141), a song's leaves its lyrics.</summary>
 		internal void StopLiveVideo()
 		{
-			Gf.Show.MediaStopped(DateTime.Now);
+			if (Gf.LiveItem.Type != "M")
+			{
+				LetClipGo();
+				return;
+			}
+			Gf.Show.MediaStopped(DateTime.Now); // (an item that ends with its clip moves on by its own clock)
 			liveMediaWindow.StopAtStart();
 		}
 

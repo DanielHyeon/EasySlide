@@ -69,7 +69,21 @@ public partial class FrmMain
     // The lists' copy key is Ctrl+C alone: Ctrl+Shift+C is the live camera (its KeyUp still reaches the list).
     internal static bool IsCopyKey(KeyEventArgs e) => e.Modifiers == Keys.Control && e.KeyCode == Keys.C;
 
-    internal void ToggleLiveCamera() => SetLiveCamera(!Gf.ShowLiveCam);
+    // A camera of a row is on for its switch too (a141, as Axicultus).
+    private bool IsCameraOn => Gf.ShowLiveCam || (Gf.Show.Running && LiveShow is { RowsCameraOn: true });
+
+    internal void ToggleLiveCamera()
+    {
+        if (Gf.ShowLiveCam || !IsCameraOn)
+        {
+            SetLiveCamera(!Gf.ShowLiveCam);
+            return;
+        }
+        LiveShow.LetClipGo();
+        RefreshMediaViews();
+        SetStatusBarMediaTimings();
+        FocusOutputArea();
+    }
 
     /// <summary>
     /// Turns the live camera on or off. With no show running it plays in its own window on the output monitor (a084, as
@@ -146,14 +160,14 @@ public partial class FrmMain
         else if (CameraWindow != null) OpenCameraWindow();
     }
 
-    // The menu's and the button's checked state follow Gf.ShowLiveCam (also after the show ended).
+    // The menu's and the button's checked state follow IsCameraOn (also after the show ended).
     private void SyncLiveCameraUi()
     {
-        if (_liveCameraMenu != null) _liveCameraMenu.Checked = Gf.ShowLiveCam;
+        if (_liveCameraMenu != null) _liveCameraMenu.Checked = IsCameraOn;
         if (_liveCameraButton != null)
         {
-            _liveCameraButton.Checked = Gf.ShowLiveCam;
-            _liveCameraButton.ImageIndex = Gf.ShowLiveCam ? 31 : 30;
+            _liveCameraButton.Checked = IsCameraOn;
+            _liveCameraButton.ImageIndex = IsCameraOn ? 31 : 30;
         }
         SyncStripOutputButtons(); // a082: their stand-ins on the caption strip
     }

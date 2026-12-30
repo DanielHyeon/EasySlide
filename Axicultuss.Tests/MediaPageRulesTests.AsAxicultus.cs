@@ -1032,7 +1032,7 @@ public sealed partial class MediaPageRulesTests
         if (clip == "paused") show.MediaPlayer.Remote_PausePlayItem();
         if (clip == "stopped") show.StopLiveVideo();
         if (clip != "ended") return;
-        Assert.True(Until(() => !show.MediaPlayer.PlayingOrPaused && show.MediaPlayer.ClipPosition == 0));
+        Assert.True(Until(() => show.MediaPlayer is not { PlayingOrPaused: true } and not { ClipPosition: > 0 })); // (a media row's stands there, another item's has left)
     }
 
     // Only songs and info screens with a time of their own rotate here: no tick comes for a media row, whatever its clip does.
@@ -1053,7 +1053,7 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal(before, (Gf.LiveItem.ItemID, show.MediaPlayer, show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
     });
 
-    // One row: its medium is loaded, so its send leaves it as it is. Two rows: the next one's medium waits for the strip's button.
+    // One row: what is loaded (paused) its send leaves as it is, and what is over is ready. Two rows: the next one's medium waits for the strip's button.
     [Theory]
     [InlineData("ended")]
     [InlineData("stopped")]
@@ -1063,10 +1063,11 @@ public sealed partial class MediaPageRulesTests
         send(1);
         page.Press("_stripPlay");
         Bring(show, clip);
-        var before = (show.MediaPlayer, show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition);
+        var before = (show.MediaPlayer, show.MediaPlayer?.ClipState, show.MediaPlayer?.ClipPosition);
+        Assert.Equal(clip == "paused", show.MediaPlayer != null);
         Gf.TotalWorshipListItems = 1;
         tick();
-        Assert.Equal(before, (show.MediaPlayer, show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
+        Assert.Equal(before, (show.MediaPlayer, show.MediaPlayer?.ClipState, show.MediaPlayer?.ClipPosition));
         Gf.TotalWorshipListItems = 2;
         Field(show, "ItemRotationNextTiming").SetValue(show, 60);
         foreach (int row in new[] { 2, 1 })
