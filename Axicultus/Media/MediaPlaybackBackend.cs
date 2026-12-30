@@ -206,13 +206,20 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     // (Not a sound: its failure is no matter of the place, and is told.)
     internal bool PlayAgain()
     {
-        if (_file == null || !_mayFail || _element.Position > _place + TimeSpan.FromSeconds(1)) return false;
+        NoteGoodStart();
+        if (_file == null || !_mayFail) return false;
         OpenFile();
         _element.Position = _place; // (given before it opens too: otherwise the screen is black once more)
         _element.Play();
         _played = true;
         _mayFail = false;
         return true;
+    }
+
+    // A clip that played for a second has started: a failure from then on is told, wherever the bar is moved.
+    internal void NoteGoodStart()
+    {
+        if (_element.Position > _place + TimeSpan.FromSeconds(1)) _mayFail = false;
     }
 
     // Played on after a pause, the player answers for a moment with the place it was last given.
