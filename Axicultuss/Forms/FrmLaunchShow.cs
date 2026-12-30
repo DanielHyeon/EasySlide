@@ -838,6 +838,7 @@ namespace Axicultus;
 				Gf.Show.RestartItemActioned = true;
 				Gf.Show.RestartCurrentItem = true;
 			}
+			if (!reloading) clipIsOver = false;
 			string itemTypeCode = DataUtil.Left(InIDString, 1);
 			if (itemTypeCode == "M") FrmMain.frmMain?.KeepPlace(DataUtil.Mid(InIDString, 1), InItem.CurItemNo); // (the player closed below may have it open)
 			FrmMain.frmMain?.CloseMediaPlayer();
@@ -961,20 +962,26 @@ namespace Axicultus;
 			Gf.KeepSlideInRange(InItem);
 			// a141: a media row sent again while its clip plays or is paused keeps it as it is; one that was stopped or has ended is loaded,
 			// also when it was moved after its end and waits there.
-			bool keepsClip = InItem.Type == "M" && mediaBackgroundStyle == MediaBackgroundStyle.SameAsPrevious && MediaPlayer is { } clip
-				&& (clip.ClipState == PlayState.Running || (clip.ClipState == PlayState.Paused && !clip.WaitsAfterEnd && Gf.Show.MediaRow == InItem.CurItemNo));
-			if (keepsClip) FrmMain.frmMain?.TakeMediaStart(InItem); // (no place is left for a later send)
-			// A media row whose file is missing plays nothing, and the operator is told while the audience sees the output.
+			// A reload that is no send leaves it whatever it is; only a send starts one that is over.
+			bool sameMedium = mediaBackgroundStyle == MediaBackgroundStyle.SameAsPrevious, rests = reloading && sameMedium && (MediaPlayer != null || clipIsOver);
+			bool keepsClip = rests || (InItem.Type == "M" && sameMedium && MediaPlayer is { } clip
+				&& (clip.ClipState == PlayState.Running || (clip.ClipState == PlayState.Paused && !clip.WaitsAfterEnd && Gf.Show.MediaRow == InItem.CurItemNo)));
+			if (keepsClip && !rests) FrmMain.frmMain?.TakeMediaStart(InItem); // (no place is left for a later send)
+			// A media row whose file is missing plays nothing, and the operator is told at each send, also of a covered output.
 			bool missing = InItem.Type == "M" && mediaBackgroundStyle != MediaBackgroundStyle.None && !keepsClip && !Gf.MediaIsThere(Gf.Show.MediaLocation);
-			if (missing && !Gf.Show.Black && !Gf.Show.Clear) FrmMain.TellMediaMissing(Gf.Show.MediaLocation, "OutputMediaNotFound");
+			if (missing && !reloading) FrmMain.TellMediaMissing(Gf.Show.MediaLocation, "OutputMediaNotFound");
 			if (liveCameraOverridesItem)
 			{
 				return;
 			}
 			// (a126: also a sound the operator started, but not for a file that is missing: nothing plays in its place. A song's is asked for
 			// only while there is such a sound: on a network share that is gone the question takes 20 s)
-			if (mediaBackgroundStyle != MediaBackgroundStyle.None && !missing && FrmMain.frmMain is { SoundFileInUse: true } main
-				&& (InItem.Type == "M" || Gf.MediaIsThere(Gf.Show.MediaLocation))) main.StopMediaPlayer();
+			if (mediaBackgroundStyle != MediaBackgroundStyle.None && !missing && !rests && FrmMain.frmMain is { SoundFileInUse: true } main
+				&& (InItem.Type == "M" || Gf.MediaIsThere(Gf.Show.MediaLocation)))
+			{
+				if (InItem.Type == "M") main.KeepPlace(InItem.ItemID, InItem.CurItemNo); // (it played on since the start of this load)
+				main.StopMediaPlayer();
+			}
 			MediaBackgroundStyle playingMedia = MediaBackgroundStyle.None;
 			switch (missing ? MediaBackgroundStyle.None : mediaBackgroundStyle)
 			{
@@ -987,7 +994,11 @@ namespace Axicultus;
 				playingMedia = ((!MediaCurrentItemIsVideo) ? MediaBackgroundStyle.Audio : MediaBackgroundStyle.Video);
 				if (InItem.Type == "M") CurMediaPlayingStatus = keepsClip;
 				else RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ItemPlayingStatus);
-				if (!CurMediaPlayingStatus)
+				if (rests)
+				{
+					if (MediaPlayer == null) playingMedia = MediaBackgroundStyle.None;
+				}
+				else if (!CurMediaPlayingStatus)
 				{
 					playingMedia = RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
 				}

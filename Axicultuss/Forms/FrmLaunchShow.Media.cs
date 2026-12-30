@@ -66,10 +66,13 @@ namespace Axicultus;
 		/// </summary>
 		internal void Remote_LiveCamStartStop()
 		{
+			// (the item's own player, not a camera's that is chosen anew)
+			if (Gf.ShowLiveCam && liveMediaWindow is { IsDisposed: false } item && item.ClipFile == Gf.Show.MediaLocation && !DShowLib.IsCaptureSource(item.ClipFile))
+				clipIsOver = !item.PlayingOrPaused || item.WaitsAfterEnd;
 			CloseLiveMediaWindow();
 			if (!Gf.ShowLiveCam)
 			{
-				ReloadLiveItem();
+				Reload(ReloadLiveItem);
 				return;
 			}
 			Stop_TimerRotate();
@@ -95,6 +98,19 @@ namespace Axicultus;
 			}
 			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 			Gf.MinimizePowerPointWindows(Gf.LivePP);
+		}
+
+		private bool reloading;
+
+		// The live item's clip was stopped, or had ended before the live camera closed its player.
+		private bool clipIsOver;
+
+		// The live item is loaded again, not sent: its clip is left as it is, and one that is over does not start (a141).
+		private void Reload(Action load)
+		{
+			reloading = true;
+			try { load(); }
+			finally { reloading = false; }
 		}
 
 		private void ReloadLiveItem()
@@ -246,6 +262,7 @@ namespace Axicultus;
 
 		private MediaBackgroundStyle PlayLiveMedia()
 		{
+			clipIsOver = false;
 			var placement = ResolveLiveMedia(Gf.LiveItem.Format.MediaOutputMonitorName);
 			if (!placement.Enabled)
 			{

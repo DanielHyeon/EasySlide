@@ -303,6 +303,9 @@ namespace Axicultus;
 
 		internal int ClipPosition => DShowPlayer.GetCurrentPosition();
 
+		/// <summary>The clip's position to the fraction of a second.</summary>
+		internal double ClipPlace => DShowPlayer.GetExactPosition();
+
 		/// <summary>Why the clip's camera shows nothing now; "" while it plays or none is asked for.</summary>
 		internal string CameraProblem => DShowPlayer.CaptureProblem;
 

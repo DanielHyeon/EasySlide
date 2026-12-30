@@ -60,6 +60,9 @@ namespace Axicultus;
 			Gf.Show.SongChangeShown = true;
 		}
 
+		/// <summary>The live item again with a changed format: no send (a141).</summary>
+		internal void Remote_SongReloaded() => Reload(() => Remote_SongChanged(ReLoadIfCaptureDevice: false));
+
 		public void Remote_SlideChanged(int InDirection)
 		{
 			if (Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo)
@@ -77,7 +80,9 @@ namespace Axicultus;
 			}
 			else
 			{
-				LoadItemToLive(Gf.OutputItem, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored, ReLoadIfCaptureDevice: false);
+				void Load() => LoadItemToLive(Gf.OutputItem, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored, ReLoadIfCaptureDevice: false);
+				if (Gf.LiveItem.Type + Gf.LiveItem.ItemID == Gf.OutputItem.Type + Gf.OutputItem.ItemID) Reload(Load); // (only its number is another one, after a list edit)
+				else Load();
 			}
 		}
 
@@ -233,6 +238,7 @@ namespace Axicultus;
 			{
 				Gf.Show.MediaStopped(DateTime.Now);
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopItem);
+				clipIsOver = true;
 			}
 		}
 

@@ -1631,7 +1631,9 @@ public partial class FrmMain
             switch (InAction)
             {
                 case LiveShowAction.Remote_SongChanged:
-                    LiveShow.Remote_SongChanged(ReLoadIfCaptureDevice: false);
+                case LiveShowAction.Remote_SongReloaded:
+                    if (InAction == LiveShowAction.Remote_SongReloaded) LiveShow.Remote_SongReloaded();
+                    else LiveShow.Remote_SongChanged(ReLoadIfCaptureDevice: false);
                     // The show window has just processed the current output item: its state is current.
                     ReconcileOutputWithLivePowerPoint();
                     liveLoadSerialSeen = Gf.PowerPointRuns.LiveLoadSerial;

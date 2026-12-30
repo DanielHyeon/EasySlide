@@ -1156,7 +1156,7 @@ public partial class FrmMain : Form
         }
         // The show loads the item again from the list (its format saved there) on the output's slide.
         Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.None;
-        RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
+        RemoteControlLiveShow(LiveShowAction.Remote_SongReloaded);
     }
 
     private string GetNewFormatString()

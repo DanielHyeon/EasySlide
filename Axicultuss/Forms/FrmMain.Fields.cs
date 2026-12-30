@@ -71,6 +71,7 @@ public partial class FrmMain : Form
     internal enum LiveShowAction
     {
         Remote_SongChanged,
+        Remote_SongReloaded,
         Remote_SlideChanged,
         Remote_SongJumpTo,
         Remote_MessageAlertRequested,

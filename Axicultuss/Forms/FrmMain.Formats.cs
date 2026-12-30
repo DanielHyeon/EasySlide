@@ -221,7 +221,7 @@ public partial class FrmMain
         if (Gf.Show.Running)
         {
             Gf.Show.LastItemTransition = TransitionAction;
-            RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
+            RemoteControlLiveShow(LiveShowAction.Remote_SongReloaded);
         }
         RefreshSlidesFonts(Gf.OutputItem, TransitionAction);
         ApplyLyricsRichTextBoxFont(1);

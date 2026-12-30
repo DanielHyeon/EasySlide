@@ -669,11 +669,13 @@ namespace Axicultus;
 			return DataUtil.Left(fileName, "<<Capture>>".Length) == "<<Capture>>";
 		}
 
-		public int GetCurrentPosition()
+		public int GetCurrentPosition() => (int)GetExactPosition();
+
+		internal double GetExactPosition()
 		{
 			double pllTime = 0.0;
 			mediaPosition?.get_CurrentPosition(out pllTime);
-			return (int)pllTime;
+			return pllTime;
 		}
 
 		public string GetCurrentPositionString()
