@@ -441,7 +441,7 @@ public partial class FrmMain
         _lengths ??= new MediaLengthReader(MediaLength.Read, RefreshMediaViews);
         _lengths.Ask(clip.File);
         int length = (int)(_lengths.Length?.Seconds ?? 0); // (whole seconds, as the player tells it)
-        return (length, length == 0 || clip.Waits ? 0 : clip.Player?.NextStart ?? (IsAside(clip.File) ? _aside.Start : _mediaStart));
+        return (length, length == 0 ? 0 : clip.Player?.NextStart ?? (IsAside(clip.File) ? _aside.Start : _mediaStart));
     }
 
     // ---- what they show ----

@@ -69,6 +69,13 @@ public sealed partial class MediaPageRulesTests
         Assert.InRange(player!.ClipPosition, place, place + 2);
     }
 
+    // (a seek in the first milliseconds of a play can end this short film at once: DirectShow under load)
+    private static void Seek(FrmLaunchMediaPlayer player, int seconds)
+    {
+        Until(() => player.ClipPlace > 0);
+        player.Seek(seconds);
+    }
+
     private static bool StripShown(Page page) => page.Part<Control>("_mediaStrip").Visible;
     private static string Strip(Page page) => StripShown(page) ? page.Text("_stripStatus") : "";
     private static string Ready(string file) => Word("MediaStripReady") + " | " + Path.GetFileName(file);
@@ -78,7 +85,7 @@ public sealed partial class MediaPageRulesTests
     {
         page.Choose(film, 1);
         send("M" + film, 1);
-        show.MediaPlayer.Seek(20);
+        Seek(show.MediaPlayer, 20);
         show.MediaPlayer.Remote_PausePlayItem();
         page.Refresh();
         Assert.Equal((PlayState.Paused, 20), (show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
@@ -97,7 +104,7 @@ public sealed partial class MediaPageRulesTests
     {
         page.Choose(film, 1);
         send("M" + film, 1);
-        show.MediaPlayer.Seek(20);
+        Seek(show.MediaPlayer, 20);
         if (clip == "paused") show.MediaPlayer.Remote_PausePlayItem();
         if (clip.StartsWith("stopped")) show.StopLiveVideo();
         page.Refresh();
@@ -197,7 +204,7 @@ public sealed partial class MediaPageRulesTests
         page.Choose(film, 1);
         send("M" + film, 1);
         var player = show.MediaPlayer;
-        player.Seek(20);
+        Seek(player, 20);
         if (clip == "paused") player.Remote_PausePlayItem();
         if (clip.StartsWith("stopped")) show.StopLiveVideo();
         page.Refresh();
@@ -298,7 +305,7 @@ public sealed partial class MediaPageRulesTests
         if (clip == "the live clip") send("M" + file, 1);
         else DoubleClick(page, file);
         var player = show.MediaPlayer ?? page.Own;
-        player.Seek(20);
+        Seek(player, 20);
         if (paused) player.Remote_PausePlayItem();
         _songMedium = $"50=2>51={file}>52=30>";
         send("T" + song, 2);
@@ -526,7 +533,7 @@ public sealed partial class MediaPageRulesTests
     {
         page.Choose(page.OwnFile, 1);
         DoubleClick(page, page.OwnFile);
-        page.Own.Seek(20);
+        Seek(page.Own, 20);
         (Gf.Show.Black, Gf.Show.Clear) = (true, false);
         _ = Record.Exception(show.Remote_LiveBlackClearChanged);
         (Gf.Show.Black, Gf.Show.Clear) = (false, true);
@@ -578,7 +585,7 @@ public sealed partial class MediaPageRulesTests
     {
         page.Choose(page.OwnFile, 7);
         send("M" + film, 1);
-        show.MediaPlayer.Seek(20);
+        Seek(show.MediaPlayer, 20);
         show.MediaPlayer.Remote_PausePlayItem();
         send("T" + song, 2);
         Assert.True(Until(() => page.Text("_mediaTime") == "00:00 / 01:00"));
@@ -633,7 +640,7 @@ public sealed partial class MediaPageRulesTests
         page.Choose(film, 1);
         send("M" + film, 1);
         var player = show.MediaPlayer;
-        player.Seek(20);
+        Seek(player, 20);
         page.Press("_mediaStop");
         Assert.Equal((player, true, 60, 0), (show.MediaPlayer, player.Visible, player.ClipSeconds, player.ClipPosition)); // (its file is open)
         Assert.Equal((Word("MediaStateStopped"), false, PlayState.Stopped), (page.Text("_mediaStatus"), page.On("_mediaStop"), player.ClipState));
@@ -660,11 +667,9 @@ public sealed partial class MediaPageRulesTests
         page.Choose(film, 1);
         send("M" + film, 1);
         var player = show.MediaPlayer;
-        player.Seek(20);
+        Seek(player, 59);
         (Gf.Show.MediaRotates, Gf.Show.MediaDoRotate, Gf.Show.MediaPlayedTime) = (true, true, TimeSpan.FromSeconds(59));
-        ((IMediaEventSink)Get<object>(Get<object>(player, "DShowPlayer"), "graphBuilder")).Notify(EventCode.Complete, 0, IntPtr.Zero);
-        Assert.True(Until(() => !player.PlayingOrPaused));
-        for (int i = 0; i < 20; i++) Application.DoEvents();
+        Assert.True(Until(() => !player.PlayingOrPaused && player.ClipPosition == 0));
         page.Refresh();
         Assert.Equal((player, true, 0, PlayState.Stopped), (show.MediaPlayer, player.Visible, player.ClipPosition, player.ClipState));
         Assert.StartsWith(Word("MediaStateStopped"), Strip(page));
@@ -787,7 +792,7 @@ public sealed partial class MediaPageRulesTests
         else if (clip == "the operator's sound") DoubleClick(page, file);
         else send("M" + file, 1);
         var player = show.MediaPlayer ?? own;
-        player.Seek(7);
+        Seek(player, 7);
         string told = Assert.Single(Told(() => BreakOff(player)));
         Assert.StartsWith("실패: ", told);
         Assert.True(told.Length > "실패: ".Length + 3);
@@ -968,13 +973,11 @@ public sealed partial class MediaPageRulesTests
 
     private static void Bring(FrmLaunchShow show, string clip)
     {
-        show.MediaPlayer.Seek(20);
+        Seek(show.MediaPlayer, clip == "ended" ? 59 : 20);
         if (clip == "paused") show.MediaPlayer.Remote_PausePlayItem();
         if (clip == "stopped") show.StopLiveVideo();
         if (clip != "ended") return;
-        ((IMediaEventSink)Get<object>(Get<object>(show.MediaPlayer, "DShowPlayer"), "graphBuilder")).Notify(EventCode.Complete, 0, IntPtr.Zero);
-        Assert.True(Until(() => !show.MediaPlayer.PlayingOrPaused));
-        for (int i = 0; i < 20; i++) Application.DoEvents();
+        Assert.True(Until(() => !show.MediaPlayer.PlayingOrPaused && show.MediaPlayer.ClipPosition == 0));
     }
 
     // Only songs and info screens with a time of their own rotate here: no tick comes for a media row, whatever its clip does.
