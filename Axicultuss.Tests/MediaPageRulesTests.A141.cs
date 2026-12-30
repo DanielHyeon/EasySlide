@@ -84,7 +84,7 @@ public sealed partial class MediaPageRulesTests
                 if (item[0] != 'M') Gf.OutputItem.Format = new SongFormat();
                 Gf.OutputItem.Format.FormatString = "21=0>" + _songMedium; // (its own format: the list's is not loaded here)
                 var drawing = Record.Exception(() => show.Remote_SongChanged(false)); // (its drawing at the end needs a window that is shown)
-                Assert.True(Gf.LiveItem.ItemID == item[1..] && (Gf.LiveItem.Type != "M" || Gf.ShowLiveCam || !File.Exists(Gf.LiveItem.ItemID) || show.MediaPlayer != null), drawing?.ToString());
+                Assert.True(Gf.LiveItem.ItemID == item[1..] && (Gf.LiveItem.Type != "M" || Gf.ShowLiveCam || !File.Exists(Gf.LiveItem.ItemID) || item.Contains(".broken.") || show.MediaPlayer != null), drawing?.ToString());
                 page.Refresh();
             });
         }

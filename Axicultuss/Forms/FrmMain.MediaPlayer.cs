@@ -157,32 +157,24 @@ public partial class FrmMain
         WorshipListPlay();
     }
 
+    // The chosen row: the one in the preview when several are, else the first; none is told (a141, as Axicultus).
+    private int RowToPlay(string none)
+    {
+        int[] chosen = [.. WorshipListItems.Items.Cast<ListViewItem>().Where(row => row.Selected).Select(row => row.Index)];
+        if (chosen.Length == 0)
+        {
+            ReportErrorNotice(UiText.Get(nameof(FrmMain), none));
+            return -1;
+        }
+        int previewed = Gf.PreviewItem.CurItemNo - 1;
+        return chosen.Contains(previewed) ? previewed : chosen[0];
+    }
+
     private void WorshipListPlay()
     {
         string title = "";
-        int selectedCount = 0;
-        int index = 0;
-        if (WorshipListItems.Items.Count <= 0)
-        {
-            return;
-        }
-        for (int i = 0; i <= WorshipListItems.Items.Count - 1; i++)
-        {
-            if (WorshipListItems.Items[i].Selected)
-            {
-                selectedCount++;
-                index = i;
-                if (selectedCount > 1)
-                {
-                    i = WorshipListItems.Items.Count - 1;
-                }
-            }
-        }
-        if (selectedCount != 1)
-        {
-            MessageBox.Show(UiText.Get(nameof(FrmMain), "SelectOneWorshipItemToPlay"));
-            return;
-        }
+        int index = RowToPlay("SelectItemToPlay");
+        if (index < 0) return;
         string songTitle = Gf.RemoveMusicSym(WorshipListItems.Items[index].Text);
         string idString = WorshipListItems.Items[index].SubItems[1].Text;
         string itemType = DataUtil.Left(idString, 1);
@@ -213,7 +205,7 @@ public partial class FrmMain
             }
             if (!Gf.RunProcess(idValue))
             {
-                MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaFileNotOpened", idValue));
+                ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaOpenFailed", idValue));
             }
             return;
         }
@@ -234,38 +226,19 @@ public partial class FrmMain
     {
         if (!Licence.Allows(LicenceAction.SendOrderItem)) return;
         string title = "";
-        int selectedCount = 0;
-        int index = 0;
-
-        if (WorshipListItems.Items.Count <= 0)
-        {
-            return;
-        }
-
-        // Find the selected item
-        for (int i = 0; i <= WorshipListItems.Items.Count - 1; i++)
-        {
-            if (WorshipListItems.Items[i].Selected)
-            {
-                selectedCount++;
-                index = i;
-                if (selectedCount > 1)
-                {
-                    i = WorshipListItems.Items.Count - 1;
-                }
-            }
-        }
-
-        if (selectedCount != 1)
-        {
-            MessageBox.Show(UiText.Get(nameof(FrmMain), "SelectOneWorshipItemToPlay"));
-            return;
-        }
-
+        int index = RowToPlay("SelectItemToPlayInOutput");
+        if (index < 0) return;
         string songTitle = Gf.RemoveMusicSym(WorshipListItems.Items[index].Text);
         string idString = WorshipListItems.Items[index].SubItems[1].Text;
         string itemType = DataUtil.Left(idString, 1);
         string idValue = DataUtil.Right(idString, idString.Length - 1);
+
+        string camera = itemType == "M" ? idValue : Gf.GetMediaLocation(Gf.PreviewItem);
+        if (DShowLib.IsCaptureSource(camera))
+        {
+            PlayCameraOnOutput(camera, Gf.PreviewItem.Format, index + 1);
+            return;
+        }
 
         if (itemType == "M")
         {
@@ -295,8 +268,40 @@ public partial class FrmMain
         }
         else
         {
-            MessageBox.Show(UiText.Format(nameof(FrmMain), "NoMediaForSong", songTitle));
+            TellMediaMissing(songTitle, "OutputMediaNotFound");
         }
+    }
+
+    // A row's or a song's camera on the output, over whatever is live: in the show, else in a window of its own, which the next show takes
+    // over (a141, as Axicultus). On a single monitor there is only the show itself.
+    private void PlayCameraOnOutput(string camera, SongFormat format, int row)
+    {
+        if (OutputIsOff()) return;
+        TakePlayer();
+        CameraTakesPlayer();
+        if (Gf.Show.Running) LiveShow.PlayCamera(camera, format);
+        else
+        {
+            EnsureLiveShowWindow();
+            LiveShow.KeepCamera(camera, format);
+            bool opened = OpenCameraWindow();
+            LoadWorshipListItemToOutput(row, 1, NotifyLiveShow: false);
+            if (!opened)
+            {
+                GoLive(InStatus: true); // (modal: the camera goes with it)
+                if (!Gf.Show.Running) LiveShow.LetClipGo();
+            }
+        }
+        SyncLiveCameraUi();
+        RefreshMediaViews();
+        SetStatusBarMediaTimings();
+    }
+
+    private static bool OutputIsOff()
+    {
+        if (DisplayInfo.ResolveLaunchDisplays().Enabled) return false;
+        ReportErrorNotice(UiText.Get(nameof(FrmMain), "ConfigureOutputMonitor"));
+        return true;
     }
 
     // a126: a sound file (the row's own, from the menu also one linked to a song) plays in the app's own player with the row's
@@ -304,7 +309,7 @@ public partial class FrmMain
     // camera has the audience, which is left alone, or one it cannot open).
     // A file that is missing, whatever its kind, is told here and nothing plays in its place (a141).
     private bool PlaySoundRow(string path) =>
-        !((IsCameraOn || (Gf.Show.Running && LiveShow is { HasClipInUse: true })) && File.Exists(path)) && PlaySoundFile(path, Gf.PreviewItem.Format);
+        !((CameraHasPlayer || (Gf.Show.Running && LiveShow is { HasClipInUse: true })) && File.Exists(path)) && PlaySoundFile(path, Gf.PreviewItem.Format);
 
     // The live item's own file, which is over (a stop closed it, it ended, or another clip took the player): a play of it is the item's (a141).
     private bool IsLiveItemsOwn(string file) => Gf.Show.Running && !Gf.ShowLiveCam && LiveShow is { HasClipInUse: false } && SameFile(file, Gf.Show.MediaLocation);
@@ -369,7 +374,7 @@ public partial class FrmMain
         }
         catch (Exception ex)
         {
-            MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaPlayError", ex.Message));
+            ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaPlayError", ex.Message));
         }
         return true;
     }
@@ -454,10 +459,15 @@ public partial class FrmMain
     }
 
     // What the operator plays has the one player also when it then cannot be opened (a141, as Axicultus): the camera and the live clip are gone.
-    private void TellNotOpened(string file)
+    internal void TellNotOpened(string file)
     {
         StopMediaPlayer();
         TakePlayer();
+        TellFailed(file);
+    }
+
+    internal void TellFailed(string file)
+    {
         _failed = (file, UiText.Format(nameof(FrmMain), "MediaStateFailed", UiText.Format(nameof(FrmMain), "MediaLoadFailed", file)));
         ReportErrorNotice(_failed.Text);
     }
@@ -466,12 +476,8 @@ public partial class FrmMain
     // pages: the page's or the strip's play, whose video a black screen covers (as Axicultus' output window); "play on output" has a window of its own over it.
     private void PlayMediaOnOutputMonitor(string mediaFilePath, SongFormat format = null, double start = 0, bool pages = false)
     {
+        if (OutputIsOff()) return;
         var output = DisplayInfo.ResolveLaunchDisplays();
-        if (!output.Enabled)
-        {
-            ReportErrorNotice(UiText.Get(nameof(FrmMain), "ConfigureOutputMonitor"));
-            return;
-        }
         if (Gf.IsAudioFile(mediaFilePath) && IsLiveItemsOwn(mediaFilePath))
         {
             PlayLiveItemsOwn(mediaFilePath, format, start);
@@ -485,9 +491,10 @@ public partial class FrmMain
             // Start the global keyboard hook for the media player
             AddHookMediaPlayer();
 
-            // Apply the output monitor
-            _mediaPlayerWindow.ApplyOutputMonitor(output);
+            // Apply the output monitor. A window that comes under the black screen is shown off it first: a new one is over the others.
             _pagesVideo = pages;
+            bool covered = VideoCovered;
+            _mediaPlayerWindow.ApplyOutputMonitor(covered && !VideoOnScreen ? output with { Bounds = output.Bounds with { X = -32000 } } : output);
 
             if (Gf.IsAudioFile(mediaFilePath))
             {
@@ -504,13 +511,21 @@ public partial class FrmMain
             // Bring the window to the top (Win32 API)
             IntPtr handle = _mediaPlayerWindow.Handle;
 
-            // Make it topmost
-            SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            if (covered)
+            {
+                CoverVideo();
+                _mediaPlayerWindow.ApplyOutputMonitor(output);
+            }
+            else
+            {
+                // Make it topmost
+                SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
 
-            // Bring it to the foreground
-            SetForegroundWindow(handle);
-            _mediaPlayerWindow.BringToFront();
-            _mediaPlayerWindow.Activate();
+                // Bring it to the foreground
+                SetForegroundWindow(handle);
+                _mediaPlayerWindow.BringToFront();
+                _mediaPlayerWindow.Activate();
+            }
 
             // Load and play in one go. Loading paused and then calling
             // Remote_ResumeItemFromStart tore the graph down and rebuilt it,
@@ -521,15 +536,18 @@ public partial class FrmMain
             {
                 TakePlayer();
                 // Keep it on top after playback starts
-                SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-                SetForegroundWindow(handle);
-                _mediaPlayerWindow.BringToFront();
+                if (!covered)
+                {
+                    SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                    SetForegroundWindow(handle);
+                    _mediaPlayerWindow.BringToFront();
+                }
                 CoverVideo();
             }
         }
         catch (Exception ex)
         {
-            MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaPlayError", ex.Message));
+            ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaPlayError", ex.Message));
         }
         if (pages) Activate(); // (the video's window took the keyboard; it stays on top)
     }
@@ -653,7 +671,7 @@ public partial class FrmMain
         {
             case MediaKeyAction.SoundPausePlay when !VideoOnScreen:
                 if (SoundFileInUse) _mediaPlayerWindow.Remote_PausePlayItem();
-                else if (IsCameraOn) break;
+                else if (CameraHasPlayer) break;
                 else if (Gf.Show.Running && LiveShow?.MediaPlayer is { PlayingOrPaused: true }) RemoteControlLiveShow(LiveShowAction.Remote_SoundPausePlay);
                 else
                 {

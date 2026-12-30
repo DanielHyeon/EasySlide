@@ -134,7 +134,7 @@ public partial class FrmMain
         var sent = (Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo);
         MoveOnAfterSend();
         FocusOutputArea();
-        if (sent.ItemID != "") TellReady(sent == (Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo) ? "" : Gf.PreviewItem.Title); // (after the last row the preview stays)
+        if (sent.ItemID != "") TellReady(sent == (Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo) ? "" : Gf.PreviewItem.Title, andNext: true); // (after the last row the preview stays)
         return true;
     });
 
@@ -1207,9 +1207,10 @@ public partial class FrmMain
                 {
                     return;
                 }
-                if (cameraWindow && !Gf.Show.Running && Gf.ShowLiveCam && !OpenCameraWindow()) // (the show did not start)
+                if (cameraWindow && !Gf.Show.Running && IsCameraOn && !OpenCameraWindow()) // (the show did not start)
                 {
                     Gf.ShowLiveCam = false;
+                    LiveShow?.LetClipGo();
                     SyncLiveCameraUi();
                 }
             }

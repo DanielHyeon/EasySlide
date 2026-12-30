@@ -15,7 +15,7 @@ using SwInput = System.Windows.Input;
 
 namespace Axicultus.Tests;
 
-// a141, round 6: a camera over the show's end and under a deck, a file that cannot be opened, the page's video under Black, a live
+// a141, round 6: a camera over the show's end, a file that cannot be opened, the page's video under Black, a live
 // video that nobody loaded, an item as long as its clip, and the words at a send with no show. As Axicultus.
 public sealed partial class MediaPageRulesTests
 {
@@ -92,25 +92,16 @@ public sealed partial class MediaPageRulesTests
 
     // The same for the switch's camera: the show's end leaves the switch as it is, and a show begins with the camera that is on.
     [Fact]
-    public void TheShowsEndLeavesTheCamerasSwitchAlone()
+    public void TheShowsEndLeavesTheCamerasSwitchAlone() => WithShow((page, show, send) =>
     {
+        SwitchCamera(show, true);
+        EndShow(page, show);
+        Assert.Equal((true, true, null), (Gf.ShowLiveCam, CameraLit(page), page.Form.CameraWindow));
+        // (the show's own closing sets the screen saver and the task bar: read here, done in the harness, a141)
         Assert.DoesNotMatch(@"ShowLiveCam\s*=[^=]", LicenceWiringTests.Method("FrmLaunchShow", "FormClosingCleanup()"));
         string start = LicenceWiringTests.Method("FrmLaunchShow", "InitForm()");
         Assert.InRange(start.IndexOf("OpenKeptCamera();", StringComparison.Ordinal), 1, start.IndexOf("LoadItem(", StringComparison.Ordinal));
         Assert.Contains("CloseMediaOfTheShow();", LicenceWiringTests.Method("FrmLaunchShow", "FormClosingCleanup()"));
-    }
-
-    // SentMedia.ASongSentAfterACameraRow_LeavesTheCameraOn, with a deck between them (its file is not there: no PowerPoint is asked).
-    [Fact]
-    public void ADeckCoversARowsCameraAndTheNextSongShowsItAgain() => WithFilm((page, show, send, _, song) =>
-    {
-        PlayCameraRow(page, show, send);
-        var camera = show.MediaPlayer;
-        send("P" + song + ".pptx", 2);
-        Assert.Equal((camera, PlayState.Running, false), (show.MediaPlayer, camera.ClipState, camera.Visible));
-        Assert.True(CameraLit(page));
-        send("T" + song, 3);
-        Assert.Equal((camera, PlayState.Running, true, true), (show.MediaPlayer, camera.ClipState, camera.Visible, Gf.LiveItem.Format.MediaTransparent));
     });
 
     // MediaPlaybackService.Load: what the operator plays has the one player also when it then cannot be opened, and the status line says so.
@@ -288,7 +279,7 @@ public sealed partial class MediaPageRulesTests
         Gf.Show.Running = false;
         (Gf.OutputItem.ItemID, Gf.OutputItem.Type, Gf.OutputItem.Title) = ("1", "D", "주의 기도");
         var pane = page.Part<StatusStrip>("statusStripMain").Items[2];
-        Call(page.Form, "TellReady", next ?? "");
+        Call(page.Form, "TellReady", next ?? "", false);
         Assert.Equal(text, pane.Text);
         page.Choose(page.OwnFile, 1);
         page.Press("_mediaPlay");

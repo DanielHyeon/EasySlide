@@ -112,6 +112,7 @@ namespace Axicultus;
 		internal void LetClipGo()
 		{
 			SoundStopped = false;
+			if (keptCamera != null) FrmMain.frmMain?.CloseCameraWindow(); // (with no show it may have the output to itself)
 			keptCamera = null;
 			if (MediaPlayer == null) return;
 			Gf.Show.MediaStopped(DateTime.Now);
@@ -122,9 +123,73 @@ namespace Axicultus;
 
 		private void ShowItemWithoutVideo()
 		{
-			if (!MediaCurrentItemIsVideo) return;
+			if (!MediaCurrentItemIsVideo && !DeckIsNotThere) return; // (a deck that runs is under this window already)
 			Remote_ItemIsNotVideo();
-			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			// (its own background: the one drawn last is clear, a hole over the desktop)
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, RedoBackground: true);
+		}
+
+		// A PowerPoint item whose slide show did not start or has ended: this window shows the default background for it.
+		private static bool DeckIsNotThere => Gf.LiveItem.Type == "P" && (Gf.LivePowerPointNotStarted || Gf.LivePowerPointEnded);
+
+		// Playing or paused it is over whatever item is live, a deck too; stopped it stands on its last picture while its own row is live
+		// (a141, as Axicultus: OutputWindow.UpdateClipShown).
+		private bool RowsCameraSeen => RowsCameraOn && (liveMediaWindow.PlayingOrPaused || (Gf.LiveItem.Type == "M" && Gf.LiveItem.ItemID == liveMediaWindow.ClipFile));
+
+		private bool RowsCameraCoversDeck => RowsCameraSeen && MediaOnAudience;
+
+		// The camera while an item is loaded: a send puts it on the output monitor, wherever its row had it (EnsureLiveOutputDisplay there).
+		private MediaBackgroundStyle PlaceRowsCamera()
+		{
+			if (!reloading) RefreshLiveMediaMonitor();
+			if (RowsCameraSeen)
+			{
+				ShowLiveMediaWindow();
+				return MediaBackgroundStyle.Video;
+			}
+			liveMediaWindow.Hide();
+			return MediaBackgroundStyle.None;
+		}
+
+		// Over a slide show that was raised; this window, with the captions, alerts and Black, goes over both.
+		private void RaiseRowsCamera()
+		{
+			if (RowsCameraSeen) Gf.KeepWindowTopMost(liveMediaWindow.Handle);
+		}
+
+		/// <summary>After the camera was played, stopped or opened over the live item: it is seen, or the item is.</summary>
+		internal void ShowRowsCamera()
+		{
+			if (!RowsCameraOn) return;
+			if (!RowsCameraSeen)
+			{
+				liveMediaWindow.Hide();
+				ShowItemWithoutVideo();
+				return;
+			}
+			if (!liveMediaWindow.Visible) // (without taking the keyboard, as TopMost does)
+			{
+				liveMediaWindow.Show();
+				RaiseRowsCamera();
+				if (Visible) Gf.KeepWindowTopMost(Handle);
+			}
+			if (Gf.LiveItem.Type == "P")
+			{
+				if (DeckIsNotThere) ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+				return;
+			}
+			if ((MediaCurrentItemIsVideo, Gf.LiveItem.Format.MediaTransparent) == (true, MediaOnAudience)) return;
+			(MediaCurrentItemIsVideo, Gf.LiveItem.Format.MediaTransparent) = (true, MediaOnAudience);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, RedoBackground: true);
+		}
+
+		/// <summary>The camera of a chosen row over whatever is live (a141, as Axicultus' play on output); its item is not sent.</summary>
+		internal void PlayCamera(string source, SongFormat options)
+		{
+			LetClipGo();
+			clipIsOver = true;
+			OpenCamera((source, options, PlayState.Running, ""), ResolveLiveMedia(options.MediaOutputMonitorName));
+			ShowRowsCamera();
 		}
 
 		// A clip that broke off: the operator is told why, and the audience sees the live item again.
@@ -173,7 +238,7 @@ namespace Axicultus;
 			LoadItem(Gf.LiveItem, item.Type + item.ItemID, item.Format.FormatString, slide, ref title, transition, ReLoadIfCaptureDevice);
 		}
 
-		private static MonitorPlacement ResolveLiveMedia(string itemMonitor) =>
+		internal static MonitorPlacement ResolveLiveMedia(string itemMonitor) =>
 			MonitorLayout.ResolveMedia(DisplayInfo.GetDisplays(), itemMonitor, Gf.ListFormat.MediaOutputMonitorName,
 				DisplayInfo.Output, Gf.Monitors.Wide);
 
@@ -181,7 +246,7 @@ namespace Axicultus;
 		{
 			if (Gf.ShowLiveCam || liveMediaWindow == null || liveMediaWindow.IsDisposed)
 				return;
-			var placement = ResolveLiveMedia(Gf.LiveItem.Format.MediaOutputMonitorName);
+			var placement = RowsCameraOn ? DisplayInfo.Output : ResolveLiveMedia(Gf.LiveItem.Format.MediaOutputMonitorName);
 			if (placement == liveMediaPlacement)
 				return;
 			bool wasOnAudience = MediaOnAudience;
@@ -220,7 +285,7 @@ namespace Axicultus;
 				LiveMediaDuration = DShowLib.TimeText(Gf.LiveItem.RotateTotal);
 				result = LiveMediaPosition + ((Gf.LiveItem.RotateTotal > 0) ? (" [" + LiveMediaDuration + "]") : "");
 			}
-			else if (Gf.LiveItem.Type == "M" && !DShowLib.IsCaptureSource(Gf.Show.MediaLocation)) // (a camera has no times)
+			else if (Gf.LiveItem.Type == "M" && !RowsCameraOn && !DShowLib.IsCaptureSource(Gf.Show.MediaLocation)) // (a camera has no times)
 			{
 				LiveMediaDuration = ""; // (with no player, as for a missing file, nobody sets it: the last clip's stayed)
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_GetMediaTimings);
@@ -291,10 +356,19 @@ namespace Axicultus;
 			}
 		}
 
-		private (string Source, SongFormat Options, PlayState State, string Monitor)? keptCamera;
+		private (string Source, SongFormat Options, PlayState State, string Path)? keptCamera;
 
-		/// <summary>A row's camera was on at the show's end: its switch stays lit, and the next show has it again (a141, as Axicultus' one player).</summary>
+		/// <summary>A row's camera was on at the show's end, or was played with no show: its switch is lit, and the next show has it (a141, as Axicultus' one player).</summary>
 		internal bool KeepsCamera => keptCamera != null;
+
+		internal (string Source, SongFormat Options, PlayState State, string Path)? KeptCamera => keptCamera;
+
+		internal void KeepCamera(FrmLaunchMediaPlayer camera) => keptCamera = (camera.ClipFile, camera.CameraOptions, camera.ClipState, camera.CameraPath);
+
+		internal void KeepCamera(string source, SongFormat options, string path = "") => keptCamera = (source, options, PlayState.Running, path);
+
+		/// <summary>The device of the row's camera that is on, by its path; "" with none.</summary>
+		internal string RowsCameraPath => RowsCameraOn ? liveMediaWindow.CameraPath : keptCamera?.Path ?? "";
 
 		/// <summary>A row's camera that was stopped, also in the show before; null: none. The next row that is chosen takes its player (a141, as Axicultus).</summary>
 		internal string StoppedCamera => RowsCameraOn ? (liveMediaWindow.PlayingOrPaused ? null : liveMediaWindow.ClipFile)
@@ -304,16 +378,21 @@ namespace Axicultus;
 		{
 			// (a stopped one gives the player to the media row that is chosen)
 			if (RowsCameraOn && (StoppedCamera == null || Gf.PreviewItem.Type != "M" || Gf.PreviewItem.ItemID == StoppedCamera))
-				keptCamera = (liveMediaWindow.ClipFile, liveMediaWindow.CameraOptions, liveMediaWindow.ClipState, MediaOnAudience ? "" : liveMediaPlacement.DeviceName);
+				KeepCamera(liveMediaWindow);
 			CloseLiveMediaWindow();
 		}
 
-		// Before the first item is loaded: it finds the camera as an item sent in the show before did.
+		// Before the first item is loaded: it finds the camera as an item sent in the show before did. (A media row whose file is there takes
+		// its player at once: the camera is not opened for a moment.)
 		private void OpenKeptCamera()
 		{
 			if (keptCamera is not { } camera) return;
 			keptCamera = null;
-			var placement = ResolveLiveMedia(camera.Monitor);
+			if (Gf.OutputItem.Type != "M" || DShowLib.IsCaptureSource(Gf.OutputItem.ItemID) || !Gf.MediaIsThere(Gf.OutputItem.ItemID)) OpenCamera(camera, DisplayInfo.Output);
+		}
+
+		private void OpenCamera((string Source, SongFormat Options, PlayState State, string Path) camera, MonitorPlacement placement)
+		{
 			if (Gf.ShowLiveCam || !Gf.WMP_Present || !placement.Enabled) return;
 			PrepareLivePlayer(placement);
 			liveMediaWindow.PlayCamera(camera.Source, camera.Options, camera.State);

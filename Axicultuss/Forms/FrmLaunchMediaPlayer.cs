@@ -152,6 +152,8 @@ namespace Axicultus;
 				}
 				return;
 			}
+			// (it may connect or go while a later item is live, which keeps its clock: a141)
+			bool rowsCamera = !liveCamera && DShowLib.IsCaptureSource(ClipFile);
 			switch (DShowPlayer.currentState)
 			{
 			case PlayState.Paused:
@@ -159,7 +161,8 @@ namespace Axicultus;
 			case PlayState.Running:
 			{
 				TimerAttemptConnect.Stop();
-				if (Gf.Show.MediaRotates && !Gf.ShowLiveCam)
+				if (rowsCamera) { }
+				else if (Gf.Show.MediaRotates && !Gf.ShowLiveCam)
 				{
 					// (played on, or again: its item's clock goes on from the clip's place)
 					Gf.Show.MediaDoRotate = true;
@@ -183,7 +186,7 @@ namespace Axicultus;
 			}
 			case PlayState.Stopped:
 				DShowPlayer.currentVolume = 0;
-				if (!Gf.ShowLiveCam)
+				if (!Gf.ShowLiveCam && !rowsCamera)
 				{
 					Gf.Show.MediaPlayedTime = DateTime.Now.Subtract(Gf.Show.MediaStartTime) + new TimeSpan(0, 0, 1);
 				}
@@ -532,6 +535,9 @@ namespace Axicultus;
 		{
 			DShowPlayer.TidyUp();
 		}
+
+		/// <summary>The device of the clip's camera, by its path.</summary>
+		internal string CameraPath => DShowPlayer.CaptureDevicePath ?? "";
 
 		/// <summary>A camera's options as they are now, for <see cref="PlayCamera"/>.</summary>
 		internal SongFormat CameraOptions => new() { MediaVolume = clipVolume, MediaBalance = clipBalance, MediaMute = clipMuted ? 1 : 0, MediaWidescreen = itemOptions?.Item5 ?? 0 };

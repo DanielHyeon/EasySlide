@@ -318,6 +318,8 @@ public partial class FrmMain
         if (clip.Player != null)
         {
             clip.Player.PlayFrom(start);
+            if (!clip.Player.PlayingOrPaused) TellNotOpened(clip.File);
+            else if (clip.Live) LiveShow.ShowRowsCamera(); // (a stopped one may be hidden)
             return;
         }
         if (IsLiveItemsOwn(clip.File))
@@ -402,7 +404,7 @@ public partial class FrmMain
             (_aside, _mediaStart, _mediaRowPlayed) = (default, 0, false);
         }
         else if (!clip.Live) RunMediaKey(VideoOnScreen ? MediaKeyAction.StopPlaying : MediaKeyAction.StopSound);
-        else if (clip.Player.Visible) LiveShow.StopLiveVideo();
+        else if (clip.Player.Visible || clip.Player.HasCamera) LiveShow.StopLiveVideo();
         else RemoteControlLiveShow(LiveShowAction.Remote_SoundStop);
     }
 
@@ -467,7 +469,7 @@ public partial class FrmMain
         if (another)
         {
             _soundOver = default;
-            if (Gf.Show.Running && LiveShow is { HasClipInUse: false } && !SameFile(Gf.Show.MediaLocation, Gf.PreviewItem.ItemID)) LiveShow.LetClipGo();
+            if (Gf.Show.Running && LiveShow is { HasClipInUse: false, RowsCameraOn: false } && !SameFile(Gf.Show.MediaLocation, Gf.PreviewItem.ItemID)) LiveShow.LetClipGo();
             else if (LiveShow?.StoppedCamera is { } camera && !SameFile(camera, Gf.PreviewItem.ItemID)) LiveShow.LetClipGo();
         }
         // The row's options as they are now: another row, or options changed on it, bring theirs. null: no media row.
@@ -706,7 +708,7 @@ public partial class FrmMain
         string status = player is { CameraProblem.Length: > 0, ClipState: PlayState.Running } ? player.CameraProblem // (it names the camera itself)
             : StripStatus(player != null ? ClipStatus(player)
                     : clip.Live && !Gf.ShowLiveCam && LiveShow.SoundStopped ? StateText(PlayState.Stopped)
-                    : !clip.Live && SameFile(_failed.File, media) ? _failed.Text
+                    : SameFile(_failed.File, media) ? _failed.Text
                     : UiText.Get(nameof(FrmMain), "MediaStripReady"), // (it waits for the button, or another clip has the player)
                 player?.ClipPosition ?? 0, player?.ClipSeconds ?? 0, name);
         if (_stripStatus.Text != status)
@@ -728,13 +730,15 @@ public partial class FrmMain
 
     // ---- the cameras' names ----
 
+    private static string LiveCameraPath(CaptureDevice[] present) => Gf.MediaOutput.CamDevicePath is { Length: > 0 } path ? path
+        : Gf.MediaOutput.CamNumber is >= 1 and var number && number <= present.Length ? present[number - 1].Path : "";
+
     // The settings' live camera: its name; unplugged, only while it is on, else its number (a141, as Axicultus).
     private static string LiveCameraName()
     {
         var present = CaptureDevices.Present();
         var chosen = Gf.MediaOutput;
-        string path = !string.IsNullOrEmpty(chosen.CamDevicePath) ? chosen.CamDevicePath
-            : chosen.CamNumber >= 1 && chosen.CamNumber <= present.Length ? present[chosen.CamNumber - 1].Path : "";
+        string path = LiveCameraPath(present);
         string number = chosen.CamNumber.ToString();
         if (!Gf.ShowLiveCam && !present.Any(device => SameFile(device.Path, path))) return number;
         return CaptureDevices.ShownName(path, path != "" && !string.IsNullOrEmpty(chosen.CamDeviceName) ? chosen.CamDeviceName : number);

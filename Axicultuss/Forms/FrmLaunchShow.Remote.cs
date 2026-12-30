@@ -187,6 +187,7 @@ namespace Axicultus;
 			if ((Gf.Show.MediaLocation != "" || RowsCameraOn) && !Gf.ShowLiveCam)
 			{
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_PausePlayItem);
+				ShowRowsCamera();
 				if (!Gf.Show.MediaRotates) Gf.Show.MediaDoRotate = false;
 			}
 		}
@@ -214,10 +215,10 @@ namespace Axicultus;
 		internal bool LiveVideoPlaying => LiveVideoShown && liveMediaWindow.PlayingOrPaused;
 
 		/// <summary>The live item's own clip has the audience: a video, also one that stands still, or a sound that plays or is paused.</summary>
-		internal bool HasClipInUse => MediaPlayer is { } clip && (clip.Visible || clip.PlayingOrPaused);
+		internal bool HasClipInUse => MediaPlayer is { } clip && (clip.PlayingOrPaused || (clip.Visible && !clip.HasCamera)); // (a stopped camera holds no player, a141)
 
 		/// <summary>The live item's sound was stopped, has ended or broke off.</summary>
-		internal bool HasSoundToPlay => !HasClipInUse && (SoundStopped || (MediaPlayer != null && Gf.IsAudioFile(Gf.Show.MediaLocation)));
+		internal bool HasSoundToPlay => !HasClipInUse && !RowsCameraOn && (SoundStopped || (MediaPlayer != null && Gf.IsAudioFile(Gf.Show.MediaLocation)));
 
 		/// <summary>The live item's own player for the media page and strip (a140): none without media, or while the live camera holds the window.</summary>
 		internal FrmLaunchMediaPlayer MediaPlayer => Gf.ShowLiveCam || liveMediaWindow is not { IsDisposed: false } ? null : liveMediaWindow;
@@ -239,6 +240,11 @@ namespace Axicultus;
 			// (a song's medium that waited at the send: the item is as long as it from its play on)
 			rotates |= CurItemRotates && Gf.LiveItem.RotateStyle == 2 && MediaPlayer?.ClipSeconds == Gf.LiveItem.RotateTotal;
 			Gf.Show.MediaRotates = rotates;
+			if (playing == MediaBackgroundStyle.None && liveMediaWindow != null && !DShowLib.IsCaptureSource(Gf.Show.MediaLocation))
+			{
+				FrmMain.frmMain?.TellNotOpened(Gf.Show.MediaLocation); // (the item is seen again there)
+				return;
+			}
 			var seen = (playing == MediaBackgroundStyle.Video, playing == MediaBackgroundStyle.Video && MediaOnAudience);
 			if (seen != (MediaCurrentItemIsVideo, Gf.LiveItem.Format.MediaTransparent)) // (a song's was not started at the send; or what plays took the place of a row's camera)
 			{
@@ -253,13 +259,14 @@ namespace Axicultus;
 		/// <summary>Stops the live video and keeps the show: a media row's stands on its first picture (a141), a song's leaves its lyrics.</summary>
 		internal void StopLiveVideo()
 		{
-			if (Gf.LiveItem.Type != "M" && !RowsCameraOn) // (a camera stands, whatever item is live)
+			if (Gf.LiveItem.Type != "M" && !RowsCameraOn)
 			{
 				LetClipGo();
 				return;
 			}
 			Gf.Show.MediaStopped(DateTime.Now); // (an item that ends with its clip moves on by its own clock)
 			liveMediaWindow.StopAtStart();
+			ShowRowsCamera();
 		}
 
 		internal void ToggleLiveVideoMute() => liveMediaWindow.ToggleStandaloneMute();

@@ -115,8 +115,8 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal(PlayState.Paused, camera.ClipState);
     });
 
-    // MediaPlaybackService.Stop and MainViewModel.IsOutputCameraOn: a camera that is stopped stands on its last picture, its switch stays
-    // lit and takes it down with one press; a play goes on with it.
+    // MediaPlaybackService.Stop, OutputWindow.UpdateClipShown and MainViewModel.IsOutputCameraOn: a camera that is stopped stands on its last
+    // picture while its own row is live and leaves any other item seen; its switch stays lit; a play goes on with it.
     [Theory]
     [InlineData("its own row")]
     [InlineData("a song")]
@@ -128,10 +128,15 @@ public sealed partial class MediaPageRulesTests
         if (item != "its own row") send(item == "a song" ? "T" + song : "M" + film + ".gone.avi", 2);
         page.Choose("<<Capture>>5", 1);
         page.Press("_mediaStop");
-        Assert.Equal((camera, true, PlayState.Stopped, true, true), (show.MediaPlayer, camera.Visible, camera.ClipState, CameraLit(page), Gf.LiveItem.Format.MediaTransparent));
+        bool own = item == "its own row";
+        Assert.Equal((camera, own, PlayState.Stopped, true, own), (show.MediaPlayer, camera.Visible, camera.ClipState, CameraLit(page), Gf.LiveItem.Format.MediaTransparent));
         Assert.Equal((Word("MediaStateStopped"), false), (page.Text("_mediaStatus"), page.On("_mediaStop")));
+        page.Press("_mediaPlay");
+        Assert.Equal((PlayState.Running, true, true), (camera.ClipState, camera.Visible, Gf.LiveItem.Format.MediaTransparent));
+        page.Refresh();
+        page.Press("_mediaStop");
         send("M<<Capture>>5", 3);
-        Assert.Equal((camera, PlayState.Stopped), (show.MediaPlayer, camera.ClipState)); // (StartOfSentMedia: a send starts no camera)
+        Assert.Equal((camera, PlayState.Stopped, true), (show.MediaPlayer, camera.ClipState, camera.Visible)); // (StartOfSentMedia: a send starts no camera)
         page.Refresh();
         page.Press("_mediaPlay");
         Assert.Equal((camera, PlayState.Running), (show.MediaPlayer, camera.ClipState));

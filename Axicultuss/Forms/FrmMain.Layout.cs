@@ -703,11 +703,13 @@ public partial class FrmMain : Form
     private bool _readyTold; // the output pane tells what is ready, not where the output item is
 
     /// <summary>With no show an item sent is only prepared: said in the output pane until it has something newer to tell (a141, Axicultus' status line).</summary>
-    internal void TellReady(string nextTitle = "")
+    // andNext: the send that moves on tells it in a show too, but not over the news of a file that is missing.
+    internal void TellReady(string nextTitle = "", bool andNext = false)
     {
-        if (Gf.Show.Running || Gf.OutputItem.ItemID == "" || Gf.OutputItem.Type == "G") return;
+        if (Gf.OutputItem.ItemID == "" || Gf.OutputItem.Type == "G") return;
+        if (Gf.Show.Running && (!andNext || (Gf.OutputItem.Type == "M" && !Gf.MediaIsThere(Gf.OutputItem.ItemID)))) return;
         (StatusBarOutputPaneMess, _readyTold) = (nextTitle == "" ? UiText.Format(nameof(FrmMain), "OutputReady", Gf.OutputItem.Title)
-            : UiText.Format(nameof(FrmMain), "OutputReadyNextPreview", Gf.OutputItem.Title, nextTitle), true);
+            : UiText.Format(nameof(FrmMain), "OutputReadyNextPreview", Gf.OutputItem.Title, nextTitle), !Gf.Show.Running);
         SetStatusBarMediaTimings();
     }
 
