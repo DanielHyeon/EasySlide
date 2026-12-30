@@ -2881,7 +2881,6 @@ public partial class FrmMain : Form
     internal bool CopyPreviewToOutput()
     {
         if (Gf.Show.Running && !MaySendPreview()) return false;
-        _kept = default; // (the place of the item that was on the output)
         Gf.OutputItem.InMainItemText = Gf.PreviewItem.InMainItemText;
         Gf.OutputItem.InSubItemItem1Text = Gf.PreviewItem.InSubItemItem1Text;
         SetOutputRow(Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source);
