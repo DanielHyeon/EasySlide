@@ -248,6 +248,11 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal((page.OwnFile, PlayState.Running, 30), (page.Own.UnseenFile, page.Own.ClipState, page.Own.ClipVolume));
     }));
 
+    // The slide show run a second time: the show window goes above it, and the operator's video above both (seen in the harness, a134).
+    [Fact]
+    public void TheVideoIsPutOverTheShowWindowThatWasPutOverTheSlides() =>
+        Assert.Matches(@"KeepWindowTopMost\(Handle\);\s*FrmMain\.frmMain\?\.CoverVideo\(\);", LicenceWiringTests.Method("FrmLaunchShow", "KeepAboveSlideShow()"));
+
     // The operator's video is over the deck (OutputMonitorMediaPlayer's window is a topmost one): a reload that is no send, or the slide
     // show run again, leaves it there. Under Black the page's is covered. (The deck's file is not there: no PowerPoint is asked.)
     [Theory]
