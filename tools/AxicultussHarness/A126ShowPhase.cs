@@ -1,6 +1,7 @@
 // The a126 case of the a134 phase (A134_CASE=decks=1,sound=1): a sound file started by hand and the show. First what the show's own media
 // do when a sound row is double clicked meanwhile (nothing of the show changes: the sound goes to Windows' player, as in Axicultus, which is
-// really started and ended here); then whether the sound plays on when the show starts,
+// really started here; one that Windows started for us, not this process, is not ended by EndPlayer and has to be closed after the run);
+// then whether the sound plays on when the show starts,
 // another row is sent, the screen goes black or clear and the show ends: whatever started it, it stops only for a row with a medium of
 // its own (a126, a141).
 using System;
