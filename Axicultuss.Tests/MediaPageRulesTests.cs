@@ -41,8 +41,11 @@ public sealed partial class MediaPageRulesTests : IDisposable
     private readonly (int, int, int) _rotation = (Gf.LiveItem.RotateStyle, Gf.LiveItem.RotateGap, Gf.LiveItem.RotateTotal);
     private readonly (bool, string, bool, bool, bool) _show = (Gf.Show.Running, Gf.Show.MediaLocation, Gf.Show.MediaDoRotate, Gf.Show.MediaRotates, Gf.ShowLiveCam);
 
-    public MediaPageRulesTests()
+    private readonly Xunit.Abstractions.ITestOutputHelper _log;
+
+    public MediaPageRulesTests(Xunit.Abstractions.ITestOutputHelper log)
     {
+        _log = log;
         FrmMain.Licence.Refused += _told.Add;
         Gf.MediaFileExtensions.Clear();
         Gf.MediaFileExtensions.Add(new() { Extension = ".wav", TypeName = nameof(MediaBackgroundStyle.Audio) });
