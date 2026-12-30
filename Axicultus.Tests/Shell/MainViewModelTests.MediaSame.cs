@@ -411,6 +411,21 @@ public partial class MainViewModelTests
         rig.Vm.IsOutputCameraOn.Should().BeFalse();
     }
 
+    // (The camera's own window goes with its switch, not with its stop, as before.)
+    [Fact]
+    public void TheLiveCameraStopped_KeepsItsWindow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out _);
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        (rig.Vm.Media.State, rig.Output.Current.IsOpen).Should().Be((MediaPlaybackState.Stopped, true));
+        rig.Vm.ToggleOutputCameraCommand.Execute(null);
+        rig.Output.Current.IsOpen.Should().BeFalse();
+    }
+
     [Fact]
     public void ASoundPlayedOverTheLiveCamera_LeavesNoBlackWindow()
     {

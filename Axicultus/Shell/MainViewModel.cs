@@ -9249,7 +9249,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!HasOwnMediaFile(projection) || !TryResolveExistingFile(projection.ContentPath, out _) || (Media.HasCamera && Media.IsPlayingOrPaused)) return null;
         if (!IsLoaded(projection.ContentPath)) return TimeSpan.Zero;
         bool stays = Media.PlayerDisplay is null && (Media.State == MediaPlaybackState.Playing
-            || (Media.State == MediaPlaybackState.Paused && Media.SentFor == projection.Id && sameRow && !IsClipSetAside));
+            || (Media.State == MediaPlaybackState.Paused && _session.Current.CurrentItemId == projection.Id && sameRow));
         return stays ? null : Media.Position;
     }
 
@@ -9259,10 +9259,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (start is not { } place) return;
         if (!IsLoaded(projection.ContentPath) || Media.State == MediaPlaybackState.Failed) // (the row was not chosen, or its file failed)
-        {
             Media.Load(GetItemMediaRequest(projection, projection.ContentPath!));
-            MarkSentMedia(projection);
-        }
         if (Media.Position != place) Media.Seek(place);
         if (Media.PlayPauseCommand.CanExecute(null)) Media.PlayPauseCommand.Execute(null);
     }

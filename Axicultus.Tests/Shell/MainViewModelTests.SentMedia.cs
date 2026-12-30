@@ -167,6 +167,78 @@ public partial class MainViewModelTests
         (rig.Vm.Media.State, rig.Window.Sounding, rig.Playback.Current.SentFor).Should().Be((MediaPlaybackState.Playing, true, "clip again"));
     }
 
+    // The gap screen was on the output meanwhile: the row was the last one sent, but it was not live.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APausedVideoRow_ThatComesBackFromTheGapScreen_Plays(bool black)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        settings.Set(AxicultusSettingKeys.GapItemOption, GapItemMode.Default).Succeeded.Should().BeTrue();
+        var rig = VideoRig(folder, out var clip, settings);
+        await GoLiveAsync(rig, clip);
+        At(rig, 7);
+        PressMediaKey(rig, Key.Space).Should().BeTrue();
+        if (black) await rig.Vm.ToggleOutputBlackCommand.ExecuteAsync(null);
+        await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
+        rig.Vm.IsGapItemOnDisplay.Should().BeTrue();
+
+        await rig.Vm.PreviousOutputItemCommand.ExecuteAsync(null);
+
+        rig.Vm.Session.Current.CurrentItemId.Should().Be("clip");
+        (Clip(rig), rig.Window.Sounding).Should().Be(((MediaPlaybackState.Playing, clip.ContentPath, TimeSpan.FromSeconds(7)), true));
+    }
+
+    [Fact]
+    public async Task APausedLiveVideoRow_WhoseOptionsWereEdited_StaysPausedAtItsSend()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        await GoLiveAsync(rig, clip);
+        At(rig, 7);
+        PressMediaKey(rig, Key.Space).Should().BeTrue();
+        int at = rig.Vm.Queue.IndexOf(clip);
+        rig.Vm.Queue[at] = clip with { UseIndividualFormatting = true, FormatData = new ItemMediaOptions(Flags: 1 | 4).ApplyTo("") };
+
+        await GoLiveAsync(rig, rig.Vm.Queue[at]);
+
+        (Clip(rig), rig.Playback.Current.IsMuted).Should().Be(((MediaPlaybackState.Paused, clip.ContentPath, TimeSpan.FromSeconds(7)), true));
+    }
+
+    // The show ended and the operator paused the row's video in a window of its own: the next show plays it.
+    [Fact]
+    public async Task ANewShowWithTheLastShowsRow_PlaysItsPausedVideo()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        await GoLiveAsync(rig, clip);
+        await rig.Vm.ToggleOutputLiveCommand.ExecuteAsync(null);
+        rig.Vm.IsShowRunning.Should().BeFalse();
+        PressPlay(rig, clip, "page");
+        At(rig, 7);
+        rig.Vm.Media.PlayPauseCommand.Execute(null);
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused);
+
+        await GoLiveAsync(rig, clip);
+
+        (Clip(rig), rig.Window.Sounding).Should().Be(((MediaPlaybackState.Playing, clip.ContentPath, TimeSpan.FromSeconds(7)), true));
+    }
+
+    // With the show off a copy sends nothing: it only prepares the output area.
+    [Fact]
+    public void AMissingFile_CopiedWithTheShowOff_IsNoSend()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        File.Delete(clip.ContentPath!);
+        rig.Vm.SelectedItem = clip;
+
+        rig.Vm.CopyPreviewToOutputCommand.Execute(null);
+
+        rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "OutputReady", clip.Title));
+    }
+
     [Fact]
     public async Task ASentVideoThatRepeats_BeginsAgainAtItsEnd()
     {
