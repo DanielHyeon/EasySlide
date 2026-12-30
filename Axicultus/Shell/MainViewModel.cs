@@ -6366,8 +6366,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // a141: a missing file is named at each send, also while the output is hidden. (With no show an item is only prepared.)
     private string SentStatus(LiveQueueItem item, string usual)
-        => _session.Current.State != LiveState.Off && HasOwnMediaFile(item) && !TryResolveExistingFile(item.ContentPath, out _)
-            ? UiText.Format("MainViewModel", "OutputMediaNotFound", MissingMediaName(item)) : usual;
+        => _session.Current.State == LiveState.Hidden && IsOutputDisabled ? UiText.Get("MainViewModel", "OutputDisabled") // (refused)
+            : _session.Current.State != LiveState.Off && HasOwnMediaFile(item) && !TryResolveExistingFile(item.ContentPath, out _)
+                ? UiText.Format("MainViewModel", "OutputMediaNotFound", MissingMediaName(item)) : usual;
 
     private static string MissingMediaName(LiveQueueItem item) => HasOwnMediaFile(item) ? item.ContentPath! : item.Title;
 
@@ -8291,7 +8292,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // no order row opened on their first page).
     private bool RefreshHiddenOutputPayload(LiveQueueItem item, string commandId, int? page = null)
     {
-        if (_session.Current.State != LiveState.Hidden || RefuseSend(item))
+        if (_session.Current.State != LiveState.Hidden || RefuseDisabledOutput() || RefuseSend(item))
         {
             return false;
         }
