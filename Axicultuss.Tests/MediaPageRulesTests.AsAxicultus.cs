@@ -74,6 +74,8 @@ public sealed partial class MediaPageRulesTests
     {
         Until(() => player.ClipPlace > 0);
         player.Seek(seconds);
+        // (nor may it be paused in the first milliseconds after the seek: with one picture a second it is at its end when it goes on)
+        Until(() => player.ClipPlace > seconds + 0.25);
     }
 
     private static bool StripShown(Page page) => page.Part<Control>("_mediaStrip").Visible;
