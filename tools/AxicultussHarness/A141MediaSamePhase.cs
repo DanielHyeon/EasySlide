@@ -248,14 +248,16 @@ internal static partial class Program
             form.CopyPreviewToOutput();
             await Settle(700);
             A141Check(Live() is { ClipState: PlayState.Running, ClipPosition: >= 2 }, "and its send plays it from there: " + Seen());
-            // A stopped video: its window is gone, and what the item draws does not make room for one.
+            // A video that had ended when the live camera closed its window (its close and its note, without the device): no room is drawn for one.
             bool Pictures() => (bool)typeof(FrmLaunchShow).GetField("MediaCurrentItemIsVideo", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
             await Send(PlainVideo);
             bool shown = Pictures() && Live() is { ClipState: PlayState.Running };
-            Field<FrmLaunchShow>(form, "LiveShow")!.Remote_SoundStop();
+            var window = Field<FrmLaunchShow>(form, "LiveShow")!;
+            typeof(FrmLaunchShow).GetField("clipIsOver", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(window, true);
+            Call(window, "CloseLiveMediaWindow");
             loads = Gf.PowerPointRuns.LiveLoadSerial;
             await ChangeTheFormat();
-            A141Check(shown && Gf.PowerPointRuns.LiveLoadSerial > loads && Live() == null && !Pictures(), "a video stopped, then the format changed: no video is drawn for: " + Seen());
+            A141Check(shown && Gf.PowerPointRuns.LiveLoadSerial > loads && Live() == null && !Pictures(), "a video that is over and closed, then the format changed: no video, and no room drawn for one: " + Seen());
             foreach (bool pause in new[] { false, true })
             {
                 await Send(Song);
