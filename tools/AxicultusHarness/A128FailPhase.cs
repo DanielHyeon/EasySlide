@@ -98,7 +98,7 @@ internal static partial class Program
                 if (path is "wnew" or "wplaced") { await Exec("StopLiveCommand", null, 300); await Exec("CloseOutputCommand", null, 500); }
                 _vm.SelectedItem = video;
                 await Task.Delay(700);
-                if (path is "placed" or "wplaced") _vm.Media.PagePositionSeconds = 4;
+                if (path is "placed" or "wplaced") _vm.Media.PagePositionSeconds = 2; // (the clip is 6 s long and must not end here)
             }
 
             var seen = new List<(string Colour, long At)>();
@@ -134,7 +134,7 @@ internal static partial class Program
             if (_vm.Media.State != MediaPlaybackState.Playing) { failed++; Log("A128", "did not play: " + line); }
             else if (waited > 1300) { late++; Log("A128", "late picture: " + line); }
             else if (second < 0) { still++; Log("A128", "no movement: " + line); }
-            else if (i < 2 || dark >= 0 && dark < first && path == "selected" && picture - seen[dark].At > 500 && blacks.Count(b => b > 500) < 3) Log("A128", line);
+            else if (i < 2 || dark >= 0 && dark < first && picture - Math.Max(seen[dark].At, asked) > 500 && blacks.Count(b => b > 500) < 12) Log("A128", line);
             if (path == "paused" && seen.SkipWhile(s => !Clip(s.Colour)).Any(s => s.Colour is "black" or "scene")) Log("A128", "not the clip: " + line);
             pictures.Add(waited);
             if (asked >= 0) asks.Add(asked);
