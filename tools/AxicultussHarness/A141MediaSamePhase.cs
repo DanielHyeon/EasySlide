@@ -28,7 +28,7 @@ internal static partial class Program
     private static async Task A141Phase(FrmMain form)
     {
         Step("a141");
-        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5;
+        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5, Plain = 6;
         T Part<T>(string field) where T : class => Field<T>(form, field)!;
         FrmLaunchMediaPlayer? Own() => Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow");
         FrmLaunchMediaPlayer? Live() => Gf.Show.Running ? Field<FrmLaunchShow>(form, "LiveShow")?.MediaPlayer : null;
@@ -90,7 +90,7 @@ internal static partial class Program
         if (!await ShowSongFolder(form, 1)) { A141Check(false, "a songs folder with a song"); return; }
         var song = Part<ListView>("SongsList").Items.Cast<ListViewItem>().First(i => i.SubItems.Count > 1 && i.SubItems[1].Text.StartsWith('D'));
         ServiceListEntry[] rows = [new(song.SubItems[1].Text, song.Text, "", ""), new("M" + tone, "a141 sound", "", "52=30>54=0>"), new("M" + MediaStartMeter.Clip, "a141 video", "", "52=60>54=1>"),
-            new("M" + gone, "a141 gone video", "", "54=0>"), new("M" + goneSound, "a141 gone sound", "", "54=0>"), new("M" + brief, "a141 short", "", "52=30>54=0>")];
+            new("M" + gone, "a141 gone video", "", "54=0>"), new("M" + goneSound, "a141 gone sound", "", "54=0>"), new("M" + brief, "a141 short", "", "52=30>54=0>"), new("M" + brief, "a141 short, the list's format", "", "")];
         if (!await OpenOwnList(form, "99.a141", rows)) { A141Check(false, "the phase's list is open"); return; }
         List<string> told = [];
         var hook = typeof(FrmMain).GetField("noticeGiven", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -228,6 +228,25 @@ internal static partial class Program
             form.CopyPreviewToOutput();
             await Settle(700);
             A141Check(waits && Live() is { ClipState: PlayState.Running, ClipPosition: >= 2 }, "ended, moved to the middle, then sent again: it plays from there: " + Seen());
+            // The list's format changed: the show loads the item again, and that is no send.
+            await Send(Plain);
+            over = await Until(() => Live() is { PlayingOrPaused: false }, 12_000);
+            async Task ChangeTheFormat()
+            {
+                Call(form, "RefreshDefaultOutput", false, ImageTransitionControl.TransitionAction.None);
+                await Settle(1200);
+            }
+            int loads = Gf.PowerPointRuns.LiveLoadSerial;
+            await ChangeTheFormat();
+            A141Check(over && Gf.PowerPointRuns.LiveLoadSerial > loads && Live() is { PlayingOrPaused: false }, "ended, then the list's format changed: it stays ended: " + Seen());
+            await Choose(Plain);
+            SetPlace(0.5);
+            await Settle(500);
+            await ChangeTheFormat();
+            A141Check(Live() is { ClipState: PlayState.Paused, ClipPosition: >= 2 and <= 4 }, "ended and moved, then the format changed: it waits there: " + Seen());
+            form.CopyPreviewToOutput();
+            await Settle(700);
+            A141Check(Live() is { ClipState: PlayState.Running, ClipPosition: >= 2 }, "and its send plays it from there: " + Seen());
             foreach (bool pause in new[] { false, true })
             {
                 await Send(Song);
@@ -252,6 +271,59 @@ internal static partial class Program
                 await Until(() => Gf.Show.Running, 10_000);
                 await Settle(1500);
                 A141Check(moved && Live() is { ClipState: PlayState.Running, ClipPosition: >= 118 and <= 128 }, $"{next} with no show, the bar in the middle: the show starts it there: " + Seen());
+            }
+            // ---- the place kept by "next": one place for one row ----
+            foreach (string then in new[] { "the bar moved to 0", "played by the page", "a double click", "another output item", "the row above moved below it" })
+            {
+                Step("a141 kept place, " + then);
+                await End();
+                await Choose(Tone);
+                SetPlace(0.5);
+                Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+                await Settle(1000);
+                bool ready = !Gf.Show.Running && Gf.PreviewItem.ItemID != tone && Gf.OutputItem.ItemID == tone;
+                bool stays = then == "the row above moved below it";
+                if (stays)
+                {
+                    await Choose(Song);
+                    Call(form, "MoveSongDown");
+                    await Settle(700);
+                    ready &= Gf.OutputItem.CurItemNo == Tone; // (one less: the row numbers begin with 1)
+                }
+                else if (then == "another output item")
+                {
+                    form.LoadWorshipListItemToOutput(Song + 1, 1, NotifyLiveShow: false);
+                    await Settle(700);
+                    await Choose(Tone);
+                    ready &= Part<MediaSlider>("_mediaBar").Value < 1;
+                    await Choose(Video);
+                    form.LoadWorshipListItemToOutput(Tone + 1, 1, NotifyLiveShow: false);
+                }
+                else
+                {
+                    await Choose(Tone);
+                    ready &= Math.Abs(Part<MediaSlider>("_mediaBar").Value - 120) < 4;
+                    if (then == "the bar moved to 0") SetPlace(0);
+                    else
+                    {
+                        if (then == "a double click") Call(form, "WorshipListItems_DoubleClick", form, EventArgs.Empty);
+                        else await Press("_mediaPlay");
+                        await Settle(700);
+                        ready &= HandPlays();
+                        await Press("_mediaStop");
+                    }
+                    await Choose(Video);
+                }
+                GoLiveMethod().Invoke(form, [true]);
+                await Until(() => Gf.Show.Running, 10_000);
+                await Settle(1500);
+                int least = stays ? 118 : 0;
+                A141Check(ready && Live() is { ClipState: PlayState.Running } kept && kept.ClipPosition >= least && kept.ClipPosition <= least + 10, $"sent with next, {then}, the show starts: {(stays ? "from the middle" : "from its start")}: " + Seen());
+                if (!stays) continue;
+                await Choose(Tone); // (the song's row now)
+                Call(form, "MoveSongUp");
+                await Settle(500);
+                A141Check(Gf.PreviewItem.CurItemNo == Song + 1 && Gf.OutputItem.CurItemNo == Tone + 1, "the rows are as they were");
             }
             await Send(Song);
             await Choose(Video);
@@ -287,7 +359,7 @@ internal static partial class Program
             await Settle(500);
             told.Clear();
             await Send(Gone);
-            A141Check(told.Count == 0 && Live() is not { PlayingOrPaused: true }, $"sent while the output is black: nothing plays, no notice [{string.Join(" || ", told)}]");
+            A141Check(told.Count == 1 && told[0].Contains(gone) && Live() is not { PlayingOrPaused: true }, $"sent while the output is black: nothing plays, it is named [{string.Join(" || ", told)}]");
             Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
             await End();
 
