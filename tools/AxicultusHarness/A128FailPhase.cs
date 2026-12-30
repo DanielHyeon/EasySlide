@@ -127,20 +127,21 @@ internal static partial class Program
             if (path == "paused" && Math.Abs(went - took) > 0.25) { wrongPlace++; Log("A128", $"paused {i}: from {at}, {took:F2} s later at {element.Position}"); }
             Volatile.Write(ref stop, true);
             await reader;
-            int first = seen.FindIndex(s => Clip(s.Colour)), dark = seen.FindIndex(s => s.Colour == "black");
+            int first = seen.FindIndex(s => Clip(s.Colour));
             int second = first < 0 ? -1 : seen.FindIndex(first + 1, s => Clip(s.Colour) && s.Colour != seen[first].Colour);
             long picture = first < 0 ? limit : seen[first].At, waited = picture - Math.Max(asked, 0);
             string line = $"{path} {clip} {i}: {string.Join(" ", seen.Take(8).Select(s => $"{s.Colour}@{s.At}"))}, play asked {asked}, clock {clock}, {_vm.Media.State} {_vm.Media.StatusText}";
             if (_vm.Media.State != MediaPlaybackState.Playing) { failed++; Log("A128", "did not play: " + line); }
             else if (waited > 1300) { late++; Log("A128", "late picture: " + line); }
             else if (second < 0) { still++; Log("A128", "no movement: " + line); }
-            else if (i < 2 || dark >= 0 && dark < first && picture - Math.Max(seen[dark].At, asked) > 500 && blacks.Count(b => b > 500) < 12) Log("A128", line);
+            long black = seen.Select((s, k) => s.Colour == "black" ? (k + 1 < seen.Count ? seen[k + 1].At : limit) - Math.Max(s.At, asked) : 0).Max();
+            blacks.Add(Math.Max(black, 0));
+            if (i < 2 || black > 500 && blacks.Count(b => b > 500) < 12) Log("A128", line);
             if (path == "paused" && seen.SkipWhile(s => !Clip(s.Colour)).Any(s => s.Colour is "black" or "scene")) Log("A128", "not the clip: " + line);
             pictures.Add(waited);
             if (asked >= 0) asks.Add(asked);
             if (second >= 0) moves.Add(seen[second].At - Math.Max(asked, 0));
             if (clock >= 0) clocks.Add(clock - Math.Max(asked, 0));
-            blacks.Add(dark < 0 || first >= 0 && dark > first ? 0 : picture - Math.Max(seen[dark].At, asked));
             if (path == "paused")
             {
                 if (element.Position > TimeSpan.FromSeconds(3)) { service.Seek(TimeSpan.FromSeconds(0.6)); await Task.Delay(400); }
@@ -158,8 +159,8 @@ internal static partial class Program
             Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
         }
         static string Of(List<long> all) => all.Count == 0 ? "-" : $"{all.Order().ElementAt(all.Count / 2)} ({all.Min()}-{all.Max()})";
-        A128(failed + late == 0, $"{path}, {clip}, {plays} plays: {failed} did not play, {late} with a picture later than 1.3 s; median ms (least-most): picture {Of(pictures)}, movement {Of(moves)}, clock {Of(clocks)}, black before the picture {Of(blacks)}{(sends ? $"; the play is asked {Of(asks)} after the send, the other times count from there" : "")}");
-        Log("A128", $"NOTE {path}, {clip}: picture but no movement within {limit} ms: {still} of {plays}; black for more than 500 ms: {blacks.Count(b => b > 500)}");
+        A128(failed + late == 0, $"{path}, {clip}, {plays} plays: {failed} did not play, {late} with a picture later than 1.3 s; median ms (least-most): picture {Of(pictures)}, movement {Of(moves)}, clock {Of(clocks)}, longest black {Of(blacks)}{(sends ? $"; the play is asked {Of(asks)} after the send, the other times count from there" : "")}");
+        A128(still + blacks.Count(b => b > 500) == 0, $"{path}, {clip}: picture but no movement within {limit} ms: {still} of {plays}; black for more than 500 ms, before the picture or after it: {blacks.Count(b => b > 500)}");
         if (path == "paused") Log("A128", $"NOTE paused: did not go on from its place: {wrongPlace}");
         if (path is "kept" or "hidden" or "paused") A128(covered == 0, $"{path}, {clip}: the song covered or black while the clip was hidden: {covered} of {plays}");
     }
