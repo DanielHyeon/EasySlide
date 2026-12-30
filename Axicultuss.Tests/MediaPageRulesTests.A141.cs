@@ -746,6 +746,19 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal(clip == "paused" ? PlayState.Paused : PlayState.Running, show.MediaPlayer!.ClipState);
     }, seconds: 4);
 
+    [Fact]
+    public void AReloadLeavesThePlaceForTheNextSend() => WithShow((page, show, send) =>
+    {
+        page.Choose(page.LiveFile, 1);
+        send("M" + page.LiveFile, 1);
+        show.Remote_SoundStop();
+        SetPlace(page, page.LiveFile, 1);
+        ChangeAFormat(page);
+        Assert.Null(show.MediaPlayer);
+        send("M" + page.LiveFile, 1);
+        Assert.InRange(show.MediaPlayer!.ClipPosition, 2, 3);
+    }, seconds: 4);
+
     // The song's own medium, and the default one of the list: paused stays paused, and one that was stopped stays so.
     [Theory]
     [InlineData(false)]
