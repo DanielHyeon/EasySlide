@@ -42,7 +42,7 @@ internal sealed class FilePlaybackEvents : IDisposable
             catch (Exception ex) { _clock.Stop(); _playback.ReportFileFailure(path, ex); }
         }
         else if (_element.Source is { IsFile: true } uri && _element.NaturalDuration.HasTimeSpan)
-            _playback.ReportFilePosition(uri.LocalPath, _element.Position, _element.NaturalDuration.TimeSpan);
+            _playback.ReportFilePosition(uri.LocalPath, _backend.Position, _element.NaturalDuration.TimeSpan);
         else _clock.Stop();
     }
 

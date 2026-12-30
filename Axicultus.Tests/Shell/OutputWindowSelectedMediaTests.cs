@@ -1110,6 +1110,53 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         PlaysFrom(0, "it was the other clip's");
     });
 
+    // Right after it is played on, Windows' player answers for a moment with the place it was last given (here 1 s).
+    [Fact]
+    public void APausedClipPlayedOn_DoesNotTellAnEarlierPlace() => StaHelper.RunOnSta(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        string file = Path.Combine(_folder.FullName, "clip.avi");
+        File.WriteAllBytes(file, WhiteClip(320, 176, 150));
+        var player = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual };
+        var backend = new WpfMediaElementPlaybackBackend(player);
+        using var bridge = new AttachableMediaPlaybackBackend();
+        using var playback = new MediaPlaybackService(bridge);
+        bridge.Attach(backend);
+        using var events = new FilePlaybackEvents(player, backend, playback, standalone: false);
+        var tick = typeof(FilePlaybackEvents).GetMethod("Tick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        TimeSpan Shown() { tick.Invoke(events, [null, EventArgs.Empty]); return playback.Current.Position; }
+        var frame = TimeSpan.FromSeconds(0.1);
+        playback.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.Zero, "Video", Volume: 0));
+        try
+        {
+            Until(() => playback.Current.Duration > TimeSpan.Zero).Should().BeTrue();
+            playback.Seek(TimeSpan.FromSeconds(1));
+            playback.Play();
+            Until(() => player.Position > TimeSpan.FromSeconds(1.8)).Should().BeTrue();
+            playback.Pause();
+            for (int i = 0; i < 20; i++) Until(() => true);
+            var paused = Shown();
+            paused.Should().BeCloseTo(player.Position, frame);
+
+            playback.Play();
+            playback.Pause();
+            Shown().Should().BeGreaterThan(paused - frame, "paused again at once");
+            playback.Play();
+            var least = TimeSpan.MaxValue;
+            Until(() => { var now = Shown(); if (now < least) least = now; return now > paused + TimeSpan.FromSeconds(0.5); }).Should().BeTrue();
+            least.Should().BeGreaterThan(paused - frame);
+
+            playback.Pause();
+            playback.Seek(TimeSpan.FromSeconds(0.5));
+            Shown().Should().BeLessThan(TimeSpan.FromSeconds(0.7), "the operator moved it back");
+            playback.Play();
+            playback.Pause();
+            playback.Stop();
+            Shown().Should().Be(TimeSpan.Zero);
+        }
+        finally { playback.Unload(); }
+    });
+
     // Measured with a128f: opened like this no H.264 clip started black (0 of 100), without it 18 of 100 did.
     [Theory]
     [InlineData("Video", true)]
