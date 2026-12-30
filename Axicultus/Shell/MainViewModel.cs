@@ -7859,7 +7859,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (Media.State == MediaPlaybackState.Playing && OutputItem is { } live) MarkSentMedia(live);
             if (Media.State == MediaPlaybackState.Playing) SettleSentVideo();
             // (Played on after a pause it stays whose it was: under a notice the sent row's sound is not the live item's.)
-            if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile && (!_clipStarted || IsLoadedTheLiveItems)) Media.MarkByHand(!IsLoadedTheLiveItems);
+            if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile && !_clipStarted) Media.MarkByHand(!IsLoadedTheLiveItems);
             // Whichever button or key started it: a sound file shows nothing else of itself.
             if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile)
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));
