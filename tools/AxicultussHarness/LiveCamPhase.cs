@@ -341,15 +341,24 @@ internal static partial class Program
             form.SetLiveCamera(false);
             await Settle(1000);
 
-            // ---- the show ends with the camera on: it goes with it ----
+            // ---- the show ends with the camera on: its window goes, its switch stays on for the next show (a141, as Axicultus) ----
             Step("livecam show end");
             form.SetLiveCamera(true);
             await Until(() => CaptureDevices.Ownership.HasLocalCapture, 8000);
             await Settle(1000);
             goLive.Invoke(form, [false]);
             await Settle(1000);
-            CamCheck(!Gf.Show.Running && !Gf.ShowLiveCam && !CaptureDevices.Ownership.HasLocalCapture && !MenuChecked() && !ButtonChecked() && CaptureDevices.StatusText.Length == 0,
-                "the show stopped with the camera on: the camera is off and let go, its status cleared, the menu and the button unchecked: " + State());
+            CamCheck(!Gf.Show.Running && Gf.ShowLiveCam && form.CameraWindow == null && !CaptureDevices.Ownership.HasLocalCapture && MenuChecked() && ButtonChecked() && CaptureDevices.StatusText.Length == 0,
+                "the show stopped with the camera on: the camera is let go, its status cleared, the menu and the button still checked: " + State());
+            goLive.Invoke(form, [true]);
+            await Until(() => Gf.Show.Running && PlayerShown() && CaptureDevices.Ownership.HasLocalCapture, 10_000);
+            await Settle(1000);
+            CamCheck(Gf.Show.Running && Gf.ShowLiveCam && PlayerShown() && CaptureDevices.Ownership.HasLocalCapture, "the next show has it again: " + State());
+            goLive.Invoke(form, [false]);
+            await Settle(1000);
+            form.SetLiveCamera(false);
+            await Settle(500);
+            CamCheck(!Gf.ShowLiveCam && !MenuChecked() && !ButtonChecked(), "its switch ends it, with no show too: " + State());
 
             // ---- a084: with no show the camera plays in its own window on the output monitor, Live off ----
             Step("livecam own window");
@@ -374,7 +383,7 @@ internal static partial class Program
             CamCheck(!Gf.ShowLiveCam && form.CameraWindow == null && !Gf.Show.Running && !CaptureDevices.Ownership.HasLocalCapture && !ButtonChecked(),
                 "a084: and off: its window closed, the camera let go, still no show: " + State());
 
-            // A show started while it is on takes it over (the show window's player); its end turns the camera off.
+            // A show started while it is on takes it over (the show window's player).
             form.SetLiveCamera(true);
             await Until(() => CaptureDevices.Ownership.HasLocalCapture, 8000);
             await Settle(1000);

@@ -28,7 +28,7 @@ internal static partial class Program
     private static async Task A141Phase(FrmMain form)
     {
         Step("a141");
-        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5, Plain = 6, PlainVideo = 7, SongVideo = 8;
+        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5, Plain = 6, PlainVideo = 7, SongVideo = 8, CameraRow = 9, SongSound = 10;
         T Part<T>(string field) where T : class => Field<T>(form, field)!;
         FrmLaunchMediaPlayer? Own() => Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow");
         FrmLaunchMediaPlayer? Live() => Gf.Show.Running ? Field<FrmLaunchShow>(form, "LiveShow")?.MediaPlayer : null;
@@ -91,7 +91,7 @@ internal static partial class Program
         var song = Part<ListView>("SongsList").Items.Cast<ListViewItem>().First(i => i.SubItems.Count > 1 && i.SubItems[1].Text.StartsWith('D'));
         ServiceListEntry[] rows = [new(song.SubItems[1].Text, song.Text, "", ""), new("M" + tone, "a141 sound", "", "52=30>54=0>"), new("M" + MediaStartMeter.Clip, "a141 video", "", "52=60>54=1>"),
             new("M" + gone, "a141 gone video", "", "54=0>"), new("M" + goneSound, "a141 gone sound", "", "54=0>"), new("M" + brief, "a141 short", "", "52=30>54=0>"), new("M" + brief, "a141 short, the list's format", "", ""),
-            new("M" + MediaStartMeter.Clip, "a141 video, the list's format", "", ""), new(song.SubItems[1].Text, song.Text, "", $"50=2>51={MediaStartMeter.Clip}>52=60>54=1>")];
+            new("M" + MediaStartMeter.Clip, "a141 video, the list's format", "", ""), new(song.SubItems[1].Text, song.Text, "", $"50=2>51={MediaStartMeter.Clip}>52=60>54=1>"), new("M<<Capture>>1", "a141 camera", "", "54=0>"), new(song.SubItems[1].Text, song.Text, "", $"50=2>51={tone}>52=30>54=0>")];
         if (!await OpenOwnList(form, "99.a141", rows)) { A141Check(false, "the phase's list is open"); return; }
         List<string> told = [];
         var hook = typeof(FrmMain).GetField("noticeGiven", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -134,6 +134,17 @@ internal static partial class Program
             await Send(Song);
             Call(form, "RefreshMediaViews");
             A141Check(!strip.Visible, "a song in the output area, no show: no strip: " + Seen());
+            ToolStripItem Pane() => Part<StatusStrip>("statusStripMain").Items[2];
+            Call(form, "btnToOutput_Click", form, EventArgs.Empty);
+            await Settle(2000);
+            A141Check(Pane().Text == UiText.Format("FrmMain", "OutputReady", Gf.OutputItem.Title), $"sent with no show: the status bar says it is ready: '{Pane().Text}'");
+            string first = Gf.OutputItem.Title;
+            Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+            await Settle(2000);
+            A141Check(Pane().Text == UiText.Format("FrmMain", "OutputReadyNextPreview", first, Gf.PreviewItem.Title) && Gf.PreviewItem.CurItemNo == Song + 2, $"sent with next: and the preview's: '{Pane().Text}'");
+            Call(form, "ManualMoveToItem", Gf.OutputItem, KeyDirection.NextOne);
+            await Settle(2000);
+            A141Check(Pane().Text == UiText.Format("FrmMain", "OutputReady", Gf.OutputItem.Title) && Gf.OutputItem.CurItemNo == Song + 2, $"the output's next item: '{Pane().Text}'");
             async Task Play()
             {
                 await Choose(Video);
@@ -378,6 +389,10 @@ internal static partial class Program
             else A141Check(under && Live() == null && Part<Label>("_stripStatus").Text.StartsWith(UiText.Get("FrmMain", "MediaStripReady")), "a video sent under the live camera: it does not start, nor when the camera goes off: " + Seen());
             if (camera)
             {
+                A141Check(Gf.PreviewItem.ItemID == MediaStartMeter.Clip && form.GlobalHookTakes(System.Windows.Input.Key.Escape, 0) == false, "Esc is the show's then");
+                Call(form, "RunMediaKey", MediaKeyAction.PausePlay);
+                await Settle(1500);
+                A141Check(Live() is { Visible: true, ClipState: PlayState.Running, ClipPosition: >= 1 }, "Space, its row still chosen: it plays: " + Seen());
                 await Send(Song);
                 await Choose(Video);
                 Call(form, "SetLiveCamera", true);
@@ -386,8 +401,95 @@ internal static partial class Program
                 await Press("_mediaPlay");
                 await Settle(1500);
                 A141Check(under && !Gf.ShowLiveCam && Live() == null && Own() is { Visible: true, ClipState: PlayState.Running, ClipPosition: >= 1 }, "a video the page plays over the live camera takes its place: " + Seen());
+                bool Over() { for (var at = GetWindow(Own()!.Handle, 2); at != 0; at = GetWindow(at, 2)) if (at == window.Handle) return true; return false; }
+                bool seen = Over() && form.GlobalHookTakes(System.Windows.Input.Key.Space, 0);
+                Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+                await Settle(700);
+                A141Check(seen && !Over() && !form.GlobalHookTakes(System.Windows.Input.Key.Space, 0) && Own() is { Visible: true, ClipState: PlayState.Running }, "the page's video under a black screen: covered, its keys are the show's, it plays on: " + Seen());
+                using (ScreenShot(Gf.OutputScreen.Bounds, "a141-page-video-black")) { }
+                Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+                await Settle(700);
+                A141Check(Over() && form.GlobalHookTakes(System.Windows.Input.Key.Space, 0), "black off: it is seen again and has its keys: " + Seen());
                 await Press("_mediaStop");
                 A141Check(OwnIsGone() && !Gf.ShowLiveCam && Gf.Show.Running && !Pictures(), "and stopped, the live item is there again: " + Seen());
+
+                // ---- a file that cannot be opened, and the show's end (round 6) ----
+                string broken = Path.Combine(Gf.Paths.Root, "a141 broken.mp4");
+                File.WriteAllText(broken, "nothing to play");
+                Call(form, "SetLiveCamera", true);
+                await Settle(3000);
+                under = Gf.ShowLiveCam;
+                told.Clear();
+                typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [broken, null, 0.0, false]);
+                await Settle(1500);
+                A141Check(under && !Gf.ShowLiveCam && OwnIsGone() && told.Count == 1 && told[0].Contains(broken), $"a file that cannot be opened, played over the live camera: the camera is off, told [{string.Join(" || ", told)}]: " + Seen());
+                File.Delete(broken);
+                bool Lit() => Part<ToolStripMenuItem>("_liveCameraMenu").Checked;
+
+                // ---- a row's camera and what comes after it (the fourth review) ----
+                await Send(SongSound);
+                await Settle(2000);
+                using var lyrics = ScreenShot(Gf.OutputScreen.Bounds, "a141-song-sound");
+                await Send(CameraRow);
+                await Press("_stripPlay");
+                await Settle(3000);
+                await Send(Song);
+                A141Check(window.RowsCameraOn && Pictures() && strip.Visible && Part<Label>("_stripTitle").Text == "a141 camera" && Part<Button>("_mediaStop").Enabled == Part<Panel>("_mediaPage").Visible, "a row's camera, then a song: it stays on and has the strip: " + Seen());
+                await Press("_stripPlay");
+                A141Check(window.RowsCameraOn && Live() is { Visible: true, ClipState: PlayState.Paused } && Lit(), "the strip pauses it: " + Seen());
+                await Press("_stripPlay");
+                await Choose(Video);
+                await Press("_mediaStop");
+                A141Check(window.RowsCameraOn && Live() is { Visible: true, ClipState: PlayState.Stopped } && Lit() && Pictures(), "the page stops it: it stands there, its switch stays lit: " + Seen());
+                await Press("_mediaPlay");
+                await Settle(700);
+                A141Check(Live() is { Visible: true, ClipState: PlayState.Running } && Lit(), "and plays it on: " + Seen());
+                await Send(SongSound);
+                await Settle(1000);
+                bool stayed = window.RowsCameraOn && Pictures();
+                await Press("_stripPlay");
+                await Settle(2000);
+                using (var now = ScreenShot(Gf.OutputScreen.Bounds, "a141-song-sound-after-camera"))
+                {
+                    double apart = MeanDifference(lyrics, now);
+                    A141Check(stayed && !window.RowsCameraOn && Live() is { Visible: false, ClipState: PlayState.Running } && !Pictures() && !Gf.LiveItem.Format.MediaTransparent && apart < 1,
+                        $"the song's own sound played over the camera: the lyrics are on their own background again (apart from them without a camera {apart:0.00}): " + Seen());
+                }
+                await Send(Song);
+                var (path, name) = (Gf.MediaOutput.CamDevicePath, Gf.MediaOutput.CamDeviceName);
+                if (CaptureDevices.Present() is { Length: > 0 } cameras)
+                {
+                    await Send(CameraRow);
+                    await Press("_stripPlay");
+                    await Settle(3000);
+                    bool rowsOn = window.RowsCameraOn;
+                    ((ToolStripMenuItem)typeof(FrmMain).GetMethod("LiveCameraChoice", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [cameras[0].Name, cameras[0].Path, ""])!).PerformClick();
+                    await Settle(3000);
+                    A141Check(rowsOn && Gf.ShowLiveCam && Lit(), "a camera picked in the menu while a row's is on: it is on the output, as the switch's: " + Seen());
+                    await Send(Video);
+                    A141Check(Gf.ShowLiveCam && Lit(), "and a video row sent leaves it there: " + Seen());
+                    form.ToggleLiveCamera();
+                    await Settle(1000);
+                    Gf.MediaOutput.SaveCameraDevice(path, name);
+                }
+                else Log("A141", "NOTE SKIPPED: no camera to pick in the menu");
+                foreach (string whose in new[] { "the switch's camera", "a row's camera" })
+                {
+                    bool byRow = whose.StartsWith("a row");
+                    if (byRow) { await Send(CameraRow); await Press("_stripPlay"); }
+                    else Call(form, "SetLiveCamera", true);
+                    await Settle(3000);
+                    bool on = Lit() && Gf.ShowLiveCam != byRow;
+                    await End();
+                    A141Check(on && Lit() && !Gf.Show.Running && form.CameraWindow == null && !CaptureDevices.Ownership.HasLocalCapture, $"{whose}, the show ends: its window is gone, its switch stays lit: " + Seen());
+                    await Start(Song);
+                    await Settle(2000);
+                    A141Check(Lit() && Gf.ShowLiveCam != byRow && Field<FrmLaunchMediaPlayer>(window, "liveMediaWindow") is { Visible: true }, $"{whose}: the next show has it again: " + Seen());
+                    await End();
+                    form.ToggleLiveCamera();
+                    await Start(Song);
+                    A141Check(!Lit() && !Gf.ShowLiveCam && Live() == null, $"{whose}: turned off after the show, the next one has none: " + Seen());
+                }
             }
 
             // ---- a missing file (2.1) ----
