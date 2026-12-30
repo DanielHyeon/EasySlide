@@ -119,7 +119,8 @@ internal static partial class Program
                         {
                             double black = 0;
                             bool stop = false, seen = false;
-                            var colours = new HashSet<char>(); // (two of them: the picture moves)
+                            int turns = 0; // (its colour changed: once can be another picture that stands, twice is a picture that moves)
+                            char last = ' ';
                             var watch = Stopwatch.StartNew();
                             var reader = Task.Run(() =>
                             {
@@ -128,7 +129,7 @@ internal static partial class Program
                                     var now = A128Read(screen);
                                     seen |= now.Count(p => (p >> 8 & 255) < 80 && Math.Max(p >> 16, p & 255) > 170) > now.Length / 2;
                                     if (seen) black = Math.Max(black, A128Black(now));
-                                    if (A128Clip(now[(screen.Height + 3) / 32 * ((screen.Width + 3) / 8) + (screen.Width + 3) / 32]) is not ' ' and var colour) colours.Add(colour);
+                                    if (A128Clip(now[(screen.Height + 3) / 32 * ((screen.Width + 3) / 8) + (screen.Width + 3) / 32]) is not ' ' and var colour && colour != last) { if (last != ' ') turns++; last = colour; }
                                 }
                             });
                             await Exec(command, null, 0);
@@ -138,8 +139,8 @@ internal static partial class Program
                             double run = watch.Elapsed.TotalSeconds - from, place = At();
                             Volatile.Write(ref stop, true);
                             await reader;
-                            A128(_vm.Session.Current.CurrentItemId == video.Id && _vm.Media.State == MediaPlaybackState.Playing && place > at + 0.2 && place < at + run + 0.5 && seen && colours.Count > 1 && black < 0.001,
-                                $"{with}{what}, it plays at once: from {at:F2} s, {run:F2} s later at {place:F2} s{Way()}, its picture {(seen ? colours.Count > 1 ? "seen and moving" : "seen, NOT moving" : "not seen")}, most black after it {black:P0}, {_vm.Media.State}");
+                            A128(_vm.Session.Current.CurrentItemId == video.Id && _vm.Media.State == MediaPlaybackState.Playing && place > at + 0.2 && place < at + run + 0.5 && seen && turns > 1 && black < 0.001,
+                                $"{with}{what}, it plays at once: from {at:F2} s, {run:F2} s later at {place:F2} s{Way()}, its picture {(seen ? turns > 1 ? "seen and moving" : $"seen, NOT moving ({turns} changes)" : "not seen")}, most black after it {black:P0}, {_vm.Media.State}");
                         }
                         async Task GoesOn(string what, double at)
                         {

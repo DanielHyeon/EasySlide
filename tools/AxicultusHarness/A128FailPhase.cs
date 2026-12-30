@@ -84,6 +84,7 @@ internal static partial class Program
         element.MediaFailed += Broke;
         int failed = 0, late = 0, still = 0, covered = 0;
         List<long> pictures = [], moves = [], clocks = [], blacks = [], asks = [];
+        var shown = new List<(string How, long Picture, long Stays, long Moves, long Scene, long Black)>(); // (from the send or the play key on)
         for (int i = 0; i < plays; i++)
         {
             var at = element.Position;
@@ -105,6 +106,7 @@ internal static partial class Program
                 if (path is "placed" or "wplaced") _vm.Media.PagePositionSeconds = 2; // (the clip is 6 s long and must not end here)
             }
 
+            int brokeBefore = broke;
             var seen = new List<(string Colour, long At)>();
             bool stop = false;
             long clock = -1;
@@ -148,6 +150,10 @@ internal static partial class Program
             blacks.Add(Math.Max(black, 0));
             if (i < 2 || way.Length > 0 || black > 500 && blacks.Count(b => b > 500) < 12) Log("A128", line);
             if (path == "paused" && seen.SkipWhile(s => !Clip(s.Colour)).Any(s => s.Colour is "black" or "scene")) Log("A128", "not the clip: " + line);
+            long Gone(string colour) => seen.Select((s, k) => k > first && s.Colour == colour ? (k + 1 < seen.Count ? seen[k + 1].At : limit) - s.At : 0).Sum();
+            int stays = seen.FindLastIndex(s => !Clip(s.Colour)) + 1; // (the picture that is not taken away again)
+            shown.Add((way.Length > 0 ? "DirectShow" : broke > brokeBefore ? "second opening" : "no failure", picture, stays < seen.Count ? seen[stays].At : limit,
+                second < 0 ? limit : seen[second].At, first < 0 ? 0 : Gone("scene"), first < 0 ? 0 : Gone("black")));
             pictures.Add(waited);
             if (asked >= 0) asks.Add(asked);
             if (second >= 0) moves.Add(seen[second].At - Math.Max(asked, 0));
@@ -173,6 +179,8 @@ internal static partial class Program
         A128(still + blacks.Count(b => b > 500) == 0, $"{path}, {clip}: picture but no movement within {limit} ms: {still} of {plays}; black for more than 500 ms, before the picture or after it: {blacks.Count(b => b > 500)}");
         element.MediaFailed -= Broke;
         Log("A128", $"NOTE {path}, {clip}, {plays} plays: Windows' player failed {broke} times ({string.Join(", ", errors)}), {graphs} plays went on through DirectShow");
+        foreach (var how in shown.GroupBy(s => s.How).OrderBy(g => g.Key == "DirectShow").ThenBy(g => g.Key))
+            Log("A128", $"NOTE {path}, {clip}, {how.Key}: {how.Count()} plays; ms from the {(sends ? "send" : "play key")}, median (least-most): first picture {Of([.. how.Select(s => s.Picture)])}, the picture that stays {Of([.. how.Select(s => s.Stays)])}, second colour {Of([.. how.Select(s => s.Moves)])}; after the first picture what lies under the clip shows for {Of([.. how.Select(s => s.Scene)])}, black for {Of([.. how.Select(s => s.Black)])}");
         if (path == "paused") Log("A128", $"NOTE paused: did not go on from its place: {wrongPlace}");
         if (path is "kept" or "hidden" or "paused") A128(covered == 0, $"{path}, {clip}: the song covered or black while the clip was hidden: {covered} of {plays}");
     }
