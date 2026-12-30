@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,6 +22,36 @@ namespace Harness;
 internal static partial class Program
 {
     private static void A128(bool pass, string what) => Log("A128", (pass ? "PASS " : "FAIL ") + what);
+
+    // a141: the DirectShow way, which the app takes when Windows' player failed twice on a file; null while the element plays it.
+    private static DirectShowVideo? A128Graph(OutputWindow output)
+        => (typeof(OutputWindow).GetField("_backend", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(output) as WpfMediaElementPlaybackBackend)?.FileGraph;
+
+    // The place of the player that has the clip. (The element stands at 0 for good while DirectShow plays.)
+    private static TimeSpan A128Clock(OutputWindow output, out string way)
+    {
+        var graph = A128Graph(output);
+        way = graph is null ? "" : " (DirectShow)";
+        if (graph is null) return output.Scene.OutputMediaElement.Position;
+        ((DirectShowLib.IMediaSeeking)typeof(DirectShowVideo).GetField("_graph", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(graph)!).GetCurrentPosition(out long at);
+        return TimeSpan.FromTicks(at);
+    }
+
+    // The clip's colour at a point of the picture: 'r', 'b' or 'm'; ' ' is not the clip. Two colours are a moving picture, whatever a clock says.
+    private static char A128Clip(int p)
+    {
+        int r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255;
+        return g < 80 && Math.Max(r, b) > 170 ? r > 170 && b > 170 ? 'm' : r > 170 ? 'r' : 'b' : ' ';
+    }
+
+    private static async Task<bool> A128Moves(Rectangle screen, int ms)
+    {
+        var spot = new Rectangle(screen.Left + screen.Width / 4, screen.Top + screen.Height / 4, 8, 8);
+        var seen = new HashSet<char>();
+        for (var watch = System.Diagnostics.Stopwatch.StartNew(); watch.ElapsedMilliseconds < ms && seen.Count < 2; await Task.Delay(20))
+            if (A128Clip(A128Read(spot)[0]) is not ' ' and var colour) seen.Add(colour);
+        return seen.Count > 1;
+    }
 
     private static int[] A128Read(Rectangle screen)
     {

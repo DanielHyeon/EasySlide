@@ -19,6 +19,7 @@ internal static partial class Program
     //   selected  a song is live, the clip's row is only selected and played
     //   sent      the clip's row goes live and plays at once (a141: the play is the send here and below)
     //   new       the same, the clip opened anew each time (a141)
+    //   next      the output moves on to the clip's row, which nobody chose: the clip is loaded and played in one go (a141)
     //   placed    the same as new, with a place set on the bar before it goes live (a141)
     //   wnew, wplaced  as new and placed, and the send opens the output window (a141)
     //   kept      its live row's clip was played and stopped, the output moves to the song and back, which plays it
@@ -77,7 +78,10 @@ internal static partial class Program
             await Task.Delay(500);
         }
         var service = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<IMediaPlaybackService>(_sp);
-        int wrongPlace = 0;
+        int wrongPlace = 0, broke = 0, graphs = 0;
+        var errors = new HashSet<string>();
+        void Broke(object? _, System.Windows.ExceptionRoutedEventArgs e) { broke++; errors.Add($"{e.ErrorException?.HResult:X8}"); }
+        element.MediaFailed += Broke;
         int failed = 0, late = 0, still = 0, covered = 0;
         List<long> pictures = [], moves = [], clocks = [], blacks = [], asks = [];
         for (int i = 0; i < plays; i++)
@@ -93,10 +97,10 @@ internal static partial class Program
             {
                 _vm.SelectedItem = song;
                 await Task.Delay(300);
-                if (path is "sent" or "new" or "placed") await Exec("GoLiveCommand", null, 500);
+                if (path is "sent" or "new" or "next" or "placed") await Exec("GoLiveCommand", null, 500);
                 if (path is not ("selected" or "sent")) _vm.Media.Unload();
                 if (path is "wnew" or "wplaced") { await Exec("StopLiveCommand", null, 300); await Exec("CloseOutputCommand", null, 500); }
-                _vm.SelectedItem = video;
+                if (path != "next") _vm.SelectedItem = video;
                 await Task.Delay(700);
                 if (path is "placed" or "wplaced") _vm.Media.PagePositionSeconds = 2; // (the clip is 6 s long and must not end here)
             }
@@ -113,16 +117,22 @@ internal static partial class Program
                     if (seen.Count == 0 || seen[^1].Colour != c) seen.Add((c, watch.ElapsedMilliseconds));
                 }
             });
-            (sends ? Command(path is "kept" or "paused" ? "NextOutputItemCommand" : "GoLiveCommand")! : _vm.Media.PlayPauseCommand).Execute(null);
+            (sends ? Command(path is "kept" or "paused" or "next" ? "NextOutputItemCommand" : "GoLiveCommand")! : _vm.Media.PlayPauseCommand).Execute(null);
             long asked = -1; // (when the play was asked for: a send does other things before it)
             while (watch.ElapsedMilliseconds < limit)
             {
                 if (asked < 0 && _vm.Media.State == MediaPlaybackState.Playing) asked = watch.ElapsedMilliseconds;
-                if (path[0] == 'w' && OutputWin() is OutputWindow anew) element = anew.Scene.OutputMediaElement;
-                if (clock < 0 && element.Position > (path == "paused" ? at : TimeSpan.Zero)) clock = watch.ElapsedMilliseconds;
+                if (path[0] == 'w' && OutputWin() is OutputWindow anew && anew != output)
+                {
+                    output = anew;
+                    element = anew.Scene.OutputMediaElement;
+                    element.MediaFailed += Broke;
+                }
+                if (clock < 0 && A128Clock(output, out _) > (path == "paused" ? at : TimeSpan.Zero)) clock = watch.ElapsedMilliseconds;
                 await Task.Delay(2);
             }
-            double went = (element.Position - at).TotalSeconds, took = watch.Elapsed.TotalSeconds - Math.Max(asked, 0) / 1000.0;
+            if (A128Graph(output) is not null) graphs++;
+            double went = (A128Clock(output, out string way) - at).TotalSeconds, took = watch.Elapsed.TotalSeconds - Math.Max(asked, 0) / 1000.0;
             if (i == 0) A128(_vm.Media.Duration > TimeSpan.Zero, $"{path}, {clip}: length {_vm.Media.DurationText}, {_vm.Media.State}, live '{_vm.Session.Current.CurrentItemTitle}'");
             if (path == "paused" && Math.Abs(went - took) > 0.25) { wrongPlace++; Log("A128", $"paused {i}: from {at}, {took:F2} s later at {element.Position}"); }
             Volatile.Write(ref stop, true);
@@ -130,13 +140,13 @@ internal static partial class Program
             int first = seen.FindIndex(s => Clip(s.Colour));
             int second = first < 0 ? -1 : seen.FindIndex(first + 1, s => Clip(s.Colour) && s.Colour != seen[first].Colour);
             long picture = first < 0 ? limit : seen[first].At, waited = picture - Math.Max(asked, 0);
-            string line = $"{path} {clip} {i}: {string.Join(" ", seen.Take(8).Select(s => $"{s.Colour}@{s.At}"))}, play asked {asked}, clock {clock}, {_vm.Media.State} {_vm.Media.StatusText}";
+            string line = $"{path} {clip} {i}: {string.Join(" ", seen.Take(8).Select(s => $"{s.Colour}@{s.At}"))}, play asked {asked}, clock {clock}, {_vm.Media.State} {_vm.Media.StatusText}{way}";
             if (_vm.Media.State != MediaPlaybackState.Playing) { failed++; Log("A128", "did not play: " + line); }
             else if (waited > 1300) { late++; Log("A128", "late picture: " + line); }
             else if (second < 0) { still++; Log("A128", "no movement: " + line); }
             long black = seen.Select((s, k) => s.Colour == "black" ? (k + 1 < seen.Count ? seen[k + 1].At : limit) - Math.Max(s.At, asked) : 0).Max();
             blacks.Add(Math.Max(black, 0));
-            if (i < 2 || black > 500 && blacks.Count(b => b > 500) < 12) Log("A128", line);
+            if (i < 2 || way.Length > 0 || black > 500 && blacks.Count(b => b > 500) < 12) Log("A128", line);
             if (path == "paused" && seen.SkipWhile(s => !Clip(s.Colour)).Any(s => s.Colour is "black" or "scene")) Log("A128", "not the clip: " + line);
             pictures.Add(waited);
             if (asked >= 0) asks.Add(asked);
@@ -161,6 +171,8 @@ internal static partial class Program
         static string Of(List<long> all) => all.Count == 0 ? "-" : $"{all.Order().ElementAt(all.Count / 2)} ({all.Min()}-{all.Max()})";
         A128(failed + late == 0, $"{path}, {clip}, {plays} plays: {failed} did not play, {late} with a picture later than 1.3 s; median ms (least-most): picture {Of(pictures)}, movement {Of(moves)}, clock {Of(clocks)}, longest black {Of(blacks)}{(sends ? $"; the play is asked {Of(asks)} after the send, the other times count from there" : "")}");
         A128(still + blacks.Count(b => b > 500) == 0, $"{path}, {clip}: picture but no movement within {limit} ms: {still} of {plays}; black for more than 500 ms, before the picture or after it: {blacks.Count(b => b > 500)}");
+        element.MediaFailed -= Broke;
+        Log("A128", $"NOTE {path}, {clip}, {plays} plays: Windows' player failed {broke} times ({string.Join(", ", errors)}), {graphs} plays went on through DirectShow");
         if (path == "paused") Log("A128", $"NOTE paused: did not go on from its place: {wrongPlace}");
         if (path is "kept" or "hidden" or "paused") A128(covered == 0, $"{path}, {clip}: the song covered or black while the clip was hidden: {covered} of {plays}");
     }
