@@ -873,6 +873,7 @@ public partial class FrmMain
                 (WorshipListItems.Items[selectedIndex - 1].SubItems[i].Text, WorshipListItems.Items[selectedIndex].SubItems[i].Text) = (WorshipListItems.Items[selectedIndex].SubItems[i].Text, WorshipListItems.Items[selectedIndex - 1].SubItems[i].Text);
             }
             (WorshipListItems.Items[selectedIndex - 1].ImageIndex, WorshipListItems.Items[selectedIndex].ImageIndex) = (WorshipListItems.Items[selectedIndex].ImageIndex, WorshipListItems.Items[selectedIndex - 1].ImageIndex);
+            SwapMediaPlayerRow(WorshipListItems.Items[selectedIndex - 1], WorshipListItems.Items[selectedIndex]);
             WorshipListItems.Items[selectedIndex].Selected = false;
             WorshipListItems.Items[selectedIndex - 1].Selected = true;
             Gf.PreviewItem.CurItemNo = selectedIndex;
@@ -902,6 +903,7 @@ public partial class FrmMain
                 (WorshipListItems.Items[selectedIndex + 1].SubItems[i].Text, WorshipListItems.Items[selectedIndex].SubItems[i].Text) = (WorshipListItems.Items[selectedIndex].SubItems[i].Text, WorshipListItems.Items[selectedIndex + 1].SubItems[i].Text);
             }
             (WorshipListItems.Items[selectedIndex + 1].ImageIndex, WorshipListItems.Items[selectedIndex].ImageIndex) = (WorshipListItems.Items[selectedIndex].ImageIndex, WorshipListItems.Items[selectedIndex + 1].ImageIndex);
+            SwapMediaPlayerRow(WorshipListItems.Items[selectedIndex + 1], WorshipListItems.Items[selectedIndex]);
             WorshipListItems.Items[selectedIndex].Selected = false;
             WorshipListItems.Items[selectedIndex + 1].Selected = true;
             Gf.PreviewItem.CurItemNo = selectedIndex + 2;
@@ -1816,6 +1818,7 @@ public partial class FrmMain
             ReportErrorNotice(UiText.Get(nameof(FrmMain), "WorshipItemNotMoved"));
             return;
         }
+        if (Array.IndexOf(selectedRows, _mediaPlayerItem) is >= 0 and var played) _mediaPlayerItem = inserted[played];
         RemoveWorshipListSong(UpdateCurItemNo: false);
         insertAt -= selectedBefore;
         // Rows moved to the top (insertAt 0) are selected as well.

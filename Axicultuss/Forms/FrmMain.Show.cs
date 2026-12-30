@@ -183,6 +183,7 @@ public partial class FrmMain
                     {
                         // (the show window's number too: with two numbers the next slide key loads the live item again)
                         if (Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo) Gf.LiveItem.CurItemNo = Gf.Show.MediaRow = Gf.Show.StartPresAt;
+                        MoveKeptPlace(Gf.OutputItem.CurItemNo, Gf.Show.StartPresAt);
                         Gf.OutputItem.CurItemNo = Gf.Show.StartPresAt;
                     }
                     WorshipListItems.Items[rowIndex].EnsureVisible();
@@ -195,6 +196,7 @@ public partial class FrmMain
             {
                 break;
             }
+            if (Gf.OutputItem.CurItemNo != 0) _kept = default; // (its row is not told from the others)
             if (Gf.Show.StartPresAt > WorshipListItems.Items.Count)
             {
                 Gf.Show.StartPresAt = WorshipListItems.Items.Count;

@@ -53,7 +53,7 @@ public partial class FrmMain
     {
         string row = Gf.PreviewItem.Type == "M" ? Gf.PreviewItem.ItemID : "";
         List<PageClip> loaded = [];
-        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true } own) loaded.Add(new(own.ClipFile, own, false, false, _mediaPlayerRow));
+        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true } own) loaded.Add(new(own.ClipFile, own, false, false, MediaPlayerRow));
         if (Gf.Show.Running && Gf.Show.MediaLocation != "" && LiveShow?.MediaPlayer is { } live) loaded.Add(new(live.ClipFile, live, true, false, Gf.LiveItem.CurItemNo));
         var inPlay = loaded.Where(clip => clip.Player.PlayingOrPaused).ToList();
         foreach (var clip in inPlay.Where(clip => SameFile(clip.File, row)).Concat(inPlay).Concat(loaded.Where(clip => SameFile(clip.File, row))))
@@ -282,24 +282,24 @@ public partial class FrmMain
         }
         // (it did not start: the output is "None", or a file it cannot open; the operator's sound may still play)
         if (_mediaPlayerWindow is not { IsDisposed: false, InUse: true } || !SameFile(_mediaPlayerWindow.ClipFile, clip.File)) return;
-        _mediaPlayerRow = clip.Row;
+        SetMediaPlayerRow(clip.Row);
         if (clip.Options == null) (_mediaRowPlayed, _mediaStart) = (true, 0);
         else TakeMediaStart(Gf.OutputItem);
     }
 
     private static string RowKey(string file, int row) => $"{file}|{row}|";
 
-    private bool IsPageRow(string key) => _mediaRow?.StartsWith(key, StringComparison.OrdinalIgnoreCase) == true;
+    private bool IsPageRow(string key) => key != null && _mediaRow?.StartsWith(key, StringComparison.OrdinalIgnoreCase) == true;
 
     // Where a media row's next play starts, in seconds: the place the bar shows (a141). It is that of its clip in the app's own player,
     // or of the live one that was moved after its end; else the place set for a play to come. 0 without one.
     private double PlaceSet(string file, int row)
     {
-        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true, PlayingOrPaused: true } own && _mediaPlayerRow == row && SameFile(own.ClipFile, file)) return own.ClipPosition;
+        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true, PlayingOrPaused: true } own && MediaPlayerRow == row && SameFile(own.ClipFile, file)) return own.ClipPlace;
         var live = LiveShow?.MediaPlayer;
-        if (live is { WaitsAfterEnd: true } && Gf.Show.MediaRow == row && SameFile(live.ClipFile, file)) return live.ClipPosition;
+        if (live is { WaitsAfterEnd: true } && Gf.Show.MediaRow == row && SameFile(live.ClipFile, file)) return live.ClipPlace;
         string key = RowKey(file, row);
-        if (IsPageRow(key)) return Math.Max(_mediaStart, live?.NextStart ?? 0); // (one of them: a stopped clip's place is its player's)
+        if (IsPageRow(key)) return _mediaStart;
         return SameFile(_kept.Row, key) ? _kept.Start : 0;
     }
 
@@ -320,6 +320,23 @@ public partial class FrmMain
         return start;
     }
 
+    private void PlaceUsed(string file, int row)
+    {
+        string key = RowKey(file, row);
+        if (IsPageRow(key)) _mediaStart = 0;
+        if (SameFile(_kept.Row, key)) _kept = default;
+    }
+
+    // The output item's row has another number after a list edit: its place goes with it, and the row that has the old one gets none.
+    private void MoveKeptPlace(int from, int to)
+    {
+        if (from == to) return;
+        var (old, now) = (RowKey(Gf.OutputItem.ItemID, from), RowKey(Gf.OutputItem.ItemID, to));
+        if (IsPageRow(old)) _mediaStart = 0;
+        if (SameFile(_kept.Row, old)) _kept.Row = now;
+        if (IsPageRow(_kept.Row)) _mediaStart = _kept.Start;
+    }
+
     private void StopClip(PageClip clip)
     {
         if (clip.Player == null) return;
@@ -335,7 +352,8 @@ public partial class FrmMain
             // (where its next play starts: nothing is opened or moved for it)
             double start = Math.Clamp(seconds, 0, PlaceOf(clip).Length);
             if (clip.Player != null) clip.Player.NextStart = start;
-            else _mediaStart = start;
+            _mediaStart = start;
+            if (IsPageRow(_kept.Row)) _kept.Start = start;
             return;
         }
         clip.Player.Seek(seconds);
@@ -383,13 +401,16 @@ public partial class FrmMain
         if (row != _mediaRow)
         {
             (_mediaRow, _mediaRowPlayed) = (row, false);
-            _mediaStart = _kept.Row != null && IsPageRow(_kept.Row) ? _kept.Start : 0; // (back on the output's item: its place is still kept)
+            _mediaStart = IsPageRow(_kept.Row) ? _kept.Start : 0; // (back on the output's item: its place is still kept)
             // (a stopped clip's too: its next play, by the strip or a key, would start there with nothing on the page to tell it)
-            foreach (var stopped in new[] { _mediaPlayerWindow, LiveShow?.MediaPlayer }) if (stopped != null) stopped.NextStart = 0;
+            foreach (var stopped in new[] { _mediaPlayerWindow, LiveShow?.MediaPlayer }) if (stopped != null) stopped.NextStart = SameFile(stopped.ClipFile, Gf.PreviewItem.ItemID) ? _mediaStart : 0;
             _mediaPage.AutoScrollPosition = Point.Empty;
             _lengths?.Ask(null); // (read again: the file may be another one now)
             if (row != null) _mediaOptions = new SongFormat { MediaVolume = format.MediaVolume, MediaBalance = format.MediaBalance, MediaMute = format.MediaMute, MediaRepeat = format.MediaRepeat, MediaWidescreen = format.MediaWidescreen };
         }
+        // Whatever started a row's clip, the row's place is used up. (the live one: the row it was loaded for)
+        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true, PlayingOrPaused: true } own) PlaceUsed(own.ClipFile, MediaPlayerRow);
+        if (LiveShow?.MediaPlayer is { PlayingOrPaused: true } live) PlaceUsed(live.ClipFile, Gf.Show.MediaRow);
         if (row == null || !IndradioButtonText.Checked)
         {
             _mediaPage.Visible = false;
@@ -410,7 +431,7 @@ public partial class FrmMain
         if (player != null && SameFile(clip.File, Gf.PreviewItem.ItemID) && clip.Row == Gf.PreviewItem.CurItemNo)
         {
             // (kept as the page left them for the next play of this row: a sound that ends is no longer loaded)
-            (_mediaRowPlayed, _mediaStart) = (true, 0);
+            (_mediaRowPlayed, _mediaStart) = (true, player.NextStart);
             (_mediaOptions.MediaVolume, _mediaOptions.MediaBalance) = (player.ClipVolume, player.ClipBalance);
             (_mediaOptions.MediaMute, _mediaOptions.MediaRepeat) = (player.ClipMuted ? 1 : 0, player.ClipRepeats ? 1 : 0);
         }
@@ -551,7 +572,7 @@ public partial class FrmMain
     {
         if (Gf.Show.Running && Gf.Show.MediaLocation is { Length: > 0 } media)
             return new(media, LiveShow?.MediaPlayer is { } live && SameFile(live.ClipFile, media) ? live : null, true, false, Gf.LiveItem.CurItemNo);
-        if (VideoOnScreen) return new(_mediaPlayerWindow.ClipFile, _mediaPlayerWindow, false, false, _mediaPlayerRow);
+        if (VideoOnScreen) return new(_mediaPlayerWindow.ClipFile, _mediaPlayerWindow, false, false, MediaPlayerRow);
         media = Gf.Show.Running ? "" : OutputItemMedia();
         return new(media, SoundFileInUse && SameFile(_mediaPlayerWindow.ClipFile, media) ? _mediaPlayerWindow : null, false, false, Gf.OutputItem.CurItemNo, Gf.OutputItem.Format);
     }

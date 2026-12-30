@@ -338,6 +338,19 @@ public partial class FrmMain
     }
 
     private int _mediaPlayerRow; // the row the app's own player was last started for
+    private ListViewItem _mediaPlayerItem; // the same in the list, whose edits give it another number (a141); null: not from the list
+
+    private int MediaPlayerRow => _mediaPlayerItem == null ? _mediaPlayerRow : _mediaPlayerItem.Index is >= 0 and var at ? at + 1 : -1;
+
+    private void SetMediaPlayerRow(int row) =>
+        (_mediaPlayerRow, _mediaPlayerItem) = (row, row > 0 && row <= WorshipListItems?.Items.Count ? WorshipListItems.Items[row - 1] : null);
+
+    // Two rows of the list exchanged what they show: the player's went to the other one.
+    private void SwapMediaPlayerRow(ListViewItem one, ListViewItem other)
+    {
+        if (_mediaPlayerItem == one) _mediaPlayerItem = other;
+        else if (_mediaPlayerItem == other) _mediaPlayerItem = one;
+    }
 
     // Create the FrmLaunchMediaPlayer instance, or reuse it
     private void EnsureMediaPlayerWindow()
@@ -371,7 +384,7 @@ public partial class FrmMain
                 if (!Gf.Show.Running) RemoveHookMediaPlayer();
             };
         }
-        _mediaPlayerRow = Gf.PreviewItem.CurItemNo;
+        SetMediaPlayerRow(Gf.PreviewItem.CurItemNo);
     }
 
     private static Action<string> tellMediaProblem = text => MessageBox.Show(text); // (another one in the tests)
@@ -445,6 +458,7 @@ public partial class FrmMain
     // For the show (a send, its end, an ended slide show, another output monitor): a sound the operator started plays on (a126, a141).
     public void CloseMediaPlayer()
     {
+        if (!Gf.Show.Running) _kept = default; // (the show's end)
         if (!SoundFileInUse) StopMediaPlayer();
     }
 
