@@ -911,6 +911,22 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal((PlayState.Paused, 20), (show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
     });
 
+    // SentMedia.TheClipIsPaused_AndARowOfItsFileIsSent ("first row deleted"): the file's next row takes the deleted row's number.
+    [Fact]
+    public void ARowOfTheFileSentAfterTheLiveRowWasDeletedPlays() => WithFilm((page, show, send, film, song) =>
+    {
+        var list = page.Part<ListView>("WorshipListItems");
+        list.Items.Add(Row(film));
+        Gf.Show.OutputList = Gf.OpenLists.WorshipList;
+        list.Items[0].SubItems[6].Text = "O";
+        PausedAt20(page, show, send, film);
+        list.Items[0].Selected = true;
+        _ = Record.Exception(() => Call(page.Form, "RemoveWorshipListSong", true)); // (it sends the next row; its drawing needs a window that is shown)
+        Assert.Single(list.Items);
+        send("M" + film, 1);
+        AssertPlays(show.MediaPlayer, film, 20);
+    });
+
     // ---- a camera row (not the camera switch): it ends as any other row does, and what is sent after it plays at once ----
 
     [Theory]

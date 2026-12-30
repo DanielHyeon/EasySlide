@@ -965,6 +965,7 @@ public partial class FrmMain
         if (outputRowIsHere && RemovedRowsIncludeOutput(Gf.OutputItem.CurItemNo, removedRows))
         {
             removedOutputItem = true;
+            Gf.Show.MediaRow = -1; // (another row of its file takes the number: it is not the row that was paused, a141)
         }
         if (WorshipListItems.Items.Count > lastRemovedIndex)
         {
