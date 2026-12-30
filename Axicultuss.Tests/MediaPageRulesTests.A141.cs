@@ -870,11 +870,11 @@ public sealed partial class MediaPageRulesTests
     // ---- one place, kept for one row ----
 
     // R (row 1) set to 30 s, to the output and next, with no show.
-    private static ListView KeptAndMovedOn(Page page)
+    private static ListView KeptAndMovedOn(Page page, int number = 1)
     {
         Gf.Show.Running = false;
-        SetPlace(page, page.LiveFile, 1);
-        SetOutputItem(page.LiveFile, 1);
+        SetPlace(page, page.LiveFile, number);
+        SetOutputItem(page.LiveFile, number);
         _ = Record.Exception(() => Call(page.Form, "MoveOnAfterSend")); // (the list is not there to move in)
         page.Choose(page.OwnFile, 2);
         var list = page.Part<ListView>("WorshipListItems");
@@ -903,6 +903,7 @@ public sealed partial class MediaPageRulesTests
     [Theory]
     [InlineData("next output item")]
     [InlineData("gap item")]
+    [InlineData("copied to the output")]
     [InlineData("the show ends")]
     [InlineData("another list")]
     public void WhatEndsTheTimeOfTheOutputItemDropsItsPlace(string what) => WithShow((page, show, send) =>
@@ -912,11 +913,57 @@ public sealed partial class MediaPageRulesTests
         {
             if (what == "next output item") page.Form.LoadWorshipListItemToOutput(2, 1, NotifyLiveShow: false);
             else if (what == "gap item") Call(page.Form, "LoadItem", Gf.OutputItem, "G1", "", 0);
+            else if (what == "copied to the output") page.Form.CopyPreviewToOutput(); // (the page's row, the show is off)
             else if (what == "the show ends") page.Form.CloseMediaPlayer(); // (FrmLaunchShow.FormClosingCleanup)
             else Call(page.Form, "LoadWorshipList", 0, page.OwnFile + ".no list.json");
         });
         AssertPlace(page, show, send, 1, 0);
     });
+
+    // What is done to another row or its clip leaves it: that never reaches the output.
+    [Theory]
+    [InlineData("its bar moved")]
+    [InlineData("played")]
+    [InlineData("loaded for the preview")]
+    [InlineData("an edit, the output's item is from outside the list")]
+    public void WhatConcernsAnotherRowLeavesTheKeptPlace(string what) => WithShow((page, show, send) =>
+    {
+        bool outside = what.StartsWith("an edit");
+        var list = KeptAndMovedOn(page, outside ? 0 : 1);
+        if (what == "its bar moved") SetPlace(page, page.OwnFile, 2);
+        else if (what == "played") DoubleClick(page, page.OwnFile);
+        else if (outside)
+        {
+            list.Items[0].SubItems[6].Text = "";
+            Call(page.Form, "UpdateOutputCurItemNo", false);
+        }
+        else _ = Record.Exception(() => Call(page.Form, "LoadItem", Gf.PreviewItem, "M" + page.OwnFile, "", 0));
+        page.Refresh();
+        Assert.Equal(30.0, Math.Round(KeptPlace(page)));
+    });
+
+    [Fact]
+    public void AStoppedClipOfAnotherFileGetsNoPlaceOfTheRowShown() => WithShow((page, show, send) =>
+    {
+        KeptAndMovedOn(page);
+        DoubleClick(page, page.OwnFile);
+        page.Own.Remote_StopItem();
+        page.Choose(page.OwnFile, 3);
+        page.Choose(page.LiveFile, 1);
+        Assert.Equal((30.0, 0.0), (Math.Round(page.Part<double>("_mediaStart")), page.Own.NextStart));
+    });
+
+    [Fact]
+    public void AClipThatWaitsAfterItsEndIsPlayedFromItsExactPlace() => WithShow((page, show, send) =>
+    {
+        page.Choose(page.LiveFile, 1);
+        send("M" + page.LiveFile, 1);
+        Assert.True(Until(() => !show.MediaPlayer.PlayingOrPaused));
+        page.Drag("_mediaBar", 0.62);
+        double place = show.MediaPlayer.ClipPlace;
+        Assert.InRange(place, 2.2, 2.8);
+        Assert.Equal(place, (double)typeof(FrmMain).GetMethod("PlaceSet", Hidden)!.Invoke(page.Form, [page.LiveFile, 1])!, 2);
+    }, seconds: 4);
 
     [Fact]
     public void TheSameItemLoadedAgainKeepsItsPlace() => WithShow((page, show, send) =>
