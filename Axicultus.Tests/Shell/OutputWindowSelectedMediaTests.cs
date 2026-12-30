@@ -1005,7 +1005,11 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             backend.Seek(TimeSpan.FromSeconds(1));
             backend.SetSeen(true);
             backend.Play();
-            if (playedAgain) backend.PlayAgain().Should().BeTrue();
+            if (playedAgain)
+            {
+                Until(() => player.Position > TimeSpan.FromSeconds(1.1) && player.Position < TimeSpan.FromSeconds(1.9)).Should().BeTrue();
+                backend.PlayAgain().Should().BeTrue("its clock may run already when its first play fails");
+            }
             Until(() => player.Position > TimeSpan.FromSeconds(2)).Should().BeTrue();
             backend.Pause();
             for (int i = 0; i < 20; i++) Until(() => true);
@@ -1058,11 +1062,11 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             playback.Play();
 
             Fails();
-            if (kind == "video" && placed) // (measured in a128f: the first play of an H.264 clip from a place fails now and then)
+            if (kind == "video") // (measured in a128f: the first play of an H.264 clip that was just opened fails now and then)
             {
                 playback.Current.State.Should().Be(MediaPlaybackState.Playing);
                 (element.Source, backend.FileGraph).Should().Be((new Uri(file), null), "it is played once more, from its place");
-                element.Position.Should().Be(TimeSpan.FromSeconds(3));
+                element.Position.Should().Be(TimeSpan.FromSeconds(placed ? 3 : 0));
                 Fails();
             }
 
@@ -1133,13 +1137,14 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             backend.Load(Halves());
             Until(() => opened == 1).Should().BeTrue();
             backend.SetSeen(false);
-            backend.Seek(TimeSpan.FromSeconds(4));
+            backend.Seek(TimeSpan.FromSeconds(3));
 
             backend.SetSeen(true); // (sent)
             Until(() => opened == 2 && White()).Should().BeTrue("it stands on the picture of its place");
             backend.Play();
-            Until(() => player.Position > TimeSpan.FromSeconds(0.3) && player.Position != TimeSpan.FromSeconds(4)).Should().BeTrue();
-            player.Position.Should().BeGreaterThan(TimeSpan.FromSeconds(4));
+            Until(() => player.Position > TimeSpan.FromSeconds(0.3) && player.Position != TimeSpan.FromSeconds(3)).Should().BeTrue();
+            player.Position.Should().BeGreaterThan(TimeSpan.FromSeconds(3));
+            Until(() => player.Position > TimeSpan.FromSeconds(4.05)).Should().BeTrue();
             backend.PlayAgain().Should().BeFalse("it went on: a failure from now on is the file's");
 
             backend.Stop();

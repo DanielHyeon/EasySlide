@@ -77,7 +77,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     private bool _seen = true;
     private bool _played; // since it was opened: it has a still picture, so it stays open while it is hidden
     private TimeSpan _place; // a141: where the operator set it before it plays (a closed element has no place)
-    private bool _mayFail; // its first play, from that place
+    private bool _mayFail; // its first play
 
     internal void SetSeen(bool seen)
     {
@@ -185,19 +185,20 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
             _element.Position = _place;
         }
         if (_directShow != null) _directShow.Play(); else _element.Play();
-        if (!_played && _place > TimeSpan.Zero)
+        if (!_played)
         {
-            _element.Position = _place; // a141: the first play of a file starts at 0
+            if (_place > TimeSpan.Zero) _element.Position = _place; // a141: the first play of a file starts at 0
             _mayFail = true;
         }
         _played = true;
     }
 
-    // a141: a clip that stood at its place and is played fails now and then (2 of some 300, H.264). Opened again, once, it plays.
+    // a141: the first play of a clip that was just opened fails now and then in its first second (H.264: 2 of 60 sent with the output
+    // window, a128f). Opened again, once, it plays.
     // (Not a sound: its failure is no matter of the place, and is told.)
     internal bool PlayAgain()
     {
-        if (_file == null || !_mayFail || _element.Position > _place) return false;
+        if (_file == null || !_mayFail || _element.Position > _place + TimeSpan.FromSeconds(1)) return false;
         OpenFile();
         _element.Position = _place; // (given before it opens too: otherwise the screen is black once more)
         _element.Play();
