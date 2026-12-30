@@ -135,8 +135,9 @@ internal static partial class Program
                 A141(media.State == MediaPlaybackState.Paused && held >= from && Math.Abs(media.Position.TotalSeconds - held) < 0.05 && Colour() != "black", $"{what}: Space pauses it: {Now()}");
                 keys.TryInvoke(MainCommandIds.OutputSpace);
                 await Idle(500);
+                await Until(() => media.Position.TotalSeconds > held, 1500); // (Windows' player played on tells for a moment the place it was last given)
                 from = media.Position.TotalSeconds;
-                A141(media.State == MediaPlaybackState.Playing && from > held && from < held + 1.5, $"{what}: and Space plays it on: {Now()}");
+                A141(media.State == MediaPlaybackState.Playing && from > held && from < held + 2.5, $"{what}: and Space plays it on: {Now()}");
                 _vm.SelectedItem = row;
                 await Exec("GoLiveCommand", null, 700);
                 A141(media.State == MediaPlaybackState.Playing && media.Position.TotalSeconds > from, $"{what}: sent again while it plays, it keeps its place: {Now()}");
