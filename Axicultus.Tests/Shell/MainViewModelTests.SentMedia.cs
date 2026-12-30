@@ -412,13 +412,17 @@ public partial class MainViewModelTests
 
     // A camera that shows nothing any more keeps nothing.
     [Theory]
-    [InlineData("off")]
-    [InlineData("stopped")]
-    [InlineData("failed")]
-    public async Task AVideoRowSentAfterTheLiveCamera_PlaysAtOnce(string camera)
+    [InlineData("off", "live")]
+    [InlineData("stopped", "live")]
+    [InlineData("failed", "live")]
+    [InlineData("off", "next")]
+    [InlineData("stopped", "next")] // (the row was not chosen before: the camera is still what is loaded)
+    [InlineData("failed", "next")]
+    public async Task AVideoRowSentAfterTheLiveCamera_PlaysAtOnce(string camera, string how)
     {
         using var folder = TempSettingsFolder.Create();
         var rig = VideoRig(folder, out var clip);
+        rig.Vm.LoadQueue([rig.Song, clip, rig.Mp3]);
         await GoLiveAsync(rig, rig.Song);
         if (camera == "failed") rig.Window.Broken = true;
         rig.Vm.ToggleOutputCameraCommand.Execute(null);
@@ -427,7 +431,7 @@ public partial class MainViewModelTests
         else if (camera == "stopped") rig.Vm.Media.StopCommand.Execute(null);
         rig.Vm.Media.State.Should().Be(camera switch { "off" => MediaPlaybackState.Empty, "stopped" => MediaPlaybackState.Stopped, _ => MediaPlaybackState.Failed });
 
-        await GoLiveAsync(rig, clip);
+        await SendClipAsync(rig, clip, how);
 
         (Clip(rig), rig.Window.Sounding).Should().Be(((MediaPlaybackState.Playing, clip.ContentPath, TimeSpan.Zero), true));
     }
@@ -499,13 +503,14 @@ public partial class MainViewModelTests
     [InlineData("nothing", "same", false)]
     [InlineData("first row edited", "same", false)]
     [InlineData("list loaded again", "same", false)]
+    [InlineData("list loaded again", "the second, again", false)]
     public async Task TheClipIsPaused_AndARowOfItsFileIsSent(string before, string row, bool plays)
     {
         using var folder = TempSettingsFolder.Create();
         var rig = VideoRig(folder, out var clip);
         rig.Vm.LoadQueue([.. rig.Vm.Queue, clip with { Title = "second" }]);
         int first = rig.Vm.Queue.Count - 2;
-        await GoLiveAsync(rig, rig.Vm.Queue[first]);
+        await GoLiveAsync(rig, rig.Vm.Queue[row == "the second, again" ? first + 1 : first]);
         At(rig, 7);
         PressMediaKey(rig, Key.Space).Should().BeTrue();
         if (before == "first row edited") rig.Vm.Queue[first] = rig.Vm.Queue[first] with { UseIndividualFormatting = true };
