@@ -220,6 +220,8 @@ namespace Axicultus;
 			}
 			bool rotates = Gf.Show.MediaRotates; // (the load forgets it, and no Start_ItemRotate comes after this one)
 			var playing = RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
+			// (a song's medium that waited at the send: the item is as long as it from its play on)
+			rotates |= CurItemRotates && Gf.LiveItem.RotateStyle == 2 && MediaPlayer?.ClipSeconds == Gf.LiveItem.RotateTotal;
 			Gf.Show.MediaRotates = rotates;
 			if (playing == MediaBackgroundStyle.Video && !MediaCurrentItemIsVideo) // (a song's: it was not started at the send)
 			{

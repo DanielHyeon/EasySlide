@@ -208,6 +208,28 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal((player, 30), (show.MediaPlayer, player.ClipVolume)); // (not opened again)
     });
 
+    [Fact]
+    public void AnotherRowsOptionsAreHeardOnTheLoadedClip() => WithFilm((page, show, send, film, song) =>
+    {
+        send("M" + page.LiveFile, 1);
+        Assert.Equal((0, false), (Graph(show.MediaPlayer), show.MediaPlayer.ClipRepeats));
+        _songMedium = "53=100>54=2>";
+        send("M" + page.LiveFile, 2);
+        Assert.Equal((10000, true), (Graph(show.MediaPlayer), show.MediaPlayer.ClipRepeats));
+    });
+
+    // The place set for the file's other row goes with its send, also when the clip is loaded and plays on.
+    [Fact]
+    public void APlaceSetForARowIsUsedUpByItsSend() => WithFilm((page, show, send, film, song) =>
+    {
+        SetPlace(page, page.LiveFile, 2);
+        send("M" + page.LiveFile, 1);
+        send("M" + page.LiveFile, 2);
+        send("T" + song, 3);
+        send("M" + page.LiveFile, 2);
+        AssertPlays(show.MediaPlayer, page.LiveFile, 0);
+    });
+
     // SentMedia.APausedLiveVideoRow_WhoseOptionsWereEdited_StaysPausedAtItsSend
     [Fact]
     public void ARowSentAgainTakesEditedOptionsAndLeavesWhatThePageChanged() => WithFilm((page, show, send, film, song) =>
@@ -388,6 +410,7 @@ public sealed partial class MediaPageRulesTests
     [InlineData("stopped", true)]
     [InlineData("ended", true)]
     [InlineData("another media row is chosen", false)] // (then that row's sound: CtrlM_PlaysTheSelectedSound_WhileTheLiveVideoStandsStill)
+    [InlineData("a song is chosen", true)]
     [InlineData("the show ended", true)] // (GoLiveDeck.StoppedSound_AfterTheNextItemWentLive_CtrlMPlaysItAgain, "NewShow")
     public void TheOperatorsSoundThatIsOverInAShowPlaysAgainByCtrlM(string what, bool plays) => WithFilm((page, show, send, film, song) =>
     {
@@ -395,6 +418,11 @@ public sealed partial class MediaPageRulesTests
         send("T" + song, 2);
         page.Choose(page.OwnFile, 1);
         DoubleClick(page, page.OwnFile);
+        if (what == "a song is chosen") // (GoLiveDeck.StoppedSound_AfterTheNextItemWentLive_CtrlMPlaysItAgain)
+        {
+            (Gf.PreviewItem.Type, Gf.PreviewItem.ItemID) = ("T", song);
+            page.Refresh();
+        }
         if (what == "ended") own.Remote_StopItem(); // (what its end does)
         else page.Key(MediaKeyAction.StopSound);
         page.Refresh();
@@ -463,8 +491,11 @@ public sealed partial class MediaPageRulesTests
         send("T" + song, 2);
         _songMedium = $"50=2>51={film}>";
         send("T" + song, 3);
+        DoubleClick(page, page.OwnFile);
+        Assert.True(page.Own.InUse);
         Call(page.Form, "PausePlayMedia");
-        AssertPlays(show.MediaPlayer, film, 0);
+        AssertPlays(show.MediaPlayer, film, 0); // (not the operator's sound)
+        Assert.False(page.Own.InUse);
         Call(page.Form, "PausePlayMedia");
         Assert.Equal(PlayState.Paused, show.MediaPlayer.ClipState);
     });
@@ -514,6 +545,72 @@ public sealed partial class MediaPageRulesTests
         Assert.Null(show.MediaPlayer);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AClipThatBrokeOffIsOpenedAnew(bool sentAgain) => WithFilm((page, show, send, film, song) =>
+    {
+        using var own = Wired(page);
+        page.Choose(page.LiveFile, 1);
+        send("M" + page.LiveFile, 1);
+        object Graph() => Get<object>(Get<object>(show.MediaPlayer, "DShowPlayer"), "graphBuilder");
+        var broken = Graph();
+        _ = Told(() => BreakOff(show.MediaPlayer));
+        if (sentAgain) send("M" + page.LiveFile, 1);
+        else page.Key(MediaKeyAction.SoundPausePlay);
+        AssertPlays(show.MediaPlayer, page.LiveFile, 0);
+        Assert.NotSame(broken, Graph());
+    });
+
+    [Fact]
+    public void ASongSentAfterAStoppedSoundIsReady() => WithFilm((page, show, send, film, song) =>
+    {
+        send("M" + page.LiveFile, 1);
+        show.Remote_SoundStop();
+        _songMedium = $"50=2>51={film}>";
+        send("T" + song, 2);
+        Assert.Equal(Ready(film), Strip(page));
+    });
+
+    // The player still has the clip that was set aside: a row that was chosen before is ready beside it.
+    [Fact]
+    public void ARowChosenBeforeWaitsBesideAClipSetAside() => WithFilm((page, show, send, film, song) =>
+    {
+        page.Choose(page.OwnFile, 7);
+        send("M" + film, 1);
+        show.MediaPlayer.Seek(20);
+        show.MediaPlayer.Remote_PausePlayItem();
+        send("T" + song, 2);
+        Assert.True(Until(() => page.Text("_mediaTime") == "00:00 / 01:00"));
+        Assert.Equal((Word("MediaStateReady"), false, false, true), (page.Text("_mediaStatus"), page.On("_mediaBar"), page.On("_mediaVolume"), page.On("_mediaPlay")));
+    });
+
+    // The live clip took the player: the place set for the chosen row is not kept.
+    [Fact]
+    public void APlaceIsLostWhenAnotherClipTakesThePlayer() => WithFilm((page, show, send, film, song) =>
+    {
+        SetPlace(page, page.OwnFile, 2);
+        send("M" + film, 1);
+        show.StopLiveVideo();
+        page.Refresh();
+        Assert.True(Until(() => page.Text("_mediaTime") == "00:00 / 01:00"));
+        page.Press("_mediaPlay");
+        AssertPlays(page.Own, page.OwnFile, 0);
+    });
+
+    // (a video of the app's own player, over the live one)
+    [Fact]
+    public void AVideoPlayedOnTheOutputTakesThePlayerFromTheLiveOne() => WithFilm((page, show, send, film, song) => WithOutput(() =>
+    {
+        send("M" + film, 1);
+        File.Copy(film, film + ".avi");
+        PlayOnOutput(page, film + ".avi");
+        page.Refresh();
+        Assert.Equal((null, film + ".avi", true), (show.MediaPlayer, page.Own.ClipFile, page.Own.Visible));
+        page.Own.Remote_StopItem();
+        File.Delete(film + ".avi");
+    }));
+
     // ---- the page beside a clip on the output (MediaPlaybackViewModel.Waiting) ----
 
     [Fact]
@@ -554,6 +651,25 @@ public sealed partial class MediaPageRulesTests
         send("M" + film, 1);
         AssertPlays(show.MediaPlayer, film, 30);
         Assert.Same(player, show.MediaPlayer);
+    });
+
+    // The same at its own end; an item that lasts as long as its clip moves on by its own clock then.
+    [Fact]
+    public void ALiveVideoThatEndsStaysOnItsFirstPicture() => WithFilm((page, show, send, film, song) =>
+    {
+        page.Choose(film, 1);
+        send("M" + film, 1);
+        var player = show.MediaPlayer;
+        player.Seek(20);
+        (Gf.Show.MediaRotates, Gf.Show.MediaDoRotate, Gf.Show.MediaPlayedTime) = (true, true, TimeSpan.FromSeconds(59));
+        ((IMediaEventSink)Get<object>(Get<object>(player, "DShowPlayer"), "graphBuilder")).Notify(EventCode.Complete, 0, IntPtr.Zero);
+        Assert.True(Until(() => !player.PlayingOrPaused));
+        for (int i = 0; i < 20; i++) Application.DoEvents();
+        page.Refresh();
+        Assert.Equal((player, true, 0, PlayState.Stopped), (show.MediaPlayer, player.Visible, player.ClipPosition, player.ClipState));
+        Assert.StartsWith(Word("MediaStateStopped"), Strip(page));
+        Assert.False(Gf.Show.MediaDoRotate);
+        Assert.InRange((DateTime.Now - Gf.Show.MediaStartTime).TotalSeconds, 59, 62);
     });
 
     // MainViewModel.IsVideoOnScreen: the live row's own video has Space, Enter, S and M also while it stands still, but not Esc.
@@ -707,8 +823,11 @@ public sealed partial class MediaPageRulesTests
         Assert.StartsWith(Word("MediaStatePaused"), Strip(page));
         page.Press("_mediaPlay");
         Assert.Equal((news, true), (page.Text("_mediaStatus"), ShowsPause(page, "_mediaPlay")));
+        page.Press("_mediaPlay");
         page.Press("_mediaStop");
         Assert.False(ShowsPause(page, "_mediaPlay"));
+        page.Press("_stripPlay"); // (its pause ended with the stop)
+        Assert.Equal((news, true), (page.Text("_mediaStatus"), ShowsPause(page, "_mediaPlay")));
     });
 
     // MediaKeys.ACameraPluggedInLater_IsNamed..._AndUnpluggedItKeepsItsNameWhileItIsLoaded
@@ -785,5 +904,142 @@ public sealed partial class MediaPageRulesTests
         Assert.Equal(2, Gf.OutputItem.CurItemNo);
         send("M" + film, 2);
         Assert.Equal((PlayState.Paused, 20), (show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
+    });
+
+    // ---- a camera row (not the camera switch): it ends as any other row does, and what is sent after it plays at once ----
+
+    [Theory]
+    [InlineData("a row of its own", true)]
+    [InlineData("a row of its own", false)]
+    [InlineData("a song's camera", true)]
+    [InlineData("a song's camera", false)]
+    public void ARowSentAfterACameraRowPlaysAtOnce(string camera, bool video) => WithFilm((page, show, send, film, song) =>
+    {
+        CaptureDevices.Lister = () => [];
+        CaptureDevices.DevicesChanged();
+        Gf.MediaOutput.CaptureSlotPaths[4] = "usb-5";
+        if (camera == "a song's camera") _songMedium = "50=3>55=5>";
+        send(camera == "a song's camera" ? "T" + song : "M<<Capture>>5", 1);
+        _songMedium = "";
+        page.Press("_stripPlay");
+        Assert.Equal((true, "<<Capture>>5"), (show.HasClipInUse, show.MediaPlayer.ClipFile)); // (it is waited for)
+        string file = video ? film : page.LiveFile;
+        page.Choose(file, 2);
+        send("M" + file, 2);
+        AssertPlays(show.MediaPlayer, file, 0);
+        Assert.Equal((video, video), (show.MediaPlayer.Visible, Gf.LiveItem.Format.MediaTransparent));
+        Assert.StartsWith(Word("MediaStatePlaying"), Strip(page));
+    });
+
+    // ---- the automatic rotation (its tick is a send) ----
+
+    // A list of two info screens that change after 60 s, each with a film of its own.
+    private static void WithRotation(string rotation, Action<Page, FrmLaunchShow, string[], Action<int>, Action> exercise) => WithFilm((page, show, send, film, song) =>
+    {
+        string[] films = [film, film + ".avi"], infos = [film + ".1.esi", film + ".2.esi"];
+        File.Copy(films[0], films[1]);
+        var (on, style) = (Gf.Flow.AutoRotateOn, Gf.Flow.AutoRotateStyle);
+        try
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                File.WriteAllText(infos[i], $"<Axicultus><Item><Title1>info</Title1><Contents>one</Contents><Settings>10={rotation}&gt;</Settings><FormatData>21=0&gt;50=2&gt;51={films[i]}&gt;</FormatData></Item></Axicultus>");
+                (Gf.WorshipSongs[i + 1].IdString, Gf.WorshipSongs[i + 1].Title, Gf.WorshipSongs[i + 1].FormatString) = ("I" + infos[i], "info", "");
+            }
+            Gf.TotalWorshipListItems = 2;
+            (Gf.Flow.AutoRotateOn, Gf.Flow.AutoRotateStyle) = (true, 3);
+            exercise(page, show, films, row => { send("I" + infos[row - 1], row); Gf.Show.StartPresAt = row; }, () =>
+            {
+                (Gf.Show.MediaStartTime, Gf.Show.RestartCurrentItem) = (DateTime.Now.AddSeconds(-61), false);
+                Gf.Show.RestartItemActioned = true;
+                _ = Record.Exception(() => Call(show, "TimerRotate_Tick", show, EventArgs.Empty));
+                page.Refresh();
+            });
+        }
+        finally
+        {
+            (Gf.Flow.AutoRotateOn, Gf.Flow.AutoRotateStyle) = (on, style);
+            Gf.WorshipSongs.Clear();
+            foreach (string file in infos) File.Delete(file);
+            show.MediaPlayer?.Remote_StopItem();
+            Until(() => { try { File.Delete(films[1]); return true; } catch (IOException) { return false; } });
+        }
+    });
+
+    private static void Bring(FrmLaunchShow show, string clip)
+    {
+        show.MediaPlayer.Seek(20);
+        if (clip == "paused") show.MediaPlayer.Remote_PausePlayItem();
+        if (clip == "stopped") show.StopLiveVideo();
+        if (clip != "ended") return;
+        ((IMediaEventSink)Get<object>(Get<object>(show.MediaPlayer, "DShowPlayer"), "graphBuilder")).Notify(EventCode.Complete, 0, IntPtr.Zero);
+        Assert.True(Until(() => !show.MediaPlayer.PlayingOrPaused));
+        for (int i = 0; i < 20; i++) Application.DoEvents();
+    }
+
+    // Only songs and info screens with a time of their own rotate here: no tick comes for a media row, whatever its clip does.
+    [Theory]
+    [InlineData("ended")]
+    [InlineData("stopped")]
+    [InlineData("paused")]
+    public void AMediaRowIsNotInTheRotation(string clip) => WithRotation("1;60;0;", (page, show, films, send, tick) =>
+    {
+        for (int i = 0; i < 2; i++) Gf.WorshipSongs[i + 1].IdString = "M" + films[i];
+        SetOutputItem(films[0], 1);
+        Gf.OutputItem.Format.FormatString = "21=0>";
+        _ = Record.Exception(() => show.Remote_SongChanged(false));
+        Bring(show, clip);
+        var before = (films[0], show.MediaPlayer, show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition);
+        tick();
+        Assert.False(Get<bool>(show, "CurItemRotates"));
+        Assert.Equal(before, (Gf.LiveItem.ItemID, show.MediaPlayer, show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
+    });
+
+    // One row: its medium is loaded, so its send leaves it as it is. Two rows: the next one's medium waits for the strip's button.
+    [Theory]
+    [InlineData("ended")]
+    [InlineData("stopped")]
+    [InlineData("paused")]
+    public void TheRotationsTickIsASend(string clip) => WithRotation("1;60;0;", (page, show, films, send, tick) =>
+    {
+        send(1);
+        page.Press("_stripPlay");
+        Bring(show, clip);
+        var before = (show.MediaPlayer, show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition);
+        Gf.TotalWorshipListItems = 1;
+        tick();
+        Assert.Equal(before, (show.MediaPlayer, show.MediaPlayer.ClipState, show.MediaPlayer.ClipPosition));
+        Gf.TotalWorshipListItems = 2;
+        Field(show, "ItemRotationNextTiming").SetValue(show, 60);
+        foreach (int row in new[] { 2, 1 })
+        {
+            tick();
+            Assert.Equal((row, null, Ready(films[row - 1])), (Gf.LiveItem.CurItemNo, show.MediaPlayer, Strip(page)));
+        }
+    });
+
+    // An item as long as its clip: over or stopped, the item goes on by its own clock, also after a format was changed; paused, it waits.
+    [Theory]
+    [InlineData("ended", 2)]
+    [InlineData("stopped", 2)]
+    [InlineData("paused", 1)]
+    public void AFormatChangedLeavesTheItemsRotationAsItIs(string clip, int row) => WithRotation("2;0;60;", (page, show, films, send, tick) =>
+    {
+        send(1);
+        page.Press("_stripPlay");
+        Assert.Equal((true, true), (Gf.Show.MediaRotates, Gf.Show.MediaDoRotate)); // (from its play on)
+        Bring(show, clip);
+        ChangeAFormat(page);
+        tick();
+        Assert.Equal(row, Gf.LiveItem.CurItemNo);
+    });
+
+    [Fact]
+    public void AnItemOfAnotherLengthKeepsItsOwnClockWhenItsClipIsPlayed() => WithRotation("2;0;45;", (page, show, films, send, tick) =>
+    {
+        send(1);
+        page.Press("_stripPlay");
+        AssertPlays(show.MediaPlayer, films[0], 0);
+        Assert.False(Gf.Show.MediaRotates || Gf.Show.MediaDoRotate);
     });
 }
