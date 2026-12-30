@@ -880,6 +880,43 @@ public sealed partial class MediaPageRulesTests
         page.Own.Remote_StopItem();
     });
 
+    // MainWindow.xaml, OutputBtnMediaInline: Click="FocusOutputArea_Click"
+    [Fact]
+    public void TheStripsButtonGivesTheKeyboardToTheOutput() => WithFilm((page, show, send, film, song) =>
+    {
+        var output = page.Part<Control>("OutputInfo");
+        page.Host.Controls.Add(output);
+        output.Visible = true;
+        send("M" + film, 1);
+        foreach (var state in new[] { PlayState.Paused, PlayState.Running })
+        {
+            page.Other.Focus();
+            page.Press("_stripPlay");
+            Assert.Equal(state, show.MediaPlayer.ClipState);
+            Assert.True(output.ContainsFocus, "the keyboard is at " + Control.FromChildHandle(GetFocus())?.Name);
+        }
+        page.Other.Focus();
+    });
+
+    // MainViewModel.LiveStatusOf: the live row's title at the send; the device is named from its play on (ShowCameraStatus).
+    [Fact]
+    public void ACameraRowThatWaitsIsNotNamedByItsDeviceOnTheStatusLine() => WithFilm((page, show, send, film, song) =>
+    {
+        CaptureDevices.Lister = () => [];
+        CaptureDevices.DevicesChanged();
+        Gf.MediaOutput.CaptureSlotPaths[4] = "usb-5";
+        string Line()
+        {
+            Call(page.Form, "SetStatusBarMediaTimings");
+            return page.Part<StatusStrip>("statusStripMain").Items[2].Text ?? "";
+        }
+        send("M<<Capture>>5", 1);
+        Assert.Equal(Word("MediaStripReady") + " | " + CaptureDevices.UnknownName(5), Strip(page));
+        Assert.DoesNotContain(CaptureDevices.UnknownName(5), Line());
+        page.Press("_stripPlay");
+        Assert.EndsWith(CaptureDevices.UnknownName(5), Line());
+    });
+
     // MainWindow.xaml.cs 883: Space on the preview of a media row is the running show's.
     [Theory]
     [InlineData("M", true, false)]

@@ -100,8 +100,8 @@ internal static partial class Program
             }
             await Settle(250);
             nint now = A140Focus();
-            // (a141: after a press on the page the keyboard is the preview's, as in Axicultus; the strip leaves it where it is)
-            if (field.StartsWith("_media") ? !Part<Control>("flowLayoutPreviewLyrics").ContainsFocus : now != focus) A140Check(false, $"{field}: the keyboard went from {focus:X} ({Control.FromHandle(focus)?.Name}) to {now:X} ({Control.FromChildHandle(now)?.Name}); the active window is {Form.ActiveForm?.Name ?? "another program's"}");
+            // (a141, as in Axicultus: after a press on the page the keyboard is the preview's, after one on the strip the output's)
+            if (!Part<Control>(field.StartsWith("_media") ? "flowLayoutPreviewLyrics" : "OutputInfo").ContainsFocus) A140Check(false, $"{field}: the keyboard went from {focus:X} ({Control.FromHandle(focus)?.Name}) to {now:X} ({Control.FromChildHandle(now)?.Name}); the active window is {Form.ActiveForm?.Name ?? "another program's"}");
         }
         async Task Choose(int row)
         {
@@ -439,6 +439,11 @@ internal static partial class Program
             var slot = CaptureDevices.SlotDevices(cameras, Gf.MediaOutput.CaptureSlotPaths)[0];
             string name = slot is { } there ? CaptureDevices.DisplayName(cameras, there.Path) : CaptureDevices.UnknownName(1);
             Log("A140", $"NOTE cameras: {(cameras.Length == 0 ? "none" : string.Join(" | ", cameras.Select(c => c.Name)))}");
+            // (a141, as in Axicultus: a sent camera waits, and the status line has the row's title; the device is named from its play on)
+            string sent = Part<StatusStrip>("statusStripMain").Items[2].Text ?? "";
+            A140Check(Text("_stripStatus") == Word("MediaStripReady") + " | " + name && sent.Contains(CaptureDevices.UnknownName(1)) && !sent.Contains("<<") && (cameras.Length == 0 || !sent.Contains(name)), $"the sent camera waits, status line '{sent}': " + Seen());
+            await Press("_stripPlay");
+            await Settle(3000);
             A140Check(strip.Visible && Text("_stripSource") == name && Text("_stripStatus").Contains(name) && !Seen().Contains("<<") && !bar.Enabled && Part<StatusStrip>("statusStripMain").Items[2].Text is { } line && line.Contains(name) && !line.Contains("<<")
                 && Field<ListView>(form, "WorshipListItems")!.Items[4].Text == CaptureDevices.UnknownName(1), $"camera 1 is '{name}', status line '{Part<StatusStrip>("statusStripMain").Items[2].Text}': " + Seen());
             await Choose(5); // (as the options page makes it: a song with the camera under it)
