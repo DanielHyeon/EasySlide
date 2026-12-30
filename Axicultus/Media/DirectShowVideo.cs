@@ -339,17 +339,16 @@ internal sealed class DirectShowVideo : IDisposable
 
     public void Pause()
     {
-        if (_cameraStop != null) _playing = false;
-        else DsError.ThrowExceptionForHR(((IMediaControl)_graph!).Pause());
-        _timer.Stop();
+        if (_cameraStop != null) { _playing = false; _timer.Stop(); }
+        else DsError.ThrowExceptionForHR(((IMediaControl)_graph!).Pause()); // (the picture of a place set meanwhile is drawn)
     }
 
     public void Stop()
     {
-        _timer.Stop();
-        if (_cameraStop != null) _playing = false;
-        else if (_graph != null) DsError.ThrowExceptionForHR(((IMediaControl)_graph).Stop());
-        if (FileName != null) Seek(TimeSpan.Zero);
+        if (_cameraStop != null) { _playing = false; _timer.Stop(); return; }
+        // a141: a file waits on its first picture, as in Windows' player. (A graph that is stopped gives no picture.)
+        if (_graph != null) DsError.ThrowExceptionForHR(((IMediaControl)_graph).Pause());
+        Seek(TimeSpan.Zero);
     }
 
     private void DrawFrame(object? sender, EventArgs e)

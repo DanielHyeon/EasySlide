@@ -51,7 +51,8 @@ internal sealed class FilePlaybackEvents : IDisposable
 
     private void Opened(object sender, RoutedEventArgs e)
     {
-        if (!OwnsPlayback) return;
+        if (!OwnsPlayback || _backend.FileGraph != null) return; // (told late: DirectShow has the file)
+        _clock.Interval = TimeSpan.FromMilliseconds(500);
         _clock.Start();
         _backend.GoToPlace();
         Tick(sender, e);
@@ -69,6 +70,7 @@ internal sealed class FilePlaybackEvents : IDisposable
         if (_playback.Current.State == MediaPlaybackState.Playing && _backend.PlayAgain()) return;
         if (_backend.TryFileFallback(_playback.Current, _playback.Current.Position, out var details))
         {
+            _clock.Interval = TimeSpan.FromMilliseconds(100); // a141: DirectShow tells the end only when it is asked
             _clock.Start();
             return;
         }
