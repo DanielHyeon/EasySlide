@@ -7039,6 +7039,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnOutputChanged(object? sender, OutputWindowChangedEventArgs e)
     {
+        if (!e.State.IsOpen) _cameraOpenedOutput = false; // (the next window is another's)
         SyncOnAirMark();
         NameMediaDisplay();
         OnPropertyChanged(nameof(AudiencePlacement));
@@ -7998,7 +7999,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RefreshDisplays();
         var display = SelectedOutputDisplay ?? GetPreferredOutputDisplay(null);
         _output.Open(display, windowed: true);
-        _videoOpenedOutput = false; // (the operator's window now: it stays)
+        _videoOpenedOutput = _cameraOpenedOutput = false; // (the operator's window now: it stays)
         SelectedOutputDisplay = display;
         LiveBar.OutputMonitorName = _output.Current.Display?.Name ?? string.Empty;
         StatusText = UiText.Format("MainViewModel", "OutputWindowOpened", LiveBar.OutputMonitorName, OutputAreaNote);
