@@ -102,8 +102,7 @@ internal static partial class Program
                     string with = $"a124clip {kind}, {state}: ";
                     Ctx(with + "start");
                     Transition("None");
-                    await Send(video);
-                    _vm.Media.PlayPauseCommand.Execute(null);
+                    await Send(video); // (plays at once, a141)
                     await Task.Delay(1500);
                     if (state == "paused") _vm.Media.PlayPauseCommand.Execute(null);
                     if (state == "stopped") _vm.Media.StopCommand.Execute(null);

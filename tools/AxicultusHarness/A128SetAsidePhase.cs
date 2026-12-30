@@ -97,9 +97,8 @@ internal static partial class Program
                         async Task<(int[] Shot, double At)> Held()
                         {
                             await Send(video);
-                            NoTitle("the video row live, not played");
-                            _vm.Media.PlayPauseCommand.Execute(null);
-                            await Task.Delay(1800);
+                            NoTitle("the video row live");
+                            await Task.Delay(800); // (it plays since the send, a141)
                             if (paused) _vm.Media.PlayPauseCommand.Execute(null); else _vm.Media.StopCommand.Execute(null);
                             await Task.Delay(500);
                             NoTitle("held");
@@ -113,6 +112,31 @@ internal static partial class Program
                             double off = Off(held.Shot, A128Read(screen));
                             A128(_vm.Session.Current.CurrentItemId == video.Id && off <= 0.001 && Math.Abs(element.Position.TotalSeconds - held.At) < 0.001,
                                 $"{with}{what}: {off:P1} differs from the held picture, {_vm.Media.State} at {element.Position.TotalSeconds:F2} s (left at {held.At:F2} s)");
+                        }
+                        // The video row sent again, or reached with the output's keys: the clip goes on at once where it was left (a141).
+                        async Task SentBack(string what, string command, double at)
+                        {
+                            double black = 0;
+                            bool stop = false, seen = false;
+                            var watch = Stopwatch.StartNew();
+                            var reader = Task.Run(() =>
+                            {
+                                while (!Volatile.Read(ref stop))
+                                {
+                                    var now = A128Read(screen);
+                                    seen |= now.Count(p => (p >> 8 & 255) < 80 && Math.Max(p >> 16, p & 255) > 170) > now.Length / 2;
+                                    if (seen) black = Math.Max(black, A128Black(now));
+                                }
+                            });
+                            await Exec(command, null, 0);
+                            while (_vm.Media.State != MediaPlaybackState.Playing && watch.ElapsedMilliseconds < 8000) await Task.Delay(2);
+                            double from = watch.Elapsed.TotalSeconds;
+                            await Task.Delay(1200);
+                            double run = watch.Elapsed.TotalSeconds - from, place = element.Position.TotalSeconds;
+                            Volatile.Write(ref stop, true);
+                            await reader;
+                            A128(_vm.Session.Current.CurrentItemId == video.Id && _vm.Media.State == MediaPlaybackState.Playing && place > at + 0.2 && place < at + run + 0.5 && seen && black < 0.001,
+                                $"{with}{what}, it plays at once: from {at:F2} s, {run:F2} s later at {place:F2} s, its picture {(seen ? "seen" : "not seen")}, most black after it {black:P0}, {_vm.Media.State}");
                         }
                         async Task GoesOn(string what, double at)
                         {
@@ -138,10 +162,8 @@ internal static partial class Program
                         Alone("plain, sent");
                         await A128Same(screen, $"{with}plain, the video row selected", () => { _vm.SelectedItem = video; return Task.CompletedTask; }, 2500, fails: other != deck);
                         Alone("plain, the video row selected");
-                        await Send(video);
+                        await SentBack("plain, back on the video", "GoLiveCommand", held.At);
                         NoTitle("plain, the video row live again");
-                        Back("plain, back on the video", held);
-                        await GoesOn("plain", held.At);
                         _vm.Media.StopCommand.Execute(null);
 
                         // The same over a third row: two rows sent from the list.
@@ -150,10 +172,8 @@ internal static partial class Program
                         Alone("third row, the first sent");
                         await Send(other == song ? deck : song);
                         await Select(video);
-                        await Send(video);
-                        Back("third row, back on the video", held);
+                        await SentBack("third row, back on the video", "GoLiveCommand", held.At);
                         NoTitle("third row, back on the video");
-                        await GoesOn("third row", held.At);
                         _vm.Media.StopCommand.Execute(null);
 
                         // Another video selected and played with the page's button while the live one stands still.
@@ -191,8 +211,6 @@ internal static partial class Program
 
                             // It plays on over a notice and stands still there when it is paused (J2).
                             await Send(video);
-                            _vm.Media.PlayPauseCommand.Execute(null);
-                            await Task.Delay(1200);
                             _vm.PublishNotice("a128 notice");
                             await Task.Delay(700);
                             bool over = Clip();
@@ -222,9 +240,7 @@ internal static partial class Program
                         await Exec(there, null, 300);
                         await Arrived(other);
                         Alone("keys, there");
-                        await Exec(back, null, 300);
-                        await Arrived(video);
-                        Back("keys, back", held);
+                        await SentBack("keys, back", back, held.At);
                         NoTitle("keys, back");
                         if (other == song)
                         {
@@ -236,9 +252,9 @@ internal static partial class Program
                             await Arrived(deck);
                             await Exec("PreviousOutputItemCommand", null, 300);
                             await Arrived(video);
-                            Back("keys, song, video, deck, video", held);
+                            var now = A128Read(screen);
+                            A128(_vm.Media.State == MediaPlaybackState.Playing && now.Count(p => (p >> 8 & 255) < 80 && Math.Max(p >> 16, p & 255) > 170) > now.Length / 2, $"{with}keys, song, video, deck, video: it plays, {_vm.Media.State} at {element.Position.TotalSeconds:F2} s");
                         }
-                        await GoesOn("keys", held.At);
                         _vm.Media.StopCommand.Execute(null);
 
                         // Set aside and then another video is selected: it takes the player, and the live row stays as it is.

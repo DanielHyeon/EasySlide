@@ -14,8 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Harness;
 
 // a141: a video played with no output window opens one on the output monitor, shows itself in the output strip with no show, and
-// takes the window with it (stop, Esc, its own end, a show that starts). Then the place set on the bar: a sent row stands on the
-// picture of that place and plays on from there, once. The clip is blue in its first half and red in the second, and the colour is
+// takes the window with it (stop, Esc, its own end, a show that starts). Then a sent video row: it plays at once with no key, from its
+// beginning or once from the place set on the bar, and Space pauses it. The clip is blue in its first half and red in the second, and the colour is
 // read from the monitor itself. (The operator's sound across a show: a126.) Results are [A141] PASS/FAIL/NOTE lines.
 internal static partial class Program
 {
@@ -109,36 +109,42 @@ internal static partial class Program
                 "a show that starts ends the video and has the window: " + Now());
             await Exec("CloseOutputCommand", null, 1500);
 
-            // The place set on the bar.
-            foreach (var (row, open) in new[] { (video, false), (video, true), (film, false) })
+            // A sent row plays at once, from its beginning or from the place set on the bar.
+            foreach (var (row, open, placed) in new[] { (video, false, true), (video, true, true), (film, false, true), (video, false, false), (video, true, false), (film, true, false) })
             {
-                string what = $"{row.Title}, output window {(open ? "open" : "closed")}";
-                Ctx("a141 place, " + what);
+                string what = $"{row.Title}, output window {(open ? "open" : "closed")}, {(placed ? "a place set" : "no place set")}";
+                Ctx("a141 sent, " + what);
                 _vm.SelectedItem = song;
                 await Settle(500);
                 if (open) await Exec("GoLiveCommand", null, 1500);
                 _vm.SelectedItem = row;
                 bool bar = await Until(() => media.CanSeekPage, 8000);
-                double place = row == film ? 2 : 20; // (the film is 6 s long and must not end here)
-                media.PagePositionSeconds = place;
-                A141(bar && Math.Abs(media.Position.TotalSeconds - place) < 0.1, $"{what}: the bar of the chosen row is on, set to {place} s: {Now()}");
-                await Exec("GoLiveCommand", null, 2500);
-                string standing = Colour();
-                double stands = media.Position.TotalSeconds;
-                if (Shown() is { } output) { Log("A141", "NOTE " + what + ": " + Now()); SaveWindowPicture(output, $"a141-place-{row.Title[5..]}-{(open ? "open" : "closed")}.png"); }
-                A141(media.State == MediaPlaybackState.Ready && Math.Abs(stands - place) < 0.3 && (row == film || standing == "red"),
-                    $"{what}: sent, it waits on the picture of that place ({standing}): {Now()}");
-                keys.TryInvoke(MainCommandIds.OutputSpace);
-                await Idle(1500);
+                double place = !placed ? 0 : row == film ? 1.5 : 20; // (the film is 6 s long and must not end here)
+                string half = placed ? "red" : "blue";
+                if (placed) media.PagePositionSeconds = place;
+                A141(bar && Math.Abs(media.Position.TotalSeconds - place) < 0.1, $"{what}: the bar of the chosen row is on, at {place} s: {Now()}");
+                await Exec("GoLiveCommand", null, 1800);
                 double from = media.Position.TotalSeconds;
-                A141(media.State == MediaPlaybackState.Playing && from > place + 0.3 && from < place + 4 && (row == film || Colour() == "red"), $"{what}: Space plays it on from there: {Now()}");
+                A141(_vm.IsShowRunning && media.State == MediaPlaybackState.Playing && from > place + 0.3 && from < place + 3 && (row == film ? Colour() is not ("black" or "no window") : Colour() == half),
+                    $"{what}: sent, it plays from there with no key: {Now()}");
+                if (Shown() is { } output) SaveWindowPicture(output, $"a141-sent-{row.Title[5..]}-{(open ? "open" : "closed")}-{(placed ? "placed" : "start")}.png");
+                keys.TryInvoke(MainCommandIds.OutputSpace);
+                await Idle(500);
+                double held = media.Position.TotalSeconds;
+                await Idle(500);
+                A141(media.State == MediaPlaybackState.Paused && held >= from && Math.Abs(media.Position.TotalSeconds - held) < 0.05 && Colour() != "black", $"{what}: Space pauses it: {Now()}");
+                keys.TryInvoke(MainCommandIds.OutputSpace);
+                await Idle(500);
+                from = media.Position.TotalSeconds;
+                A141(media.State == MediaPlaybackState.Playing && from > held && from < held + 1.5, $"{what}: and Space plays it on: {Now()}");
                 _vm.SelectedItem = row;
                 await Exec("GoLiveCommand", null, 700);
                 A141(media.State == MediaPlaybackState.Playing && media.Position.TotalSeconds > from, $"{what}: sent again while it plays, it keeps its place: {Now()}");
                 media.StopCommand.Execute(null);
                 await Idle(700);
                 await Exec("GoLiveCommand", null, 1500);
-                A141(media.Position.TotalSeconds < 0.05 && media.State != MediaPlaybackState.Playing, $"{what}: stopped and sent again, it is at its beginning ({media.Position.TotalMilliseconds:0.0} ms): {Now()}");
+                double again = media.Position.TotalSeconds;
+                A141(media.State == MediaPlaybackState.Playing && again is > 0.3 and < 3 && (row == film || Colour() == "blue"), $"{what}: stopped and sent again, it plays from its beginning: {Now()}");
                 await Exec("CloseOutputCommand", null, 1500);
             }
         }

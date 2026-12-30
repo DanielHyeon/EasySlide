@@ -194,7 +194,7 @@ internal static partial class Program
         }
 
         // A sound file started by the operator (its row, or a141 any other button), then the show: heard on and not started again across rows without a medium and the show's end,
-        // gone when a video row is sent.
+        // gone when a video row is sent, which plays at once.
         TimeSpan last = default;
         async Task HandSound(string command, Action play, LiveQueueItem sound, LiveQueueItem song, LiveQueueItem bible, LiveQueueItem video)
         {
@@ -224,7 +224,7 @@ internal static partial class Program
             await Send(song);
             await Look("the show started again", true);
             await Send(video);
-            await Look("a video row sent", false);
+            Log("A126", $"{(_vm.Media.Source == video.ContentPath && _vm.Media.State == MediaPlaybackState.Playing ? "PASS" : "FAIL")} {command}, then a video row sent: the sound is over and the video plays (a141): {Path.GetFileName(_vm.Media.Source)} {_vm.Media.State} at {_vm.Media.Position.TotalSeconds:0.0} s");
             await Exec("StopLiveCommand", null, 1500);
         }
 
@@ -384,9 +384,10 @@ internal static partial class Program
             await Stop();
 
             // Live.
-            await Exec("GoLiveCommand", null, 1500);
+            await Start("video, sent with the show's start (a141)", true, () => Do("GoLiveCommand"));
             Log("A126", $"live: {_vm.IsShowRunning}, media {_vm.Media.State}, '{_vm.StatusText}'");
-            await BesideLive("live video on its first picture", toneRow);
+            await BesideLive("live video playing", toneRow);
+            await Stop();
             await Start("video, live, output play", true, () => Do("PlayOutputMediaCommand"));
             await Pause();
             await Start("video, live, play after a pause (Space)", true, () => _vm.Media.PlayPauseCommand.Execute(null));
@@ -396,7 +397,8 @@ internal static partial class Program
             await BesideLive("live video stopped", toneRow);
             _vm.SelectedItem = toneRow;
             await Settle(600);
-            await Exec("GoLiveCommand", null, 1500);
+            await Start("mp3, sent (a141)", false, () => Do("GoLiveCommand"));
+            await Stop();
             await Start("mp3, live, output play", false, () => Do("PlayOutputMediaCommand"));
             await Pause();
             await Start("mp3, live, restart item", false, () => Do("RestartCurrentItemCommand"));

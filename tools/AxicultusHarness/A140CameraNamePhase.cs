@@ -158,18 +158,21 @@ internal static partial class Program
             await Idle(1000);
             A140(media.State == MediaPlaybackState.Empty && !bar.IsEnabled, "nothing loaded: the bar is off: " + Bar());
 
-            // A video sent and not played keeps the player with its first picture; the sound's row, chosen then, waits.
+            // A video sent (it plays at once, a141) and stopped keeps the player with its first picture; the sound's row, chosen then, waits.
             Ctx("a140 waiting");
             _vm.LoadQueue([new("a140:video", "a140 video", LiveItemKinds.Media) { ContentPath = clip }, new("a140:sound", "a140 sound", LiveItemKinds.Media) { ContentPath = sound }]);
             _vm.SelectedItem = _vm.Queue[0];
             await Settle(1000);
             await Exec("GoLiveCommand", null, 2500);
-            A140(media.State == MediaPlaybackState.Ready && media.Source == clip && !media.PageStopCommand.CanExecute(null), $"a video sent and not played: {media.State}, stop is off");
+            A140(media.State == MediaPlaybackState.Playing && media.Source == clip && media.PageStopCommand.CanExecute(null), $"a video sent: {media.State}, stop is on");
+            media.PageStopCommand.Execute(null);
+            await Idle(700);
+            A140(media.State == MediaPlaybackState.Stopped && media.Source == clip && !media.PageStopCommand.CanExecute(null), $"and stopped: {media.State}, stop is off");
             _vm.SelectedItem = _vm.Queue[1];
             await Idle(2500);
             A140(media.PageSource == sound && length != "00:00" && (media.PagePositionText, media.PageDurationText) == ("00:00", length),
                 $"the row that waits shows its length before it plays: {media.PagePositionText} / {media.PageDurationText} (loaded, the player said {length})");
-            A140(media.Source == clip && media.State == MediaPlaybackState.Ready && !bar.IsEnabled && !media.PageStopCommand.CanExecute(null), $"the sent video keeps the player: {Path.GetFileName(media.Source)}, {media.State}; bar on: {bar.IsEnabled}");
+            A140(media.Source == clip && media.State == MediaPlaybackState.Stopped && !bar.IsEnabled && !media.PageStopCommand.CanExecute(null), $"the sent video keeps the player: {Path.GetFileName(media.Source)}, {media.State}; bar on: {bar.IsEnabled}");
             var thumb = ((Track)bar.Template.FindName("PART_Track", bar)).Thumb;
             double at = thumb.TranslatePoint(new Point(0, 0), bar).X;
             A140(at < thumb.ActualWidth, $"at 00:00 the bar's thumb is at the left end ({at:0} of {bar.ActualWidth:0})");
