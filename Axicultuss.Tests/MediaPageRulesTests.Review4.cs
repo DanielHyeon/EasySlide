@@ -37,6 +37,7 @@ public sealed partial class MediaPageRulesTests
     [InlineData("a sound")]
     [InlineData("a video that cannot be opened")]
     [InlineData("a video")]
+    [InlineData("a video on another monitor")]
     [InlineData("no output")]
     public void AnItemsMediumPlayedOverARowsCameraLeavesNoHoleInTheLyrics(string medium) => WithFilm((page, show, send, film, song) =>
     {
@@ -52,9 +53,10 @@ public sealed partial class MediaPageRulesTests
         try
         {
             if (medium == "no output") output.SetValue(null, new Util.MonitorPlacement("", new(-32000, -32000, 10, 10), Enabled: false));
+            if (medium.EndsWith("another monitor")) output.SetValue(null, new Util.MonitorPlacement("", new(-32000, -32000, 0, 0), Enabled: true)); // (no area: nothing is on the audience's)
             page.Press("_stripPlay");
             Assert.False(show.RowsCameraOn);
-            Assert.Equal((medium == "a video", medium == "a video"), (Gf.LiveItem.Format.MediaTransparent, Get<bool>(show, "MediaCurrentItemIsVideo")));
+            Assert.Equal((medium == "a video", medium.StartsWith("a video") && !medium.EndsWith("opened")), (Gf.LiveItem.Format.MediaTransparent, Get<bool>(show, "MediaCurrentItemIsVideo")));
         }
         finally
         {
