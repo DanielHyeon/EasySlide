@@ -53,6 +53,7 @@ public sealed partial class MediaPageRulesTests
         if (held) show.MediaPlayer.Remote_PausePlayItem();
         send("T" + song, 2);
         EndShow(page, show);
+        page.Choose(film, 3); // (MainViewModel.LoadSelectedMedia: one that plays or is paused is left alone)
         Assert.Equal((true, null), (CameraLit(page), show.MediaPlayer));
 
         Gf.Show.Running = true;
