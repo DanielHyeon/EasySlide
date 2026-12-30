@@ -359,6 +359,8 @@
   <data name="SelectOneWorshipItemToPlay" xml:space="preserve"><value>Please select ONE item from the Worship List to play</value></data>
   <data name="MediaFileNotFound" xml:space="preserve"><value>Media file not found: {0}</value></data>
   <data name="OutputMediaNotFound" xml:space="preserve"><value>Output media file not found: {0}</value></data>
+  <data name="OutputReady" xml:space="preserve"><value>Output ready: {0}</value></data>
+  <data name="OutputReadyNextPreview" xml:space="preserve"><value>Output ready: {0} / Preview next: {1}</value></data>
   <data name="MediaFileNotOpened" xml:space="preserve"><value>Sorry, cannot open the media file '{0}'.</value></data>
   <data name="NoMediaForSong" xml:space="preserve"><value>Sorry, cannot find any media file for '{0}'</value></data>
   <data name="ConfigureOutputMonitor" xml:space="preserve"><value>The output monitor is set to 'None', so nothing is shown. Choose an output monitor in Options.</value></data>

@@ -22,7 +22,7 @@ public sealed partial class MediaPageRulesTests
     private static void SetOutputItem(string file, int number) => (Gf.OutputItem.Type, Gf.OutputItem.ItemID, Gf.OutputItem.Title, Gf.OutputItem.CurItemNo, Gf.OutputItem.Source, Gf.OutputItem.Format) =
         ("M", file, "on the output", number, ItemSource.WorshipList, new SongFormat { MediaOption = 2, MediaLocation = file });
 
-    private static void PlayOnOutput(Page page, string file) => typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", Hidden)!.Invoke(page.Form, [file, null, 0.0]);
+    private static void PlayOnOutput(Page page, string file) => typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", Hidden)!.Invoke(page.Form, [file, null, 0.0, false]);
 
     // The status line's messages. A message box would hold the test: the sources are asked first (AskedInTheStatusLine).
     private static List<string> Told(Action act)
@@ -1195,22 +1195,16 @@ public sealed partial class MediaPageRulesTests
     {
         string broken = page.OwnFile + extension;
         File.WriteAllText(broken, "nothing to play");
-        List<string> boxes = [];
-        var box = typeof(FrmMain).GetField("tellMediaProblem", Hidden)!;
-        var kept = box.GetValue(null);
-        box.SetValue(null, (Action<string>)boxes.Add);
         try
         {
             page.Choose(broken, 4);
             Field(page.Form, "_mediaPlayerRow").SetValue(page.Form, 7);
             Field(page.Form, "_mediaStart").SetValue(page.Form, 5.0);
-            Call(page.Form, "PlayFrom", ClipOfPage(page), 5.0);
-            Assert.Contains(broken, Assert.Single(boxes));
+            Assert.Contains(broken, Assert.Single(Told(() => Call(page.Form, "PlayFrom", ClipOfPage(page), 5.0))));
             Assert.Equal((false, false, 5.0, false), (page.Own.InUse, page.Own.Visible, page.Part<double>("_mediaStart"), page.Part<bool>("_mediaRowPlayed")));
         }
         finally
         {
-            box.SetValue(null, kept);
             File.Delete(broken);
         }
         page.Other.Focus();

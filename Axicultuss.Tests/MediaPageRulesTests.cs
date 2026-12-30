@@ -701,9 +701,6 @@ public sealed partial class MediaPageRulesTests : IDisposable
     [Fact]
     public void ASoundThePageCannotPlayIsTold() => WithPage(page =>
     {
-        var tell = Field(page.Form, "tellMediaProblem");
-        object? told = tell.GetValue(null);
-        List<string> messages = [];
         File.WriteAllText(page.OwnFile, "no sound");
         var set = Gf.Monitors;
         var kept = (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth);
@@ -711,24 +708,18 @@ public sealed partial class MediaPageRulesTests : IDisposable
         try
         {
             (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = (1, edge.Left - 9, edge.Top, 10);
-            tell.SetValue(null, (Action<string>)messages.Add);
             page.Choose(page.OwnFile, 1); // (its length is not read yet, so the button is on)
-            page.Press("_mediaPlay");
-            Assert.Equal([UiText.Format("FrmMain", "MediaLoadFailed", page.OwnFile)], messages);
+            Assert.Equal([NotOpened(page.OwnFile)], Told(() => page.Press("_mediaPlay")));
             Assert.False(page.Own.InUse);
 
-            messages.Clear();
             Field(page.Form, "_isMediaPlayerHookActive").SetValue(page.Form, true); // (no keyboard hook of a test)
-            typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page.Form, [page.OwnFile, null, 0.0]);
-            Assert.Equal([UiText.Format("FrmMain", "MediaLoadFailed", page.OwnFile)], messages);
+            Assert.Equal([NotOpened(page.OwnFile)], Told(() => PlayOnOutput(page, page.OwnFile)));
             Assert.False(page.Own.InUse);
         }
-        finally
-        {
-            tell.SetValue(null, told);
-            (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = kept;
-        }
+        finally { (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = kept; }
     });
+
+    private static string NotOpened(string file) => UiText.Format("FrmMain", "MediaStateFailed", UiText.Format("FrmMain", "MediaLoadFailed", file));
 
     private static void DoubleClick(Page page, string file)
     {
@@ -784,31 +775,24 @@ public sealed partial class MediaPageRulesTests : IDisposable
         page.Other.Focus();
     }, seconds: 1);
 
-    // The message would open on the output, over a black window there.
     [Fact]
-    public void AVideoThatCannotBeOpenedTakesItsWindowDownBeforeTheMessage() => WithPage(page =>
+    public void AVideoThatCannotBeOpenedTakesItsWindowDown() => WithPage(page =>
     {
         var set = Gf.Monitors;
         var kept = (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth);
-        var tell = Field(page.Form, "tellMediaProblem");
-        object? told = tell.GetValue(null);
         string video = page.OwnFile + ".broken.mp4";
         File.WriteAllText(video, "no video");
-        List<(string, bool)> messages = [];
         var edge = Screen.AllScreens.MinBy(screen => screen.Bounds.Left)!.Bounds; // (an output must touch a screen: 1 px of it does)
         try
         {
             (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = (1, edge.Left - 9, edge.Top, 10);
-            tell.SetValue(null, (Action<string>)(text => messages.Add((text, page.Own.Visible))));
             bool shown = false;
             page.Own.VisibleChanged += (_, _) => shown |= page.Own.Visible;
-            typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page.Form, [video, null, 0.0]);
-            Assert.True(shown);
-            Assert.Equal([(UiText.Format("FrmMain", "MediaLoadFailed", video), false)], messages);
+            Assert.Equal([NotOpened(video)], Told(() => PlayOnOutput(page, video)));
+            Assert.Equal((true, false), (shown, page.Own.Visible));
         }
         finally
         {
-            tell.SetValue(null, told);
             (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = kept;
             File.Delete(video);
             page.Other.Focus();
@@ -1126,9 +1110,8 @@ public sealed partial class MediaPageRulesTests : IDisposable
         Assert.Equal("", page.Show.Remote_GetMediaTimings()); // (a camera has no times)
         Call(page.Form, "SetStatusBarMediaTimings");
         Assert.EndsWith(why, page.Part<StatusStrip>("statusStripMain").Items[2].Text);
-        page.Press("_mediaStop"); // (it ends the waiting for it)
-        Assert.Equal((Word("MediaStateStopped"), "", false), (page.Text("_mediaStatus"), page.Live.CameraProblem, page.On("_mediaStop")));
-        Assert.False(Get<System.Windows.Forms.Timer>(Get<object>(page.Live, "DShowPlayer"), "reconnectTimer")?.Enabled ?? false);
+        page.Press("_mediaStop"); // (it is still waited for, to stand there: MediaPlaybackService.Stop closes no camera)
+        Assert.Equal((Word("MediaStateStopped"), false), (page.Text("_mediaStatus"), page.On("_mediaStop")));
     });
 
     // Windows tells the main window of a camera that came or went: its name is asked for again.

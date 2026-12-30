@@ -121,6 +121,7 @@ public partial class FrmMain
         if (Gf.PreviewItem.ItemID != "")
         {
             CopyPreviewToOutput();
+            TellReady();
         }
     }
 
@@ -130,8 +131,10 @@ public partial class FrmMain
     private void btnToOutputMoveNext_Click(object sender, EventArgs e) => _nextGuard.Run(() =>
     {
         if (Gf.PreviewItem.ItemID != "" && !CopyPreviewToOutput()) return false;
+        var sent = (Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo);
         MoveOnAfterSend();
         FocusOutputArea();
+        if (sent.ItemID != "") TellReady(sent == (Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo) ? "" : Gf.PreviewItem.Title); // (after the last row the preview stays)
         return true;
     });
 
@@ -620,6 +623,7 @@ public partial class FrmMain
             RemoteControlLiveShow(LiveShowAction.Remote_MoveToItemChanged, InDirection);
         }
         FocusOutputArea();
+        TellReady();
     }
 
     private void MoveToPreviewItem(SongSettings InItem, KeyDirection InDirection)
@@ -1418,9 +1422,7 @@ public partial class FrmMain
             Debug.WriteLine(ex.Message);
             Debug.WriteLine(ex.StackTrace);
         }
-
-
-
+        CoverVideo(); // (after the black was drawn: the lyrics are not seen in between)
     }
 
     private void LiveClear(bool InStatus)

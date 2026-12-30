@@ -59,7 +59,7 @@ public partial class FrmMain
         string row = Gf.PreviewItem.Type == "M" ? Gf.PreviewItem.ItemID : "";
         List<PageClip> loaded = [];
         if (_mediaPlayerWindow is { IsDisposed: false, InUse: true } own) loaded.Add(new(own.ClipFile, own, false, false, MediaPlayerRow));
-        if (Gf.Show.Running && Gf.Show.MediaLocation != "" && LiveShow?.MediaPlayer is { } live) loaded.Add(new(live.ClipFile, live, true, false, Gf.LiveItem.CurItemNo));
+        if (Gf.Show.Running && LiveShow?.MediaPlayer is { } live) loaded.Add(new(live.ClipFile, live, true, false, Gf.LiveItem.CurItemNo));
         var inPlay = loaded.Where(clip => clip.Player.PlayingOrPaused).ToList();
         foreach (var clip in inPlay.Where(clip => SameFile(clip.File, row)).Concat(inPlay).Concat(loaded.Where(clip => SameFile(clip.File, row))))
             return clip;
@@ -328,13 +328,9 @@ public partial class FrmMain
         var options = clip.Options ?? _mediaOptions;
         if (sound)
         {
-            if (!PlaySoundFile(clip.File, options, start)) tellMediaProblem(UiText.Format(nameof(FrmMain), "MediaLoadFailed", clip.File));
+            if (!PlaySoundFile(clip.File, options, start)) TellNotOpened(clip.File);
         }
-        else
-        {
-            PlayMediaOnOutputMonitor(clip.File, options, start);
-            Activate(); // (the video's window took the keyboard; it stays on top)
-        }
+        else PlayMediaOnOutputMonitor(clip.File, options, start, pages: true);
         // (it did not start: the output is "None", or a file it cannot open; the operator's sound may still play)
         if (_mediaPlayerWindow is not { IsDisposed: false, InUse: true } || !SameFile(_mediaPlayerWindow.ClipFile, clip.File)) return;
         SetMediaPlayerRow(clip.Row);
@@ -374,7 +370,8 @@ public partial class FrmMain
     /// <summary>Where this item's play starts, in seconds; 0 without a place set. It is used up by asking (a141).</summary>
     internal double TakeMediaStart(SongSettings item)
     {
-        double start = item.Type == "M" ? PlaceSet(item.ItemID, item.CurItemNo) : PlaceOfOwn(Gf.GetMediaLocation(item)) ?? 0; // (a song's: its sound the operator plays already)
+        string own = item.Type == "M" ? "" : Gf.GetMediaLocation(item);
+        double start = item.Type == "M" ? PlaceSet(item.ItemID, item.CurItemNo) : PlaceOfOwn(own) ?? (IsAside(own) ? _aside.Start : 0); // (a song's: its sound the operator plays already, or another row's play of it)
         if (IsPageRow(RowKey(item.ItemID, item.CurItemNo))) _mediaStart = 0;
         (_kept, _aside) = (default, default);
         return start;
@@ -572,7 +569,7 @@ public partial class FrmMain
 
     // A camera that shows nothing says why (a stop clears it, a pause goes before it): neither "playing" nor "stopped" would tell the operator.
     private static string ClipStatus(FrmLaunchMediaPlayer player) => player.BrokenOff ? ClipErrorText(player)
-        : player.ClipState != PlayState.Paused && player.CameraProblem != "" ? player.CameraProblem : StateText(player.ClipState);
+        : player.ClipState == PlayState.Running && player.CameraProblem != "" ? player.CameraProblem : StateText(player.ClipState);
 
     private static void ShowPlayIcon(Button button, bool playing)
     {
@@ -645,9 +642,12 @@ public partial class FrmMain
         _stripStatus.SetBounds(left + room - status, pad, status, 2 * line);
     }
 
-    private static string LiveItemKey(PageClip clip) => $"{clip.Live}|{clip.Row}|{StripTitle(clip)}|{clip.File}";
+    private ListViewItem CamerasRow(string file) => WorshipListItems.Items.Cast<ListViewItem>().FirstOrDefault(row => SameFile(row.SubItems[1].Text, "M" + file));
 
-    private static string StripTitle(PageClip clip) => clip.Live ? Gf.LiveItem.Title
+    private string LiveItemKey(PageClip clip) => $"{clip.Live}|{clip.Row}|{StripTitle(clip)}|{clip.File}";
+
+    private string StripTitle(PageClip clip) => clip.Player != null && clip.Player == LiveShow?.CameraOverItem ? CamerasRow(clip.File)?.Text ?? CaptureDevices.SlotName(clip.File)
+        : clip.Live ? Gf.LiveItem.Title
         : clip.Options != null ? Gf.OutputItem.Title
         : Gf.MediaTitle(clip.File) ?? Path.GetFileNameWithoutExtension(clip.File);
 
@@ -655,6 +655,7 @@ public partial class FrmMain
     // app's own player on the output, else with no show the output item's medium; Player null: it is not loaded.
     private PageClip LiveClip()
     {
+        if (Gf.Show.Running && LiveShow?.CameraOverItem is { } camera) return new(camera.ClipFile, camera, true, false, Gf.LiveItem.CurItemNo);
         if (Gf.Show.Running && Gf.Show.MediaLocation is { Length: > 0 } media)
             return new(media, LiveShow?.MediaPlayer is { } live && SameFile(live.ClipFile, media) ? live : null, true, false, Gf.LiveItem.CurItemNo);
         if (VideoOnScreen) return new(_mediaPlayerWindow.ClipFile, _mediaPlayerWindow, false, false, MediaPlayerRow);
@@ -701,7 +702,7 @@ public partial class FrmMain
         string name = camera ? CaptureDevices.SlotName(media) : Path.GetFileName(media);
         SetText(_stripTitle, StripTitle(clip));
         SetText(_stripSource, camera ? name : media);
-        string status = player is { CameraProblem.Length: > 0, ClipState: not PlayState.Paused } ? player.CameraProblem // (it names the camera itself)
+        string status = player is { CameraProblem.Length: > 0, ClipState: PlayState.Running } ? player.CameraProblem // (it names the camera itself)
             : StripStatus(player != null ? ClipStatus(player)
                     : clip.Live && !Gf.ShowLiveCam && LiveShow.SoundStopped ? StateText(PlayState.Stopped)
                     : !clip.Live && SameFile(_failed.File, media) ? _failed.Text

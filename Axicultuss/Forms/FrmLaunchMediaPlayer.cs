@@ -240,18 +240,18 @@ namespace Axicultus;
 			if (ended || stands) PlayFrom(NextPlace); // (DShowLib still calls it running: a pause of it said "stopped" while the next press played it)
 			else if (Gf.WMP_Present)
 			{
-				if (IsLoadedCamera) DShowPlayer.HoldCapture(!DShowPlayer.CaptureHeld);
+				if (HasCamera) DShowPlayer.HoldCapture(!DShowPlayer.CaptureHeld);
 				else DShowPlayer.PausePlayClip();
 			}
 		}
 
 		// (also while the camera is waited for: a pause of it holds it until the next press, a141)
-		private bool IsLoadedCamera => DShowLib.IsCaptureSource(ClipFile) && CameraStatus != "";
+		internal bool HasCamera => DShowLib.IsCaptureSource(ClipFile) && CameraStatus != "";
 
 		/// <summary>The clip broke off with an error and was not played since.</summary>
 		internal bool BrokenOff => ended && ClipError != 0;
 
-		internal bool PlayingOrPaused => IsLoadedCamera || !ended && !stands && DShowPlayer.currentState is PlayState.Running or PlayState.Paused;
+		internal bool PlayingOrPaused => HasCamera ? !stands : !ended && !stands && DShowPlayer.currentState is PlayState.Running or PlayState.Paused;
 
 		// Where the next play begins, in seconds.
 		internal double NextPlace => stands ? ClipPlace : NextStart;
@@ -263,9 +263,15 @@ namespace Axicultus;
 			else PlayFrom(NextPlace);
 		}
 
-		/// <summary>Stops a clip on its first picture, as Axicultus (a141); a camera is closed.</summary>
+		/// <summary>Stops a clip on its first picture, a camera on its last, as Axicultus (a141).</summary>
 		internal void StopAtStart()
 		{
+			if (HasCamera)
+			{
+				DShowPlayer.HoldCapture(true);
+				stands = true;
+				return;
+			}
 			if (ClipSeconds <= 0)
 			{
 				Remote_StopItem();
@@ -329,7 +335,7 @@ namespace Axicultus;
 
 		/// <summary>Running, Paused or Stopped (also after the clip's end, which DShowLib calls running).</summary>
 		internal PlayState ClipState => !PlayingOrPaused ? PlayState.Stopped
-			: IsLoadedCamera ? (DShowPlayer.CaptureHeld ? PlayState.Paused : PlayState.Running) : DShowPlayer.currentState;
+			: HasCamera ? (DShowPlayer.CaptureHeld ? PlayState.Paused : PlayState.Running) : DShowPlayer.currentState;
 
 		/// <summary>The clip's length in seconds; 0 when it has none (a camera, nothing open).</summary>
 		internal int ClipSeconds => DShowLib.IsCaptureSource(ClipFile) ? 0 : DShowPlayer.GetClipDuration();
@@ -410,7 +416,8 @@ namespace Axicultus;
 		internal void PlayFrom(double start)
 		{
 			ended = stands = false;
-			if (Gf.WMP_Present)
+			if (HasCamera) DShowPlayer.HoldCapture(false); // (it is still there)
+			else if (Gf.WMP_Present)
 			{
 				(DShowPlayer.StartAt, NextStart) = (start, 0);
 				DShowPlayer.ResumeFromStart();
@@ -526,9 +533,19 @@ namespace Axicultus;
 			DShowPlayer.TidyUp();
 		}
 
-		private int LoadMedia(bool ResumeFromPreviousPosition, bool FirstLoad)
+		/// <summary>A camera's options as they are now, for <see cref="PlayCamera"/>.</summary>
+		internal SongFormat CameraOptions => new() { MediaVolume = clipVolume, MediaBalance = clipBalance, MediaMute = clipMuted ? 1 : 0, MediaWidescreen = itemOptions?.Item5 ?? 0 };
+
+		/// <summary>A row's camera again, whatever item is live now (a141). held: it was paused.</summary>
+		internal void PlayCamera(string source, SongFormat options, bool held)
 		{
-			string mediaLocation = standalonePath ?? Gf.GetMediaLocation(Gf.LiveItem);
+			LoadMedia(ResumeFromPreviousPosition: false, FirstLoad: false, source, options);
+			if (held) DShowPlayer.HoldCapture(true);
+		}
+
+		private int LoadMedia(bool ResumeFromPreviousPosition, bool FirstLoad, string camera = null, SongFormat cameraOptions = null)
+		{
+			string mediaLocation = camera ?? standalonePath ?? Gf.GetMediaLocation(Gf.LiveItem);
 			if (mediaLocation == "")
 			{
 				DShowPlayer.CloseClip();
@@ -544,7 +561,7 @@ namespace Axicultus;
 				var device = CaptureDevices.ForSlot(DataUtil.StringToInt(DataUtil.Mid(mediaLocation, "<<Capture>>".Length)));
 				(DShowPlayer.CaptureDevicePath, DShowPlayer.CaptureDeviceName) = (device.Path, device.Name);
 			}
-			var format = standalonePath == null ? Gf.LiveItem.Format : standaloneFormat;
+			var format = cameraOptions ?? (standalonePath == null ? Gf.LiveItem.Format : standaloneFormat);
 			SetOptions(format);
 			DShowPlayer.SetWideScreen(format?.MediaWidescreen > 0, ResizeWindow: false);
 			DShowPlayer.newFilename = mediaLocation;

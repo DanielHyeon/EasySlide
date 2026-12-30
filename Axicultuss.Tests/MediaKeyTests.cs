@@ -521,6 +521,6 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
     [InlineData("FrmMain.Designer.cs", "OutputInfo.Name = \"OutputInfo\";", "OutputInfo.ReadOnly = true;")]
     [InlineData("FrmMain.LiveView.cs", "if (keyData == Keys.Escape && !SendRepeatGuard.IsAutoRepeat(msg) && !EscStaysHere(msg.HWnd)", "RunMediaKey(esc)")]
     [InlineData("FrmMain.MediaPlayer.cs", "private void WireMediaKeys()", "_globalShortcuts.LiveVideoPlaying = () => LiveVideoPlaying;")]
-    [InlineData("FrmMain.LiveView.cs", "// a116: Esc acts on what the audience sees", "MediaKeys.ForEsc(VideoOnScreen || LiveVideoPlaying, Gf.Show.Running, SoundFileInUse)")]
+    [InlineData("FrmMain.LiveView.cs", "// a116: Esc acts on what the audience sees", "MediaKeys.ForEsc(VideoHasTheKeys || LiveVideoPlaying, Gf.Show.Running, SoundFileInUse)")]
     public void TheFormsUseTheRules(string file, string after, string call) => OnAirTests.AssertCallFollows(file, after, call);
 }

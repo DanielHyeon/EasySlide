@@ -1820,6 +1820,7 @@ public partial class FrmMain
             return;
         }
         if (Array.IndexOf(selectedRows, _mediaPlayerItem) is >= 0 and var played) _mediaPlayerItem = inserted[played];
+        if (Array.IndexOf(selectedRows, _previewRow.Row) is >= 0 and var chosen) _previewRow.Row = inserted[chosen];
         RemoveWorshipListSong(UpdateCurItemNo: false);
         insertAt -= selectedBefore;
         // Rows moved to the top (insertAt 0) are selected as well.

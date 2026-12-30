@@ -1068,6 +1068,7 @@ public sealed partial class MediaPageRulesTests
         Gf.TotalWorshipListItems = 1;
         tick();
         Assert.Equal(before, (show.MediaPlayer, show.MediaPlayer?.ClipState, show.MediaPlayer?.ClipPosition));
+        Assert.Equal((121, Ready(films[0])), (Get<int>(show, "ItemRotationNextTiming"), clip == "paused" ? Ready(films[0]) : Strip(page))); // (the item began anew)
         Gf.TotalWorshipListItems = 2;
         Field(show, "ItemRotationNextTiming").SetValue(show, 60);
         foreach (int row in new[] { 2, 1 })

@@ -184,7 +184,7 @@ namespace Axicultus;
 		/// <summary>Pauses or plays the live item's own media (the live camera is not touched).</summary>
 		public void Remote_MediaItemPausePlay()
 		{
-			if (Gf.Show.MediaLocation != "" && !Gf.ShowLiveCam)
+			if ((Gf.Show.MediaLocation != "" || RowsCameraOn) && !Gf.ShowLiveCam)
 			{
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_PausePlayItem);
 				if (!Gf.Show.MediaRotates) Gf.Show.MediaDoRotate = false;
@@ -198,8 +198,17 @@ namespace Axicultus;
 		internal bool LiveVideoShown => !Gf.ShowLiveCam && !Gf.Show.Black && MediaOnAudience && liveMediaWindow is { IsDisposed: false, Visible: true } clip
 			&& !DShowLib.IsCaptureSource(clip.ClipFile);
 
+		/// <summary>The live item is a video that no player has open (sent under the live camera, or another clip had the player), and no black screen covers it (a141).</summary>
+		internal bool VideoNotLoaded => !Gf.ShowLiveCam && !Gf.Show.Black && MediaPlayer == null && Gf.LiveItem.Type == "M" && Gf.Show.MediaLocation != ""
+			&& !DShowLib.IsCaptureSource(Gf.Show.MediaLocation) && !Gf.IsAudioFile(Gf.Show.MediaLocation);
+
 		/// <summary>The camera of a row or a song is on: only its switch and another medium end it (a141, as Axicultus).</summary>
-		internal bool RowsCameraOn => MediaPlayer is { PlayingOrPaused: true } clip && DShowLib.IsCaptureSource(clip.ClipFile);
+		internal bool RowsCameraOn => MediaPlayer is { HasCamera: true };
+
+		private bool mediumIsGone; // the live item's own, at its send
+
+		/// <summary>The camera that stays on over an item without a medium that could play: the strip and the page are its (a141, as Axicultus).</summary>
+		internal FrmLaunchMediaPlayer CameraOverItem => RowsCameraOn && liveMediaWindow.PlayingOrPaused && (Gf.Show.MediaLocation == "" || mediumIsGone) ? liveMediaWindow : null;
 
 		/// <summary>It plays or is paused (not stopped or ended).</summary>
 		internal bool LiveVideoPlaying => LiveVideoShown && liveMediaWindow.PlayingOrPaused;
@@ -223,14 +232,18 @@ namespace Axicultus;
 				return;
 			}
 			bool rotates = Gf.Show.MediaRotates; // (the load forgets it, and no Start_ItemRotate comes after this one)
+			int total = Gf.LiveItem.RotateTotal;
+			if (asLongAsItsClip && CurItemRotates) Gf.LiveItem.RotateTotal = 0; // (the player asks for it: such a clip is not repeated)
 			var playing = RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
+			if (Gf.LiveItem.RotateTotal != total) Gf.LiveItem.RotateTotal = MediaPlayer is { ClipSeconds: > 0 and var length } ? length : total;
 			// (a song's medium that waited at the send: the item is as long as it from its play on)
 			rotates |= CurItemRotates && Gf.LiveItem.RotateStyle == 2 && MediaPlayer?.ClipSeconds == Gf.LiveItem.RotateTotal;
 			Gf.Show.MediaRotates = rotates;
-			if (playing == MediaBackgroundStyle.Video && !MediaCurrentItemIsVideo) // (a song's: it was not started at the send)
+			var seen = (playing == MediaBackgroundStyle.Video, playing == MediaBackgroundStyle.Video && MediaOnAudience);
+			if (seen != (MediaCurrentItemIsVideo, Gf.LiveItem.Format.MediaTransparent)) // (a song's was not started at the send; or what plays took the place of a row's camera)
 			{
-				(MediaCurrentItemIsVideo, Gf.LiveItem.Format.MediaTransparent) = (true, MediaOnAudience);
-				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+				(MediaCurrentItemIsVideo, Gf.LiveItem.Format.MediaTransparent) = seen;
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, RedoBackground: true);
 			}
 			if (!rotates || playing == MediaBackgroundStyle.None) return;
 			Gf.Show.MediaDoRotate = true;
@@ -240,7 +253,7 @@ namespace Axicultus;
 		/// <summary>Stops the live video and keeps the show: a media row's stands on its first picture (a141), a song's leaves its lyrics.</summary>
 		internal void StopLiveVideo()
 		{
-			if (Gf.LiveItem.Type != "M")
+			if (Gf.LiveItem.Type != "M" && !RowsCameraOn) // (a camera stands, whatever item is live)
 			{
 				LetClipGo();
 				return;

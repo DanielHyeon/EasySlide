@@ -143,6 +143,7 @@ namespace Axicultus;
 			Gf.SetDefaultBackScreen(ref LiveScreen);
 
 			ResetMediaSettings();
+			OpenKeptCamera();
 			FirstItemBeingProcessed = true;
 			if (Gf.OutputItem.Type == "G")
 			{
@@ -247,6 +248,7 @@ namespace Axicultus;
 				return;
 			}
 			Gf.KeepWindowTopMost(Handle);
+			FrmMain.frmMain?.CoverVideo();
 		}
 
 		private System.Windows.Forms.Timer lowerSlideShowsTimer;
@@ -459,10 +461,9 @@ namespace Axicultus;
 
 		private void FormClosingCleanup()
 		{
-			CloseLiveMediaWindow();
+			CloseMediaOfTheShow();
 			Gf.Show.ResetToggles();
-			Gf.ShowLiveCam = false;
-			CaptureDevices.Report("", lost: false); // (the camera went with the show: its status too)
+			CaptureDevices.Report("", lost: false); // (the camera's window went with the show: its status too; its switch stays as it is, a141)
 			Gf.Alert.StopLive();
 			Gf.Show.Running = false;
 			FrmMain.frmMain?.CloseMediaPlayer(); // (a116: nothing plays on after the show; a141: but a sound the operator started)
@@ -944,6 +945,7 @@ namespace Axicultus;
 				}
 				else RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ClearScreen);
 				SetScreenOnTop(StartTimer: true);
+				FrmMain.frmMain?.CoverVideo(); // (a reload raised the slide show and this window)
 				return;
 			}
 
@@ -973,6 +975,7 @@ namespace Axicultus;
 			// A media row whose file is missing plays nothing, and the operator is told at each send, also of a covered output.
 			bool missing = InItem.Type == "M" && mediaBackgroundStyle != MediaBackgroundStyle.None && !keepsClip && !Gf.MediaIsThere(Gf.Show.MediaLocation);
 			if (missing && !reloading) FrmMain.TellMediaMissing(Gf.Show.MediaLocation, "OutputMediaNotFound");
+			mediumIsGone = missing || (waits && RowsCameraOn && !Gf.MediaIsThere(Gf.Show.MediaLocation));
 			if (liveCameraOverridesItem)
 			{
 				clipIsOver = true; // (nothing starts when the camera goes off)
@@ -987,8 +990,8 @@ namespace Axicultus;
 				{
 					loaded.TakeOptions(InItem.Format);
 					FrmMain.frmMain?.TakeMediaStart(InItem); // (no place is left for a later send)
-					// (a song's medium goes on as it is; a row's plays, but the row that was paused stays paused)
-					if (InItem.Type == "M" && loaded.ClipState != PlayState.Running && !(loaded.ClipState == PlayState.Paused && Gf.Show.MediaRow == InItem.CurItemNo))
+					// (a song's medium goes on as it is, and any camera; a row's plays, but the row that was paused stays paused)
+					if (InItem.Type == "M" && !loaded.HasCamera && loaded.ClipState != PlayState.Running && !(loaded.ClipState == PlayState.Paused && Gf.Show.MediaRow == InItem.CurItemNo))
 						loaded.PausePlayOrRestart();
 				}
 			}
@@ -1011,8 +1014,8 @@ namespace Axicultus;
 				if (waits && !reloading && FrmMain.frmMain is { HasSound: true } main && Gf.MediaIsThere(Gf.Show.MediaLocation))
 				{
 					var sound = main.StateOfSound(Gf.Show.MediaLocation);
-					keepsClip = sound != PlayState.Stopped;
-					if (keepsClip) playingMedia = RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
+					keepsClip |= sound != PlayState.Stopped;
+					if (sound != PlayState.Stopped) playingMedia = RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadItem);
 					else main.EndSound();
 					if (sound == PlayState.Paused) MediaPlayer?.Remote_PauseItem();
 				}
@@ -1044,6 +1047,7 @@ namespace Axicultus;
 			{
 				LowerSlideShowsWhenItemShown();
 			}
+			if (RowsCameraOn) playingMedia = MediaBackgroundStyle.None; // (a camera has no time of its own: the item keeps its clock)
 			tempRotateTimings = "";
 			if (Gf.Flow.AutoRotateOn && playingMedia != MediaBackgroundStyle.None)
 			{

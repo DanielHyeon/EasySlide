@@ -12,6 +12,10 @@ namespace Axicultus;
 	// Rotation: an item's timed slide changes, and moving past the items a rotating show skips.
 	public partial class FrmLaunchShow
 	{
+		// The item has no total time of its own (0). Until its clip is started it has its slides' time and 10 s, so the order does not
+		// wait for the operator; from the clip's start it is as long as the clip, which is not cut (a141; Axicultus has no such item).
+		private bool asLongAsItsClip;
+
 		private void Start_ItemRotate(int InRotateGap, string InRotateTimings, MediaBackgroundStyle MediaBackground)
 		{
 			tempRotateTimings = InRotateTimings;
@@ -25,6 +29,7 @@ namespace Axicultus;
 			}
 			ItemRotationNextSlideNumber = 1;
 			Gf.Show.MediaDoRotate = ((MediaBackground != 0) ? true : false);
+			asLongAsItsClip = Gf.LiveItem.RotateStyle == 2 && Gf.LiveItem.RotateTotal == 0;
 			if (Gf.LiveItem.RotateStyle == 2)
 			{
 				if (Gf.LiveItem.RotateTotal == 0)

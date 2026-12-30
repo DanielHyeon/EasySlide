@@ -112,6 +112,7 @@ namespace Axicultus;
 		internal void LetClipGo()
 		{
 			SoundStopped = false;
+			keptCamera = null;
 			if (MediaPlayer == null) return;
 			Gf.Show.MediaStopped(DateTime.Now);
 			CloseLiveMediaWindow();
@@ -290,15 +291,31 @@ namespace Axicultus;
 			}
 		}
 
-		private MediaBackgroundStyle PlayLiveMedia()
+		private (string Source, SongFormat Options, bool Held, string Monitor)? keptCamera;
+
+		/// <summary>A row's camera was on at the show's end: its switch stays lit, and the next show has it again (a141, as Axicultus' one player).</summary>
+		internal bool KeepsCamera => keptCamera != null;
+
+		private void CloseMediaOfTheShow()
 		{
-			clipIsOver = SoundStopped = false;
-			var placement = ResolveLiveMedia(Gf.LiveItem.Format.MediaOutputMonitorName);
-			if (!placement.Enabled)
-			{
-				CloseLiveMediaWindow();
-				return MediaBackgroundStyle.None;
-			}
+			if (RowsCameraOn) keptCamera = (liveMediaWindow.ClipFile, liveMediaWindow.CameraOptions, liveMediaWindow.ClipState != PlayState.Running, MediaOnAudience ? "" : liveMediaPlacement.DeviceName);
+			CloseLiveMediaWindow();
+		}
+
+		// Before the first item is loaded: it finds the camera as an item sent in the show before did.
+		private void OpenKeptCamera()
+		{
+			if (keptCamera is not { } camera) return;
+			keptCamera = null;
+			var placement = ResolveLiveMedia(camera.Monitor);
+			if (Gf.ShowLiveCam || !Gf.WMP_Present || !placement.Enabled) return;
+			PrepareLivePlayer(placement);
+			liveMediaWindow.PlayCamera(camera.Source, camera.Options, camera.Held);
+			ShowLiveMediaWindow();
+		}
+
+		private void PrepareLivePlayer(MonitorPlacement placement)
+		{
 			if (liveMediaWindow == null || liveMediaWindow.IsDisposed)
 			{
 				liveMediaWindow = new FrmLaunchMediaPlayer();
@@ -309,6 +326,18 @@ namespace Axicultus;
 			liveMediaPlacement = placement;
 			liveMediaWindow.ApplyOutputMonitor(placement);
 			liveMediaWindow.PreparePlayer();
+		}
+
+		private MediaBackgroundStyle PlayLiveMedia()
+		{
+			clipIsOver = SoundStopped = false;
+			var placement = ResolveLiveMedia(Gf.LiveItem.Format.MediaOutputMonitorName);
+			if (!placement.Enabled)
+			{
+				CloseLiveMediaWindow();
+				return MediaBackgroundStyle.None;
+			}
+			PrepareLivePlayer(placement);
 			var main = FrmMain.frmMain;
 			double start = main?.TakeMediaStart(Gf.LiveItem) ?? 0;
 			main?.EndSound(); // (a126, a141: the operator's sound ends when another clip plays; one of this file goes on here)
@@ -348,6 +377,8 @@ namespace Axicultus;
 				switch (action)
 				{
 					case MediaPlayerWindowAction.Remote_StopShow:
+						CloseMediaOfTheShow();
+						break;
 					case MediaPlayerWindowAction.Remote_StopItem:
 					case MediaPlayerWindowAction.Remote_ClearScreen:
 						CloseLiveMediaWindow();

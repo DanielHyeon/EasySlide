@@ -69,8 +69,8 @@ public partial class FrmMain
     // The lists' copy key is Ctrl+C alone: Ctrl+Shift+C is the live camera (its KeyUp still reaches the list).
     internal static bool IsCopyKey(KeyEventArgs e) => e.Modifiers == Keys.Control && e.KeyCode == Keys.C;
 
-    // A camera of a row is on for its switch too (a141, as Axicultus).
-    private bool IsCameraOn => Gf.ShowLiveCam || (Gf.Show.Running && LiveShow is { RowsCameraOn: true });
+    // A camera of a row is on for its switch too, also after the show it was on in (a141, as Axicultus).
+    private bool IsCameraOn => Gf.ShowLiveCam || LiveShow is { KeepsCamera: true } || (Gf.Show.Running && LiveShow is { RowsCameraOn: true });
 
     internal void ToggleLiveCamera()
     {
@@ -88,9 +88,9 @@ public partial class FrmMain
     /// <summary>
     /// Turns the live camera on or off. With no show running it plays in its own window on the output monitor (a084, as
     /// Axicultus's output window): the show is not started and Live stays off; off closes that window. A running show shows
-    /// it instead (off brings the live item back), and a show started while it is on takes it over; the show's end turns it
-    /// off (FrmLaunchShow.FormClosingCleanup). A single-monitor show is modal and covers the screen: there the camera still
-    /// starts the show, and goes with it.
+    /// it instead (off brings the live item back), and a show started while it is on takes it over. The show's end closes its
+    /// window and leaves the switch on: the next show has it again (a141, as Axicultus). A single-monitor show is modal and
+    /// covers the screen: there the camera still starts the show, and goes with it.
     /// </summary>
     internal void SetLiveCamera(bool on)
     {
@@ -98,6 +98,7 @@ public partial class FrmMain
         if (on && !Gf.ShowLiveCam && !Licence.Allows(LicenceAction.SendOutsideOrder)) return;
         if (on != Gf.ShowLiveCam)
         {
+            if (on && LiveShow is { KeepsCamera: true }) LiveShow.LetClipGo(); // (one camera at a time)
             Gf.ShowLiveCam = on;
             if (Gf.Show.Running)
                 RemoteControlLiveShow(LiveShowAction.Remote_LiveCamStartStop);
@@ -173,7 +174,7 @@ public partial class FrmMain
     }
 
     // The connected cameras by name, the chosen one checked; a chosen one that is not connected is listed too (it is the one
-    // that plays when it comes back). A choice is remembered by its path and, while the camera is on, played at once.
+    // that plays when it comes back). A choice is remembered by its path and played at once.
     private void FillCameraDevices(ToolStripItemCollection items)
     {
         items.Clear();
@@ -190,12 +191,14 @@ public partial class FrmMain
     private ToolStripMenuItem LiveCameraChoice(string text, string path, string chosen)
     {
         var item = new ToolStripMenuItem(text) { Checked = string.Equals(path, chosen, StringComparison.OrdinalIgnoreCase) };
-        if (!item.Checked)
-            item.Click += (_, _) => Guard("choose the live camera", () =>
-            {
-                Gf.MediaOutput.SaveCameraDevice(path, text);
-                ReloadLiveCamera();
-            });
+        // (it goes to the output at once, whatever was on, and is the switch's camera: a141, as Axicultus)
+        item.Click += (_, _) => Guard("choose the live camera", () =>
+        {
+            if (!Licence.Allows(LicenceAction.SendOutsideOrder)) return;
+            Gf.MediaOutput.SaveCameraDevice(path, text);
+            if (Gf.ShowLiveCam) ReloadLiveCamera();
+            else SetLiveCamera(true);
+        });
         return item;
     }
 }
