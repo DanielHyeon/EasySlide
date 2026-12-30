@@ -6362,9 +6362,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static bool HasOwnMediaFile(LiveQueueItem item)
         => IsMediaItem(item) && !string.IsNullOrWhiteSpace(item.ContentPath) && !MediaPlaybackService.IsCameraSource(item.ContentPath);
 
-    private string LiveStatusOf(LiveQueueItem item) => HasOwnMediaFile(item) && !TryResolveExistingFile(item.ContentPath, out _)
-        ? UiText.Format("MainViewModel", "OutputMediaNotFound", MissingMediaName(item))
-        : UiText.Format("MainViewModel", "LiveStatus", item.Title, OutputAreaNote);
+    private string LiveStatusOf(LiveQueueItem item) => SentStatus(item, UiText.Format("MainViewModel", "LiveStatus", item.Title, OutputAreaNote));
+
+    // a141: a missing file is named at each send, also while the output is hidden. (With no show an item is only prepared.)
+    private string SentStatus(LiveQueueItem item, string usual)
+        => _session.Current.State != LiveState.Off && HasOwnMediaFile(item) && !TryResolveExistingFile(item.ContentPath, out _)
+            ? UiText.Format("MainViewModel", "OutputMediaNotFound", MissingMediaName(item)) : usual;
 
     private static string MissingMediaName(LiveQueueItem item) => HasOwnMediaFile(item) ? item.ContentPath! : item.Title;
 
@@ -7922,12 +7925,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _output.Close();
     }
 
-    // The show starts in the window a video opened for itself: the video ends and the show has the window.
-    private void EndVideoForTheShow()
+    // The show starts in the window a video opened for itself: the video ends and the show has the window. (Its own row's show goes on with it.)
+    private void EndVideoForTheShow(LiveQueueItem? first = null)
     {
         if (!_videoOpenedOutput) return;
         _videoOpenedOutput = false;
-        Media.Unload();
+        if (first is null || !HasOwnMediaFile(first) || !IsLoaded(first.ContentPath)) Media.Unload();
     }
 
     // a116: nothing plays on after the show, wherever it plays. (A live camera is not the show's: it has its own switch. Nor is a
@@ -8079,7 +8082,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         RefreshHiddenOutputPayload(item, MainCommandIds.LivePreviewToOutput);
         _ = DrawOutputDeckAsync(item);
-        StatusText = UiText.Format("MainViewModel", "OutputReady", item.Title);
+        StatusText = SentStatus(item, UiText.Format("MainViewModel", "OutputReady", item.Title));
         NotifyCommandStates();
     }
 
@@ -8104,9 +8107,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var next = fromSource ? BringSelectedRowBackToPreview() : MovePreviewSelectionToNext(item);
-        StatusText = next is null
+        StatusText = SentStatus(item, next is null
             ? UiText.Format("MainViewModel", "OutputReady", item.Title)
-            : UiText.Format("MainViewModel", "OutputReadyNextPreview", item.Title, next.Title);
+            : UiText.Format("MainViewModel", "OutputReadyNextPreview", item.Title, next.Title));
         NotifyCommandStates();
     }
 
@@ -8131,7 +8134,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             RefreshHiddenOutputPayload(item, commandId);
             _session.SetBlackout(false);
-            StatusText = UiText.Get("MainViewModel", "ScreenCleared");
+            StatusText = SentStatus(item, UiText.Get("MainViewModel", "ScreenCleared"));
             NotifyCommandStates();
             return;
         }
@@ -8146,7 +8149,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         RefreshHiddenOutputPayload(item, commandId);
         _ = DrawOutputDeckAsync(item);
-        StatusText = UiText.Format("MainViewModel", "OutputReady", item.Title);
+        StatusText = SentStatus(item, UiText.Format("MainViewModel", "OutputReady", item.Title));
         NotifyCommandStates();
     }
 
@@ -8186,7 +8189,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_session.Current.State == LiveState.Hidden)
         {
             RefreshHiddenOutputPayload(item, MainCommandIds.LiveGo);
-            StatusText = UiText.Format("MainViewModel", "OutputReady", item.Title);
+            StatusText = SentStatus(item, UiText.Format("MainViewModel", "OutputReady", item.Title));
             NotifyCommandStates();
             return Task.CompletedTask;
         }
@@ -8294,10 +8297,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         SetLiveItemId(prepared.Id);
         LiveTransposeSemitones = 0;
+        var start = StartOfSentMedia(projection);
         FollowLiveItemMedia(projection);
         NameMediaDisplay();
         _session.UpdateHiddenContent(ResolveLiveProjection(projection, OutputPowerPoint), monitorName);
         MarkSentMedia(projection);
+        PlaySentMedia(projection, start);
         _telemetry.Record(commandId, succeeded: true, $"{prepared.Title} (hidden)");
         return true;
     }
@@ -9096,7 +9101,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_session.Current.State == LiveState.Hidden)
         {
             RefreshHiddenOutputPayload(target, delta > 0 ? MainCommandIds.LiveNext : MainCommandIds.LivePrevious, page);
-            StatusText = UiText.Format("MainViewModel", "OutputHiddenReady", target.Title);
+            StatusText = SentStatus(target, UiText.Format("MainViewModel", "OutputHiddenReady", target.Title));
             NotifyCommandStates();
             return;
         }
@@ -9132,7 +9137,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_session.Current.State == LiveState.Hidden)
         {
             RefreshHiddenOutputPayload(target, commandId, page: 0);
-            StatusText = UiText.Format("MainViewModel", "OutputHiddenReady", target.Title);
+            StatusText = SentStatus(target, UiText.Format("MainViewModel", "OutputHiddenReady", target.Title));
             NotifyCommandStates();
             return;
         }
@@ -9215,11 +9220,42 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private Task<bool> PublishLiveProjectionAsync(LiveQueueItem projection, OutputDisplay display)
     {
+        var start = StartOfSentMedia(projection);
         FollowLiveItemMedia(projection);
         NameMediaDisplay();
         _session.GoLive(ResolveLiveProjection(projection, OutputPowerPoint), display.Name);
         MarkSentMedia(projection);
+        PlaySentMedia(projection, start);
         return StartPowerPointSlideShowForLiveAsync(projection, GetPowerPointOutputMonitorName(display));
+    }
+
+    // a141: a media row's file plays at the send, also under Black or Clear (FrmLaunchShow.LoadItem). Asked before the send: where it
+    // starts, which is where the bar stands. Null: nothing is to be played, or its clip stays as it is: it plays, or the operator
+    // paused it and its row is still live. A file that is missing plays nothing, and the live camera keeps the output.
+    private TimeSpan? StartOfSentMedia(LiveQueueItem projection)
+    {
+        // (Two rows of one file have the same id. A row whose options were edited is another object, and the old one is not in the list.)
+        bool sameRow = ReferenceEquals(_outputFormatSource, _sentRow) || (_sentRow is { } last && IndexOfReference(last) < 0);
+        _sentRow = _outputFormatSource;
+        if (!HasOwnMediaFile(projection) || !TryResolveExistingFile(projection.ContentPath, out _) || (Media.HasCamera && Media.IsPlayingOrPaused)) return null;
+        if (!IsLoaded(projection.ContentPath)) return TimeSpan.Zero;
+        bool stays = Media.PlayerDisplay is null && (Media.State == MediaPlaybackState.Playing
+            || (Media.State == MediaPlaybackState.Paused && Media.SentFor == projection.Id && sameRow && !IsClipSetAside));
+        return stays ? null : Media.Position;
+    }
+
+    private LiveQueueItem? _sentRow; // the row of the last send
+
+    private void PlaySentMedia(LiveQueueItem projection, TimeSpan? start)
+    {
+        if (start is not { } place) return;
+        if (!IsLoaded(projection.ContentPath) || Media.State == MediaPlaybackState.Failed) // (the row was not chosen, or its file failed)
+        {
+            Media.Load(GetItemMediaRequest(projection, projection.ContentPath!));
+            MarkSentMedia(projection);
+        }
+        if (Media.Position != place) Media.Seek(place);
+        if (Media.PlayPauseCommand.CanExecute(null)) Media.PlayPauseCommand.Execute(null);
     }
 
     // FrmLaunchShow.LoadItem: the media player follows the live item, also while the output is black, cleared or
@@ -9231,7 +9267,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // an item with a medium of its own is live (a126); when that is the same sound, it is the live item's from then on.
     private void FollowLiveItemMedia(LiveQueueItem projection)
     {
-        EndVideoForTheShow();
+        EndVideoForTheShow(projection);
         if (Media.PlayerDisplay is null
             && (Media.State is MediaPlaybackState.Empty or MediaPlaybackState.Failed || Media.MediaType == "Live Camera"))
         {
@@ -9251,7 +9287,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (Media.PlayerDisplay is null && !(Media.IsPlayingOrPaused || (Media.State == MediaPlaybackState.Stopped && !Media.HasSoundFile))) return;
 
         if (projection is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path })
-            Media.Load(GetItemMediaRequest(projection, path));
+            Media.Load(GetItemMediaRequest(projection, path) with { Duration = IsLoaded(path) ? Media.Duration : TimeSpan.Zero });
         else if (Media.State == MediaPlaybackState.Playing || !Media.HasSentVideo)
             Media.Unload();
     }
@@ -9300,7 +9336,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_session.Current.State == LiveState.Hidden)
         {
             RefreshHiddenOutputPayload(target, MainCommandIds.LiveNext, page: 0);
-            StatusText = UiText.Format("MainViewModel", "OutputNonRotatingHiddenReady", target.Title);
+            StatusText = SentStatus(target, UiText.Format("MainViewModel", "OutputNonRotatingHiddenReady", target.Title));
             NotifyCommandStates();
             return;
         }

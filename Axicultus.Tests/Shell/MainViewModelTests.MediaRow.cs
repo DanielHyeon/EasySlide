@@ -166,7 +166,6 @@ public partial class MainViewModelTests
         using var rig = await OpenTwoRowsOfAClipAsync(folder);
         rig.Vm.SelectedItem = rig.Vm.Queue[0];
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
-        rig.Vm.PlayOutputMediaCommand.Execute(null);
         rig.Options.Should().Be((10, 20, true, false, true, (string?)null));
 
         await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
@@ -435,7 +434,7 @@ public partial class MainViewModelTests
         var (liveRow, liveFile) = live == "song" ? (song, linked) : (firstRow, sound);
         rig.Vm.SelectedItem = liveRow;
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
-        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        if (live == "song") rig.Vm.PlayOutputMediaCommand.Execute(null); // (a sent sound row plays already)
         rig.Playback.ReportFilePosition(liveFile, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
         if (paused) rig.Vm.PlayOutputMediaCommand.Execute(null);
         var before = rig.Playback.Current;
@@ -460,7 +459,6 @@ public partial class MainViewModelTests
         var (song, second, rows) = OpenSoundRows(folder, rig);
         rig.Vm.SelectedItem = rows[1];
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
-        rig.Vm.PlayOutputMediaCommand.Execute(null);
         rig.Vm.LoadQueue([rows[0], rows[2]]);
         rig.Vm.LiveRow.Should().BeNull();
         var before = rig.Playback.Current;
@@ -523,7 +521,6 @@ public partial class MainViewModelTests
         rig.Vm.SelectedItem = rig.Vm.Queue[0];
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
         rig.Vm.PlayOutputMediaCommand.Execute(null);
-        rig.Vm.PlayOutputMediaCommand.Execute(null);
         rig.Vm.SelectedItem = rig.Vm.Queue[2];
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
         rig.Playback.Current.Source.Should().Be(rig.Clip, "it waits, paused");
@@ -585,9 +582,9 @@ public partial class MainViewModelTests
     [InlineData("paused video", "menu")]
     [InlineData("camera", "double click")]
     [InlineData("video", "song row menu")]
-    [InlineData("ready video, sent live", "double click")]
+    [InlineData("playing video, sent live", "double click")]
     [InlineData("stopped video, sent live", "double click")]
-    [InlineData("ready video, sent live", "song row menu")]
+    [InlineData("playing video, sent live", "song row menu")]
     public async Task SoundFileRow_WhileThePlayerShowsAPicture_GoesToWindowsPlayer(string shown, string how)
     {
         using var folder = TempSettingsFolder.Create();
@@ -599,7 +596,7 @@ public partial class MainViewModelTests
         {
             rig.Vm.SelectedItem = rig.Vm.Queue[0];
             await rig.Vm.GoLiveCommand.ExecuteAsync(null);
-            if (shown.StartsWith("stopped")) { rig.Vm.PlayOutputMediaCommand.Execute(null); rig.Vm.Media.StopCommand.Execute(null); }
+            if (shown.StartsWith("stopped")) rig.Vm.Media.StopCommand.Execute(null);
         }
         else
         {
@@ -610,7 +607,7 @@ public partial class MainViewModelTests
         string source = rig.Playback.Current.Source;
         var state = rig.Playback.Current.State;
         string? sentFor = rig.Playback.Current.SentFor;
-        state.Should().Be(shown.Split(' ')[0] switch { "paused" => MediaPlaybackState.Paused, "ready" => MediaPlaybackState.Ready, "stopped" => MediaPlaybackState.Stopped, _ => MediaPlaybackState.Playing });
+        state.Should().Be(shown.Split(' ')[0] switch { "paused" => MediaPlaybackState.Paused, "stopped" => MediaPlaybackState.Stopped, _ => MediaPlaybackState.Playing });
 
         await PlayRowAsync(rig, row, how == "song row menu" ? "menu" : how);
 
@@ -662,28 +659,21 @@ public partial class MainViewModelTests
         rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "OutputMediaNotFound", rig.Clip));
     }
 
-    // Space, Enter and the player's own button play the loaded clip and ask no row: the options must be there when the row goes live.
+    // The send plays the clip that is loaded already: with the options of the row that goes live (a123, a141).
     [Theory]
-    [InlineData("ended", "space", true)]
-    [InlineData("ended", "space", false)]
-    [InlineData("ended", "player", true)]
-    [InlineData("ended", "player", false)]
-    [InlineData("stopped", "space", true)]
-    [InlineData("stopped", "space", false)]
-    [InlineData("stopped", "player", true)]
-    [InlineData("stopped", "player", false)]
-    [InlineData("paused", "space", true)]
-    [InlineData("paused", "space", false)]
-    [InlineData("paused", "player", true)]
-    [InlineData("paused", "player", false)]
-    public async Task NextRowGoesLiveWithTheSameClip_NotPlaying_ThePlayersOwnKeysPlayItWithThatRowsOptions(string first, string how, bool firstMuted)
+    [InlineData("ended", true)]
+    [InlineData("ended", false)]
+    [InlineData("stopped", true)]
+    [InlineData("stopped", false)]
+    [InlineData("paused", true)]
+    [InlineData("paused", false)]
+    public async Task NextRowGoesLiveWithTheSameClip_NotPlaying_PlaysItWithThatRowsOptions(string first, bool firstMuted)
     {
         using var folder = TempSettingsFolder.Create();
         string muted = "52=10>53=20>54=5>", loud = "52=90>53=-20>54=4>";
         using var rig = await OpenMediaListAsync(folder, "", firstMuted ? muted : loud, firstMuted ? loud : muted);
         rig.Vm.SelectedItem = rig.Vm.Queue[0];
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
-        rig.Vm.PlayOutputMediaCommand.Execute(null);
         rig.Playback.Current.IsMuted.Should().Be(firstMuted);
         if (first == "ended") rig.Playback.ReportFileEnded(rig.Clip);
         else if (first == "stopped") rig.Vm.Media.StopCommand.Execute(null);
@@ -691,35 +681,24 @@ public partial class MainViewModelTests
 
         await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
         rig.Vm.LiveRow.Should().BeSameAs(rig.Vm.Queue[1]);
-        PressPlay(rig, how);
 
         rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
         rig.Options.Should().Be(firstMuted ? (90, -20, false, false, true, (string?)null) : (10, 20, true, false, true, null));
     }
 
-    private static void PressPlay(MediaRowRig rig, string how)
-    {
-        if (how == "space") rig.Vm.TryHandleMediaKey(System.Windows.Input.Key.Space, false, false, false).Should().BeTrue();
-        else rig.Vm.Media.PlayPauseCommand.Execute(null);
-    }
-
-    [Theory]
-    [InlineData("space")]
-    [InlineData("player")]
-    public async Task TheSameRowGoesLiveAgain_Stopped_KeepsTheMuteTheOperatorSet(string how)
+    [Fact]
+    public async Task TheSameRowGoesLiveAgain_Stopped_KeepsTheMuteTheOperatorSet()
     {
         using var folder = TempSettingsFolder.Create();
         using var rig = await OpenTwoRowsOfAClipAsync(folder);
         rig.Vm.SelectedItem = rig.Vm.Queue[0];
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
-        rig.Vm.PlayOutputMediaCommand.Execute(null);
         rig.Vm.Media.ToggleMuteCommand.Execute(null);
         rig.Vm.Media.StopCommand.Execute(null);
 
         rig.Vm.SelectedItem = rig.Vm.Queue[0];
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
         rig.Vm.LiveRow.Should().BeSameAs(rig.Vm.Queue[0]);
-        PressPlay(rig, how);
 
         rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
         rig.Playback.Current.IsMuted.Should().BeFalse("the row's own mute is on; the operator took it off");
@@ -1081,7 +1060,6 @@ public partial class MainViewModelTests
         using var rig = await OpenMediaListAsync(folder, "", "", $"56={ThirdScreen}>");
         rig.Vm.SelectedItem = rig.Vm.Queue[0];
         await rig.Vm.GoLiveCommand.ExecuteAsync(null);
-        rig.Vm.PlayOutputMediaCommand.Execute(null);
         if (how == "hidden") await rig.Vm.HideOutputCommand.ExecuteAsync(null);
 
         await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);

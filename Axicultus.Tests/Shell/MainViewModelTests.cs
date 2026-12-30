@@ -9527,7 +9527,7 @@ public partial class MainViewModelTests
         await sut.ToggleOutputLiveCommand.ExecuteAsync(null);
         sut.IsShowRunning.Should().BeTrue();
         sut.Media.PlayerDisplay.Should().BeNull();
-        sut.Media.State.Should().Be(MediaPlaybackState.Ready);
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing, "its row was sent (a141)");
         sut.Media.Source.Should().Be(file);
 
         sut.SelectedItem = clip;

@@ -258,8 +258,12 @@ public partial class MainViewModelTests
         var clip = AddClip(rig, folder);
         await GoLiveAsync(rig, clip);
 
-        rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
-        rig.Window.Sounding.Should().BeTrue("Space starts the live clip");
+        rig.Window.Sounding.Should().BeTrue("the send starts it");
+        foreach (bool plays in new[] { false, true })
+        {
+            rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
+            rig.Window.Sounding.Should().Be(plays);
+        }
         rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
         await Task.Delay(100);
         rig.Window.Sounding.Should().BeFalse();

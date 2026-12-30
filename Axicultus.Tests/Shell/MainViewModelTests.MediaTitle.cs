@@ -56,9 +56,6 @@ public partial class MainViewModelTests
         var rig = CreateSoundRig(folder);
         var row = what == "video" ? AddClip(rig, folder) : rig.Mp3;
         await GoLiveAsync(rig, row);
-        NamesItInTheCornerAlone(rig.Vm, row, settings, "not played");
-
-        rig.Vm.Media.PlayPauseCommand.Execute(null);
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
         NamesItInTheCornerAlone(rig.Vm, row, settings, "playing");
         rig.Vm.Media.PlayPauseCommand.Execute(null);

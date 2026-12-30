@@ -117,8 +117,9 @@ public partial class MainViewModelTests
 
         await rig.SendAsync(row);
 
-        (rig.Listener.Sounding || rig.Window.Sounding || rig.Vm.Media.IsPlayingOrPaused).Should().BeFalse();
-        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        bool plays = !row.StartsWith("song", StringComparison.Ordinal); // (a media row plays at the send; a song's sound waits for the play button)
+        (rig.Listener.Sounding || rig.Window.Sounding, rig.Vm.Media.IsPlayingOrPaused).Should().Be((plays, plays));
+        if (!plays) rig.Vm.PlayOutputMediaCommand.Execute(null);
         rows.Playback.Current.Source.Should().Be(row == "video" ? rows.Clip : rig.Linked);
     }
 
@@ -135,7 +136,11 @@ public partial class MainViewModelTests
         using var rows = rig.Rows;
         if (startedBefore) StartSound(rig, how);
         await rig.SendAsync("sound");
-        if (!startedBefore) StartSound(rig, how);
+        if (!startedBefore)
+        {
+            rig.Vm.Media.StopCommand.Execute(null); // (the send played it)
+            StartSound(rig, how);
+        }
         (rig.Plays, rig.Vm.Media.IsByHand).Should().Be((true, false));
 
         await rig.SendAsync("text");
@@ -325,14 +330,11 @@ public partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("page", "song", false)]
-    [InlineData("page", "song", true)]
-    [InlineData("page", "clip", false)]
-    [InlineData("page", "clip", true)]
-    [InlineData("strip", "song", false)]
-    [InlineData("output", "song", false)]
-    [InlineData("output", "clip", true)]
-    public async Task AShowThatStarts_EndsTheVideo_AndHasTheMonitor(string how, string row, bool paused)
+    [InlineData("page", false)]
+    [InlineData("page", true)]
+    [InlineData("strip", false)]
+    [InlineData("output", false)]
+    public async Task AShowThatStarts_EndsTheVideo_AndHasTheMonitor(string how, bool paused)
     {
         using var folder = TempSettingsFolder.Create();
         var rig = VideoRig(folder, out var clip);
@@ -340,13 +342,12 @@ public partial class MainViewModelTests
         rig.Playback.ReportFilePosition(clip.ContentPath!, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
         if (paused) rig.Vm.Media.PlayPauseCommand.Execute(null);
 
-        await GoLiveAsync(rig, row == "song" ? rig.Song : clip);
+        await GoLiveAsync(rig, rig.Song);
 
         AnySound(rig).Should().BeFalse();
         rig.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
         rig.Player.Holds.Should().BeFalse();
         rig.Output.Current.IsOpen.Should().BeTrue("the show's");
-        if (row == "clip") (rig.Vm.Media.State, rig.Vm.Media.Position, rig.Playback.Current.SentFor).Should().Be((MediaPlaybackState.Ready, TimeSpan.Zero, "clip"));
 
         PressPlay(rig, clip, "page");
         rig.Vm.Media.StopCommand.Execute(null);
@@ -531,6 +532,7 @@ public partial class MainViewModelTests
         File.WriteAllText(other, "clip");
         rig.Vm.LoadQueue([.. rig.Vm.Queue, new("other", "Other", LiveItemKinds.Media) { ContentPath = other }]);
         await GoLiveAsync(rig, rig.Vm.Queue[^1]);
+        rig.Vm.Media.StopCommand.Execute(null);
 
         PressPlay(rig, clip, how);
 
@@ -546,7 +548,6 @@ public partial class MainViewModelTests
         using var folder = TempSettingsFolder.Create();
         var rig = VideoRig(folder, out var clip);
         await GoLiveAsync(rig, clip);
-        PressMediaKey(rig, Key.Space).Should().BeTrue();
         PressMediaKey(rig, Key.Space).Should().BeTrue();
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused);
 
@@ -604,7 +605,7 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task AVideoRowSentAfterItsBarWasMoved_StandsAtThatPlace_OnceAndWaitsForSpace()
+    public async Task AVideoRowSentAfterItsBarWasMoved_PlaysFromThatPlace_Once()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = VideoRig(folder, out var clip);
@@ -612,11 +613,7 @@ public partial class MainViewModelTests
 
         await GoLiveAsync(rig, clip);
 
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready, "a sent video waits for Space");
-        rig.Window.Sounding.Should().BeFalse();
-        (rig.Window.At, rig.Vm.Media.Position).Should().Be((TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(40)));
-        PressMediaKey(rig, Key.Space).Should().BeTrue();
-        (rig.Window.Sounding, rig.Window.At).Should().Be((true, TimeSpan.FromSeconds(40)));
+        (rig.Window.Sounding, rig.Window.At, rig.Vm.Media.Position).Should().Be((true, TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(40)));
 
         foreach (bool paused in new[] { false, true })
         {
@@ -723,7 +720,8 @@ public partial class MainViewModelTests
         rig.Vm.Media.PagePositionSeconds = 40;
 
         if (how == "send") await rig.SendAsync("sound");
-        if (how is "page" or "send") rig.Vm.Media.PagePlayCommand.Execute(null); else await PlayRowAsync(rows, rig.Vm.Queue[0], how);
+        else if (how == "page") rig.Vm.Media.PagePlayCommand.Execute(null);
+        else await PlayRowAsync(rows, rig.Vm.Queue[0], how);
 
         rig.Plays.Should().BeTrue();
         (rig.Listener.At, rows.Playback.Current.Position).Should().Be((TimeSpan.FromSeconds(from), TimeSpan.FromSeconds(from)));

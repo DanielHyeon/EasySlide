@@ -423,7 +423,6 @@ public partial class MainViewModelTests
         sut.SelectedItem = sut.Queue[0];
         await sut.GoLiveCommand.ExecuteAsync(null);
         sut.Media.PlayPauseCommand.Execute(null);
-        sut.Media.PlayPauseCommand.Execute(null);
         sut.Media.State.Should().Be(MediaPlaybackState.Paused);
 
         render.Held = new TaskCompletionSource();
@@ -439,10 +438,8 @@ public partial class MainViewModelTests
     }
 
     // A selection leaves a video that stands still on the screen (a128); the sound that is selected is still Ctrl+M's.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task CtrlM_PlaysTheSelectedSound_WhileTheLiveVideoStandsStill(bool played)
+    [Fact]
+    public async Task CtrlM_PlaysTheSelectedSound_WhileTheLiveVideoStandsStill()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
@@ -452,7 +449,7 @@ public partial class MainViewModelTests
         sut.LoadQueue([new("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file }, rig.Mp3, rig.Song, new("other", "other.mp4", LiveItemKinds.Media) { ContentPath = file + "2" }]);
         sut.SelectedItem = sut.Queue[0];
         await sut.GoLiveCommand.ExecuteAsync(null);
-        if (played) { sut.Media.PlayPauseCommand.Execute(null); sut.Media.StopCommand.Execute(null); }
+        sut.Media.StopCommand.Execute(null);
         rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeFalse("a video is not the sound keys'");
         sut.SelectedItem = sut.Queue[3];
         sut.Media.Waiting.Should().NotBeNull();
@@ -480,7 +477,6 @@ public partial class MainViewModelTests
         sut.LoadQueue([rig.Song, new("clip", "clip.mp4", LiveItemKinds.Media) { ContentPath = file }]);
         sut.SelectedItem = sut.Queue[1];
         await sut.GoLiveCommand.ExecuteAsync(null);
-        sut.Media.PlayPauseCommand.Execute(null);
         PressMediaKey(rig, System.Windows.Input.Key.Space).Should().BeTrue();
         sut.Media.State.Should().Be(MediaPlaybackState.Paused);
 
@@ -567,9 +563,9 @@ public partial class MainViewModelTests
         sut.Media.Source.Should().Be(rig.Mp3.ContentPath);
     }
 
-    // The clip of the live row itself stays, stopped: it can be played again.
+    // The clip of the live row itself is played again (a141).
     [Fact]
-    public async Task GoLive_OnTheStoppedClipsOwnRow_KeepsIt()
+    public async Task GoLive_OnTheStoppedClipsOwnRow_PlaysItAgain()
     {
         using var folder = TempSettingsFolder.Create();
         string clip = Path.Combine(folder.Root, "clip.mp4");
@@ -582,7 +578,7 @@ public partial class MainViewModelTests
 
         await sut.GoLiveCommand.ExecuteAsync(null);
 
-        sut.Media.State.Should().Be(MediaPlaybackState.Stopped);
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
         sut.Media.Source.Should().Be(clip);
     }
 
