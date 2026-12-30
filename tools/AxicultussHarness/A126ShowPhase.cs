@@ -124,26 +124,87 @@ internal static partial class Program
             Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}: the show's player before [{before}, {from} s], after [{after}, {to} s]; the sound row plays in the app's other player {HandPlays()}, in Windows' player [{named}] (its file free before {free}, that player ended {ended})");
             form.StopMediaPlayer();
         }
-        // A row's camera stays on under a deck and is seen again with the next song (a141).
-        Step("a126 a row's camera and a deck");
+        // A camera that plays or is paused stays seen over a deck and the item after it; its switch gives the deck back at once, as it is
+        // without a camera (a141, as Axicultus: OutputWindow.UpdateClipShown).
+        Step("a126 a camera and a deck");
+        var show = Field<FrmLaunchShow>(form, "LiveShow")!;
+        static bool Above(nint upper, nint lower) { for (var at = GetWindow(upper, 2); at != 0; at = GetWindow(at, 2)) if (at == lower) return true; return false; }
+        nint Slides() => Gf.LivePP.CurrentSlideShowWindow;
+        object Front() => typeof(FrmMain).GetMethod("KeyboardFrontNow", Hidden)!.Invoke(form, null)!;
+        async Task Next() { form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne); await Settle(2500); }
+        bool Lit() => Field<ToolStripMenuItem>(form, "_liveCameraMenu")!.Checked;
+        void Judge(bool pass, string line)
+        {
+            if (!pass) _failed++;
+            Log("A126", $"{(pass ? "PASS" : "FAIL")} {line}");
+        }
+        await Send(0);
+        using var songAlone = ScreenShot(Gf.OutputScreen.Bounds, "a126-song-alone")!;
+        await Send(4);
+        await Next();
+        await Settle(1500);
+        using var deckAlone = ScreenShot(Gf.OutputScreen.Bounds, "a126-deck-alone")!;
+        var (frontAlone, slideAlone) = (Front(), Gf.LiveItem.CurSlide);
+        foreach (string whose in new[] { "a row's camera", "a row's camera, paused", "the switch's camera" })
+        {
+            bool byRow = whose.StartsWith("a row");
+            async Task On()
+            {
+                await Send(byRow ? camera : 0);
+                if (byRow) Call(form, "PausePlayMedia"); else form.ToggleLiveCamera();
+                await Settle(3000);
+                if (whose.EndsWith("paused")) { Call(form, "PausePlayMedia"); await Settle(500); }
+            }
+            string Camera() => Own() is { IsDisposed: false } own ? $"lit {Lit()}, visible {own.Visible}, {own.ClipState}, under the show window {Above(show.Handle, own.Handle)}" : $"lit {Lit()}, no player";
+            string wanted = $"lit True, visible True, {(whose.EndsWith("paused") ? "Paused" : "Running")}, under the show window True";
+            string shot = "a126-" + whose.Replace(",", "").Replace("'", "").Replace(' ', '-');
+            await On();
+            string at = Camera();
+            using var cameraAlone = ScreenShot(Gf.OutputScreen.Bounds, shot + "-alone")!;
+            await Send(4);
+            await Settle(1500);
+            bool over = !byRow || Above(Own()!.Handle, Slides()); // (under the switch's camera the deck waits: it runs when the camera goes)
+            using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-over-deck")!)
+                Judge(at == wanted && Camera() == wanted && over && MeanDifference(seen, deckAlone) > 5, $"{whose}, a deck sent: [{Camera()}], over the slides {over}, apart from the deck {MeanDifference(seen, deckAlone):0.0}, from the camera before {MeanDifference(seen, cameraAlone):0.0}");
+            int first = Gf.LiveItem.CurSlide;
+            await Next();
+            over = !byRow || Above(Own()!.Handle, Slides());
+            Judge(Camera() == wanted && over && Gf.LiveItem.CurSlide == first + 1 && Gf.LiveItem.CurSlide == slideAlone, $"{whose}, the next slide under it: slide {first} to {Gf.LiveItem.CurSlide}, [{Camera()}], over the slides {over}, the keyboard at {Front()} (without a camera {frontAlone})");
+            form.ToggleLiveCamera();
+            await Settle(byRow ? 400 : 2500); // (the switch's: the slide show is run again)
+            using (var deck = ScreenShot(Gf.OutputScreen.Bounds, shot + "-switched-off")!)
+                Judge(!Lit() && Own() is not { Visible: true } && MeanDifference(deck, deckAlone) < 1 && Equals(Front(), frontAlone), $"{whose}, its switch pressed over the deck: the slides are seen (apart from the deck without a camera {MeanDifference(deck, deckAlone):0.00}), the keyboard at {Front()} as without a camera {frontAlone}");
+            form.ToggleLiveCamera();
+            await Settle(3000);
+            using (var again = ScreenShot(Gf.OutputScreen.Bounds, shot + "-switched-on-again")!)
+                Judge(Lit() && Gf.ShowLiveCam && Own() is { Visible: true } && MeanDifference(again, deckAlone) > 5, $"{whose}, the switch again over the deck: the camera is seen (apart from the deck {MeanDifference(again, deckAlone):0.0})");
+            form.ToggleLiveCamera();
+            await On();
+            await Send(4);
+            await Send(0);
+            string next = Camera();
+            using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-next-song")!)
+                Judge(next == wanted && MeanDifference(seen, songAlone) > 5 && MeanDifference(seen, deckAlone) > 5, $"{whose}, a deck, then a song: [{next}], apart from the song {MeanDifference(seen, songAlone):0.0}, from the deck {MeanDifference(seen, deckAlone):0.0}");
+            form.ToggleLiveCamera();
+            await Settle(1500);
+            using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-song-after")!)
+                Judge(!Lit() && MeanDifference(seen, songAlone) < 1, $"{whose}, switched off over the song: it is there (apart from the song without a camera {MeanDifference(seen, songAlone):0.00})");
+        }
         await Send(camera);
         Call(form, "PausePlayMedia");
         await Settle(3000);
-        string Camera() => Own() is { IsDisposed: false } own ? $"on {Field<FrmLaunchShow>(form, "LiveShow")!.RowsCameraOn}, visible {own.Visible}" : "none";
-        List<string> seen = [Camera()];
-        foreach (int row in new[] { 4, 0 }) { await Send(row); seen.Add(Camera()); }
-        bool stays = seen.SequenceEqual(["on True, visible True", "on True, visible False", "on True, visible True"]);
-        if (!stays) _failed++;
-        Log("A126", $"{(stays ? "PASS" : "FAIL")} a row's camera, then a deck, then a song: {string.Join("; ", seen)}");
+        await Send(4);
+        GoLiveMethod().Invoke(form, [false]);
+        await Settle(3000);
+        Judge(!Gf.Show.Running && Lit() && form.CameraWindow == null && !CaptureDevices.Ownership.HasLocalCapture, $"a row's camera over a deck, the show ends: running {Gf.Show.Running}, lit {Lit()}, held {CaptureDevices.Ownership.HasLocalCapture}");
         form.ToggleLiveCamera();
-
         // A reload that is no send runs the deck's slide show again and raises it: the operator's video stays over it (a141).
         Step("a126 the operator's video over a deck");
         await Send(4);
         await Select(3);
         Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty);
         await Settle(1500);
-        var show = Field<FrmLaunchShow>(form, "LiveShow")!;
+        show = Field<FrmLaunchShow>(form, "LiveShow")!;
         bool Over(nint window) { for (var at = GetWindow(Hand()!.Handle, 2); at != 0; at = GetWindow(at, 2)) if (at == window) return true; return false; }
         string Video() => $"plays {HandPlays()}, visible {Hand()!.Visible}, over the show {Over(show.Handle)}, over the slides {Over(Gf.LivePP.CurrentSlideShowWindow)}";
         const string Wanted = "plays True, visible True, over the show True, over the slides True";

@@ -4,6 +4,8 @@
 // Guards). The files are silent ones made here and the shared clip (muted). [A141] PASS/FAIL lines.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -62,6 +64,22 @@ internal static partial class Program
             bool runs = await Until(() => Gf.Show.Running, 10_000);
             await Settle(1500);
             return runs;
+        }
+        static Bitmap SmallShot()
+        {
+            var area = Gf.OutputScreen.Bounds;
+            using var whole = new Bitmap(area.Width, area.Height);
+            using (var graphics = Graphics.FromImage(whole)) graphics.CopyFromScreen(area.Location, Point.Empty, area.Size);
+            return new Bitmap(whole, 96, 54);
+        }
+        // Pictures of the output one after another, taken beside the main thread, until the answer is asked for.
+        static Func<List<(long At, bool Camera, Bitmap Picture)>> Watch()
+        {
+            List<(long, bool, Bitmap)> pictures = [];
+            bool stop = false;
+            var clock = Stopwatch.StartNew();
+            var work = Task.Run(() => { while (!System.Threading.Volatile.Read(ref stop)) pictures.Add((clock.ElapsedMilliseconds, CaptureDevices.Ownership.HasLocalCapture, SmallShot())); });
+            return () => { System.Threading.Volatile.Write(ref stop, true); work.Wait(); return pictures; };
         }
         async Task End()
         {
@@ -372,13 +390,21 @@ internal static partial class Program
             A141Check(HandPlays() && Live() == null && !Pictures(), "the page plays a sound: the video that stood there leaves the output: " + Seen());
             await Send(SongVideo);
             string readied = Part<Label>("_stripStatus").Text;
+            using var words = ScreenShot(Gf.OutputScreen.Bounds, "a141-song-video-words")!;
             A141Check(OwnIsGone() && Live() == null && strip.Visible && readied.StartsWith(UiText.Get("FrmMain", "MediaStripReady")), "a song with a video sent: the operator's sound ends, the video waits: " + Seen());
             await Press("_stripPlay");
             await Settle(1000);
             A141Check(Live() is { Visible: true, ClipState: PlayState.Running } && Pictures(), "the strip's button plays the song's video: " + Seen());
             Call(form, "RunMediaKey", MediaKeyAction.StopPlaying);
             await Settle(500);
-            A141Check(Live() == null && !Pictures() && !Field<FrmLaunchShow>(form, "LiveShow")!.LiveVideoShown && Part<Label>("_stripStatus").Text.StartsWith(UiText.Get("FrmMain", "MediaStripReady")), "and stopped it leaves the lyrics, Space is the next verse again: " + Seen());
+            // How far the output is from a picture taken before, by its pixels: a hole over the desktop is not told by any state (round 7).
+            double Apart(Bitmap before, string name)
+            {
+                using var now = ScreenShot(Gf.OutputScreen.Bounds, name)!;
+                return MeanDifference(before, now);
+            }
+            double apartNow = Apart(words, "a141-song-video-stopped");
+            A141Check(Live() == null && !Pictures() && apartNow < 1 && !Field<FrmLaunchShow>(form, "LiveShow")!.LiveVideoShown && Part<Label>("_stripStatus").Text.StartsWith(UiText.Get("FrmMain", "MediaStripReady")), $"and stopped it leaves the lyrics (apart from them before {apartNow:0.00}), Space is the next verse again: " + Seen());
             Call(form, "SetLiveCamera", true);
             await Settle(3000);
             bool camera = Gf.ShowLiveCam;
@@ -396,6 +422,7 @@ internal static partial class Program
                 A141Check(Live() is { Visible: true, ClipState: PlayState.Running, ClipPosition: >= 1 }, "Space, its row still chosen: it plays: " + Seen());
                 await Send(Song);
                 await Choose(Video);
+                using var songAlone = ScreenShot(Gf.OutputScreen.Bounds, "a141-song-alone")!;
                 Call(form, "SetLiveCamera", true);
                 await Settle(3000);
                 under = Gf.ShowLiveCam;
@@ -412,7 +439,33 @@ internal static partial class Program
                 await Settle(700);
                 A141Check(Over() && form.GlobalHookTakes(System.Windows.Input.Key.Space, 0), "black off: it is seen again and has its keys: " + Seen());
                 await Press("_mediaStop");
-                A141Check(OwnIsGone() && !Gf.ShowLiveCam && Gf.Show.Running && !Pictures(), "and stopped, the live item is there again: " + Seen());
+                apartNow = Apart(songAlone, "a141-page-video-stopped");
+                A141Check(OwnIsGone() && !Gf.ShowLiveCam && Gf.Show.Running && !Pictures() && apartNow < 1, $"and stopped, the live item is there again (apart from it before {apartNow:0.00}): " + Seen());
+
+                // ---- the page's video started under a black screen: no frame of it is seen (round 7) ----
+                Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+                await Settle(1500);
+                using (var dark = SmallShot())
+                {
+                    var frames = Watch();
+                    await Press("_mediaPlay");
+                    await Settle(1500);
+                    var seenFrames = frames();
+                    double most = seenFrames.Max(frame => MeanDifference(dark, frame.Picture));
+                    A141Check(Own() is { Visible: true, ClipState: PlayState.Running } && !Over() && seenFrames.Count > 10 && most < 1, $"the page's video started under a black screen: {seenFrames.Count} pictures of the output in {seenFrames[^1].At} ms, none further from black than {most:0.00}: " + Seen());
+                    foreach (var (_, _, picture) in seenFrames) picture.Dispose();
+                }
+                Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+                await Settle(700);
+                await Press("_mediaStop");
+
+                // ---- "send and next" in a show tells what waits in the preview (round 7) ----
+                await Choose(Song);
+                string live = Gf.PreviewItem.Title;
+                Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+                await Settle(2000);
+                A141Check(Gf.Show.Running && Gf.LiveItem.Title == live && Pane().Text == UiText.Format("FrmMain", "OutputReadyNextPreview", live, Gf.PreviewItem.Title), $"sent with next in the show: '{Pane().Text}'");
+                await Choose(Video);
 
                 // ---- a file that cannot be opened, and the show's end (round 6) ----
                 string broken = Path.Combine(Gf.Paths.Root, "a141 broken.mp4");
@@ -435,16 +488,18 @@ internal static partial class Program
                 await Press("_stripPlay");
                 await Settle(3000);
                 await Send(Song);
-                A141Check(window.RowsCameraOn && Pictures() && strip.Visible && Part<Label>("_stripTitle").Text == Part<ListView>("WorshipListItems").Items.Cast<ListViewItem>().Single(row => row.SubItems[1].Text == "M<<Capture>>1").Text && (Part<Button>("_mediaStop").Enabled || !Part<Panel>("_mediaPage").Visible), "a row's camera, then a song: it stays on and has the strip: " + Seen());
+                A141Check(window.RowsCameraOn && Pictures() && strip.Visible && Part<Label>("_stripTitle").Text == Part<ListView>("WorshipListItems").Items.Cast<ListViewItem>().Single(row => row.SubItems[1].Text == "M<<Capture>>1").Text, "a row's camera, then a song: it stays on and has the strip: " + Seen());
                 await Press("_stripPlay");
                 A141Check(window.RowsCameraOn && Live() is { Visible: true, ClipState: PlayState.Paused } && Lit(), "the strip pauses it: " + Seen());
                 await Press("_stripPlay");
                 await Choose(Video);
+                bool named = Part<Panel>("_mediaPage").Visible && Part<Button>("_mediaStop").Enabled;
                 await Press("_mediaStop");
-                A141Check(window.RowsCameraOn && Live() is { Visible: true, ClipState: PlayState.Stopped } && Lit() && Pictures(), "the page stops it: it stands there, its switch stays lit: " + Seen());
+                apartNow = Apart(songAlone, "a141-camera-stopped");
+                A141Check(window.RowsCameraOn && Live() is { Visible: false, ClipState: PlayState.Stopped } && Lit() && named && !Pictures() && apartNow < 1, $"the page (its stop button on {named}) stops it: the song is seen (apart from it before {apartNow:0.00}), its switch stays lit: " + Seen());
                 await Press("_mediaPlay");
                 await Settle(700);
-                A141Check(Live() is { Visible: true, ClipState: PlayState.Running } && Lit(), "and plays it on: " + Seen());
+                A141Check(Live() is { Visible: true, ClipState: PlayState.Running } && Lit() && Pictures(), "and plays it on: " + Seen());
                 await Send(SongSound);
                 await Settle(1000);
                 bool stayed = window.RowsCameraOn && Pictures();
@@ -491,6 +546,26 @@ internal static partial class Program
                     await Start(Song);
                     A141Check(!Lit() && !Gf.ShowLiveCam && Live() == null, $"{whose}: turned off after the show, the next one has none: " + Seen());
                 }
+                // The next show starts with a video row, which takes the camera's player: the camera is not opened for a moment (round 7).
+                await Send(CameraRow);
+                await Press("_stripPlay");
+                await Settle(3000);
+                using (var cameraPicture = SmallShot())
+                {
+                    bool on = window.RowsCameraOn;
+                    await End();
+                    await Send(Video);
+                    var frames = Watch();
+                    GoLiveMethod().Invoke(form, [true]);
+                    await Settle(3000);
+                    var seenFrames = frames();
+                    var held = seenFrames.Where(frame => frame.Camera).ToList();
+                    long changed = seenFrames.FirstOrDefault(frame => MeanDifference(frame.Picture, seenFrames[0].Picture) > 5).At;
+                    A141Check(on && Gf.Show.Running && Live() is { Visible: true, ClipState: PlayState.Running } && !Lit() && held.Count == 0, $"a row's camera kept, the next show starts with a video: it plays, the output changed after {changed} ms, the camera was open in {held.Count} of {seenFrames.Count} pictures, the nearest to the camera's {seenFrames.Min(frame => MeanDifference(cameraPicture, frame.Picture)):0.0}: " + Seen());
+                    foreach (var (_, _, picture) in seenFrames) picture.Dispose();
+                }
+                await End();
+                await Start(Song);
             }
 
             // ---- a missing file (2.1) ----
