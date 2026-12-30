@@ -543,11 +543,20 @@ public sealed partial class MediaPageRulesTests
         var other = new MonitorPlacement("its own monitor", new(-31000, -31000, 20, 20), Enabled: true);
         Field(show, "liveMediaPlacement").SetValue(show, other);
         camera.ApplyOutputMonitor(other);
-        if (by == "a song") send("T" + song, 2);
-        else if (by == "a deck") send("P" + song + ".pptx", 2);
-        else if (by == "its own row") send("M<<Capture>>5", 1);
-        else if (by == "a format changed") ChangeAFormat(page);
-        else _ = Record.Exception(show.RefreshLiveMediaMonitor);
+        var list = Gf.ListFormat.MediaOutputMonitorName;
+        try
+        {
+            Gf.ListFormat.MediaOutputMonitorName = DisplayInfo.GetDisplays().First().Name; // (a clip's monitor, not a camera's)
+            if (by == "a song") send("T" + song, 2);
+            else if (by == "a deck") send("P" + song + ".pptx", 2);
+            else if (by == "its own row") send("M<<Capture>>5", 1);
+            else if (by == "a format changed") ChangeAFormat(page);
+            else _ = Record.Exception(show.RefreshLiveMediaMonitor);
+        }
+        finally
+        {
+            Gf.ListFormat.MediaOutputMonitorName = list;
+        }
         Assert.Equal(moves ? DisplayInfo.Output : other, Field(show, "liveMediaPlacement").GetValue(show));
         Assert.Equal((camera, PlayState.Running, moves ? -32000 : -31000), (show.MediaPlayer, camera.ClipState, camera.Left));
     });
