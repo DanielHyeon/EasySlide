@@ -8,10 +8,10 @@ The C# layer over it is in `..\LibVLCSharp\` (also built from source).
 
 | Path | What |
 |---|---|
-| `win-x64\` | The build's result: `libvlc.dll`, `libvlccore.dll`, `plugins\`, `lua\`, `hrtfs\`. The program copies it to `libvlc\win-x64\` beside itself. |
+| `win-x64\` | The build's result: `libvlc.dll`, `libvlccore.dll`, `plugins\`, `hrtfs\`. The program copies it to `libvlc\win-x64\` beside itself. |
 | `patches\` | Our changes to VideoLAN's source, applied in the order of their names. |
 | `build\build.sh`, `build\inside.sh` | The build. |
-| `build\package-files.txt` | The file list of VideoLAN's package 3.0.24 (`build\x64`). Our build keeps the same files of `plugins\`, `lua\`, `hrtfs\` and the two DLLs. |
+| `build\package-files.txt` | The file list of VideoLAN's package 3.0.24 (`build\x64`). Our build keeps the same files of `plugins\` and `hrtfs\` and the two DLLs, less the four plugins of that package whose files declare the GPL (`libx26410b`, `liblua`, `libdolby_surround_decoder`, `libheadphone_channel_mixer`) and Lua's scripts (`lua\`). A file play needs none of them. |
 | `build-info.txt` | Which build `win-x64\` holds: time, source commit, patches, hashes, where its symbols are. Written by the build; goes out with the program. |
 | `COPYING.LIB.txt`, `COPYING.txt` | VLC's licence texts (LGPL 2.1, GPL 2). They go out with the program. |
 | `Build-LibVlc.ps1` | Starts the build from Windows. |
@@ -43,4 +43,4 @@ A new build is not the same bytes as the one before (build dates in the files).
 
 ## Licence
 
-libVLC is under the GNU Lesser General Public License 2.1 or later. Some plugins in `win-x64\plugins` are under the GNU General Public License 2 or later, as their files say; VideoLAN's package holds the same ones. Some libraries inside the plugins have other terms (GMP, Nettle, GnuTLS, live555, asdcplib: see `..\THIRD-PARTY-NOTICES.md`, which goes out with the program). The source of what we give out is the commit above plus `patches\` plus the libraries' source archives kept with the build.
+libVLC is under the GNU Lesser General Public License 2.1 or later. No plugin in `win-x64\plugins` declares the GPL in its file: the four of VideoLAN's package that do are left out. Some plugins that declare the LGPL use single source files with GPL headers (VLC's own source says which, for example the deinterlacer's `yadif.h`). Some libraries inside the plugins have other terms (GMP, Nettle, GnuTLS, live555, asdcplib: see `..\THIRD-PARTY-NOTICES.md`, which goes out with the program). The source of what we give out is the commit above plus `patches\` plus the libraries' source archives kept with the build.
