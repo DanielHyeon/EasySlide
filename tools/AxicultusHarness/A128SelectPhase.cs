@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,6 +22,36 @@ namespace Harness;
 internal static partial class Program
 {
     private static void A128(bool pass, string what) => Log("A128", (pass ? "PASS " : "FAIL ") + what);
+
+    // a141: the DirectShow way, which the app takes when Windows' player failed twice on a file; null while the element plays it.
+    private static DirectShowVideo? A128Graph(OutputWindow output)
+        => (typeof(OutputWindow).GetField("_backend", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(output) as WpfMediaElementPlaybackBackend)?.FileGraph;
+
+    // The place of the player that has the clip. (The element stands at 0 for good while DirectShow plays.)
+    private static TimeSpan A128Clock(OutputWindow output, out string way)
+    {
+        var graph = A128Graph(output);
+        way = graph is null ? "" : " (DirectShow)";
+        if (graph is null) return output.Scene.OutputMediaElement.Position;
+        ((DirectShowLib.IMediaSeeking)typeof(DirectShowVideo).GetField("_graph", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(graph)!).GetCurrentPosition(out long at);
+        return TimeSpan.FromTicks(at);
+    }
+
+    // The clip's colour at a point of the picture: 'r', 'b' or 'm'; ' ' is not the clip. Two colours are a moving picture, whatever a clock says.
+    private static char A128Clip(int p)
+    {
+        int r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255;
+        return g < 80 && Math.Max(r, b) > 170 ? r > 170 && b > 170 ? 'm' : r > 170 ? 'r' : 'b' : ' ';
+    }
+
+    private static async Task<bool> A128Moves(Rectangle screen, int ms)
+    {
+        var spot = new Rectangle(screen.Left + screen.Width / 4, screen.Top + screen.Height / 4, 8, 8);
+        var seen = new HashSet<char>();
+        for (var watch = System.Diagnostics.Stopwatch.StartNew(); watch.ElapsedMilliseconds < ms && seen.Count < 2; await Task.Delay(20))
+            if (A128Clip(A128Read(spot)[0]) is not ' ' and var colour) seen.Add(colour);
+        return seen.Count > 1;
+    }
 
     private static int[] A128Read(Rectangle screen)
     {
@@ -293,25 +324,25 @@ internal static partial class Program
             var bare = A128Read(screen);
             A128(over < 0.5 && A128Changed(songLive, bare) <= 0.001, $"{with}the stopped clip hidden, a message ({over:P0} black under it), Black, Clear and refresh: {A128Changed(songLive, bare):P1} differs from the song, media {_vm.Media.State}");
             await Exec("NextOutputItemCommand", null, 1500);
+            A128(_vm.Session.Current.CurrentItemId == video.Id && _vm.Media.State == MediaPlaybackState.Playing && Coloured(A128Read(middle)[0]), $"{with}the output moved back to '{_vm.Session.Current.CurrentItemTitle}': it plays at once (a141), {_vm.Media.State} at {_vm.Media.Position}");
+            _vm.Media.StopCommand.Execute(null);
+            await Settle(700);
             var returned = A128Read(screen);
-            A128(_vm.Session.Current.CurrentItemId == video.Id && A128Changed(still, returned) <= 0.001, $"{with}the output moved back to '{_vm.Session.Current.CurrentItemTitle}': {A128Changed(still, returned):P1} differs from the still picture, black {A128Black(returned):P0}, media {_vm.Media.State}");
+            A128(_vm.Session.Current.CurrentItemId == video.Id && A128Changed(still, returned) <= 0.001, $"{with}and stopped there: {A128Changed(still, returned):P1} differs from the still picture, black {A128Black(returned):P0}, media {_vm.Media.State}");
 
-            // The clip's own row goes live, not played, then stopped after playing: what another selection does.
+            // The clip's own row goes live (it plays at once, a141) and is stopped: what another selection does.
             await TakeDown();
             _vm.SelectedItem = video;
             await Settle(1000);
             await Exec("GoLiveCommand", null, 2500);
-            Log("A128", $"NOTE {with}the video row live, not played: black {A128Black(A128Read(screen)):P0}, media {_vm.Media.State}");
+            Log("A128", $"NOTE {with}the video row live: black {A128Black(A128Read(screen)):P0}, media {_vm.Media.State}");
             A128Picture(screen, panel ? "a128-video-live-panel" : "a128-video-live");
-            foreach (string state in new[] { "not played", "stopped" })
+            await PlayAndStop();
+            foreach (var row in new[] { video2, mp3, song })
             {
-                foreach (var row in new[] { video2, mp3, song })
-                {
-                    await A128Same(screen, $"{with}the video row live and {state}, {row.Title} row selected", () => Select(row), 1500);
-                    _vm.SelectedItem = video;
-                    await Settle(700);
-                }
-                if (state == "not played") await PlayAndStop();
+                await A128Same(screen, $"{with}the video row live and stopped, {row.Title} row selected", () => Select(row), 1500);
+                _vm.SelectedItem = video;
+                await Settle(700);
             }
             async Task TakeDown()
             {
@@ -324,7 +355,7 @@ internal static partial class Program
             }
             async Task PlayAndStop()
             {
-                if (_vm.Media.State != MediaPlaybackState.Stopped) _vm.Media.PlayPauseCommand.Execute(null);
+                if (_vm.Media.State is not (MediaPlaybackState.Stopped or MediaPlaybackState.Playing)) _vm.Media.PlayPauseCommand.Execute(null);
                 await Settle(2500);
                 if (_vm.Media.State == MediaPlaybackState.Playing) _vm.Media.StopCommand.Execute(null);
                 await Settle(700);

@@ -236,7 +236,6 @@ public partial class MainViewModelTests
         sut.LoadQueue([clip, song]);
         sut.OpenOutputCommand.Execute(null);
         await sut.GoLiveCommand.ExecuteAsync(null);
-        sut.Media.PlayPauseCommand.Execute(null);
         sut.Media.State.Should().Be(MediaPlaybackState.Playing);
 
         await sut.ToggleOutputBlackCommand.ExecuteAsync(null);

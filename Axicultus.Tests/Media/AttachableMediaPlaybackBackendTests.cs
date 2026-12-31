@@ -91,30 +91,8 @@ public class AttachableMediaPlaybackBackendTests
         listener.StopCount.Should().Be(1);
 
         bridge.Load(song);
-        listener.UnloadCount.Should().Be(1);
-        slides.LoadCount.Should().Be(1, "loaded with the window open, the song plays in the window's own player");
-    }
-
-    [Fact]
-    public void SoundFileLoadedIntoTheWindow_PlaysInItsOwnBackend_OnceTheWindowIsGone()
-    {
-        var listener = new RecordingBackend();
-        var slides = new RecordingBackend();
-        using var bridge = new AttachableMediaPlaybackBackend(() => new RecordingBackend(), () => listener);
-        bridge.Attach(slides);
-        bridge.Load(ReadyMedia("carol.mp3") with { MediaType = "Audio" });
-        bridge.Play();
-        slides.PlayCount.Should().Be(1);
-
-        bridge.Detach();
-        bridge.Stop();
-        bridge.Play();
-
-        listener.LoadCount.Should().Be(1, "with no backend at all the play button would do nothing");
-        listener.PlayCount.Should().Be(1);
-
-        bridge.Attach(slides);
-        slides.LoadCount.Should().Be(1, "it stays in the sound-only backend when a window opens again");
+        listener.LoadCount.Should().Be(2);
+        slides.LoadCount.Should().Be(0, "with the window open too it is not the window's (a141)");
     }
 
     [Fact]

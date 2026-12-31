@@ -88,10 +88,11 @@ internal unsafe partial class Gf
 
 		public static void MinimizePowerPointWindows(PowerPoint InPPT)
 		{
-			// The slide show windows are shrunk to one pixel at the primary monitor's corner: they must not
-			// stay topmost there.
+			// On one monitor the slide show windows are shrunk to one pixel at its corner: they must not stay topmost there.
+			// On a monitor of the output's own they keep their size, as under a song: when the last window that fills the
+			// monitor goes, Windows puts its taskbar over the show (the show's area may be a part of the monitor).
 			LowerSlideShowWindows("MinimizePowerPointWindows", wait: true);
-			InPPT.ResSetAllShowWindows(PowerpointList);
+			if (!OutputScreen.Dual) InPPT.ResSetAllShowWindows(PowerpointList);
 		}
 
 		/// <summary>

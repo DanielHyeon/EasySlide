@@ -356,11 +356,14 @@
   <data name="WorshipListAlreadyEmpty" xml:space="preserve"><value>예배 순서가 이미 비어 있습니다.</value></data>
   <data name="NoWorshipListLoaded" xml:space="preserve"><value>불러온 예배 순서가 없습니다.</value></data>
   <data name="SelectOneWorshipItemToEdit" xml:space="preserve"><value>편집할 항목을 예배 순서에서 하나만 선택하세요.</value></data>
-  <data name="SelectOneWorshipItemToPlay" xml:space="preserve"><value>재생할 항목을 예배 순서에서 하나만 선택하세요.</value></data>
-  <data name="MediaFileNotFound" xml:space="preserve"><value>미디어 파일 '{0}'을(를) 찾을 수 없습니다.</value></data>
-  <data name="MediaFileNotOpened" xml:space="preserve"><value>미디어 파일 '{0}'을(를) 열 수 없습니다.</value></data>
-  <data name="NoMediaForSong" xml:space="preserve"><value>'{0}'에 맞는 미디어 파일을 찾을 수 없습니다.</value></data>
-  <data name="ConfigureOutputMonitor" xml:space="preserve"><value>먼저 옵션에서 송출 모니터를 설정하세요.</value></data>
+  <data name="SelectItemToPlay" xml:space="preserve"><value>재생할 예배 순서 항목을 선택하세요.</value></data>
+  <data name="SelectItemToPlayInOutput" xml:space="preserve"><value>송출 화면에서 재생할 예배 순서 항목을 선택하세요.</value></data>
+  <data name="MediaFileNotFound" xml:space="preserve"><value>미디어 파일을 찾을 수 없습니다: {0}</value></data>
+  <data name="OutputMediaNotFound" xml:space="preserve"><value>송출 미디어 파일을 찾을 수 없습니다: {0}</value></data>
+  <data name="OutputReady" xml:space="preserve"><value>송출 준비: {0}</value></data>
+  <data name="OutputReadyNextPreview" xml:space="preserve"><value>송출 준비: {0} / 미리보기 다음: {1}</value></data>
+  <data name="MediaOpenFailed" xml:space="preserve"><value>미디어 파일을 열 수 없습니다: {0}</value></data>
+  <data name="ConfigureOutputMonitor" xml:space="preserve"><value>출력 모니터가 '없음'으로 설정되어 송출하지 않습니다. 옵션에서 출력 모니터를 선택하세요.</value></data>
   <data name="MediaPlayError" xml:space="preserve"><value>미디어를 재생하는 중 오류가 발생했습니다: {0}</value></data>
   <data name="WorshipListNoItems" xml:space="preserve"><value>현재 예배 순서에 항목이 없습니다.</value></data>
   <data name="UsagesWriteFailed" xml:space="preserve"><value>사용 기록 데이터베이스에 기록하지 못했습니다. Axicultuss를 다시 시작한 뒤 다시 시도하세요.</value></data>
@@ -486,5 +489,7 @@
   <data name="MediaStatePaused" xml:space="preserve"><value>일시 정지</value></data>
   <data name="MediaStateStopped" xml:space="preserve"><value>정지됨</value></data>
   <data name="MediaStateFailed" xml:space="preserve"><value>실패: {0}</value></data>
+  <data name="MediaStartedUnready" xml:space="preserve"><value>첫 화면을 기다리지 않고 재생했습니다: {0}</value></data>
+  <data name="CameraOpensInOutput" xml:space="preserve"><value>연결된 카메라는 송출 모니터 재생에서 열 수 있습니다.</value></data>
   <data name="MediaStripReady" xml:space="preserve"><value>준비</value></data>
 </root>

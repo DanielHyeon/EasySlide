@@ -311,7 +311,8 @@ public class MediaPageTests(ITestOutputHelper output)
             Assert.Equal((60, 10.0), Place());
             Assert.Null(typeof(FrmMain).GetField("_lengths", Part)!.GetValue(form));
 
-            // Both stopped but loaded: the row waits.
+            // Both stopped, and the live clip's player gone (while it is loaded the row waits: ARowBesideAVideoThatStandsStillShowsOnlyItsLength).
+            Set(show, "liveMediaWindow", null);
             player.Remote_StopItem();
             live.Remote_StopItem();
             var before = (player.ClipFile, player.ClipState, player.InUse, live.ClipFile, live.ClipState, live.InUse);
@@ -326,6 +327,7 @@ public class MediaPageTests(ITestOutputHelper output)
             Assert.Equal(before, (player.ClipFile, player.ClipState, player.InUse, live.ClipFile, live.ClipState, live.InUse));
 
             // The stopped live clip's own row: its length too, and its next play starts at the place.
+            Set(show, "liveMediaWindow", live);
             row.ItemID = liveFile;
             Assert.True(Until(() => Place().Length == 60));
             MoveTo(30);
@@ -403,7 +405,7 @@ public class MediaPageTests(ITestOutputHelper output)
     {
         string play = LicenceWiringTests.Method("FrmMain.MediaPage", "PlayOrPause(PageClip clip)"), stop = LicenceWiringTests.Method("FrmMain.MediaPage", "StopClip(PageClip clip)");
         Assert.Contains("RemoteControlLiveShow(LiveShowAction.Remote_MediaItemPausePlay);", play);
-        Assert.Contains("PausePlayMedia();", play);
+        Assert.Contains("clip.Player.PausePlayOrRestart();", play);
         Assert.Contains("RunMediaKey(VideoOnScreen ? MediaKeyAction.StopPlaying : MediaKeyAction.StopSound);", stop);
         Assert.Contains("LiveShow.StopLiveVideo();", stop);
         Assert.Contains("RemoteControlLiveShow(LiveShowAction.Remote_SoundStop);", stop);

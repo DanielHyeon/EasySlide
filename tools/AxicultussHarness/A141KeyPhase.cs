@@ -1,0 +1,446 @@
+// The a141 clip measurement (A134_CASE keys=1): how the picture of a video starts and runs with its clock. A141_KEYS is a folder with the
+// clips; they are copied into the isolated copy. Each play is written to logs\<run>-<clip>-<way>-<n>.raw (128x72 RGB pictures) and .txt.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Axicultus;
+using Axicultus.Module;
+using DirectShowLib;
+
+namespace Harness;
+
+internal static partial class Program
+{
+    [DllImport("user32.dll")] private static extern nint GetDC(nint window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(nint window, nint dc);
+    [DllImport("gdi32.dll")] private static extern int SetStretchBltMode(nint dc, int mode);
+    [DllImport("gdi32.dll")] private static extern bool StretchBlt(nint to, int x, int y, int w, int h, nint from, int fx, int fy, int fw, int fh, uint op);
+    private struct KeyBox { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", EntryPoint = "GetWindowRect")] private static extern bool KeyRect(nint window, out KeyBox box);
+    private const int KeyW = 128, KeyH = 72;
+
+    [ComImport, Guid("212690FB-83E5-4526-8FD7-74478B7939CD")] private class KeyDecoder { }
+    [ComImport, Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IKeyCodec
+    {
+        [PreserveSig] int IsSupported(in Guid api);
+        [PreserveSig] int IsModifiable(in Guid api);
+        [PreserveSig] int Range(in Guid api, nint least, nint most, nint step);
+        [PreserveSig] int Values(in Guid api, nint values, nint count);
+        [PreserveSig] int Default(in Guid api, [MarshalAs(UnmanagedType.Struct)] out object value);
+        [PreserveSig] int GetValue(in Guid api, [MarshalAs(UnmanagedType.Struct)] out object value);
+        [PreserveSig] int SetValue(in Guid api, [In, MarshalAs(UnmanagedType.Struct)] ref object value);
+    }
+
+    // The graphics driver's errors since the run began: a test that brings one ends at once.
+    private static int KeyDriverErrors(DateTime since)
+    {
+        using var reader = new System.Diagnostics.Eventing.Reader.EventLogReader(new System.Diagnostics.Eventing.Reader.EventLogQuery("System", System.Diagnostics.Eventing.Reader.PathType.LogName,
+            $"*[System[Provider[@Name='nvlddmkm' or @Name='Display'] and TimeCreated[@SystemTime>='{since.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.000Z}']]]"));
+        int count = 0;
+        while (reader.ReadEvent() is { } one) { one.Dispose(); count++; }
+        return count;
+    }
+    private static void KeyRows(List<ServiceListEntry> rows, string folder)
+    {
+        foreach (string clip in Directory.GetFiles(Environment.GetEnvironmentVariable("A141_KEYS")!, "*.mp4").Order())
+        {
+            string copy = Path.Combine(folder, Path.GetFileName(clip));
+            File.Copy(clip, copy, true);
+            rows.Add(new("M1", copy, "", ""));
+        }
+        // An ordinary H.264 clip of the harness, beside the service's own.
+        string plain = Path.Combine(folder, "plain h264.mp4");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "..\\..\\..\\..\\AxicultusHarness\\Media\\a128 h264.mp4"), plain, true);
+        rows.Add(new("M1", plain, "", ""));
+    }
+
+    private static byte[] KeyPicture()
+    {
+        var area = Gf.OutputScreen.Bounds;
+        using var small = new Bitmap(KeyW, KeyH, PixelFormat.Format24bppRgb);
+        using (var graphics = Graphics.FromImage(small))
+        {
+            nint to = graphics.GetHdc(), from = GetDC(0);
+            SetStretchBltMode(to, 4);
+            StretchBlt(to, 0, 0, KeyW, KeyH, from, area.Left, area.Top, area.Width, area.Height, 0x00CC0020);
+            ReleaseDC(0, from);
+            graphics.ReleaseHdc(to);
+        }
+        var data = small.LockBits(new(0, 0, KeyW, KeyH), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        var bytes = new byte[KeyW * KeyH * 3];
+        for (int y = 0; y < KeyH; y++) Marshal.Copy(data.Scan0 + y * data.Stride, bytes, y * KeyW * 3, KeyW * 3);
+        small.UnlockBits(data);
+        return bytes;
+    }
+
+    // The same graph with nothing of the app: which step of the start leaves a clip without a picture. Specs: <file>:<way>:<plays>.
+    private static async Task KeyBare(string folder, string specs)
+    {
+        using var window = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Gf.OutputScreen.Bounds, BackColor = Color.Black, TopMost = true, ShowInTaskbar = false };
+        window.Show();
+        static void Each(IGraphBuilder graph, Action<IBaseFilter, string> act)
+        {
+            graph.EnumFilters(out IEnumFilters all);
+            var one = new IBaseFilter[1];
+            while (all.Next(1, one, IntPtr.Zero) == 0)
+            {
+                one[0].QueryFilterInfo(out FilterInfo info);
+                if (info.pGraph != null) Marshal.ReleaseComObject(info.pGraph);
+                act(one[0], info.achName);
+                Marshal.ReleaseComObject(one[0]);
+            }
+            Marshal.ReleaseComObject(all);
+        }
+        static int Drawn(IGraphBuilder graph) { int drawn = -1; Each(graph, (f, _) => { if (f is IQualProp q) q.get_FramesDrawn(out drawn); }); return drawn; }
+        static string Detail(IGraphBuilder graph)
+        {
+            string said = "";
+            Each(graph, (f, name) =>
+            {
+                int hr = f.GetState(0, out FilterState state); if (f is IQualProp) { f.GetClassID(out Guid id); name += $" {id}"; }
+                said += $"{Path.GetFileName(name)}: {state} 0x{hr:X}";
+                f.EnumPins(out IEnumPins pins);
+                var pin = new IPin[1];
+                while (pins.Next(1, pin, IntPtr.Zero) == 0)
+                {
+                    pin[0].QueryDirection(out PinDirection way);
+                    var type = new AMMediaType();
+                    if (pin[0].ConnectionMediaType(type) == 0) { said += $" {way} {type.subType.ToString()[..8]}/{type.sampleSize}"; DsUtils.FreeAMMediaType(type); }
+                    Marshal.ReleaseComObject(pin[0]);
+                }
+                Marshal.ReleaseComObject(pins);
+                said += "; ";
+            });
+            var events = (IMediaEvent)graph;
+            while (events.GetEvent(out EventCode code, out IntPtr one, out IntPtr two, 0) == 0) { said += $"event {code} {one:X} {two:X}, "; events.FreeEventParams(code, one, two); }
+            return said;
+        }
+        bool told = false;
+        var began = DateTime.Now;
+        foreach (string spec in specs.Split(','))
+        {
+            string[] part = spec.Split(':');
+            string[] kinds = part[1].Split('|');
+            Dictionary<string, List<int>> blanks = kinds.ToDictionary(k => k, _ => new List<int>()), lates = kinds.ToDictionary(k => k, _ => new List<int>());
+            var each = new List<string>(); // (the time to its picture and what the first second drew, a play)
+            var fulls = kinds.ToDictionary(k => k, _ => 0);
+            int plays = int.Parse(part[2]);
+            var cue = new List<double>();
+            for (int play = 1; play <= plays; play++)
+            {
+                // Ways that take turns; "+S": the decoder without the graphics card's help.
+                string kind = kinds[(play - 1) % kinds.Length], way = kind.Split('+')[0];
+                var graph = (IGraphBuilder)new FilterGraph();
+                void At(string stage) { if (play <= kinds.Length) Log("A141KEY", $"NOTE bare {kind}, play {play}: {stage}"); }
+                if (kind.EndsWith("+S"))
+                {
+                    var decoder = (IBaseFilter)new KeyDecoder();
+                    var hardware = new Guid("f7db8a2f-4f48-4ee8-ae31-8b6ebe558ae2"); // (CODECAPI_AVDecVideoAcceleration_H264)
+                    object was = null!, now = null!, off = 0u;
+                    var codec = (IKeyCodec)decoder;
+                    int read = codec.GetValue(hardware, out was), set = codec.SetValue(hardware, ref off);
+                    codec.GetValue(hardware, out now);
+                    int added = graph.AddFilter(decoder, "Microsoft DTV-DVD Video Decoder");
+                    At($"hardware help was {was} (0x{read:X}), set 0x{set:X}, now {now}; added 0x{added:X}");
+                }
+                At("rendering");
+                var control = (IMediaControl)graph;
+                var video = (IVideoWindow)graph;
+                int rendered = graph.RenderFile(Path.Combine(part[0].StartsWith("own ") ? Environment.GetEnvironmentVariable("A141_OWN")! : folder, part[0]), null);
+                At("rendered");
+                ((IBasicAudio)graph).put_Volume(-10_000);
+                video.put_Owner(window.Handle);
+                video.put_WindowStyle(DirectShowLib.WindowStyle.Child | DirectShowLib.WindowStyle.ClipSiblings | DirectShowLib.WindowStyle.ClipChildren);
+                video.SetWindowPosition(0, 0, window.Width, window.Height);
+                if (way != "hidden") video.put_Visible(OABool.True);
+                // run: as the app. start: set to its start before Run. cue: Run after the first picture is ready. cuestart: ready, set to its
+                // start, ready again, Run. hidden: as cuestart, and the window is shown only then. blind: Run, shown before anything (no owner).
+                string cued = "";
+                if (way == "start") ((IMediaPosition)graph).put_CurrentPosition(0);
+                if (way is "cue" or "cuestart" or "cuetwice" or "hidden")
+                {
+                    var watch = Stopwatch.StartNew();
+                    control.Pause();
+                    int hr = control.GetState(3000, out FilterState state);
+                    if (way != "cue") { ((IMediaPosition)graph).put_CurrentPosition(0); hr |= control.GetState(3000, out state); }
+                    if (way == "cuetwice") { ((IMediaPosition)graph).put_CurrentPosition(0); hr |= control.GetState(3000, out state); }
+                    cue.Add(watch.Elapsed.TotalMilliseconds);
+                    cued = $"cue {state} 0x{hr:X} after {watch.Elapsed.TotalMilliseconds:0} ms, drawn {Drawn(graph)}; ";
+                    video.put_Visible(OABool.True);
+                }
+                At("starts; " + cued);
+                var load = Process.GetCurrentProcess().TotalProcessorTime;
+                int ran = control.Run();
+                var since = Stopwatch.StartNew();
+                await Settle(1000);
+                int drawn = Drawn(graph);
+                At($"drawn {drawn}");
+                each.Add($"{(cue.Count > 0 ? cue[^1] : 0):0}/{drawn}");
+                if (play % 20 == 0) Log("A141KEY", $"NOTE bare play {play}");
+                if (part.Length > 3)
+                {
+                    // <file>:<way>:<plays>:<seconds>: the price of a play.
+                    int more = int.Parse(part[3]) * 1000;
+                    await Settle(more);
+                    double used = (Process.GetCurrentProcess().TotalProcessorTime - load).TotalMilliseconds / (more + 1000);
+                    string said = "";
+                    Each(graph, (f, _) => { if (f is IQualProp q) { q.get_FramesDroppedInRenderer(out int dropped); q.get_FramesDrawn(out int all); q.get_AvgFrameRate(out int rate); q.get_Jitter(out int jitter); said = $"drawn {all}, dropped {dropped}, {rate / 100.0} a second, jitter {jitter} ms"; } });
+                    Log("A141KEY", $"NOTE price {part[0]} {kind}, play {play}: CPU {used * 100:0} % of one core, {said} in {more / 1000 + 1} s");
+                }
+                if (drawn > 15) fulls[kind]++; // (of some 24 or 30: from its first picture)
+                if (drawn > 0 && !told) { told = true; Log("A141KEY", $"NOTE bare, a play with its picture: {cued}{Detail(graph)}"); }
+                if (drawn <= 15)
+                {
+                    // Late: a picture within 3 s of the start (it waited for a key picture). None: still nothing then.
+                    string first = drawn > 0 ? "within the first second" : "";
+                    while (first == "" && since.ElapsedMilliseconds < KeyLate(part[0])) { await Settle(50); if (Drawn(graph) > 0) first = $"after {since.ElapsedMilliseconds} ms"; }
+                    bool none = first == "";
+                    (none ? blanks : lates)[kind].Add(play);
+                    Log("A141KEY", $"NOTE bare {part[0]} {kind}, play {play}: {(none ? $"NO PICTURE in {KeyLate(part[0]) / 1000} s" : $"LATE, first picture {first}")}, drawn {drawn} at 1 s (render 0x{rendered:X}, run 0x{ran:X}); {cued}{Detail(graph)}");
+                    if (none && kind.EndsWith("+S")) { Log("A141KEY", $"NOTE bare {part[0]} {kind}, play {play}: STOPPED, no picture without the card's help"); return; }
+                }
+                control.Stop();
+                video.put_Visible(OABool.False);
+                video.put_Owner(IntPtr.Zero);
+                Marshal.ReleaseComObject(graph);
+                At("released");
+                await Settle(300);
+                if (KeyDriverErrors(began) is > 0 and var errors) { Log("A141KEY", $"NOTE bare {kind}, play {play}: STOPPED, {errors} errors of the graphics driver"); return; }
+            }
+            Log("A141KEY", $"NOTE bare {spec}: {string.Join("; ", blanks.Keys.Select(k => $"{k}: right {fulls[k]}, late {lates[k].Count} ({string.Join(" ", lates[k])}), none {blanks[k].Count} ({string.Join(" ", blanks[k])})"))}{(cue.Count > 0 ? $"; cue {cue.Min():0} to {cue.Max():0} ms" : "")}; {string.Join(" ", each)}");
+        }
+    }
+
+    // The size of the pictures a filter is given: 3110400 stayed in every play without a picture, 3317760 is the renderer's own.
+    private static string KeyFormat(IBaseFilter filter)
+    {
+        IPin input = DsFindPin.ByDirection(filter, PinDirection.Input, 0);
+        var type = new AMMediaType();
+        string said = input.ConnectionMediaType(type) == 0 ? $"{type.sampleSize}" : "none";
+        DsUtils.FreeAMMediaType(type);
+        Marshal.ReleaseComObject(input);
+        return said;
+    }
+
+    // How long a start that lost its first pictures may take, in ms: this clip has its next key picture only after some 5.5 s.
+    private static int KeyLate(string file) => file.EndsWith("카운트다운-orig.mp4") ? 8000 : 3000;
+
+    // The pictures a graph's renderer has drawn; -1: no video.
+    private static int DrawnOf(IGraphBuilder? graph)
+    {
+        int drawn = -1;
+        if (graph == null) return drawn;
+        graph.EnumFilters(out IEnumFilters all);
+        var one = new IBaseFilter[1];
+        while (all.Next(1, one, IntPtr.Zero) == 0) { if (one[0] is IQualProp quality) quality.get_FramesDrawn(out drawn); Marshal.ReleaseComObject(one[0]); }
+        Marshal.ReleaseComObject(all);
+        return drawn;
+    }
+
+    private static async Task KeyPhase(FrmMain form)
+    {
+        var list = Field<ListView>(form, "WorshipListItems")!;
+        async Task Select(int row)
+        {
+            list.SelectedItems.Clear();
+            list.Items[row].Selected = list.Items[row].Focused = true;
+            Call(form, "WorshipListIndexChanged");
+            await Settle(500);
+        }
+        FrmLaunchMediaPlayer? Player(string file) => new[] { Field<FrmLaunchShow>(form, "LiveShow")?.MediaPlayer, Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow") }
+            .FirstOrDefault(p => p is { IsDisposed: false } && string.Equals(p.ClipFile, file, StringComparison.OrdinalIgnoreCase));
+        IGraphBuilder? Graph(FrmLaunchMediaPlayer? player) => player == null ? null : Field<IGraphBuilder>(Field<DShowLib>(player, "DShowPlayer")!, "graphBuilder");
+        double Clock(string file) { double at = -1; try { if (Graph(Player(file)) is IMediaPosition position) position.get_CurrentPosition(out at); } catch (COMException) { } return at; }
+        string Renderer(string file)
+        {
+            if (Graph(Player(file)) is not { } graph) return "no graph";
+            string said = "";
+            graph.EnumFilters(out IEnumFilters all);
+            var one = new IBaseFilter[1];
+            while (all.Next(1, one, IntPtr.Zero) == 0)
+            {
+                one[0].QueryFilterInfo(out FilterInfo info);
+                said += info.achName;
+                if (info.pGraph != null) Marshal.ReleaseComObject(info.pGraph);
+                if (one[0] is IQualProp quality) { quality.get_FramesDroppedInRenderer(out int dropped); quality.get_FramesDrawn(out int drawn); quality.get_AvgFrameRate(out int rate); quality.get_Jitter(out int jitter); said += $" [drawn {drawn}, dropped {dropped}, {rate / 100.0} a second, jitter {jitter} ms, picture format {KeyFormat(one[0])}]"; }
+                if (one[0] is IKeyCodec codec && codec.GetValue(new Guid("f7db8a2f-4f48-4ee8-ae31-8b6ebe558ae2"), out object help) == 0) said += $" [card help {help}]";
+                said += "; ";
+                Marshal.ReleaseComObject(one[0]);
+            }
+            Marshal.ReleaseComObject(all);
+            return said;
+        }
+        if (Environment.GetEnvironmentVariable("A141_BARE") is { Length: > 0 } bare) await KeyBare(Path.GetDirectoryName(list.Items[Enumerable.Range(0, list.Items.Count).First(i => list.Items[i].SubItems[1].Text.EndsWith("-k2.mp4"))].SubItems[1].Text[1..])!, bare);
+        string root = Path.Combine(Path.GetDirectoryName(_logPath)!, Path.GetFileNameWithoutExtension(_logPath));
+        string[] ways = Environment.GetEnvironmentVariable("A141_WAYS")!.Split(','), picks = (Environment.GetEnvironmentVariable("A141_CLIPS") ?? "k1,orig").Split(',', StringSplitOptions.RemoveEmptyEntries), many = (Environment.GetEnvironmentVariable("A141_MANY") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        int Row(string file) => Enumerable.Range(0, list.Items.Count).First(i => list.Items[i].SubItems[1].Text.EndsWith(file, StringComparison.OrdinalIgnoreCase));
+        string[] titles = ["27년신년카운트다운", "추억의영상"];
+        await Select(0);
+        Call(form, "PreviewItemToLive");
+        await Until(() => Gf.Show.Running, 30_000);
+        await Settle(3000);
+        async Task Plays(string[] picks, string[] ways)
+        {
+        foreach (int row in picks.SelectMany(kind => titles.Select(title => Row($"{title}-{kind}.mp4"))))
+        {
+            string file = list.Items[row].SubItems[1].Text[1..], name = Path.GetFileNameWithoutExtension(file);
+            if (name.EndsWith("-k1") && ways.Contains("send"))
+            {
+                // What the clip shows at each tenth of a second: held there and moved (every picture is a key picture).
+                await Select(row);
+                Call(form, "PreviewItemToLive");
+                await Until(() => Clock(file) > 0.3, 10_000);
+                var graph = Graph(Player(file))!;
+                ((IMediaControl)graph).Pause();
+                using var pictures = File.Create($"{root}-{name}-ref.raw");
+                for (int tenth = 0; tenth <= 200; tenth++)
+                {
+                    ((IMediaPosition)graph).put_CurrentPosition(tenth / 10.0);
+                    ((IMediaControl)graph).GetState(1000, out _);
+                    await Settle(60);
+                    pictures.Write(KeyPicture());
+                }
+                Log("A141KEY", $"NOTE reference of {name} written, {Gf.OutputScreen.Bounds}");
+                await Select(0);
+                Call(form, "PreviewItemToLive");
+                await Settle(1500);
+            }
+            double seconds = double.Parse(Environment.GetEnvironmentVariable("A141_SECONDS") ?? "17");
+            foreach (string way in ways)
+            for (int play = 1; play <= 6; play++)
+            {
+                bool quiet = play == 6; // (the machine's load without the reading of the screen)
+                await Select(row);
+                if (way == "strip") { Call(form, "PreviewItemToLive"); await Settle(2000); }
+                string before = Player(file) is { } there ? $"{there.ClipState} at {Clock(file):0.00}" : "not loaded";
+                var clocks = new List<(double T, double At)>();
+                var pictures = new List<(double T, byte[] Picture)>();
+                var watch = Stopwatch.StartNew();
+                bool stop = false;
+                var reader = new Thread(() => { while (!Volatile.Read(ref stop)) { double t = watch.Elapsed.TotalMilliseconds; pictures.Add((t, KeyPicture())); Thread.Sleep(5); } }) { IsBackground = true };
+                var load = Process.GetCurrentProcess().TotalProcessorTime;
+                if (!quiet) reader.Start();
+                await Settle(200);
+                double started = watch.Elapsed.TotalMilliseconds;
+                if (way == "send") Call(form, "PreviewItemToLive");
+                else if (way == "strip") Call(form, "StripPlayOrPause");
+                else Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty);
+                double back = watch.Elapsed.TotalMilliseconds;
+                while (watch.Elapsed.TotalMilliseconds < started + seconds * 1000) { clocks.Add((watch.Elapsed.TotalMilliseconds, Clock(file))); await Task.Delay(40); }
+                Volatile.Write(ref stop, true);
+                if (!quiet) reader.Join(3000);
+                double cpu = (Process.GetCurrentProcess().TotalProcessorTime - load).TotalMilliseconds / watch.Elapsed.TotalMilliseconds;
+                string renderer = Renderer(file);
+                using (var end = ScreenShot(Gf.OutputScreen.Bounds, $"key-{name}-{way}-{play}")) { }
+                if (!quiet)
+                {
+                    using (var raw = File.Create($"{root}-{name}-{way}-{play}.raw")) foreach (var p in pictures) raw.Write(p.Picture);
+                    File.WriteAllLines($"{root}-{name}-{way}-{play}.txt", [$"start {started:0.0}", .. pictures.Select(p => $"p {p.T:0.0}"), .. clocks.Select(c => $"c {c.T:0.0} {c.At:0.000}")]);
+                }
+                Log("A141KEY", $"NOTE {name}, {way}, {play}{(quiet ? " (screen not read)" : "")}: before [{before}], call {back - started:0} ms, {pictures.Count} pictures read, CPU {cpu * 100:0} % of one core (of {Environment.ProcessorCount}), {renderer}");
+                await Select(0);
+                Call(form, "PreviewItemToLive");
+                form.StopMediaPlayer();
+                await Settle(1500);
+            }
+        }
+        }
+        await Plays(picks, ways);
+        // How often a play has no picture at all (the clock runs, the renderer draws nothing), and what brings it back.
+        // (of the live player and the app's own, the one that draws)
+        int Drawn(string file) => new[] { Field<FrmLaunchShow>(form, "LiveShow")?.MediaPlayer, Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow") }
+            .Where(p => p is { IsDisposed: false } && string.Equals(p.ClipFile, file, StringComparison.OrdinalIgnoreCase)).Select(p => DrawnOf(Graph(p))).DefaultIfEmpty(-1).Max();
+        string State(string file)
+        {
+            if (Player(file) is not { } player || Graph(player) is not { } graph) return "no player";
+            var window = (IVideoWindow)graph;
+            window.get_Visible(out OABool visible);
+            window.GetWindowPosition(out int left, out int top, out int width, out int height);
+            ((IMediaControl)graph).GetState(0, out FilterState state);
+            string over = "";
+            for (var at = GetWindow(player.Handle, 0); at != 0 && over.Length < 600; at = GetWindow(at, 2))
+                if (Native.IsWindowVisible(at) && KeyRect(at, out var r) && r.Left < Gf.OutputScreen.Bounds.Right && r.Right > Gf.OutputScreen.Bounds.Left) over += (at == player.Handle ? "PLAYER" : Native.ClassOf(at)) + " > ";
+            return $"player window visible {player.Visible}, {player.Bounds}, {player.ClipState}; video window visible {visible}, {left},{top} {width}x{height}; graph {state}, clock {Clock(file):0.00}; {Renderer(file)} windows: {over}";
+        }
+        string Seen() => string.Join(" | ", new[] { "_stripTitle", "_stripSource", "_stripStatus" }.Select(n => $"{n}='{Field<Control>(form, n)?.Text}'")) + $" strip visible {Field<Control>(form, "_stripStatus")?.Visible}; status bar '{string.Join(" / ", form.Controls.OfType<StatusStrip>().SelectMany(s => s.Items.Cast<ToolStripItem>()).Select(i => i.Text).Where(x => !string.IsNullOrEmpty(x)))}'";
+        async Task<string> Brings(string file, Action play)
+        {
+            var watch = Stopwatch.StartNew();
+            play();
+            bool drew = await Until(() => Drawn(file) > 0 && Clock(file) > 0.02, 5000);
+            double after = watch.Elapsed.TotalMilliseconds;
+            await Settle(800);
+            return $"{(drew ? "PICTURE" : "STILL NO PICTURE")} after {after:0} ms, drawn {Drawn(file)}, clock {Clock(file):0.00}";
+        }
+        foreach (string spec in many)
+        {
+            // <end of the row's file name>:<send|output>:<plays>
+            string[] part = spec.Split(':');
+            string way = part[1];
+            int row = Row(part[0]), blank = 0, late = 0, played = 0, plays = int.Parse(part[2]);
+            string file = list.Items[row].SubItems[1].Text[1..], name = Path.GetFileNameWithoutExtension(file);
+            void Start() { if (way == "send") Call(form, "PreviewItemToLive"); else Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty); }
+            void Stop() { if (way == "send") Field<FrmLaunchShow>(form, "LiveShow")!.StopLiveVideo(); else form.StopMediaPlayer(); }
+            var starts = new List<double>();
+            for (int play = 1; play <= plays; play++)
+            {
+                await Select(row);
+                var watch = Stopwatch.StartNew();
+                Start();
+                bool ran = await Until(() => Clock(file) > 0.02, 15_000);
+                double start = watch.Elapsed.TotalMilliseconds;
+                starts.Add(start);
+                await Settle(1000);
+                played++;
+                double clock = Clock(file);
+                int drawn = Drawn(file);
+                double pictures = 30;
+                if (Graph(Player(file)) is IBasicVideo basic && basic.get_AvgTimePerFrame(out double each) == 0 && each > 0) pictures = Math.Min(30, 1 / each); // (now and then 60 is said of a clip of 30)
+                bool whole = drawn >= clock * pictures * 0.8 - 2; // (every picture since its start, not only those after its next key picture)
+                if (played % 20 == 0) Log("A141KEY", $"NOTE {name}, {way}: {played} plays, {blank} without a picture, {late} late");
+                if (!whole || drawn <= 0 || start >= 1500)
+                {
+                    // Late: a picture within 3 s of the start. None: still nothing then.
+                    bool none = drawn <= 0 && !await Until(() => Drawn(file) > 0, KeyLate(file) - 1000);
+                    double first = watch.Elapsed.TotalMilliseconds - start;
+                    if (none) blank++; else if (!whole) late++;
+                    Log("A141KEY", $"NOTE {name}, {way}, play {play}: {(none ? $"NO PICTURE in {KeyLate(file) / 1000} s" : whole ? "SLOW START" : drawn > 0 ? "LATE, first picture within the first second" : $"LATE, first picture after {first:0} ms")}, clock ran {ran} after {start:0} ms, drawn {drawn} at {clock:0.00} of {pictures:0} a second; {State(file)}");
+                    Log("A141KEY", $"NOTE operator: {Seen()}");
+                    using (ScreenShot(Gf.OutputScreen.Bounds, $"blank-{name}-{way}-{play}")) { }
+                    using (ScreenShot(Screen.PrimaryScreen!.Bounds, $"blank-{name}-{way}-{play}-operator")) { }
+                    await Settle(3000);
+                    Log("A141KEY", $"NOTE 3 s later: {State(file)}");
+                    if (none && Drawn(file) <= 0)
+                    {
+                        // By turns: a second send as it stands, or Stop and then Play.
+                        if (way == "send" && blank % 3 == 2) Log("A141KEY", $"NOTE \"play on the output monitor\": {await Brings(file, () => Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty))}");
+                        else if (way == "send" && blank % 3 == 0)
+                        {
+                            await Select(0); Call(form, "PreviewItemToLive"); await Select(row);
+                            Log("A141KEY", $"NOTE another row sent, then this one: {await Brings(file, Start)}");
+                        }
+                        else if (blank % 2 == 0) Log("A141KEY", $"NOTE a second {way}: {await Brings(file, Start)}");
+                        else Log("A141KEY", $"NOTE Stop, then Play: {await Brings(file, () => { Stop(); if (way == "send") Call(form, "StripPlayOrPause"); else Start(); })}");
+                        using (ScreenShot(Gf.OutputScreen.Bounds, $"blank-{name}-{way}-{play}-again")) { }
+                    }
+                }
+                await Select(0);
+                Call(form, "PreviewItemToLive");
+                form.StopMediaPlayer();
+                await Settle(500);
+            }
+            starts.Sort();
+            Log("A141KEY", $"NOTE {name}, {way}: NO PICTURE in {blank} of {played} plays, late in {late}, right from its start in {played - blank - late}; the clock ran after {starts[0]:0} to {starts[^1]:0} ms, middle {starts[starts.Count / 2]:0}");
+        }
+        await Plays((Environment.GetEnvironmentVariable("A141_LATER") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries), ["send", "output"]);
+    }
+}

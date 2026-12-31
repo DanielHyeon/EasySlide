@@ -15,7 +15,6 @@ namespace Axicultus;
 
 		private string standalonePath;
 		private SongFormat standaloneFormat; // (the row's media options; null: as loud as the file, once)
-		private bool startedByRow;
 
 		// The loaded clip's sound: its options, then what the operator changed. Stored nowhere: the next load reads the options again.
 		private int clipVolume = 100, clipBalance;
@@ -31,14 +30,17 @@ namespace Axicultus;
 		/// <summary>The audio file that plays (or is paused) unseen; null without one.</summary>
 		internal string UnseenFile => playingUnseen ? standalonePath : null;
 
-		/// <summary>That file was started by its row (double click, Play Media), beside the show (a126); not by "play on output" or the media page.</summary>
-		internal bool RowSoundInUse => playingUnseen && startedByRow;
-
 		/// <summary>Unseen playing started or ended (the window's own showing raises VisibleChanged).</summary>
 		internal event EventHandler PlayingUnseenChanged;
 
 		// The clip played to its end; DShowLib still calls it running then.
 		private bool ended;
+
+		// The clip stands on a picture (a141, as Axicultus): stopped or ended, on its first one, or moved since. Its next play goes on from there.
+		private bool stands;
+
+		/// <summary>The clip broke off with an error (<see cref="ClipError"/>). Posted, before the player is closed.</summary>
+		internal event EventHandler BrokeOff;
 
 		/// <summary>The clip in the shown window played to its end (a140). Posted; not raised when it plays again by then.</summary>
 		internal event EventHandler VideoEnded;
@@ -64,8 +66,9 @@ namespace Axicultus;
 				ended = true;
 				DShowPlayer.BeginInvoke((MethodInvoker)(() =>
 				{
+					if (BrokenOff) BrokeOff?.Invoke(this, EventArgs.Empty);
 					if (playingUnseen) Remote_StopItem();
-					else if (ended && Visible) VideoEnded?.Invoke(this, EventArgs.Empty);
+					else if (ended && Visible && (standalonePath != null || !BrokenOff)) VideoEnded?.Invoke(this, EventArgs.Empty);
 				}));
 			};
 		}
@@ -149,6 +152,8 @@ namespace Axicultus;
 				}
 				return;
 			}
+			// (it may connect or go while a later item is live, which keeps its clock: a141)
+			bool rowsCamera = !liveCamera && DShowLib.IsCaptureSource(ClipFile);
 			switch (DShowPlayer.currentState)
 			{
 			case PlayState.Paused:
@@ -156,7 +161,8 @@ namespace Axicultus;
 			case PlayState.Running:
 			{
 				TimerAttemptConnect.Stop();
-				if (Gf.Show.MediaRotates && !Gf.ShowLiveCam)
+				if (rowsCamera) { } // (the live item keeps its clock: it is not the camera's)
+				else if (Gf.Show.MediaRotates && !Gf.ShowLiveCam)
 				{
 					// (played on, or again: its item's clock goes on from the clip's place)
 					Gf.Show.MediaDoRotate = true;
@@ -175,6 +181,22 @@ namespace Axicultus;
 					Gf.Show.MediaDoRotate = false;
 				}
 				ItemFirstPlay = false;
+				LoopAsTheItem();
+				break;
+			}
+			case PlayState.Stopped:
+				DShowPlayer.currentVolume = 0;
+				if (!Gf.ShowLiveCam && !rowsCamera)
+				{
+					Gf.Show.MediaPlayedTime = DateTime.Now.Subtract(Gf.Show.MediaStartTime) + new TimeSpan(0, 0, 1);
+				}
+				break;
+			}
+		}
+
+		// Whether the live item repeats its clip; the operator may have chosen otherwise.
+		private void LoopAsTheItem()
+		{
 				bool loopClip = false;
 				int clipDuration = DShowPlayer.GetClipDuration();
 				if (clipDuration == Gf.LiveItem.RotateTotal || (Gf.LiveItem.RotateStyle == 2 && Gf.LiveItem.RotateTotal == 0))
@@ -196,22 +218,12 @@ namespace Axicultus;
 					}
 				}
 				DShowPlayer.LoopClip = repeatChosen ?? loopClip;
-				break;
-			}
-			case PlayState.Stopped:
-				DShowPlayer.currentVolume = 0;
-				if (!Gf.ShowLiveCam)
-				{
-					Gf.Show.MediaPlayedTime = DateTime.Now.Subtract(Gf.Show.MediaStartTime) + new TimeSpan(0, 0, 1);
-				}
-				break;
-			}
 		}
 
 		public void Remote_StopItem()
 		{
 			SetPlayingUnseen(false);
-			ended = false;
+			ended = stands = false;
 			if (Gf.WMP_Present)
 			{
 				DShowPlayer.CloseClip();
@@ -228,20 +240,49 @@ namespace Axicultus;
 
 		public void Remote_PausePlayItem()
 		{
-			if (ended) PlayFrom(NextStart); // (DShowLib still calls it running: a pause of it said "stopped" while the next press played it)
+			if (ended || stands) PlayFrom(NextPlace); // (DShowLib still calls it running: a pause of it said "stopped" while the next press played it)
 			else if (Gf.WMP_Present)
 			{
-				DShowPlayer.PausePlayClip();
+				if (HasCamera) DShowPlayer.HoldCapture(!DShowPlayer.CaptureHeld);
+				else DShowPlayer.PausePlayClip();
 			}
 		}
 
-		internal bool PlayingOrPaused => !ended && DShowPlayer.currentState is PlayState.Running or PlayState.Paused;
+		// (also while the camera is waited for: a pause of it holds it until the next press, a141)
+		internal bool HasCamera => DShowLib.IsCaptureSource(ClipFile) && CameraStatus != "";
+
+		/// <summary>The clip broke off with an error and was not played since.</summary>
+		internal bool BrokenOff => ended && ClipError != 0;
+
+		internal bool PlayingOrPaused => HasCamera ? !stands : !ended && !stands && DShowPlayer.currentState is PlayState.Running or PlayState.Paused;
+
+		// Where the next play begins, in seconds.
+		internal double NextPlace => stands ? ClipPlace : NextStart;
 
 		/// <summary>Pause or play; a file that was stopped or has ended plays from its start, or where the page set it to.</summary>
 		internal void PausePlayOrRestart()
 		{
 			if (PlayingOrPaused) Remote_PausePlayItem();
-			else PlayFrom(NextStart);
+			else PlayFrom(NextPlace);
+		}
+
+		/// <summary>Stops a clip on its first picture, a camera on its last, as Axicultus (a141).</summary>
+		internal void StopAtStart()
+		{
+			if (HasCamera)
+			{
+				DShowPlayer.HoldCapture(true);
+				stands = true;
+				return;
+			}
+			if (ClipSeconds <= 0)
+			{
+				Remote_StopItem();
+				return;
+			}
+			DShowPlayer.PauseClip();
+			DShowPlayer.SetCurrentPosition(0);
+			(ended, stands) = (false, true);
 		}
 
 		public int Remote_LoadItem()
@@ -256,30 +297,29 @@ namespace Axicultus;
 		/// <summary>
 		/// Loads the live item's media and leaves it running. Unlike Remote_LoadItem,
 		/// which pauses on the first frame so the item can be started later, this
-		/// builds the DirectShow graph once and plays it straight away.
+		/// builds the DirectShow graph once and plays it straight away, from start (seconds).
 		/// </summary>
-		public int Remote_PlayItem()
+		public int Remote_PlayItem(double start = 0)
 		{
 			if (Gf.WMP_Present)
 			{
+				DShowPlayer.StartAt = start;
 				return LoadMedia(ResumeFromPreviousPosition: false, FirstLoad: false);
 			}
 			return 0;
 		}
 
-		internal int PlayStandaloneFile(string path, bool unseen = false, SongFormat format = null, double start = 0, bool byRow = false)
+		internal int PlayStandaloneFile(string path, bool unseen = false, SongFormat format = null, double start = 0)
 		{
 			standalonePath = path;
 			standaloneFormat = format;
-			startedByRow = byRow;
-			DShowPlayer.StartAt = start;
 			SetPlayingUnseen(unseen);
 			if (unseen)
 			{
 				Hide();
 				PreparePlayer();
 			}
-			return Remote_PlayItem();
+			return Remote_PlayItem(start);
 		}
 
 		private void SetPlayingUnseen(bool on)
@@ -297,15 +337,22 @@ namespace Axicultus;
 		internal string ClipFile => DShowPlayer.newFilename;
 
 		/// <summary>Running, Paused or Stopped (also after the clip's end, which DShowLib calls running).</summary>
-		internal PlayState ClipState => PlayingOrPaused ? DShowPlayer.currentState : PlayState.Stopped;
+		internal PlayState ClipState => !PlayingOrPaused ? PlayState.Stopped
+			: HasCamera ? (DShowPlayer.CaptureHeld ? PlayState.Paused : PlayState.Running) : DShowPlayer.currentState;
 
 		/// <summary>The clip's length in seconds; 0 when it has none (a camera, nothing open).</summary>
 		internal int ClipSeconds => DShowLib.IsCaptureSource(ClipFile) ? 0 : DShowPlayer.GetClipDuration();
 
 		internal int ClipPosition => DShowPlayer.GetCurrentPosition();
 
+		/// <summary>The clip's position to the fraction of a second.</summary>
+		internal double ClipPlace => DShowPlayer.GetExactPosition();
+
 		/// <summary>Why the clip's camera shows nothing now; "" while it plays or none is asked for.</summary>
 		internal string CameraProblem => DShowPlayer.CaptureProblem;
+
+		/// <summary>The error (HRESULT) that broke the clip off; 0 when it played to its end.</summary>
+		internal int ClipError => DShowPlayer.AbortError;
 
 		/// <summary>What the clip's camera last told, connected too; "" for a file or after a stop.</summary>
 		internal string CameraStatus => DShowPlayer.CaptureStatus;
@@ -335,7 +382,7 @@ namespace Axicultus;
 
 		internal void ToggleRepeat() => DShowPlayer.LoopClip = (repeatChosen = !DShowPlayer.LoopClip).Value;
 
-		/// <summary>Moves the clip to a place; paused stays paused, and one that has ended waits there, paused.</summary>
+		/// <summary>Moves the clip to a place; paused stays paused, and one that has ended stands there.</summary>
 		internal void Seek(double seconds)
 		{
 			int length = ClipSeconds;
@@ -343,7 +390,7 @@ namespace Axicultus;
 			if (ended)
 			{
 				DShowPlayer.PauseClip();
-				ended = false;
+				(ended, stands) = (false, true);
 			}
 			DShowPlayer.SetCurrentPosition(Math.Clamp(seconds, 0, length));
 		}
@@ -371,8 +418,9 @@ namespace Axicultus;
 
 		internal void PlayFrom(double start)
 		{
-			ended = false;
-			if (Gf.WMP_Present)
+			ended = stands = false;
+			if (HasCamera) DShowPlayer.HoldCapture(false); // (it is still there)
+			else if (Gf.WMP_Present)
 			{
 				(DShowPlayer.StartAt, NextStart) = (start, 0);
 				DShowPlayer.ResumeFromStart();
@@ -488,15 +536,29 @@ namespace Axicultus;
 			DShowPlayer.TidyUp();
 		}
 
-		private int LoadMedia(bool ResumeFromPreviousPosition, bool FirstLoad)
+		/// <summary>The device of the clip's camera, by its path.</summary>
+		internal string CameraPath => DShowPlayer.CaptureDevicePath ?? "";
+
+		/// <summary>A camera's options as they are now, for <see cref="PlayCamera"/>.</summary>
+		internal SongFormat CameraOptions => new() { MediaVolume = clipVolume, MediaBalance = clipBalance, MediaMute = clipMuted ? 1 : 0, MediaWidescreen = itemOptions?.Item5 ?? 0 };
+
+		/// <summary>A row's camera again, whatever item is live now, as it was: played, paused or stopped (a141).</summary>
+		internal void PlayCamera(string source, SongFormat options, PlayState state)
 		{
-			string mediaLocation = standalonePath ?? Gf.GetMediaLocation(Gf.LiveItem);
+			LoadMedia(ResumeFromPreviousPosition: false, FirstLoad: false, source, options);
+			if (state != PlayState.Running) DShowPlayer.HoldCapture(true);
+			stands = state == PlayState.Stopped;
+		}
+
+		private int LoadMedia(bool ResumeFromPreviousPosition, bool FirstLoad, string camera = null, SongFormat cameraOptions = null)
+		{
+			string mediaLocation = camera ?? standalonePath ?? Gf.GetMediaLocation(Gf.LiveItem);
 			if (mediaLocation == "")
 			{
 				DShowPlayer.CloseClip();
 				return 0;
 			}
-			ended = false;
+			ended = stands = false;
 			NextStart = 0;
 			SetLiveCamera(false);
 			bool capture = DataUtil.Left(mediaLocation, "<<Capture>>".Length) == "<<Capture>>";
@@ -506,8 +568,8 @@ namespace Axicultus;
 				var device = CaptureDevices.ForSlot(DataUtil.StringToInt(DataUtil.Mid(mediaLocation, "<<Capture>>".Length)));
 				(DShowPlayer.CaptureDevicePath, DShowPlayer.CaptureDeviceName) = (device.Path, device.Name);
 			}
-			var format = standalonePath == null ? Gf.LiveItem.Format : standaloneFormat;
-			(clipVolume, clipBalance, clipMuted, repeatChosen) = (format?.MediaVolume ?? 100, format?.MediaBalance ?? 0, format?.MediaMute > 0, null);
+			var format = cameraOptions ?? (standalonePath == null ? Gf.LiveItem.Format : standaloneFormat);
+			SetOptions(format);
 			DShowPlayer.SetWideScreen(format?.MediaWidescreen > 0, ResizeWindow: false);
 			DShowPlayer.newFilename = mediaLocation;
 			PreviousItemLocation = mediaLocation;
@@ -529,6 +591,24 @@ namespace Axicultus;
 			// A capture not playing yet (missing, in use) shows black and is tried again (DShowLib): its picture appears when it
 			// connects, so the window must not be hidden (a069).
 			return capture && !string.IsNullOrEmpty(DShowPlayer.CaptureDevicePath) ? 2 : 0;
+		}
+
+		private (int, int, int, int, int)? itemOptions; // as last loaded
+
+		private void SetOptions(SongFormat format)
+		{
+			itemOptions = FrmMain.MediaOptionsOf(format);
+			(clipVolume, clipBalance, clipMuted, repeatChosen) = (format?.MediaVolume ?? 100, format?.MediaBalance ?? 0, format?.MediaMute > 0, null);
+		}
+
+		/// <summary>The live clip goes on for this item, with its options (a141). When they are those last loaded, what the page changed stays.</summary>
+		internal void TakeOptions(SongFormat format)
+		{
+			if (itemOptions == FrmMain.MediaOptionsOf(format)) return;
+			SetOptions(format);
+			DShowPlayer.SetWideScreen(format.MediaWidescreen > 0, ResizeWindow: DShowPlayer.isVideo);
+			ApplySound();
+			LoopAsTheItem();
 		}
 
 		// The live camera (a069): the device chosen by name, by its path; the whole output, its aspect kept on black. A device

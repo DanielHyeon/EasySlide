@@ -56,9 +56,6 @@ public partial class MainViewModelTests
         var rig = CreateSoundRig(folder);
         var row = what == "video" ? AddClip(rig, folder) : rig.Mp3;
         await GoLiveAsync(rig, row);
-        NamesItInTheCornerAlone(rig.Vm, row, settings, "not played");
-
-        rig.Vm.Media.PlayPauseCommand.Execute(null);
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
         NamesItInTheCornerAlone(rig.Vm, row, settings, "playing");
         rig.Vm.Media.PlayPauseCommand.Execute(null);
@@ -67,6 +64,12 @@ public partial class MainViewModelTests
         rig.Vm.Media.StopCommand.Execute(null);
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Stopped);
         NamesItInTheCornerAlone(rig.Vm, row, settings, "stopped");
+        await GoLiveAsync(rig, row);
+        rig.Playback.ReportFileFailure(row.ContentPath!, new MediaPlaybackException("broken"));
+        NamesItInTheCornerAlone(rig.Vm, row, settings, "failed");
+        rig.Vm.RefreshOutputCommand.Execute(null);
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready);
+        NamesItInTheCornerAlone(rig.Vm, row, settings, "not played");
 
         rig.Vm.OutputMediaTitle.Should().Be(row.Title);
         rig.Vm.Queue.Should().Contain(r => r.Id == row.Id && r.Title == row.Title);

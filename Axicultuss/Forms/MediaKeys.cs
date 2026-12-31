@@ -5,7 +5,7 @@ using Axicultus.Module;
 
 namespace Axicultus;
 
-/// <summary>What one press of a media key, or of Esc, does (a116). StopPlaying leaves a video's window up, CloseVideo takes it away.</summary>
+/// <summary>What one press of a media key, or of Esc, does (a116). StopPlaying stops a sound file too, CloseVideo a video only; a sent video's window stays up, the operator's own goes along (a141).</summary>
 internal enum MediaKeyAction { None, PausePlay, StopPlaying, Mute, CloseVideo, EndShow, SoundPausePlay, StopSound }
 
 /// <summary>Whose window has the keyboard: one of this app's, PowerPoint's slide show of the live deck, or another program's.</summary>

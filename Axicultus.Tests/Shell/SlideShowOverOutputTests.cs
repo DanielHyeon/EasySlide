@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -125,6 +126,90 @@ public sealed class SlideShowOverOutputTests
             slides.Orders[^1]!.Deck.Should().Be(Deck);
         }
         finally { host.Close(); }
+    });
+
+    private sealed class Camera : IMediaPlaybackBackend
+    {
+        public void Load(MediaPlaybackSnapshot snapshot) { }
+        public void Play() { }
+        public void Pause() { }
+        public void Stop() { }
+        public void Seek(TimeSpan position) { }
+        public void ApplySettings(MediaPlaybackSnapshot snapshot) { }
+        public void Unload() { }
+    }
+
+    // a141: a camera is no clip that waits for its row: playing or paused, it stays in the output window, and that window stays over
+    // the deck's show until the camera is switched off. Then the slides are seen at once, without a new send.
+    [Theory]
+    [InlineData("row", false)]
+    [InlineData("row", true)]
+    [InlineData("switch", false)]
+    [InlineData("switch", true)]
+    public void ADeckSentWhileACameraIsOn_IsUnderIt_UntilTheCameraIsSwitchedOff(string by, bool paused) => StaHelper.RunOnSta(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        var folder = Directory.CreateTempSubdirectory("a141");
+        string path = Path.Combine(folder.FullName, "service.pptx");
+        File.WriteAllText(path, "slides");
+        var slides = new Slides();
+        var bridge = new AttachableMediaPlaybackBackend();
+        using var playback = new MediaPlaybackService(bridge);
+        var session = new LiveSessionService();
+        using var scene = new OutputWindowViewModel();
+        session.SessionChanged += (_, e) => scene.ApplySession(e.Snapshot);
+        var window = new OutputWindow { Topmost = true };
+        using var none = new AttachableMediaPlaybackBackend(); // (the window's own player opens no camera here)
+        window.AttachMedia(none, playback, slides: slides);
+        window.Bind(scene);
+        typeof(OutputWindow).GetField("_shown", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(window, true); // (no window on the desktop)
+        bridge.Attach(new Camera());
+        using var vm = MainViewModelTests.CreateSut(liveSession: session, playback: playback, seedSampleQueue: false, powerPointSlideShow: slides);
+        vm.LoadQueue(
+        [
+            new("camera", "Camera", LiveItemKinds.Song) { Lyrics = "one", UseIndividualFormatting = true, FormatData = "50=3>55=1>" },
+            new("deck", "Service", LiveItemKinds.PowerPoint) { ContentPath = path },
+            new("song", "Closing", LiveItemKinds.Song) { Lyrics = "two" },
+        ]);
+        void Send(int row)
+        {
+            vm.SelectedItem = vm.Queue[row];
+            vm.GoLiveCommand.Execute(null);
+            Pump(() => session.Current.CurrentItemId == vm.Queue[row].Id && !vm.GoLiveCommand.IsRunning);
+            Pump();
+            session.Current.CurrentItemId.Should().Be(vm.Queue[row].Id);
+        }
+        (bool CameraOn, bool CameraSeen, string? DeckOver) Now()
+        {
+            Pump();
+            return (vm.IsOutputCameraOn, window.Scene.OutputCameraImage.Visibility == Visibility.Visible, slides.Orders[^1]?.Deck);
+        }
+
+        Send(0);
+        if (by == "row") vm.PlayOutputMediaCommand.Execute(null); else vm.ToggleOutputCameraCommand.Execute(null);
+        playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        if (paused) vm.Media.PlayPauseCommand.Execute(null);
+        var state = paused ? MediaPlaybackState.Paused : MediaPlaybackState.Playing;
+        playback.Current.State.Should().Be(state);
+
+        Send(1);
+        Now().Should().Be((true, true, null), "the output window stays over the show");
+        playback.Current.State.Should().Be(state);
+
+        vm.ToggleOutputCameraCommand.Execute(null);
+        Now().Should().Be((false, false, path), "the slides are seen at once");
+        session.Current.CurrentItemId.Should().Be("deck");
+
+        vm.ToggleOutputCameraCommand.Execute(null);
+        Now().Should().Be((true, true, null), "switched on over the deck");
+        if (paused) vm.Media.PlayPauseCommand.Execute(null);
+
+        Send(2);
+        Now().Should().Be((true, true, null), "the next song leaves the camera on");
+        vm.ToggleOutputCameraCommand.Execute(null);
+        Now().Should().Be((false, false, null), "the song is in the output window");
+        window.Close();
+        folder.Delete(recursive: true);
     });
 
     // Time for the worker, which moves this thread's windows.

@@ -135,7 +135,7 @@ public class MediaClipTests(ITestOutputHelper output)
             if (player.Remote_PlayItem() == 0) { output.WriteLine("No sound device here: not checked."); return; }
             for (var end = DateTime.UtcNow.AddSeconds(5); player.PlayingOrPaused && DateTime.UtcNow < end; System.Threading.Thread.Sleep(10)) System.Windows.Forms.Application.DoEvents();
             player.Seek(0);
-            Assert.Equal((PlayState.Paused, 0, false), (player.ClipState, player.ClipPosition, player.Remote_ItemPlayingStatus()));
+            Assert.Equal((PlayState.Stopped, 0, false), (player.ClipState, player.ClipPosition, player.Remote_ItemPlayingStatus()));
             System.Threading.Thread.Sleep(300);
             Assert.Equal(0, player.ClipPosition);
         }

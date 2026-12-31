@@ -14,8 +14,8 @@ namespace Harness;
 
 // a126: how long after each way of starting media the first sound is heard and the first picture is seen, on the real
 // player and the real sound device. Each start writes one [A126] line with its steps. FAIL: a fault of the app (sound after
-// more than a second, a picture that does not move, a play that ends by itself). OPEN: the known second or two for which Windows'
-// MediaElement holds the picture on a monitor that is not the main one, until it is decided what to do about it.
+// more than a second, a picture that does not move, a play that ends by itself; since a141 also a picture that stands for the second or
+// two for which Windows' MediaElement held it on a monitor that is not the main one, and a clip that is heard while it runs in).
 internal static partial class Program
 {
     private const int StartLimitMs = 1000;
@@ -109,10 +109,11 @@ internal static partial class Program
             _vm.Media.PropertyChanged -= Changed;
             if (watched != null) { watched.MediaOpened -= Opened; watched.MediaFailed -= Failed; }
             // (whether and when the picture of a file from outside moves is the file's own affair too: held, not failed)
-            bool pass = meter.Sound >= 0 && meter.Sound <= limit && (!picture || files.Length > 0 || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200 && meter.LastSound > 2000 && meter.Changes >= 3));
             bool held = picture && (meter.Picture < 0 || meter.Picture > meter.Sound + 700);
+            bool early = picture && opened > 20 && meter.Output >= 0 && meter.Output < opened + 200; // (opened by this play: its first 0.3 s are run in, and only what leaves the PC counts)
+            bool pass = (files.Length > 0 || (!held && !early)) && meter.Sound >= 0 && meter.Sound <= limit && (!picture || files.Length > 0 || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200 && meter.LastSound > 2000 && meter.Changes >= 3));
             Log("A126", $"{(!pass ? "FAIL" : held ? "OPEN" : "PASS")} {what}: sound {meter.Sound}, picture {(picture ? $"{meter.Picture} ({meter.Changes} changes, sound until {meter.LastSound})" : "-")} | play asked {playing}, " +
-                $"command returned {returned}, opened {opened}, position moved {position}, longest UI stop after it {gap} ms, {_vm.Media.State}, volume {Element()?.Volume:0.##}{failed}" + (_vm.Media.State == MediaPlaybackState.Failed ? $", '{_vm.Media.StatusText}'" : "") + (files.Length > 0 && picture ? $" | picture changes at {meter.ChangeTimes}" : ""));
+                $"command returned {returned}, opened {opened}, position moved {position}, longest UI stop after it {gap} ms{(early ? $", HEARD WHILE IT RAN IN at {meter.Output} (or another program was)" : "")}, {_vm.Media.State}, volume {Element()?.Volume:0.##}{failed}" + (_vm.Media.State == MediaPlaybackState.Failed ? $", '{_vm.Media.StatusText}'" : "") + (files.Length > 0 && picture ? $" | picture changes at {meter.ChangeTimes}" : ""));
             await Settle(700);
         }
 
@@ -193,10 +194,10 @@ internal static partial class Program
             Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}, {row.Title} double clicked: handed over '{handed}', before [{before}, {at.TotalSeconds:0.0} s], after [{Now()}, {to.TotalSeconds:0.0} s], the clip's picture shown {seen}");
         }
 
-        // A sound file started by its row, then the show: heard on and not started again across rows without a medium and the show's end,
-        // gone when a video row is sent.
+        // A sound file started by the operator (its row, or a141 any other button), then the show: heard on and not started again across rows without a medium and the show's end,
+        // gone when a video row is sent, which plays at once.
         TimeSpan last = default;
-        async Task HandSound(string command, LiveQueueItem sound, LiveQueueItem song, LiveQueueItem bible, LiveQueueItem video)
+        async Task HandSound(string command, Action play, LiveQueueItem sound, LiveQueueItem song, LiveQueueItem bible, LiveQueueItem video)
         {
             async Task Look(string what, bool expected)
             {
@@ -211,7 +212,7 @@ internal static partial class Program
             async Task Send(LiveQueueItem row) { _vm.SelectedItem = row; await Settle(400); await Exec("GoLiveCommand", null, 1200); }
             _vm.SelectedItem = sound;
             await Settle(600);
-            Do(command);
+            play();
             last = default;
             await Settle(700);
             await Look("nothing", true);
@@ -224,7 +225,7 @@ internal static partial class Program
             await Send(song);
             await Look("the show started again", true);
             await Send(video);
-            await Look("a video row sent", false);
+            Log("A126", $"{(_vm.Media.Source == video.ContentPath && _vm.Media.State == MediaPlaybackState.Playing ? "PASS" : "FAIL")} {command}, then a video row sent: the sound is over and the video plays (a141): {Path.GetFileName(_vm.Media.Source)} {_vm.Media.State} at {_vm.Media.Position.TotalSeconds:0.0} s");
             await Exec("StopLiveCommand", null, 1500);
         }
 
@@ -333,7 +334,7 @@ internal static partial class Program
             }
             _vm.SelectedItem = toneRow;
             await Settle(600);
-            // The same with the output window open: the preview's button plays in that window.
+            // The same with the output window open: a video of the preview's button is shown in that window (a sound is not, a141).
             await Exec("OpenOutputCommand", null, 1500);
             _vm.SelectedItem = clipRow;
             await Settle(600);
@@ -378,15 +379,16 @@ internal static partial class Program
             await Start("video, play on output (row menu), after it ended by itself", true, () => Do("PlaySelectedWorshipMediaOnOutputCommand"));
             await Stop();
             _vm.OutputItem = clipRow;
-            await Start("video, output play, the output window opens", true, () => Do("PlayOutputMediaCommand"));
+            await Start("video, output play, it opens its window", true, () => Do("PlayOutputMediaCommand"));
             await Stop();
-            await Start("video, output play, again", true, () => Do("PlayOutputMediaCommand"));
+            await Start("video, output play, again (its window closed with the stop, a141)", true, () => Do("PlayOutputMediaCommand"));
             await Stop();
 
             // Live.
-            await Exec("GoLiveCommand", null, 1500);
+            await Start("video, sent with the show's start (a141)", true, () => Do("GoLiveCommand"));
             Log("A126", $"live: {_vm.IsShowRunning}, media {_vm.Media.State}, '{_vm.StatusText}'");
-            await BesideLive("live video on its first picture", toneRow);
+            await BesideLive("live video playing", toneRow);
+            await Stop();
             await Start("video, live, output play", true, () => Do("PlayOutputMediaCommand"));
             await Pause();
             await Start("video, live, play after a pause (Space)", true, () => _vm.Media.PlayPauseCommand.Execute(null));
@@ -396,7 +398,8 @@ internal static partial class Program
             await BesideLive("live video stopped", toneRow);
             _vm.SelectedItem = toneRow;
             await Settle(600);
-            await Exec("GoLiveCommand", null, 1500);
+            await Start("mp3, sent (a141)", false, () => Do("GoLiveCommand"));
+            await Stop();
             await Start("mp3, live, output play", false, () => Do("PlayOutputMediaCommand"));
             await Pause();
             await Start("mp3, live, restart item", false, () => Do("RestartCurrentItemCommand"));
@@ -426,8 +429,9 @@ internal static partial class Program
             var tones = new NAudio.Wave.SampleProviders.SignalGenerator(8000, 1) { Gain = 0.3, Frequency = 330 };
             NAudio.Wave.WaveFileWriter.CreateWaveFile16(hand, NAudio.Wave.WaveExtensionMethods.Take(tones, TimeSpan.FromMinutes(5)));
             _vm.LoadQueue([.. queue, Row(hand), Song("a126 words", ""), new LiveQueueItem("a126 bible", "a126 bible", LiveItemKinds.Bible) { Lyrics = "a126" }, Row(clip)]);
-            foreach (string command in new[] { "WorshipListDoubleClickCommand", "PlaySelectedWorshipMediaCommand" })
-                await HandSound(command, _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
+            foreach (string command in new[] { "WorshipListDoubleClickCommand", "PlaySelectedWorshipMediaCommand", "PlaySelectedWorshipMediaOnOutputCommand" })
+                await HandSound(command, () => Do(command), _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
+            await HandSound("the page's play button", () => _vm.Media.PagePlayCommand.Execute(null), _vm.Queue[^4], _vm.Queue[^3], _vm.Queue[^2], _vm.Queue[^1]);
         }
         finally
         {

@@ -287,6 +287,7 @@ public partial class FrmMain : Form
             TryStep("Stop media after monitor change", CloseMediaPlayer);
 
         DisplayInfo.ApplyLaunchDisplays(updated);
+        if (CameraWindow != null) OpenCameraWindow(); // (it goes there too, a141)
         SetStatusbarSize();
     }
 

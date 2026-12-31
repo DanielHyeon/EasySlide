@@ -60,6 +60,9 @@ internal sealed class GlobalShortcutRouter(
     /// program is in front (S typed there must not stop the service's video).</summary>
     internal Func<bool> LiveVideoPlaying { get; set; } = () => false;
 
+    /// <summary>The same, also for one that stands still there: Space and Enter play it again, S and M are its too, Esc is not (a141).</summary>
+    internal Func<bool> LiveVideoShown { get; set; } = () => false;
+
     internal Func<bool> ShowRunning { get; set; } = () => false;
 
     /// <summary>Whether the keyboard is in a text box of this app: Space, Enter, S, M and Esc are the text's then.</summary>
@@ -122,7 +125,7 @@ internal sealed class GlobalShortcutRouter(
         MediaKeys.SoundPausePlay when front != KeyboardFront.Other => MediaKeyAction.SoundPausePlay,
         MediaKeys.SoundStop when front != KeyboardFront.Other => MediaKeyAction.StopSound,
         Keys.Escape when !Typing && !TypingText() && !InPeek() => MediaKeys.ForEsc(AVideoHasTheKeys(front), front == KeyboardFront.LiveDeck && ShowRunning(), soundFile: false),
-        Keys.Space or Keys.Enter or Keys.S or Keys.M when !Typing && !TypingText() && AVideoHasTheKeys(front) => MediaKeys.ForPlayer(keyData),
+        Keys.Space or Keys.Enter or Keys.S or Keys.M when !Typing && !TypingText() && (AVideoHasTheKeys(front) || (front != KeyboardFront.Other && LiveVideoShown())) => MediaKeys.ForPlayer(keyData),
         _ => MediaKeyAction.None,
     };
 

@@ -60,6 +60,7 @@ internal static partial class Program
             rows.Add(new ServiceListEntry("P1", copy, "", ""));
         }
         if (A134Number("sound", 0) == 1) A126ShowRows(rows, folder);
+        if (A134Number("keys", 0) == 1) KeyRows(rows, folder);
         var format = ServiceListDocument.ReadJson(File.ReadAllText(Path.Combine(lists, "01.주일예배.json")));
         (format with { Items = rows }).Save(Path.Combine(lists, A134List + ".json"));
         if (A134Number("change", 0) == 1)
@@ -330,6 +331,7 @@ internal static partial class Program
                 A135MakeDeck(second, Path.Combine(folder, "a135 clip.mp4"));
                 A134($"the second deck has {new FileInfo(second).Length >> 20} MB");
             }
+            if (A134Number("keys", 0) == 1) { await KeyPhase(form); return; }
             if (A134Number("sound", 0) == 1) { await A126Show(form); return; }
             if (A134Number("proof", 0) == 1) { await A135Proof(form); return; }
             if (A134Number("step", 0) == 1) { await A136Step(form); return; }

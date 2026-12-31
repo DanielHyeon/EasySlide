@@ -695,9 +695,22 @@ public partial class FrmMain : Form
         }
         statusStripMain.Items[1].Text = paneText + ((Gf.PreviewItem.User_Reference != "") ? (" [" + Gf.PreviewItem.User_Reference + "]") : "") + ((Gf.PreviewItem.Book_Reference != "") ? (" [" + Gf.PreviewItem.Book_Reference + "]") : "") + " " + KeyCapoText;
         statusStripMain.Items[1].ToolTipText = statusStripMain.Items[1].Text;
-        StatusBarOutputPaneMess = ShowStatusBarOutputArea();
+        (StatusBarOutputPaneMess, _readyTold) = (ShowStatusBarOutputArea(), false);
         SetStatusBarMediaTimings();
         SetStatusbarSize();
+    }
+
+    private bool _readyTold; // the output pane tells what is ready, not where the output item is
+
+    /// <summary>With no show an item sent is only prepared: said in the output pane until it has something newer to tell (a141, Axicultus' status line).</summary>
+    // andNext: the send that moves on tells it in a show too, but not over the news of a file that is missing.
+    internal void TellReady(string nextTitle = "", bool andNext = false)
+    {
+        if (Gf.OutputItem.ItemID == "" || Gf.OutputItem.Type == "G") return;
+        if (Gf.Show.Running && (!andNext || (Gf.OutputItem.Type == "M" && !Gf.MediaIsThere(Gf.OutputItem.ItemID)))) return;
+        (StatusBarOutputPaneMess, _readyTold) = (nextTitle == "" ? UiText.Format(nameof(FrmMain), "OutputReady", Gf.OutputItem.Title)
+            : UiText.Format(nameof(FrmMain), "OutputReadyNextPreview", Gf.OutputItem.Title, nextTitle), !Gf.Show.Running);
+        SetStatusBarMediaTimings();
     }
 
     private string ShowStatusBarOutputArea()
@@ -750,6 +763,7 @@ public partial class FrmMain : Form
         string mediaTimings = "";
         if (Gf.Show.Running)
         {
+            if (_readyTold) (StatusBarOutputPaneMess, _readyTold) = (ShowStatusBarOutputArea(), false); // (it is live now)
             // (the live camera's state in the media timings' place: connected, not connected, in use)
             mediaTimings = Gf.ShowLiveCam ? CaptureDevices.StatusText : RemoteControlLiveShow(LiveShowAction.Remote_GetMediaTimings);
             // (the live item's camera, by its device's name, a140)
@@ -1156,7 +1170,7 @@ public partial class FrmMain : Form
         }
         // The show loads the item again from the list (its format saved there) on the output's slide.
         Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.None;
-        RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
+        RemoteControlLiveShow(LiveShowAction.Remote_SongReloaded);
     }
 
     private string GetNewFormatString()

@@ -319,7 +319,7 @@ public partial class FrmMain : ICaptionCommands
     internal bool GlobalHookTakes(SwInput.Key key, SwInput.ModifierKeys modifiers) => key switch
     {
         SwInput.Key.Up or SwInput.Key.Down => Gf.Shortcuts.GlobalArrow || modifiers.HasFlag(SwInput.ModifierKeys.Control) && Gf.Shortcuts.GlobalCtrlArrow,
-        SwInput.Key.Space or SwInput.Key.Enter or SwInput.Key.Escape => _isMediaPlayerHookActive && VideoOnScreen,
+        SwInput.Key.Space or SwInput.Key.Enter or SwInput.Key.Escape => _isMediaPlayerHookActive && VideoHasTheKeys,
         _ => false,
     };
 
@@ -581,6 +581,7 @@ public partial class FrmMain : ICaptionCommands
             CopyPreviewToOutput();
             if (Gf.OutputItem.Type + Gf.OutputItem.ItemID != Gf.PreviewItem.Type + Gf.PreviewItem.ItemID)
                 throw new InvalidOperationException($"The picked row {id} did not reach the output column.");
+            TellReady();
         }
         finally { _captionSends--; }
     }
@@ -589,5 +590,8 @@ public partial class FrmMain : ICaptionCommands
 
     void ICaptionCommands.ToggleLiveCamera() => ToggleLiveCamera();
 
-    void ICaptionCommands.StopLiveCamera() => SetLiveCamera(false);
+    void ICaptionCommands.StopLiveCamera()
+    {
+        if (IsCameraOn) ToggleLiveCamera(); // (a row's camera too: OBS wants the device, a141)
+    }
 }

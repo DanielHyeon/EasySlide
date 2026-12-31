@@ -36,7 +36,8 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public string PageStatusText => Waiting is null ? CameraProblem ?? StatusText : UiText.Get(nameof(MediaPlaybackViewModel), nameof(MediaPlaybackState.Ready));
     public string PagePositionText => Waiting is null ? PositionText : FormatTime(TimeSpan.Zero);
     public string PageDurationText => Waiting is null ? DurationText : FormatTime(_waitingLength);
-    // a140: the waiting clip's length is read apart from the one player, which serves the other clip.
+    // a140: the waiting clip's length is read apart from the one player, which serves the other clip. a141: a loaded video's too, while
+    // no output window is open to open it in.
     private TimeSpan _waitingLength;
     private readonly HashSet<string> _reading = [];
     internal Func<string, TimeSpan> ReadLength { get; set; } = DirectShowVideo.ReadLength;
@@ -45,14 +46,18 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     {
         if (newValue?.Source == oldValue?.Source) return;
         _waitingLength = TimeSpan.Zero;
-        if (newValue is { SourceKind: MediaSourceKind.File } clip) _ = ReadWaitingLengthAsync(clip.Source);
+        if (newValue is { SourceKind: MediaSourceKind.File } clip) _ = ReadLengthAsync(clip.Source);
     }
 
-    private async Task ReadWaitingLengthAsync(string file)
+    // The clip whose length nobody tells: the page's that waits, else the loaded one that no player has opened.
+    private string? Unread => Waiting is { } clip ? clip.SourceKind == MediaSourceKind.File && _waitingLength == TimeSpan.Zero ? clip.Source : null
+        : HasFilePlayback && !_playback.CanPlay && _playback.Current.Duration == TimeSpan.Zero ? _playback.Current.Source : null;
+
+    private async Task ReadLengthAsync(string file)
     {
         await Task.Delay(200); // (rows that are only stepped through are not opened)
         // (four at most: a network share that does not answer can hold a read for long. The end of one comes back for the chosen row)
-        if (Waiting?.Source != file || _waitingLength > TimeSpan.Zero || _reading.Count == 4 || !_reading.Add(file)) return;
+        if (Unread != file || _reading.Count == 4 || !_reading.Add(file)) return;
         var length = await Task.Run(() => ReadLength(file));
         _reading.Remove(file);
         if (Waiting?.Source == file)
@@ -60,7 +65,8 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
             _waitingLength = length;
             OnPropertyChanged(nameof(PageDurationText));
         }
-        else if (Waiting is { SourceKind: MediaSourceKind.File } next) _ = ReadWaitingLengthAsync(next.Source);
+        else if (Unread == file) _playback.ReportLength(length);
+        else if (Unread is { } next) _ = ReadLengthAsync(next);
     }
 
     // a140: the page's position bar. While the operator drags it, it shows the hand's place; the player is moved once, at the release.
@@ -151,6 +157,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     // a116: the player keeps its window hidden for a sound file: nothing is over the slide show then.
     internal bool IsOutputPlayerOverSlides => IsOutputPlayerVisible && _playback.Current.MediaType != "Audio";
     internal Shell.OutputDisplay? PlayerDisplay => _playback.Current.PlayerDisplay;
+    internal string? OutputDisplayId => _playback.Current.OutputDisplayId;
     /// <summary>a116: a sound file is loaded (it plays with no picture, in whatever backend).</summary>
     internal bool HasSoundFile => HasFilePlayback && _playback.Current.MediaType == "Audio";
     internal bool IsPlayingOrPaused => _playback.Current.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused;
@@ -172,7 +179,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     }
 
     internal bool IsSetAside(string liveItemId) => HasFilePlayback && _playback.Current.IsSetAside(liveItemId);
-    /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in.</summary>
+    /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in. (a141: it is given one then.)</summary>
     internal event EventHandler? PlayRefused;
     internal bool HasFilePlayback => _playback.Current.SourceKind != MediaSourceKind.CaptureDevice && CanUsePlaybackControls();
 
@@ -203,9 +210,15 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
 
     public void LoadLiveCamera(string displayId) => _playback.LoadLiveCamera(TimeSpan.Zero, outputDisplayId: displayId);
 
+    /// <summary>a141: the live camera is on (not a row's camera), playing or paused.</summary>
+    internal bool IsLiveCameraOn => HasCamera && IsPlayingOrPaused && !_playback.Current.IsRowsCamera;
+
     // (the clip that waited keeps the length that was read, until the player tells its own)
     public void Load(MediaPlaybackRequest request)
-        => _playback.Load(request.Source == Waiting?.Source && _waitingLength > TimeSpan.Zero ? request with { Duration = _waitingLength } : request);
+        => _playback.Load((request.Source == Waiting?.Source && _waitingLength > TimeSpan.Zero ? request with { Duration = _waitingLength } : request)
+            with { IsRowsCamera = request.SourceKind == MediaSourceKind.CaptureDevice });
+
+    internal void Seek(TimeSpan position) => _playback.Seek(position);
 
     internal void ApplyItemOptions(MediaPlaybackRequest request, bool newStart = false) => _playback.ApplyItemOptions(request, newStart);
 
@@ -285,6 +298,8 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
         State = snapshot.State;
         // A listener of State may load the next media at once (the selected row's): that is shown, not this older state.
         if (snapshot != _playback.Current) return;
+        // (Duration: the same file loaded again has lost it)
+        if ((snapshot.Source != Source || Duration > TimeSpan.Zero) && Unread == snapshot.Source) _ = ReadLengthAsync(snapshot.Source);
         Source = snapshot.Source;
         MediaType = snapshot.MediaType;
         Position = snapshot.Position;

@@ -61,8 +61,8 @@ internal static partial class Program
         string later = name == "avi" ? "red" : "blue"; // (not the colour of the first picture)
         _vm.SelectedItem = video;
         await Settle(800);
-        if (sent) await Exec("GoLiveCommand", null, 1200);
-        _vm.Media.PlayPauseCommand.Execute(null);
+        if (sent) await Exec("GoLiveCommand", null, 0); // (it plays at once, a141)
+        else _vm.Media.PlayPauseCommand.Execute(null);
 
         // Paused at once when the later colour has just begun: some 200 ms of it are left.
         async Task<int[]> PauseInTheLaterColour(int ms)
@@ -118,8 +118,9 @@ internal static partial class Program
         double left = element.Position.TotalSeconds;
         await Exec("PreviousOutputItemCommand", null, 1500);
         A128(A128Changed(songLive, A128Read(screen)) <= 0.001 && _vm.Media.State == MediaPlaybackState.Paused, $"{with}paused, output previous: {A128Changed(songLive, A128Read(screen)):P1} differs from the song, media {_vm.Media.State}");
-        await Exec("NextOutputItemCommand", null, 1500);
-        A128(A128Changed(paused, A128Read(screen)) <= 0.001 && element.Position.TotalSeconds == left, $"{with}and next: {A128Changed(paused, A128Read(screen)):P1} differs from the paused picture, at {element.Position.TotalSeconds:F2} s (left at {left:F2} s)");
+        await Exec("NextOutputItemCommand", null, 700);
+        double on = element.Position.TotalSeconds;
+        A128(_vm.Media.State == MediaPlaybackState.Playing && on > left && on < left + 1.5 && Colour(A128Read(spot)[0]) is not ("black" or "scene"), $"{with}and next: it plays on at once (a141), at {on:F2} s (left at {left:F2} s), {_vm.Media.State}");
         _vm.Media.StopCommand.Execute(null);
         await Task.Delay(500);
     }

@@ -22,7 +22,7 @@ namespace Axicultus.Tests;
 
 // a140: the rules of the media page and strip, on their real controls (in a window off the screens) and the real players.
 [Collection("Global presentation hooks")]
-public sealed class MediaPageRulesTests : IDisposable
+public sealed partial class MediaPageRulesTests : IDisposable
 {
     [DllImport("user32.dll")]
     private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
@@ -36,15 +36,20 @@ public sealed class MediaPageRulesTests : IDisposable
     private readonly List<string> _told = [];
     private readonly (string, string, int, ItemSource, SongFormat) _row = (Gf.PreviewItem.Type, Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source, Gf.PreviewItem.Format);
     private readonly (string, string, string, int, SongFormat) _live = (Gf.LiveItem.Type, Gf.LiveItem.ItemID, Gf.LiveItem.Title, Gf.LiveItem.CurItemNo, Gf.LiveItem.Format);
+    private readonly (string, string, string, int, ItemSource, SongFormat) _outputItem = (Gf.OutputItem.Type, Gf.OutputItem.ItemID, Gf.OutputItem.Title, Gf.OutputItem.CurItemNo, Gf.OutputItem.Source, Gf.OutputItem.Format);
     private readonly string[] _slots = (string[])Gf.MediaOutput.CaptureSlotPaths.Clone();
     private readonly (int, int, int) _rotation = (Gf.LiveItem.RotateStyle, Gf.LiveItem.RotateGap, Gf.LiveItem.RotateTotal);
     private readonly (bool, string, bool, bool, bool) _show = (Gf.Show.Running, Gf.Show.MediaLocation, Gf.Show.MediaDoRotate, Gf.Show.MediaRotates, Gf.ShowLiveCam);
 
-    public MediaPageRulesTests()
+    private readonly Xunit.Abstractions.ITestOutputHelper _log;
+
+    public MediaPageRulesTests(Xunit.Abstractions.ITestOutputHelper log)
     {
+        _log = log;
         FrmMain.Licence.Refused += _told.Add;
         Gf.MediaFileExtensions.Clear();
         Gf.MediaFileExtensions.Add(new() { Extension = ".wav", TypeName = nameof(MediaBackgroundStyle.Audio) });
+        Gf.OutputItem.ItemID = "";
         Gf.Monitors.OutputName = MonitorLayout.None; // (a test that fails must not play on this PC's output)
     }
 
@@ -57,6 +62,7 @@ public sealed class MediaPageRulesTests : IDisposable
         Gf.Monitors.OutputName = _output;
         (Gf.PreviewItem.Type, Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo, Gf.PreviewItem.Source, Gf.PreviewItem.Format) = _row;
         (Gf.LiveItem.Type, Gf.LiveItem.ItemID, Gf.LiveItem.Title, Gf.LiveItem.CurItemNo, Gf.LiveItem.Format) = _live;
+        (Gf.OutputItem.Type, Gf.OutputItem.ItemID, Gf.OutputItem.Title, Gf.OutputItem.CurItemNo, Gf.OutputItem.Source, Gf.OutputItem.Format) = _outputItem;
         (Gf.Show.Running, Gf.Show.MediaLocation, Gf.Show.MediaDoRotate, Gf.Show.MediaRotates, Gf.ShowLiveCam) = _show;
         (Gf.LiveItem.RotateStyle, Gf.LiveItem.RotateGap, Gf.LiveItem.RotateTotal) = _rotation;
         _slots.CopyTo(Gf.MediaOutput.CaptureSlotPaths, 0);
@@ -83,6 +89,7 @@ public sealed class MediaPageRulesTests : IDisposable
             Field(Form, "_mediaPlayerWindow").SetValue(Form, own);
             Field(Form, "LiveShow").SetValue(Form, Show);
             Field(Form, "_mediaOptions").SetValue(Form, new SongFormat());
+            Field(Form, "_stripOutputButtons").SetValue(Form, Activator.CreateInstance(Field(Form, "_stripOutputButtons").FieldType)); // (the camera's switch sets them)
             foreach (string text in new[] { "_mediaShown", "_stripItem" }) Field(Form, text).SetValue(Form, "");
             Field(Form, "_isMediaPlayerHookActive").SetValue(Form, true); // (no keyboard hook of a test)
             for (int i = 0; i < 4; i++) Part<StatusStrip>("statusStripMain").Items.Add("");
@@ -322,17 +329,11 @@ public sealed class MediaPageRulesTests : IDisposable
 
     // The place set for the next play belongs to the row it was set on: neither that row chosen again nor the strip's button,
     // with another row on the page, starts there.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnotherRowDropsTheStartPlace(bool stoppedLiveClip) => WithPage(page =>
+    // (A live video that stands on the output keeps its place: ThePlaceOfAStoppedVideoIsKeptAndShownAgain.)
+    [Fact]
+    public void AnotherRowDropsTheStartPlace() => WithPage(page =>
     {
-        var (file, number) = stoppedLiveClip ? (page.LiveFile, 2) : (page.OwnFile, 1);
-        if (stoppedLiveClip)
-        {
-            page.GoLive();
-            page.Show.StopLiveVideo();
-        }
+        var (file, number) = (page.OwnFile, 1);
         void SetPlace()
         {
             page.Choose(file, number);
@@ -356,12 +357,6 @@ public sealed class MediaPageRulesTests : IDisposable
         SetPlace();
         Gf.PreviewItem.Type = "D"; // (a song's row, which has no page)
         page.Refresh();
-        if (stoppedLiveClip)
-        {
-            page.Press("_stripPlay");
-            Assert.Equal((PlayState.Running, 0), (page.Live.ClipState, page.Live.ClipPosition));
-            return;
-        }
         page.Choose(file, number);
         page.Press("_mediaPlay");
         Assert.Equal((PlayState.Running, 0), (page.Own.ClipState, page.Own.ClipPosition));
@@ -439,8 +434,11 @@ public sealed class MediaPageRulesTests : IDisposable
 
     // The video's window takes the keyboard when it opens; the page gives it back to the main window.
     [Fact]
-    public void AVideoPlayedFromThePageLeavesTheKeyboardWithTheMainWindow() =>
-        Assert.Matches(@"PlayMediaOnOutputMonitor\([^\n]*\);\s*Activate\(\);", LicenceWiringTests.Method("FrmMain.MediaPage", "PlayFrom(PageClip"));
+    public void AVideoPlayedFromThePageLeavesTheKeyboardWithTheMainWindow()
+    {
+        Assert.Contains("pages: true)", LicenceWiringTests.Method("FrmMain.MediaPage", "PlayFrom(PageClip"));
+        Assert.Contains("if (pages) Activate();", LicenceWiringTests.Method("FrmMain.MediaPlayer", "PlayMediaOnOutputMonitor(string"));
+    }
 
     // A row without a balance of its own read "-1" (a missing number), which the page showed and the player played.
     [Theory]
@@ -652,27 +650,25 @@ public sealed class MediaPageRulesTests : IDisposable
         page.Press("_mediaRestart");
         Assert.Equal((PlayState.Running, 0), (page.Own.ClipState, page.Own.ClipPosition));
         page.Form.CloseMediaPlayer(); // (a send, the show's end)
-        Assert.True(page.Form.RowSoundInUse && page.Own.PlayingOrPaused);
+        Assert.Equal((page.OwnFile, true), (page.Own.UnseenFile, page.Own.PlayingOrPaused));
 
         page.Press("_mediaStop");
         Assert.Equal((false, show), (page.Own.InUse, page.Part<bool>("_isMediaPlayerHookActive")));
         Assert.Equal((page.LiveFile, 90.0), (page.Text("_mediaFile"), page.Slider("_mediaVolume").Value)); // (the chosen row's page again)
     });
 
-    // What the page's play button starts ends with the next send and with the show, also after a sound started by its row, and the other way round.
-    [Fact]
-    public void ASoundThePagePlaysIsNotOneStartedByItsRow() => WithPage(page =>
+    // What the page's play button starts is the operator's as well (a141): a send and the show's end leave it, playing or paused.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASoundThePagePlaysGoesOnOverTheShow(bool paused) => WithPage(page =>
     {
         page.Choose(page.OwnFile, 1, new SongFormat { MediaVolume = 50 });
         page.Press("_mediaPlay");
-        Assert.Equal((page.OwnFile, false), (page.Own.UnseenFile, page.Form.RowSoundInUse));
-        DoubleClick(page, page.LiveFile);
-        Assert.True(page.Form.RowSoundInUse);
-        page.Own.Remote_StopItem();
-        page.Refresh();
-        page.Press("_mediaPlay");
-        Assert.Equal((page.OwnFile, false), (page.Own.UnseenFile, page.Form.RowSoundInUse));
+        if (paused) page.Press("_mediaPlay");
         page.Form.CloseMediaPlayer();
+        Assert.Equal((page.OwnFile, paused ? PlayState.Paused : PlayState.Running), (page.Own.UnseenFile, page.Own.ClipState));
+        page.Press("_mediaStop");
         Assert.False(page.Own.InUse);
     });
 
@@ -692,45 +688,22 @@ public sealed class MediaPageRulesTests : IDisposable
         Assert.Equal((PlayState.Running, 0), (page.Own.ClipState, page.Own.ClipPosition));
     });
 
-    // Beside a live clip: the page is the chosen row's of the two, the strip's button and the page's stop each act on their own clip.
+    // While the operator's sound plays, the page is that sound's, whatever media row is chosen.
     [Fact]
-    public void ASoundStartedByItsRowAndTheLiveClipAreActedOnApart() => WithPage(page =>
+    public void ThePageOfAnotherRowIsTheSoundThatPlays() => WithPage(page =>
     {
-        page.GoLive();
-        page.Choose(page.OwnFile, 1);
-        DoubleClick(page, page.OwnFile);
-        page.Press("_stripPlay");
-        Assert.Equal((PlayState.Running, PlayState.Paused), (page.Own.ClipState, page.Live.ClipState));
-        page.Choose(page.LiveFile, 2);
-        Assert.Equal((page.LiveFile, Word("MediaStatePaused")), (page.Text("_mediaFile"), page.Text("_mediaStatus")));
-        page.Choose(page.OwnFile, 1);
-        page.Press("_mediaStop");
-        Assert.Equal((false, PlayState.Paused, true), (page.Own.InUse, page.Live.ClipState, page.Part<bool>("_isMediaPlayerHookActive")));
-        page.Press("_stripPlay");
-        Assert.Equal(PlayState.Running, page.Live.ClipState);
-    });
-
-    [Fact]
-    public void WithBothInPlayThePageIsTheChosenRowsClipAndItsStopEndsThatOne() => WithPage(page =>
-    {
-        page.GoLive();
         page.Choose(page.OwnFile, 1);
         DoubleClick(page, page.OwnFile);
         page.Choose(page.OwnFile + ".other", 3);
-        Assert.Equal(page.OwnFile, page.Text("_mediaFile")); // (neither: the sound started by hand)
-        page.Choose(page.LiveFile, 2);
-        Assert.Equal(page.LiveFile, page.Text("_mediaFile"));
+        Assert.Equal(page.OwnFile, page.Text("_mediaFile"));
         page.Press("_mediaStop");
-        Assert.Equal((PlayState.Stopped, PlayState.Running, true), (page.Live.ClipState, page.Own.ClipState, page.Own.RowSoundInUse));
+        Assert.False(page.Own.InUse);
     });
 
     // A file the player cannot open: the page and "play on output" tell it and start no other program (its row's double click does).
     [Fact]
     public void ASoundThePageCannotPlayIsTold() => WithPage(page =>
     {
-        var tell = Field(page.Form, "tellMediaProblem");
-        object? told = tell.GetValue(null);
-        List<string> messages = [];
         File.WriteAllText(page.OwnFile, "no sound");
         var set = Gf.Monitors;
         var kept = (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth);
@@ -738,24 +711,18 @@ public sealed class MediaPageRulesTests : IDisposable
         try
         {
             (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = (1, edge.Left - 9, edge.Top, 10);
-            tell.SetValue(null, (Action<string>)messages.Add);
             page.Choose(page.OwnFile, 1); // (its length is not read yet, so the button is on)
-            page.Press("_mediaPlay");
-            Assert.Equal([UiText.Format("FrmMain", "MediaLoadFailed", page.OwnFile)], messages);
+            Assert.Equal([NotOpened(page.OwnFile)], Told(() => page.Press("_mediaPlay")));
             Assert.False(page.Own.InUse);
 
-            messages.Clear();
             Field(page.Form, "_isMediaPlayerHookActive").SetValue(page.Form, true); // (no keyboard hook of a test)
-            typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page.Form, [page.OwnFile, null, 0.0]);
-            Assert.Equal([UiText.Format("FrmMain", "MediaLoadFailed", page.OwnFile)], messages);
+            Assert.Equal([NotOpened(page.OwnFile)], Told(() => PlayOnOutput(page, page.OwnFile)));
             Assert.False(page.Own.InUse);
         }
-        finally
-        {
-            tell.SetValue(null, told);
-            (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = kept;
-        }
+        finally { (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = kept; }
     });
+
+    private static string NotOpened(string file) => UiText.Format("FrmMain", "MediaStateFailed", UiText.Format("FrmMain", "MediaLoadFailed", file));
 
     private static void DoubleClick(Page page, string file)
     {
@@ -768,7 +735,7 @@ public sealed class MediaPageRulesTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheAppsOwnVideoWindowGoesWithItsVideoWhenAShowRuns(bool show) => WithPage(page =>
+    public void TheAppsOwnVideoWindowGoesWithItsVideo(bool show) => WithPage(page =>
     {
         Field(page.Form, "_mediaPlayerWindow").SetValue(page.Form, null);
         Call(page.Form, "EnsureMediaPlayerWindow");
@@ -777,13 +744,19 @@ public sealed class MediaPageRulesTests : IDisposable
         Gf.Show.Running = show;
         Assert.NotEqual(0, own.PlayStandaloneFile(page.OwnFile));
         page.Key(MediaKeyAction.StopPlaying);
-        Assert.Equal(!show, own.Visible);
+        Assert.False(own.Visible);
 
         own.Show();
         own.PlayStandaloneFile(page.OwnFile);
         Assert.True(Until(() => !own.PlayingOrPaused)); // (played to its end)
         for (int i = 0; i < 20; i++, Thread.Sleep(5)) Application.DoEvents();
-        Assert.Equal(!show, own.Visible);
+        Assert.False(own.Visible);
+
+        // With repeat on it begins again in its window.
+        own.Show();
+        own.PlayStandaloneFile(page.OwnFile, format: new SongFormat { MediaRepeat = 1 });
+        for (var end = DateTime.Now.AddSeconds(1.5); DateTime.Now < end; Thread.Sleep(5)) Application.DoEvents();
+        Assert.True(own.Visible && own.PlayingOrPaused);
         own.Remote_StopItem();
     }, seconds: 1);
 
@@ -805,31 +778,24 @@ public sealed class MediaPageRulesTests : IDisposable
         page.Other.Focus();
     }, seconds: 1);
 
-    // The message would open on the output, over a black window there.
     [Fact]
-    public void AVideoThatCannotBeOpenedTakesItsWindowDownBeforeTheMessage() => WithPage(page =>
+    public void AVideoThatCannotBeOpenedTakesItsWindowDown() => WithPage(page =>
     {
         var set = Gf.Monitors;
         var kept = (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth);
-        var tell = Field(page.Form, "tellMediaProblem");
-        object? told = tell.GetValue(null);
         string video = page.OwnFile + ".broken.mp4";
         File.WriteAllText(video, "no video");
-        List<(string, bool)> messages = [];
         var edge = Screen.AllScreens.MinBy(screen => screen.Bounds.Left)!.Bounds; // (an output must touch a screen: 1 px of it does)
         try
         {
             (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = (1, edge.Left - 9, edge.Top, 10);
-            tell.SetValue(null, (Action<string>)(text => messages.Add((text, page.Own.Visible))));
             bool shown = false;
             page.Own.VisibleChanged += (_, _) => shown |= page.Own.Visible;
-            typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page.Form, [video, null, 0.0]);
-            Assert.True(shown);
-            Assert.Equal([(UiText.Format("FrmMain", "MediaLoadFailed", video), false)], messages);
+            Assert.Equal([NotOpened(video)], Told(() => PlayOnOutput(page, video)));
+            Assert.Equal((true, false), (shown, page.Own.Visible));
         }
         finally
         {
-            tell.SetValue(null, told);
             (set.OutputOption, set.OutputCustomLeft, set.OutputCustomTop, set.OutputCustomWidth) = kept;
             File.Delete(video);
             page.Other.Focus();
@@ -1025,7 +991,7 @@ public sealed class MediaPageRulesTests : IDisposable
     // ---- the strip ----
 
     [Fact]
-    public void TheStripIsThereForALiveItemsMediaOnly() => WithPage(page =>
+    public void TheStripIsThereForALiveItemsMediaAndWithNoShowForTheOutputItems() => WithPage(page =>
     {
         page.GoLive();
         var strip = page.Part<Control>("_mediaStrip");
@@ -1039,6 +1005,12 @@ public sealed class MediaPageRulesTests : IDisposable
         Assert.False(strip.Visible);
         Gf.Show.MediaLocation = page.LiveFile;
         Gf.Show.Running = false;
+        page.Refresh();
+        Assert.False(strip.Visible); // (no output item)
+        SetOutputItem(page.LiveFile, 2);
+        page.Refresh();
+        Assert.True(strip.Visible);
+        Gf.OutputItem.Type = "P"; // (a deck has no medium, whatever the list's default is)
         page.Refresh();
         Assert.False(strip.Visible);
     });
@@ -1141,9 +1113,8 @@ public sealed class MediaPageRulesTests : IDisposable
         Assert.Equal("", page.Show.Remote_GetMediaTimings()); // (a camera has no times)
         Call(page.Form, "SetStatusBarMediaTimings");
         Assert.EndsWith(why, page.Part<StatusStrip>("statusStripMain").Items[2].Text);
-        page.Press("_mediaStop"); // (it ends the waiting for it)
-        Assert.Equal((Word("MediaStateStopped"), "", false), (page.Text("_mediaStatus"), page.Live.CameraProblem, page.On("_mediaStop")));
-        Assert.False(Get<System.Windows.Forms.Timer>(Get<object>(page.Live, "DShowPlayer"), "reconnectTimer")?.Enabled ?? false);
+        page.Press("_mediaStop"); // (it is still waited for, to stand there: MediaPlaybackService.Stop closes no camera)
+        Assert.Equal((Word("MediaStateStopped"), false), (page.Text("_mediaStatus"), page.On("_mediaStop")));
     });
 
     // Windows tells the main window of a camera that came or went: its name is asked for again.

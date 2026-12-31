@@ -356,11 +356,14 @@
   <data name="WorshipListAlreadyEmpty" xml:space="preserve"><value>Worship list is already empty.</value></data>
   <data name="NoWorshipListLoaded" xml:space="preserve"><value>No worship list is currently loaded.</value></data>
   <data name="SelectOneWorshipItemToEdit" xml:space="preserve"><value>Please select ONE item from the Worship List to edit</value></data>
-  <data name="SelectOneWorshipItemToPlay" xml:space="preserve"><value>Please select ONE item from the Worship List to play</value></data>
-  <data name="MediaFileNotFound" xml:space="preserve"><value>Sorry, cannot find the media file '{0}'.</value></data>
-  <data name="MediaFileNotOpened" xml:space="preserve"><value>Sorry, cannot open the media file '{0}'.</value></data>
-  <data name="NoMediaForSong" xml:space="preserve"><value>Sorry, cannot find any media file for '{0}'</value></data>
-  <data name="ConfigureOutputMonitor" xml:space="preserve"><value>Please configure Output Monitor in Options first.</value></data>
+  <data name="SelectItemToPlay" xml:space="preserve"><value>Select a worship list item to play.</value></data>
+  <data name="SelectItemToPlayInOutput" xml:space="preserve"><value>Select a worship list item to play in the output.</value></data>
+  <data name="MediaFileNotFound" xml:space="preserve"><value>Media file not found: {0}</value></data>
+  <data name="OutputMediaNotFound" xml:space="preserve"><value>Output media file not found: {0}</value></data>
+  <data name="OutputReady" xml:space="preserve"><value>Output ready: {0}</value></data>
+  <data name="OutputReadyNextPreview" xml:space="preserve"><value>Output ready: {0} / Preview next: {1}</value></data>
+  <data name="MediaOpenFailed" xml:space="preserve"><value>Cannot open the media file: {0}</value></data>
+  <data name="ConfigureOutputMonitor" xml:space="preserve"><value>The output monitor is set to 'None', so nothing is shown. Choose an output monitor in Options.</value></data>
   <data name="MediaPlayError" xml:space="preserve"><value>Error playing media: {0}</value></data>
   <data name="WorshipListNoItems" xml:space="preserve"><value>There are no items on the current Worship List</value></data>
   <data name="UsagesWriteFailed" xml:space="preserve"><value>Error writing usages details to the Usages Database. Please re-start Axicultuss and try again.</value></data>
@@ -486,5 +489,7 @@ No: open it as it is saved now (this window's last change is dropped).</value></
   <data name="MediaStatePaused" xml:space="preserve"><value>PAUSED</value></data>
   <data name="MediaStateStopped" xml:space="preserve"><value>STOPPED</value></data>
   <data name="MediaStateFailed" xml:space="preserve"><value>FAILED: {0}</value></data>
+  <data name="MediaStartedUnready" xml:space="preserve"><value>Played without waiting for its first picture: {0}</value></data>
+  <data name="CameraOpensInOutput" xml:space="preserve"><value>A connected camera can be opened from playback on the output monitor.</value></data>
   <data name="MediaStripReady" xml:space="preserve"><value>READY</value></data>
 </root>

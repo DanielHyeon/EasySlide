@@ -26,7 +26,7 @@ internal static partial class Program
 {
     private static void A130(bool pass, string what) => Log("A130", (pass ? "PASS " : "FAIL ") + what);
 
-    private static (string Clip, string Sound) A130Media(string folder)
+    private static (string Clip, string Sound) A130Media(string folder, bool halves = false) // halves: blue, then red from the middle on (a141)
     {
         string clip = Path.Combine(folder, "a130 clip.avi"), sound = Path.Combine(folder, "a130 sound.mp3");
         const int w = 160, h = 90, fps = 4, n = 120, size = w * h * 3;
@@ -41,8 +41,9 @@ internal static partial class Program
             Text("strf"); Ints(40, 40, w, h, 1 | 24 << 16, 0, size, 0, 0, 0, 0);
             Text("LIST"); Ints(movi); Text("movi");
             var blue = new byte[size];
-            for (int i = 0; i < size; i += 3) blue[i] = 255;
-            for (int i = 0; i < n; i++) { Text("00db"); Ints(size); b.Write(blue); }
+            var red = new byte[size];
+            for (int i = 0; i < size; i += 3) blue[i] = red[i + 2] = 255;
+            for (int i = 0; i < n; i++) { Text("00db"); Ints(size); b.Write(halves && i >= n / 2 ? red : blue); }
             Text("idx1"); Ints(16 * n);
             for (int i = 0; i < n; i++) { Text("00db"); Ints(0x10, 4 + i * (8 + size), size); }
         }
@@ -172,14 +173,15 @@ internal static partial class Program
                     }
                     _vm.SelectedItem = _vm.Queue.First(q => q.Id == row.Id);
                     await Idle(600);
-                    await Check("live, not played", () => Do("GoLiveCommand"));
+                    await Check("live", () => Do("GoLiveCommand"));
                     A130(_vm.Session.Current.CurrentItemId == row.Id && _vm.Session.Current.State == LiveState.Active && _vm.LiveBar.CurrentItemTitle == row.Title,
                         $"{with}{kind}: live, and the operator's bar names it \"{_vm.LiveBar.CurrentItemTitle}\"");
                     SaveWindowPicture(_main, $"a130\\operator {with}{kind}.png");
                     if (kind is "video" or "sound file")
                     {
-                        foreach (var (state, command, expected) in new[] { ("playing", _vm.Media.PlayPauseCommand, MediaPlaybackState.Playing),
-                                     ("paused", _vm.Media.PlayPauseCommand, MediaPlaybackState.Paused), ("stopped", _vm.Media.StopCommand, MediaPlaybackState.Stopped) })
+                        A130(_vm.Media.State == MediaPlaybackState.Playing, $"{with}{kind}: it plays at once (a141): {_vm.Media.State}");
+                        foreach (var (state, command, expected) in new[] { ("paused", _vm.Media.PlayPauseCommand, MediaPlaybackState.Paused),
+                                     ("playing", _vm.Media.PlayPauseCommand, MediaPlaybackState.Playing), ("stopped", _vm.Media.StopCommand, MediaPlaybackState.Stopped) })
                         {
                             await Check(state, () => Player(command));
                             A130(_vm.Media.State == expected, $"{with}{kind}: it is {_vm.Media.State}");

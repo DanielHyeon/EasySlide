@@ -680,7 +680,7 @@ public sealed class OutputTransitionTests : IDisposable
         File.WriteAllBytes(file, name == "clip.avi" ? WhiteClip(320, 176, 30) : Silence());
         screen.Output.ApplySession(Slide("a", Screen.Red));
         screen.WaitForTheEnd();
-        playback.Load(new(file, MediaSourceKind.File, TimeSpan.FromSeconds(1), "Media"));
+        playback.Load(new(file, MediaSourceKind.File, TimeSpan.FromSeconds(1), name == "sound.wav" ? "Audio" : "Media")); // (as the app loads them)
         playback.Play();
         if (name == "sound.wav") Screen.Wait(500);
         screen.Output.ApplySession(Slide("b", null));
