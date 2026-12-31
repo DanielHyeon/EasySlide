@@ -135,7 +135,7 @@ public partial class FrmMain
         var window = new FrmLaunchMediaPlayer();
         _cameraWindow = window;
         WatchOnAir(window);
-        var rows = Gf.ShowLiveCam ? null : LiveShow?.KeptCamera;
+        var rows = LiveShow?.KeptCamera;
         window.ApplyOutputMonitor(rows is { } own ? FrmLaunchShow.ResolveLiveMedia(own.Options.MediaOutputMonitorName)
             : new MonitorPlacement(DisplayInfo.Output.DeviceName, Gf.OutputScreen.Bounds, Enabled: true));
         window.PreparePlayer();

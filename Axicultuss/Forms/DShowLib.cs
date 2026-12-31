@@ -392,7 +392,8 @@ namespace Axicultus;
 		public void CloseInterfaces()
 		{
 			int hr = 0;
-			mediaControl?.StopWhenReady();
+			// (not StopWhenReady: it stops later, on the graph's own thread, which then met a graph already released and took the program down)
+			mediaControl?.Stop();
 			SetPlayState(PlayState.Stopped);
 			lock (this)
 			{

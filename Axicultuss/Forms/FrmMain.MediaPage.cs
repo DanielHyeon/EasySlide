@@ -404,7 +404,7 @@ public partial class FrmMain
             (_aside, _mediaStart, _mediaRowPlayed) = (default, 0, false);
         }
         else if (!clip.Live) RunMediaKey(VideoOnScreen ? MediaKeyAction.StopPlaying : MediaKeyAction.StopSound);
-        else if (clip.Player.Visible || clip.Player.HasCamera) LiveShow.StopLiveVideo();
+        else if (clip.Player.Visible) LiveShow.StopLiveVideo();
         else RemoteControlLiveShow(LiveShowAction.Remote_SoundStop);
     }
 

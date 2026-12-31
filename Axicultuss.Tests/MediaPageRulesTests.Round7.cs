@@ -55,6 +55,7 @@ public sealed partial class MediaPageRulesTests
     [InlineData("a camera", "OBS takes it")]
     [InlineData("a camera", "a sound played on the output")]
     [InlineData("a camera", "a sound's double click")]
+    [InlineData("a camera, its own row", "a sound's double click")]
     [InlineData("a camera", "a video played on the output, stopped")]
     [InlineData("a song's video", "a sound played on the output")]
     [InlineData("a video row", "a sound played on the output")]
@@ -187,6 +188,29 @@ public sealed partial class MediaPageRulesTests
         finally { File.Delete(broken); }
     });
 
+    // A graph is stopped before it is released. (Only under load does the other way crash, 15 of 48 test hosts beside each other, so the
+    // source is looked at.)
+    [Fact]
+    public void AClipIsStoppedBeforeItsGraphIsReleased() =>
+        Assert.Matches(@"mediaControl\?\.Stop\(\);[\s\S]*ReleaseComObject\(graphBuilder\)", LicenceWiringTests.Method("DShowLib", "CloseInterfaces("));
+
+    // The same for the page's own clip, whose file went bad while its player had it.
+    [Theory]
+    [InlineData("stopped")]
+    [InlineData("broke off")]
+    public void ThePagesOwnClipThatCannotBeOpenedAgainIsTold(string how) => WithPage(page =>
+    {
+        page.Choose(page.OwnFile, 1);
+        page.Press("_mediaPlay");
+        Assert.Equal(PlayState.Running, page.Own.ClipState);
+        if (how == "stopped") page.Press("_mediaStop");
+        else BreakOff(page.Own);
+        Assert.True(Until(() => { try { File.WriteAllText(page.OwnFile, "no sound"); return true; } catch (IOException) { return false; } }));
+        page.Refresh();
+        Assert.Equal([NotOpened(page.OwnFile)], Told(() => page.Press("_mediaPlay")));
+        Assert.False(page.Own.InUse);
+    });
+
     // The camera over a media row whose file is gone keeps the strip when the item is loaded again, which is no send.
     [Fact]
     public void AReloadOverARowWhoseFileIsGoneLeavesTheCameraTheStrip() => WithFilm((page, show, send, film, _) =>
@@ -245,6 +269,9 @@ public sealed partial class MediaPageRulesTests
                 Pick();
                 Assert.Equal((true, false, true), (Gf.ShowLiveCam, Gf.Show.Running, page.Form.CameraWindow?.Visible));
                 Assert.Equal("usb-picked", Get<DShowLib>(page.Form.CameraWindow!, "DShowPlayer").CaptureDevicePath);
+                var first = page.Form.CameraWindow!;
+                Pick();
+                Assert.Equal((true, true), (first.IsDisposed, page.Form.CameraWindow?.Visible)); // (one window has the camera)
             });
         }
         finally
@@ -282,6 +309,7 @@ public sealed partial class MediaPageRulesTests
         _ = show.Handle;
         show.TopMost = true;
         var player = page.Own;
+        player.TopMost = true; // (over the show's, as a play before leaves it)
         var area = DisplayInfo.ResolveLaunchDisplays().Bounds;
         List<string> seen = [];
         void Look(object? sender, EventArgs e)
@@ -434,6 +462,7 @@ public sealed partial class MediaPageRulesTests
             Assert.True(camera != null, problem?.ToString());
             Assert.Equal(("<<Capture>>5", PlayState.Running, 30, true), (camera?.ClipFile, camera?.ClipState, camera?.ClipVolume, camera?.Visible));
             Assert.Equal((true, false, false), (CameraLit(page), Gf.Show.Running, Gf.ShowLiveCam));
+            Assert.Equal("usb-5", show.RowsCameraPath); // (the one the camera menu marks)
             if (end == "its switch") page.Form.ToggleLiveCamera();
             else if (end == "a video") PlayOnOutput(page, film);
             else if (end == "the live camera")
