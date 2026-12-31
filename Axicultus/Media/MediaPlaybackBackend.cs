@@ -116,7 +116,7 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
     private bool _muted;
     private double _volume;
     // Black over a clip that opens with its play: one with a key frame in this moment would move and go back. (A clip that stood open stays seen.)
-    private static readonly System.Windows.Media.Imaging.BitmapSource Cover = System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96, PixelFormats.Gray8, null, new byte[1], 1);
+    private static readonly System.Windows.Media.Imaging.BitmapSource Cover = (System.Windows.Media.Imaging.BitmapSource)System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96, PixelFormats.Gray8, null, new byte[1], 1).GetAsFrozen();
 
     private bool RunsIn => _runIn?.IsEnabled == true;
 
