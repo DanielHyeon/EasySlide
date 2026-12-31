@@ -14,8 +14,8 @@ namespace Harness;
 
 // a126: how long after each way of starting media the first sound is heard and the first picture is seen, on the real
 // player and the real sound device. Each start writes one [A126] line with its steps. FAIL: a fault of the app (sound after
-// more than a second, a picture that does not move, a play that ends by itself). OPEN: the known second or two for which Windows'
-// MediaElement holds the picture on a monitor that is not the main one, until it is decided what to do about it.
+// more than a second, a picture that does not move, a play that ends by itself; since a141 also a picture that stands for the second or
+// two for which Windows' MediaElement held it on a monitor that is not the main one, and a clip that is heard while it runs in).
 internal static partial class Program
 {
     private const int StartLimitMs = 1000;
@@ -109,10 +109,11 @@ internal static partial class Program
             _vm.Media.PropertyChanged -= Changed;
             if (watched != null) { watched.MediaOpened -= Opened; watched.MediaFailed -= Failed; }
             // (whether and when the picture of a file from outside moves is the file's own affair too: held, not failed)
-            bool pass = meter.Sound >= 0 && meter.Sound <= limit && (!picture || files.Length > 0 || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200 && meter.LastSound > 2000 && meter.Changes >= 3));
             bool held = picture && (meter.Picture < 0 || meter.Picture > meter.Sound + 700);
+            bool early = picture && opened > 20 && meter.Sound >= 0 && meter.Sound < opened + 200; // (opened by this play: its first 0.3 s are run in. This program's sound only)
+            bool pass = (files.Length > 0 || (!held && !early)) && meter.Sound >= 0 && meter.Sound <= limit && (!picture || files.Length > 0 || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200 && meter.LastSound > 2000 && meter.Changes >= 3));
             Log("A126", $"{(!pass ? "FAIL" : held ? "OPEN" : "PASS")} {what}: sound {meter.Sound}, picture {(picture ? $"{meter.Picture} ({meter.Changes} changes, sound until {meter.LastSound})" : "-")} | play asked {playing}, " +
-                $"command returned {returned}, opened {opened}, position moved {position}, longest UI stop after it {gap} ms, {_vm.Media.State}, volume {Element()?.Volume:0.##}{failed}" + (_vm.Media.State == MediaPlaybackState.Failed ? $", '{_vm.Media.StatusText}'" : "") + (files.Length > 0 && picture ? $" | picture changes at {meter.ChangeTimes}" : ""));
+                $"command returned {returned}, opened {opened}, position moved {position}, longest UI stop after it {gap} ms{(early ? ", HEARD WHILE IT RAN IN" : "")}, {_vm.Media.State}, volume {Element()?.Volume:0.##}{failed}" + (_vm.Media.State == MediaPlaybackState.Failed ? $", '{_vm.Media.StatusText}'" : "") + (files.Length > 0 && picture ? $" | picture changes at {meter.ChangeTimes}" : ""));
             await Settle(700);
         }
 
