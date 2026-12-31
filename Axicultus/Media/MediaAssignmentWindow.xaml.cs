@@ -137,7 +137,7 @@ public partial class MediaAssignmentWindow : Window
     }
     private void PreviewEnded(object sender, RoutedEventArgs e)
     {
-        if (_loaded?.IsRepeatEnabled == true) { _preview.Seek(TimeSpan.Zero); _preview.Play(); }
+        if (!_preview.RanIn() && _loaded?.IsRepeatEnabled == true) { _preview.Seek(TimeSpan.Zero); _preview.Play(); }
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

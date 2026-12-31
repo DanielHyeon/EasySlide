@@ -111,7 +111,10 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
     internal static TimeSpan RunInTime { get; } = TimeSpan.FromSeconds(0.3);
     private DispatcherTimer? _runIn;
     private bool _fresh; // opened, and its player has not run yet
+    private static readonly TimeSpan RunInLimit = TimeSpan.FromSeconds(2); // for a player whose clock stands: rather a picture that stands than none
+    private long _runsSince; // it was played and has opened
     private bool _muted;
+    private double _volume;
     // Black over a clip that opens with its play: one with a key frame in this moment would move and go back. (A clip that stood open stays seen.)
     private static readonly System.Windows.Media.Imaging.BitmapSource Cover = System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96, PixelFormats.Gray8, null, new byte[1], 1);
 
@@ -119,13 +122,18 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
 
     private void Runs()
     {
+        if (!_fresh) { _element.Play(); return; }
+        (_element.Volume, _element.IsMuted) = (0, true);
         _element.Play();
-        if (!_fresh) return;
-        _element.IsMuted = true;
+        _runsSince = Environment.TickCount64;
         if (_opening && _videoSurface != null) (_videoSurface.Source, _videoSurface.Stretch) = (Cover, Stretch.Fill);
         _runIn ??= new DispatcherTimer(TimeSpan.FromMilliseconds(20), DispatcherPriority.Send, (_, _) =>
         {
-            if (_element.Position >= _place + RunInTime) RanIn();
+            // (Given while the file opened, the silence was lost in 1 of 8 plays: it is given again. The same value is not passed on.)
+            _element.IsMuted = false;
+            _element.IsMuted = true;
+            if (_opening) _runsSince = Environment.TickCount64;
+            if (_element.Position >= _place + RunInTime || Environment.TickCount64 - _runsSince > RunInLimit.TotalMilliseconds) RanIn();
         }, _element.Dispatcher);
         _runIn.Start();
     }
@@ -145,7 +153,7 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
         if (!RunsIn) return;
         _runIn!.Stop();
         _element.Position = _place;
-        _element.IsMuted = _muted;
+        (_element.Volume, _element.IsMuted) = (_volume, _muted);
         if (_videoSurface?.Source == Cover) (_videoSurface.Source, _videoSurface.Stretch) = (null, _element.Stretch);
     }
 
@@ -288,6 +296,7 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
     internal bool TryFileFallback(MediaPlaybackSnapshot snapshot, TimeSpan position, out string? error)
     {
         error = null;
+        EndRunIn();
         if (_videoSurface == null || snapshot.SourceKind != MediaSourceKind.File || _element.Source is not { IsFile: true } uri || !uri.Equals(CreateSourceUri(snapshot))) return false;
         try
         {
@@ -356,8 +365,8 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
     {
         CancelSwitch();
         if (Waits(Pause)) return;
-        EndRunIn();
         _held = Position;
+        EndRunIn();
         _playedOn = long.MaxValue;
         if (_directShow != null) _directShow.Pause(); else _element.Pause();
     }
@@ -412,10 +421,9 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
         var stretch = snapshot.PlayerDisplay != null ? Stretch.UniformToFill
             : snapshot.IsWidescreen || snapshot.SourceKind == MediaSourceKind.CaptureDevice ? Stretch.Uniform : Stretch.Fill;
         if (_videoSurface?.Source != Cover) _videoSurface?.Stretch = stretch;
-        _element.Volume = snapshot.Volume / 100d;
         _element.Balance = snapshot.Balance / 100d;
-        _muted = snapshot.IsMuted;
-        _element.IsMuted = _muted || IsLettingGo || RunsIn;
+        (_volume, _muted) = (snapshot.Volume / 100d, snapshot.IsMuted);
+        if (!RunsIn) (_element.Volume, _element.IsMuted) = (_volume, _muted || IsLettingGo);
         _element.Stretch = stretch;
     }
 

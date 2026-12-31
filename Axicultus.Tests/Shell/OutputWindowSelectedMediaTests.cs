@@ -1208,8 +1208,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             gone.Should().Equal([("one.avi", 0), (null, first == "tells nothing" ? 0 : 1), ("two.avi", first == "tells nothing" ? 0 : 1)]);
             if (first == "tells nothing") since.Elapsed.Should().BeCloseTo(WpfMediaElementPlaybackBackend.LetGoLimit, TimeSpan.FromSeconds(0.5));
             else since.Elapsed.Should().BeLessThan(WpfMediaElementPlaybackBackend.LetGoLimit);
-            (player.Visibility, player.Volume).Should().Be((Visibility.Visible, 0.4), "what was asked meanwhile is done");
-            Until(() => !player.IsMuted).Should().BeTrue("it ran in");
+            player.Visibility.Should().Be(Visibility.Visible);
+            Until(() => !player.IsMuted && player.Volume == 0.4).Should().BeTrue("what was asked meanwhile is done, when it ran in");
             FirstPlace(player).Should().BeGreaterThan(TimeSpan.FromSeconds(1.9));
             Until(() => playback.Current.Position > TimeSpan.FromSeconds(2.5)).Should().BeTrue("the second plays");
             playback.Current.State.Should().Be(MediaPlaybackState.Playing);
@@ -1619,6 +1619,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             player.IsMuted.Should().BeTrue();
             cover.Source.Should().BeNull("it stood open: its picture stays");
             if (way == "set muted meanwhile") playback.SetMuted(true);
+            playback.SetVolume(40);
 
             var furthest = TimeSpan.Zero;
             Until(() =>
@@ -1627,10 +1628,11 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
                 if (now < furthest) return true; // (set back)
                 furthest = now;
                 backend.Position.Should().Be(place, "the bar does not run yet");
+                player.Volume.Should().Be(0);
                 return false;
             }).Should().BeTrue();
             if (way is not ("shorter than that" or "set near its end")) furthest.Should().BeGreaterThan(place + TimeSpan.FromSeconds(0.25));
-            Until(() => player.IsMuted == (way == "set muted meanwhile")).Should().BeTrue();
+            Until(() => player.Volume == 0.4 && player.IsMuted == (way == "set muted meanwhile")).Should().BeTrue();
             player.Position.Should().BeCloseTo(place, TimeSpan.FromSeconds(0.15));
             Until(() => player.Position > place + TimeSpan.FromSeconds(0.05)).Should().BeTrue("it plays");
             playback.Current.State.Should().Be(MediaPlaybackState.Playing);
@@ -1647,8 +1649,23 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             playback.SetVolume(40);
             cover.Stretch.Should().Be(Stretch.Fill, "it opens now: black over all of it");
             cover.Source.Should().NotBeNull();
-            Until(() => !player.IsMuted).Should().BeTrue();
+            int open = 0, given = 0;
+            player.MediaOpened += (_, _) => open++;
+            var mute = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(MediaElement.IsMutedProperty, typeof(MediaElement));
+            void Given(object? _, EventArgs e) { if (open > 0 && player.IsMuted && player.Volume == 0) given++; }
+            mute.AddValueChanged(player, Given);
+            Until(() => player.Volume > 0).Should().BeTrue();
+            mute.RemoveValueChanged(player, Given);
+            given.Should().BePositive("a player that has opened is told again to be silent: the first time it can miss it");
+            player.IsMuted.Should().BeFalse();
             cover.Source.Should().BeNull();
+
+            playback.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.Zero, "Video"));
+            playback.Play();
+            player.Pause(); // (behind the backend's back: its clock stands)
+            Until(() => player.Volume > 0).Should().BeTrue("it is not kept silent and black for ever");
+            (player.IsMuted, cover.Source).Should().Be((false, null));
+            Until(() => player.Position > TimeSpan.FromSeconds(0.5)).Should().BeTrue("and it is played once more");
         }
         finally { playback.Unload(); }
     });
