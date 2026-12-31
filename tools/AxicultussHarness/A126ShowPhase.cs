@@ -62,6 +62,8 @@ internal static partial class Program
         [MarshalAs(UnmanagedType.Bool)] internal bool Restartable;
     }
 
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int WindowStyle(nint window, int index);
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmStartSession(out uint session, int flags, char[] key);
     [DllImport("rstrtmgr.dll")] private static extern int RmEndSession(uint session);
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmRegisterResources(uint session, uint files, string[] names, uint programs, nint program, uint services, nint service);
@@ -155,10 +157,19 @@ internal static partial class Program
         await Settle(1500);
         using var deckAlone = ScreenShot(Gf.OutputScreen.Bounds, "a126-deck-alone")!;
         var (frontAlone, slideAlone) = (Front(), Gf.LiveItem.CurSlide);
-        // Windows' taskbar over the output's lower edge: when it comes and goes (measured, not judged: a129, a133).
+        // The taskbar comes up over the output when no window fills its monitor any more; the show's area may be a part of it (a141).
         string WindowAt(double x, double y) => Native.ClassOf(GetAncestor(WindowFromPoint(new System.Drawing.Point((int)(Gf.OutputScreen.Bounds.Left + x * Gf.OutputScreen.Bounds.Width), (int)(Gf.OutputScreen.Bounds.Top + y * Gf.OutputScreen.Bounds.Height))), 2));
         bool Taskbar() => WindowAt(0.04, 0.994).StartsWith("Shell_");
-        void Edge(string when) => Log("A126", $"NOTE taskbar over the output {(Taskbar() ? "YES" : "no")}: {when}");
+        void Edge(string when, bool alsoTrue = true) => Judge(!Taskbar() && alsoTrue, $"{when}: the lower edge of the output is the show's, not the taskbar's (taskbar {Taskbar()}, the picture as it should be {alsoTrue})");
+        bool AllBlack() { using var seen = ScreenShot(Gf.OutputScreen.Bounds, "a126-black")!; return NotBlack(seen, new(0, 0, seen.Width, seen.Height)) == 0; }
+        string OnTop()
+        {
+            List<string> found = [];
+            for (var at = GetWindow(form.Handle, 0); at != 0; at = GetWindow(at, 2))
+                if (Native.IsWindowVisible(at) && (WindowStyle(at, -20) & 8) != 0 && GetWindowThreadProcessId(at, out uint process) != 0 && (process == Environment.ProcessId || Native.ClassOf(at) == "screenClass"))
+                    found.Add(at == show.Handle ? "the show window" : Native.ClassOf(at));
+            return string.Join(", ", found);
+        }
         Edge("a deck, no camera yet");
         await Send(0);
         Edge("a deck, then a song, no camera yet");
@@ -201,6 +212,23 @@ internal static partial class Program
             using (var again = ScreenShot(Gf.OutputScreen.Bounds, shot + "-switched-on-again")!)
                 Judge(Camera() == "lit True, visible True, Running, under the show window True" && Gf.ShowLiveCam && MeanDifference(again, deckAlone) > 5 && Nearer(again, deckAlone), $"{whose}, the switch again over the deck (judged with a picture {picture}): [{Camera()}], switch {Gf.ShowLiveCam}, the camera's window covers it (apart from the deck {MeanDifference(again, deckAlone):0.0}, from the camera before {MeanDifference(again, cameraAlone):0.0})");
             Edge($"{whose}, off and on again over the deck");
+            Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+            await Settle(1500);
+            Edge($"{whose}, Black over the camera and the deck", AllBlack());
+            Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+            await Settle(1500);
+            var alert = Gf.MessageAlert;
+            var kept = (Gf.Alert.MessageDetails, alert.Transparent, alert.Flash, alert.Scroll, alert.BackColour, alert.Duration);
+            var pink = System.Drawing.Color.FromArgb(255, 0, 200);
+            int Pink() { using var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-alert")!; int n = 0; for (int y = 0; y < seen.Height; y += 4) for (int x = 0; x < seen.Width; x += 4) if (seen.GetPixel(x, y).ToArgb() == pink.ToArgb()) n++; return n; }
+            int without = Pink();
+            (Gf.Alert.MessageDetails, alert.Transparent, alert.Flash, alert.Scroll, alert.BackColour, alert.Duration) = ("a141 alert", false, false, false, pink, 5);
+            show.Remote_MessageAlertRequested();
+            await Settle(2000);
+            int with = Pink();
+            Judge(without == 0 && with > 500 && Camera() == "lit True, visible True, Running, under the show window True", $"{whose}, an alert over the camera: {without} points of its colour before, {with} with it, [{Camera()}]");
+            (Gf.Alert.MessageDetails, alert.Transparent, alert.Flash, alert.Scroll, alert.BackColour, alert.Duration) = kept;
+            await Settle(5000);
             for (int again = 1; again <= 5; again++)
             {
                 form.ToggleLiveCamera();
@@ -221,20 +249,13 @@ internal static partial class Program
             form.ToggleLiveCamera();
             await Settle(1500);
             using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-song-after")!)
-                {
-                // (Windows' taskbar lies over the lower edge once a media window was up: known, a129 and a133, a question of its own)
-                bool taskbar = Taskbar();
-                Edge($"{whose}, switched off over the song");
-                var judged = new System.Drawing.Rectangle(0, 0, seen.Width, taskbar ? seen.Height * 19 / 20 : seen.Height);
-                using var now = seen.Clone(judged, seen.PixelFormat);
-                using var before = songAlone.Clone(judged, songAlone.PixelFormat);
-                Judge(!Lit() && MeanDifference(now, before) < 1, $"{whose}, switched off over the song: it is there (apart from the song without a camera {MeanDifference(now, before):0.00}{(taskbar ? ", the taskbar left out" : "")})");
-            }
+                Edge($"{whose}, switched off over the song (apart from the song without a camera {MeanDifference(seen, songAlone):0.00})", !Lit() && MeanDifference(seen, songAlone) < 1);
+            Judge(OnTop() == "the show window", $"{whose}, gone: the topmost windows of the app and of PowerPoint: {OnTop()}");
             await Send(0);
             Edge($"{whose}, then the song sent again");
             Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
             await Settle(1500);
-            Edge($"{whose}, then Black");
+            Edge($"{whose}, then Black", AllBlack());
             Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
             await Settle(1500);
             Edge($"{whose}, then Black off");
@@ -250,6 +271,7 @@ internal static partial class Program
         GoLiveMethod().Invoke(form, [false]);
         await Settle(3000);
         Judge(!Gf.Show.Running && Lit() && form.CameraWindow == null && !CaptureDevices.Ownership.HasLocalCapture, $"a row's camera over a deck, the show ends: running {Gf.Show.Running}, lit {Lit()}, held {CaptureDevices.Ownership.HasLocalCapture}");
+        Judge(OnTop() == "", $"the show ended: no window of the app or of PowerPoint is topmost ({OnTop()}); the taskbar is there, as after a show without a camera: {Taskbar()}");
         form.ToggleLiveCamera();
         // A reload that is no send runs the deck's slide show again and raises it: the operator's video stays over it (a141).
         Step("a126 the operator's video over a deck");
