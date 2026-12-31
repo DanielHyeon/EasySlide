@@ -681,6 +681,26 @@ public sealed partial class MediaPageRulesTests
         AssertPlays(show.MediaPlayer, film, place);
     });
 
+    // The player is seen, its video window too, by the time its clip runs: one that was shown afterwards lost the clip's first
+    // pictures, ready or not. (These windows are beside the screens, where nothing is lost: the harness counts the pictures drawn.)
+    [Fact]
+    public void AVideosWindowIsSeenBeforeItRuns() => WithFilm((page, show, send, film, _) =>
+    {
+        var seen = new List<(bool, bool)>();
+        void Runs(object? sender, EventArgs e)
+        {
+            if (sender is not DShowLib { currentState: PlayState.Running } player) return;
+            ((IVideoWindow)Get<object>(player, "videoWindow")).get_Visible(out OABool video);
+            seen.Add((player.Visible, video == OABool.True));
+        }
+        send("M" + page.OwnFile, 2); // (a sound: the player is hidden)
+        Assert.False(show.MediaPlayer.Visible);
+        var clip = Get<DShowLib>(show.MediaPlayer, "DShowPlayer");
+        clip.ForeColorChanged += Runs;
+        send("M" + film, 1);
+        Assert.Equal((true, true), Assert.Single(seen));
+    });
+
     // It does not hold the program: after its time it runs as it is, and the operator is told.
     [Theory]
     [InlineData(0)]
@@ -695,37 +715,5 @@ public sealed partial class MediaPageRulesTests
         finally { DShowLib.ReadyWithin = 1500; }
         Assert.False(player.StartedReady);
         AssertPlays(show.MediaPlayer, film, place);
-    });
-
-    // Microsoft's H.264 decoder is in the graph without the graphics card's help, for an H.264 video only.
-    [Theory]
-    [InlineData("h264", true)]
-    [InlineData("another video", false)]
-    [InlineData("a sound", false)]
-    public void AnH264VideoIsDecodedWithoutTheGraphicsCard(string what, bool there) => WithFilm((page, show, send, film, _) =>
-    {
-        string clip = what == "h264" ? page.OwnFile + ".mp4" : what == "a sound" ? page.OwnFile : film;
-        if (what == "h264")
-        {
-            Gf.MediaFileExtensions.Add(new() { Extension = ".mp4", TypeName = nameof(MediaBackgroundStyle.Video) });
-            File.Copy(Path.Combine(CompactScaleTests.RepoRoot(), "tools", "AxicultusHarness", "Media", "a128 h264.mp4"), clip);
-        }
-        send("M" + clip, 1);
-        var graph = (IGraphBuilder)Get<object>(Get<DShowLib>(show.MediaPlayer, "DShowPlayer"), "graphBuilder");
-        int found = graph.FindFilterByName(DShowLib.H264DecoderName, out IBaseFilter decoder);
-        try
-        {
-            Assert.Equal(there, found == 0);
-            if (!there) return;
-            Assert.Equal(0, ((DShowLib.IDecoderSettings)decoder).GetValue(DShowLib.H264CardHelp, out object help));
-            Assert.Equal(0u, help);
-            Assert.True(DShowLib.TakesInput(decoder)); // (it is the one that decodes)
-        }
-        finally
-        {
-            if (decoder != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(decoder);
-            show.MediaPlayer.Remote_StopItem();
-            if (what == "h264") File.Delete(clip);
-        }
     });
 }

@@ -433,14 +433,14 @@ namespace Axicultus;
 			var main = FrmMain.frmMain;
 			double start = main?.TakeMediaStart(Gf.LiveItem) ?? 0;
 			main?.EndSound(); // (a126, a141: the operator's sound ends when another clip plays; one of this file goes on here)
+			// (seen, under this window, before its clip is made ready: one that is not drawn loses its first pictures)
+			if (!Gf.IsAudioFile(Gf.GetMediaLocation(Gf.LiveItem))) ShowLiveMediaWindow();
 			var style = (MediaBackgroundStyle)liveMediaWindow.Remote_PlayItem(start);
 			main?.GivePageOptions(liveMediaWindow, Gf.LiveItem);
 			// (an installed splitter may give an audio file's cover picture as a video)
 			if (style == MediaBackgroundStyle.Video && Gf.IsAudioFile(Gf.GetMediaLocation(Gf.LiveItem)))
 				style = MediaBackgroundStyle.Audio;
-			if (style == MediaBackgroundStyle.Video)
-				ShowLiveMediaWindow();
-			else
+			if (style != MediaBackgroundStyle.Video)
 				liveMediaWindow.Hide();
 			return style;
 		}
