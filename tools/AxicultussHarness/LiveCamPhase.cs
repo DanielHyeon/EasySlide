@@ -211,7 +211,7 @@ internal static partial class Program
                 basicVideo.GetPreferredAspectRatio(out int aspectX, out int aspectY);
                 // (measured: the position comes in screen pixels here; taken back to the player's own)
                 var origin = dshow.PointToScreen(Point.Empty);
-                if (left >= origin.X && origin.X > 0) (left, top) = (left - origin.X, top - origin.Y);
+                (left, top) = (left - origin.X, top - origin.Y); // (a monitor left of the first one has negative places)
                 picture = new Rectangle(left, top, width, height);
                 double aspect = aspectX > 0 && aspectY > 0 ? (double)aspectX / aspectY : (double)videoWidth / Math.Max(1, videoHeight);
                 double shown = (double)width / Math.Max(1, height);
@@ -306,7 +306,7 @@ internal static partial class Program
             await Settle(800);
             using (var blackShot = ScreenShot(area, "livecam-black"))
                 CamCheck(Gf.Show.Black && (!awake || blackShot != null && NotBlack(blackShot, whole) == 0),
-                    $"the black screen covers the camera ({(blackShot == null ? -1 : NotBlack(blackShot, whole))} pixels not black): " + State());
+                    $"the black screen covers the camera ({(blackShot == null ? -1 : NotBlack(blackShot, whole))} pixels not black{(camShot != null && OneColour(camShot) ? "; NOT CHECKED against a picture: the camera gives one colour" : "")}): " + State());
             black.PerformClick();
             await Settle(800);
 
@@ -341,15 +341,24 @@ internal static partial class Program
             form.SetLiveCamera(false);
             await Settle(1000);
 
-            // ---- the show ends with the camera on: it goes with it ----
+            // ---- the show ends with the camera on: its window goes, its switch stays on for the next show (a141, as Axicultus) ----
             Step("livecam show end");
             form.SetLiveCamera(true);
             await Until(() => CaptureDevices.Ownership.HasLocalCapture, 8000);
             await Settle(1000);
             goLive.Invoke(form, [false]);
             await Settle(1000);
-            CamCheck(!Gf.Show.Running && !Gf.ShowLiveCam && !CaptureDevices.Ownership.HasLocalCapture && !MenuChecked() && !ButtonChecked() && CaptureDevices.StatusText.Length == 0,
-                "the show stopped with the camera on: the camera is off and let go, its status cleared, the menu and the button unchecked: " + State());
+            CamCheck(!Gf.Show.Running && Gf.ShowLiveCam && form.CameraWindow == null && !CaptureDevices.Ownership.HasLocalCapture && MenuChecked() && ButtonChecked() && CaptureDevices.StatusText.Length == 0,
+                "the show stopped with the camera on: the camera is let go, its status cleared, the menu and the button still checked: " + State());
+            goLive.Invoke(form, [true]);
+            await Until(() => Gf.Show.Running && PlayerShown() && CaptureDevices.Ownership.HasLocalCapture, 10_000);
+            await Settle(1000);
+            CamCheck(Gf.Show.Running && Gf.ShowLiveCam && PlayerShown() && CaptureDevices.Ownership.HasLocalCapture, "the next show has it again: " + State());
+            goLive.Invoke(form, [false]);
+            await Settle(1000);
+            form.SetLiveCamera(false);
+            await Settle(500);
+            CamCheck(!Gf.ShowLiveCam && !MenuChecked() && !ButtonChecked(), "its switch ends it, with no show too: " + State());
 
             // ---- a084: with no show the camera plays in its own window on the output monitor, Live off ----
             Step("livecam own window");
@@ -374,7 +383,7 @@ internal static partial class Program
             CamCheck(!Gf.ShowLiveCam && form.CameraWindow == null && !Gf.Show.Running && !CaptureDevices.Ownership.HasLocalCapture && !ButtonChecked(),
                 "a084: and off: its window closed, the camera let go, still no show: " + State());
 
-            // A show started while it is on takes it over (the show window's player); its end turns the camera off.
+            // A show started while it is on takes it over (the show window's player).
             form.SetLiveCamera(true);
             await Until(() => CaptureDevices.Ownership.HasLocalCapture, 8000);
             await Settle(1000);

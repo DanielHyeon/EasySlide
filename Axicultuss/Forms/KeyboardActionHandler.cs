@@ -234,12 +234,14 @@ public class KeyboardActionHandler(FrmMain form)
                 {
                     if (_form.CopyPreviewToOutput()) // (nothing sent: the black screen stays)
                         _form.BeginInvoke(new Action(() => { _form.LiveBlack(Gf.Show.Black = false); }));
+                    _form.TellReady();
                 }
                 break;
             case Keys.F8 when Gf.Shortcuts.GlobalF8:
                 if (Gf.PreviewItem.ItemID != "")
                 {
                     _form.CopyPreviewToOutput();
+                    _form.TellReady();
                 }
                 break;
             case Keys.F9 when Gf.Shortcuts.GlobalF9:

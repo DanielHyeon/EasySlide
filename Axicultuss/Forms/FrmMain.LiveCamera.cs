@@ -69,21 +69,40 @@ public partial class FrmMain
     // The lists' copy key is Ctrl+C alone: Ctrl+Shift+C is the live camera (its KeyUp still reaches the list).
     internal static bool IsCopyKey(KeyEventArgs e) => e.Modifiers == Keys.Control && e.KeyCode == Keys.C;
 
-    internal void ToggleLiveCamera() => SetLiveCamera(!Gf.ShowLiveCam);
+    // A camera of a row is on for its switch too, also after the show it was on in (a141, as Axicultus).
+    private bool IsCameraOn => Gf.ShowLiveCam || LiveShow is { KeepsCamera: true } || (Gf.Show.Running && LiveShow is { RowsCameraOn: true });
+
+    // A stopped one leaves the player to a sound (a141, as Axicultus).
+    private bool CameraHasPlayer => IsCameraOn && LiveShow?.StoppedCamera == null;
+
+    internal void ToggleLiveCamera()
+    {
+        if (Gf.ShowLiveCam || !IsCameraOn)
+        {
+            SetLiveCamera(!Gf.ShowLiveCam);
+            return;
+        }
+        LiveShow.LetClipGo();
+        RefreshMediaViews();
+        SetStatusBarMediaTimings();
+        FocusOutputArea();
+    }
 
     /// <summary>
     /// Turns the live camera on or off. With no show running it plays in its own window on the output monitor (a084, as
     /// Axicultus's output window): the show is not started and Live stays off; off closes that window. A running show shows
-    /// it instead (off brings the live item back), and a show started while it is on takes it over; the show's end turns it
-    /// off (FrmLaunchShow.FormClosingCleanup). A single-monitor show is modal and covers the screen: there the camera still
-    /// starts the show, and goes with it.
+    /// it instead (off brings the live item back), and a show started while it is on takes it over. The show's end closes its
+    /// window and leaves the switch on: the next show has it again (a141, as Axicultus). A single-monitor show is modal and
+    /// covers the screen: there the camera still starts the show, and goes with it.
     /// </summary>
     internal void SetLiveCamera(bool on)
     {
         on &= Gf.WMP_Present; // (no DirectShow, no camera window: the cleared show window would show the desktop)
         if (on && !Gf.ShowLiveCam && !Licence.Allows(LicenceAction.SendOutsideOrder)) return;
+        if (on && !Gf.ShowLiveCam && !Gf.Show.Running && OutputIsOff()) return;
         if (on != Gf.ShowLiveCam)
         {
+            if (on && LiveShow is { KeepsCamera: true }) LiveShow.LetClipGo(); // (one camera at a time)
             Gf.ShowLiveCam = on;
             if (Gf.Show.Running)
                 RemoteControlLiveShow(LiveShowAction.Remote_LiveCamStartStop);
@@ -103,7 +122,7 @@ public partial class FrmMain
 
     private FrmLaunchMediaPlayer? _cameraWindow;
 
-    /// <summary>The live camera's own window on the output monitor while no show runs (a084; the harness looks at it).</summary>
+    /// <summary>The live camera's own window on the output monitor while no show runs (a084; the harness looks at it), or that of a row's camera (a141).</summary>
     internal FrmLaunchMediaPlayer? CameraWindow => _cameraWindow is { IsDisposed: false } window ? window : null;
 
     // The camera in its own window over the whole output monitor, as the show's player shows it (FrmLaunchShow.
@@ -116,16 +135,24 @@ public partial class FrmMain
         var window = new FrmLaunchMediaPlayer();
         _cameraWindow = window;
         WatchOnAir(window);
-        window.ApplyOutputMonitor(new MonitorPlacement(DisplayInfo.Output.DeviceName, Gf.OutputScreen.Bounds, Enabled: true));
+        var rows = LiveShow?.KeptCamera;
+        window.ApplyOutputMonitor(rows is { } own ? FrmLaunchShow.ResolveLiveMedia(own.Options.MediaOutputMonitorName)
+            : new MonitorPlacement(DisplayInfo.Output.DeviceName, Gf.OutputScreen.Bounds, Enabled: true));
         window.PreparePlayer();
-        window.ReportCaptureTo(CaptureDevices.Report);
+        if (rows == null) window.ReportCaptureTo(CaptureDevices.Report);
         window.TopMost = true;
         window.Show();
-        window.Remote_LoadLiveCam();
+        if (rows is not { } camera)
+        {
+            window.Remote_LoadLiveCam();
+            return true;
+        }
+        window.PlayCamera(camera.Source, camera.Options, camera.State);
+        LiveShow!.KeepCamera(camera.Source, camera.Options, window.CameraPath);
         return true;
     }
 
-    private void CloseCameraWindow()
+    internal void CloseCameraWindow()
     {
         var window = _cameraWindow;
         _cameraWindow = null;
@@ -146,42 +173,47 @@ public partial class FrmMain
         else if (CameraWindow != null) OpenCameraWindow();
     }
 
-    // The menu's and the button's checked state follow Gf.ShowLiveCam (also after the show ended).
+    // The menu's and the button's checked state follow IsCameraOn (also after the show ended).
     private void SyncLiveCameraUi()
     {
-        if (_liveCameraMenu != null) _liveCameraMenu.Checked = Gf.ShowLiveCam;
+        if (_liveCameraMenu != null) _liveCameraMenu.Checked = IsCameraOn;
         if (_liveCameraButton != null)
         {
-            _liveCameraButton.Checked = Gf.ShowLiveCam;
-            _liveCameraButton.ImageIndex = Gf.ShowLiveCam ? 31 : 30;
+            _liveCameraButton.Checked = IsCameraOn;
+            _liveCameraButton.ImageIndex = IsCameraOn ? 31 : 30;
         }
         SyncStripOutputButtons(); // a082: their stand-ins on the caption strip
     }
 
-    // The connected cameras by name, the chosen one checked; a chosen one that is not connected is listed too (it is the one
-    // that plays when it comes back). A choice is remembered by its path and, while the camera is on, played at once.
+    // The connected cameras by name, the one on the output checked (a141, as Axicultus); a chosen one that is not connected is listed
+    // too (it is the one that plays when it comes back). A choice is remembered by its path and played at once.
     private void FillCameraDevices(ToolStripItemCollection items)
     {
         items.Clear();
         var chosen = Gf.MediaOutput.CamDevicePath;
-        var present = CaptureDevices.List();
+        var present = CaptureDevices.Lister();
+        string on = Gf.ShowLiveCam ? LiveCameraPath(present) : LiveShow?.RowsCameraPath ?? "";
         foreach (var device in present)
-            items.Add(LiveCameraChoice(device.Name, device.Path, chosen));
+            items.Add(LiveCameraChoice(device.Name, device.Path, on));
         if (chosen.Length > 0 && CaptureDevices.Find(present, chosen) == null)
-            items.Add(LiveCameraChoice(UiText.Format(nameof(FrmMain), "LiveCameraMissing", Gf.MediaOutput.CamDeviceName), chosen, chosen));
+            items.Add(LiveCameraChoice(UiText.Format(nameof(FrmMain), "LiveCameraMissing", Gf.MediaOutput.CamDeviceName), chosen, on));
         if (items.Count == 0)
             items.Add(new ToolStripMenuItem(UiText.Get(nameof(DShowLib), "NoCamera")) { Enabled = false });
     }
 
-    private ToolStripMenuItem LiveCameraChoice(string text, string path, string chosen)
+    private ToolStripMenuItem LiveCameraChoice(string text, string path, string on)
     {
-        var item = new ToolStripMenuItem(text) { Checked = string.Equals(path, chosen, StringComparison.OrdinalIgnoreCase) };
-        if (!item.Checked)
-            item.Click += (_, _) => Guard("choose the live camera", () =>
-            {
-                Gf.MediaOutput.SaveCameraDevice(path, text);
-                ReloadLiveCamera();
-            });
+        var item = new ToolStripMenuItem(text) { Checked = on != "" && string.Equals(path, on, StringComparison.OrdinalIgnoreCase) };
+        // (it goes to the output at once, whatever was on, and is the switch's camera: a141, as Axicultus)
+        item.Click += (_, _) => Guard("choose the live camera", () =>
+        {
+            if (!Licence.Allows(LicenceAction.SendOutsideOrder)) return;
+            if (!Gf.Show.Running && OutputIsOff()) return;
+            Gf.MediaOutput.SaveCameraDevice(path, text);
+            if (Gf.ShowLiveCam && !Gf.Show.Running) OpenCameraWindow(); // (also after a show's end, which closed it)
+            else if (Gf.ShowLiveCam) ReloadLiveCamera();
+            else SetLiveCamera(true);
+        });
         return item;
     }
 }

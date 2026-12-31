@@ -68,6 +68,9 @@ internal sealed class LiveShowState
 	// The media file or device the live screen plays ("" for none).
 	public string MediaLocation = "";
 
+	// The list's row that medium was sent for (two rows may have one file); it moves with the live row (UpdateOutputCurItemNo).
+	public int MediaRow;
+
 	// The live media item's timing, kept by the show window and its media player window.
 	public bool MediaDoRotate;
 	/// <summary>The item is as long as its clip and ends with it (a140): its clock is the clip's, waits with it at a pause, and is it again when the clip is played again.</summary>

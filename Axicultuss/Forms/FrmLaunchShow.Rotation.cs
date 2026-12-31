@@ -12,6 +12,10 @@ namespace Axicultus;
 	// Rotation: an item's timed slide changes, and moving past the items a rotating show skips.
 	public partial class FrmLaunchShow
 	{
+		// The item has no total time of its own (0). Until its clip is started it has its slides' time and 10 s, so the order does not
+		// wait for the operator; from the clip's start it is as long as the clip, which is not cut (a141; Axicultus has no such item).
+		private bool asLongAsItsClip;
+
 		private void Start_ItemRotate(int InRotateGap, string InRotateTimings, MediaBackgroundStyle MediaBackground)
 		{
 			tempRotateTimings = InRotateTimings;
@@ -25,6 +29,7 @@ namespace Axicultus;
 			}
 			ItemRotationNextSlideNumber = 1;
 			Gf.Show.MediaDoRotate = ((MediaBackground != 0) ? true : false);
+			asLongAsItsClip = Gf.LiveItem.RotateStyle == 2 && Gf.LiveItem.RotateTotal == 0;
 			if (Gf.LiveItem.RotateStyle == 2)
 			{
 				if (Gf.LiveItem.RotateTotal == 0)
@@ -61,8 +66,16 @@ namespace Axicultus;
 			}
 			Gf.Show.MediaRotates = Gf.Show.MediaDoRotate && Gf.LiveItem.RotateStyle == 2;
 			Gf.Show.MediaStartTime = DateTime.Now;
+			if (Gf.Show.MediaRotates) CountFromTheClipsPlace();
 			CurItemRotates = true;
 			TimerRotate.Start();
+		}
+
+		// An item that ends with its clip: the clip may have begun at a place set on the media page, or play on from the send before (a141).
+		// (paused at its very end it still waits: FrmMain.MoveClip)
+		private void CountFromTheClipsPlace()
+		{
+			if (MediaPlayer is { } clip) Gf.Show.MediaMovedTo(Math.Min(clip.ClipPosition, Math.Max(0, clip.ClipSeconds - 1)), DateTime.Now);
 		}
 
 		private void Stop_TimerRotate()

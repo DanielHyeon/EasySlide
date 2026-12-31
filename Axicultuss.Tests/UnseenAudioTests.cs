@@ -129,12 +129,19 @@ public class UnseenAudioTests(ITestOutputHelper output)
         notice.SetValue(null, (Action<string>)told.Add);
         try
         {
-            Assert.False(play(@"C:\media\clip.mp4"), "a video goes to Windows' player");
+            string video = Path.ChangeExtension(file, ".mp4");
+            File.Copy(file, video);
+            try { Assert.False(play(video), "a video goes to Windows' player"); }
+            finally { File.Delete(video); }
             Assert.Empty(told);
             string gone = Path.ChangeExtension(file, ".gone.wav");
             Assert.True(play(gone), "it is dealt with: no other program, not sent live");
             Assert.Contains(gone, Assert.Single(told));
+            Assert.True(play(video), "a video that is missing too (a141)");
+            Assert.Equal(2, told.Count);
+            Assert.Contains(video, told[1]);
             Assert.False(player.InUse);
+            Assert.False(play("<<Capture>>1"), "a camera is no file");
             // A video of that player is on the output: it stays, and the sound goes to Windows' player.
             player.ApplyOutputMonitor(new MonitorPlacement("", new(-32000, -32000, 10, 10), Enabled: true));
             player.Show();
@@ -154,22 +161,20 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Assert.InRange(body.IndexOf(ask, StringComparison.Ordinal), 0, body.LastIndexOf("Gf.RunProcess(", StringComparison.Ordinal));
     }
 
-    // a126: a sound started by its row is the operator's: a send, the show's end and an ended slide show close the player (CloseMediaPlayer)
-    // but leave that sound; the operator's stop ends it. One of "play on output" ends with them, as before (a116).
+    // a126, a141: a sound the operator started, by its row (row) or by "play on output", is the operator's: a send, the show's end and an
+    // ended slide show close the player (CloseMediaPlayer) but leave that sound; the operator's stop ends it.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void WhatTheShowClosesLeavesASoundStartedByItsRow(bool row) => WithSoundRow((form, player, file, play) =>
+    public void WhatTheShowClosesLeavesASoundTheOperatorStarted(bool row) => WithSoundRow((form, player, file, play) =>
     {
         void Do(string method) => typeof(FrmMain).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.Invoke(form, null);
         if (row) play(file); else player.PlayStandaloneFile(file, unseen: true);
         if (!player.Remote_ItemPlayingStatus()) { output.WriteLine("No sound device here: playing not checked."); return; }
         Do("CloseMediaPlayer");
-        Assert.Equal(row, player.InUse);
-        Assert.Equal(row, player.Remote_ItemPlayingStatus());
-        Assert.Equal(row, typeof(FrmMain).GetProperty("RowSoundInUse", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(form));
-        Assert.Equal(row, Get(form, "_isMediaPlayerHookActive")); // (its keys work on)
-        if (!row) return;
+        Assert.True(player.InUse);
+        Assert.True(player.Remote_ItemPlayingStatus());
+        Assert.Equal(true, Get(form, "_isMediaPlayerHookActive")); // (its keys work on)
         player.Remote_PausePlayItem();
         Do("CloseMediaPlayer");
         Assert.True(player.InUse, "paused, it waits too");
@@ -215,15 +220,10 @@ public class UnseenAudioTests(ITestOutputHelper output)
         finally { Gf.Show.Running = running; }
     });
 
-    // The sent item's own medium takes over, unless its file is missing (asked only while such a sound is in use: on a network share that is
-    // gone the question holds the send up); the live camera shows no medium of the item. (LoadItem needs the real
-    // show: harness phase a134, sound=1.)
+    // (what a send does to such a sound: MediaPageRulesTests, ASongsOwnMediumEndsTheOperatorsSoundOnlyWhenItPlays)
     [Fact]
-    public void TheSentItemsOwnMediumStopsIt()
+    public void AMediumIsThereWhenItsFileIsOrItIsACamera()
     {
-        string body = LicenceWiringTests.Method("FrmLaunchShow", "void LoadItem(");
-        int at = body.IndexOf("if (mediaBackgroundStyle != MediaBackgroundStyle.None && FrmMain.frmMain is { RowSoundInUse: true } main && Gf.MediaIsThere(Gf.Show.MediaLocation)) main.StopMediaPlayer();", StringComparison.Ordinal);
-        Assert.InRange(at, body.IndexOf("if (liveCameraOverridesItem)", StringComparison.Ordinal), body.IndexOf("Remote_LoadItem", StringComparison.Ordinal));
         string file = Path.GetTempFileName();
         Assert.True(Gf.MediaIsThere(file));
         File.Delete(file);
@@ -231,12 +231,13 @@ public class UnseenAudioTests(ITestOutputHelper output)
         Assert.True(Gf.MediaIsThere("<<Capture>>1"), "a camera is no file");
     }
 
+
     // A file the player cannot open goes to Windows' player, as before a126: no message, and the player is free.
     [Fact]
     public void ASoundFileThePlayerCannotOpen_GoesToWindowsPlayer() => WithSoundRow((form, player, file, play) =>
     {
         // (asked first: a message box would hold the test)
-        Assert.Contains("return PlayUnseen(path, format, start, byRow);", LicenceWiringTests.Method("FrmMain.MediaPlayer", "bool PlaySoundFile("));
+        Assert.Contains("return PlayUnseen(path, format, start);", LicenceWiringTests.Method("FrmMain.MediaPlayer", "bool PlaySoundFile("));
         Assert.DoesNotContain("MessageBox", LicenceWiringTests.Method("FrmMain.MediaPlayer", "bool PlayUnseen("));
         File.WriteAllText(file, "no sound at all");
         Assert.False(play(file));
@@ -275,7 +276,7 @@ public class UnseenAudioTests(ITestOutputHelper output)
         player.Remote_StopItem();
     });
 
-    // The medium given to the row comes first, then the list's; the file of its title only without one (a camera is no file to play).
+    // The medium given to the row comes first, then the list's; the file of its title only without one. A camera is told, and nothing plays (a141).
     [Theory]
     [InlineData("the row's", true)]
     [InlineData("the list's", true)]
@@ -300,6 +301,7 @@ public class UnseenAudioTests(ITestOutputHelper output)
             (format.MediaOption, format.MediaLocation) = medium switch { "the row's" => (2, file), "the row's camera" => (3, ""), _ => (0, "") };
             (listFormat.MediaOption, listFormat.MediaLocation) = medium == "the list's" ? (2, file) : (0, "");
             typeof(FrmMain).GetMethod("WorshipListPlay", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
+            if (medium == "the row's camera") { Assert.False(player.InUse); return; }
             if (!player.InUse) { NothingPlaysHere(file, play); return; }
             Assert.Equal(given ? file : titled, player.UnseenFile);
             player.Remote_StopItem();

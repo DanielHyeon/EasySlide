@@ -121,6 +121,7 @@ public partial class FrmMain
         if (Gf.PreviewItem.ItemID != "")
         {
             CopyPreviewToOutput();
+            TellReady();
         }
     }
 
@@ -130,8 +131,10 @@ public partial class FrmMain
     private void btnToOutputMoveNext_Click(object sender, EventArgs e) => _nextGuard.Run(() =>
     {
         if (Gf.PreviewItem.ItemID != "" && !CopyPreviewToOutput()) return false;
+        var sent = (Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo);
         MoveOnAfterSend();
         FocusOutputArea();
+        if (sent.ItemID != "") TellReady(sent == (Gf.PreviewItem.ItemID, Gf.PreviewItem.CurItemNo) ? "" : Gf.PreviewItem.Title, andNext: true); // (after the last row the preview stays)
         return true;
     });
 
@@ -139,6 +142,8 @@ public partial class FrmMain
     // the selected row comes back instead: the row after it would skip what the operator had queued.
     private void MoveOnAfterSend()
     {
+        // (with no show, or under the live camera, the item plays later: the row that moves on must not drop its place, a141)
+        if (Gf.OutputItem.Type == "M") KeepPlace(Gf.OutputItem.ItemID, Gf.OutputItem.CurItemNo);
         if (Gf.PreviewItem.Source == ItemSource.WorshipList || Gf.PreviewItem.ItemID == "") ManualMoveToItem(Gf.PreviewItem, KeyDirection.NextOne);
         else if (WorshipListItems.SelectedItems.Count > 0) WorshipListIndexChanged();
     }
@@ -180,7 +185,8 @@ public partial class FrmMain
                     if (Gf.OutputItem.CurItemNo != 0)
                     {
                         // (the show window's number too: with two numbers the next slide key loads the live item again)
-                        if (Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo) Gf.LiveItem.CurItemNo = Gf.Show.StartPresAt;
+                        if (Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo) Gf.LiveItem.CurItemNo = Gf.Show.MediaRow = Gf.Show.StartPresAt;
+                        MoveKeptPlace(Gf.OutputItem.CurItemNo, Gf.Show.StartPresAt);
                         Gf.OutputItem.CurItemNo = Gf.Show.StartPresAt;
                     }
                     WorshipListItems.Items[rowIndex].EnsureVisible();
@@ -193,6 +199,7 @@ public partial class FrmMain
             {
                 break;
             }
+            if (Gf.OutputItem.CurItemNo != 0) _kept = default; // (its row is not told from the others)
             if (Gf.Show.StartPresAt > WorshipListItems.Items.Count)
             {
                 Gf.Show.StartPresAt = WorshipListItems.Items.Count;
@@ -616,6 +623,7 @@ public partial class FrmMain
             RemoteControlLiveShow(LiveShowAction.Remote_MoveToItemChanged, InDirection);
         }
         FocusOutputArea();
+        TellReady();
     }
 
     private void MoveToPreviewItem(SongSettings InItem, KeyDirection InDirection)
@@ -1199,9 +1207,10 @@ public partial class FrmMain
                 {
                     return;
                 }
-                if (cameraWindow && !Gf.Show.Running && Gf.ShowLiveCam && !OpenCameraWindow()) // (the show did not start)
+                if (cameraWindow && !Gf.Show.Running && IsCameraOn && !OpenCameraWindow()) // (the show did not start)
                 {
                     Gf.ShowLiveCam = false;
+                    LiveShow?.LetClipGo();
                     SyncLiveCameraUi();
                 }
             }
@@ -1414,9 +1423,7 @@ public partial class FrmMain
             Debug.WriteLine(ex.Message);
             Debug.WriteLine(ex.StackTrace);
         }
-
-
-
+        CoverVideo(); // (after the black was drawn: the lyrics are not seen in between)
     }
 
     private void LiveClear(bool InStatus)
@@ -1629,7 +1636,9 @@ public partial class FrmMain
             switch (InAction)
             {
                 case LiveShowAction.Remote_SongChanged:
-                    LiveShow.Remote_SongChanged(ReLoadIfCaptureDevice: false);
+                case LiveShowAction.Remote_SongReloaded:
+                    if (InAction == LiveShowAction.Remote_SongReloaded) LiveShow.Remote_SongReloaded();
+                    else LiveShow.Remote_SongChanged(ReLoadIfCaptureDevice: false);
                     // The show window has just processed the current output item: its state is current.
                     ReconcileOutputWithLivePowerPoint();
                     liveLoadSerialSeen = Gf.PowerPointRuns.LiveLoadSerial;

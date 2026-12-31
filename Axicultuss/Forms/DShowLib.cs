@@ -101,6 +101,9 @@ namespace Axicultus;
 		/// <summary>A media file played to its end and does not loop, or its graph aborted. Raised while the graph's events are read: post any call that closes the clip.</summary>
 		internal event EventHandler ClipEnded;
 
+		/// <summary>The error (HRESULT) that ended the last clip; 0 for its end.</summary>
+		internal int AbortError { get; private set; }
+
 		// One for the process: a Cursor made from an icon handle does not own it, so one per instance leaked a handle.
 		internal static readonly Cursor HiddenCursor = CreateHiddenCursor();
 
@@ -198,6 +201,7 @@ namespace Axicultus;
 						// Position the video window before showing it, so it never
 						// appears at its default size and then jumps into place.
 						int sizeResult = InitVideoWindow();
+						Update(); // (black: a video window without a picture yet shows what was painted under it)
 						hr = videoWindow.put_Visible(OABool.True);
 						DsError.ThrowExceptionForHR(hr);
 						DsError.ThrowExceptionForHR(sizeResult);
@@ -212,7 +216,7 @@ namespace Axicultus;
 					hr = InitPlayerWindow();
 					DsError.ThrowExceptionForHR(hr);
 				}
-				if (StartAt > 0) SetCurrentPosition(StartAt); // (before it runs: nothing of the file's start is seen or heard)
+				GetReady(StartAt); // (before it runs: nothing of the file's start is seen or heard)
 				hr = mediaControl.Run();
 				DsError.ThrowExceptionForHR(hr);
 				if (ResumeFromPreviousPosition)
@@ -221,6 +225,36 @@ namespace Axicultus;
 				}
 				SetPlayState(PlayState.Running);
 			}
+		}
+
+		/// <summary>How long a video may take to have its first picture ready, in milliseconds.</summary>
+		internal static int ReadyWithin = 1500;
+
+		/// <summary>The clip that runs had its first picture ready before it ran (a141).</summary>
+		internal bool StartedReady { get; private set; }
+
+		// The clip at its place with its picture ready. A graph that runs at once loses what comes before the clip's next key picture;
+		// not so when it was ready once, its window seen, and is then set to its place; set once, 1 start in 10 still did (measured, a141).
+		// Within a time: this is the UI's thread.
+		private void GetReady(double start)
+		{
+			StartedReady = false;
+			if (!isVideo)
+			{
+				if (start > 0) SetCurrentPosition(start);
+				return;
+			}
+			mediaControl.Pause();
+			bool ready = PictureReady();
+			for (int time = 0; time < 2; time++)
+			{
+				SetCurrentPosition(start);
+				ready = ready && PictureReady();
+			}
+			StartedReady = ready;
+			if (!StartedReady) FrmMain.ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaStartedUnready", System.IO.Path.GetFileName(newFilename)));
+
+			bool PictureReady() => ReadyWithin >= 0 && mediaControl.GetState(ReadyWithin, out _) == 0;
 		}
 
 		private void OpenInterfaces()
@@ -253,6 +287,7 @@ namespace Axicultus;
 			CloseInterfaces();
 			EndCapture();
 			captureState = "";
+			CaptureHeld = false;
 			SetPlayState(PlayState.Init);
 			Media_Width = 0;
 			Media_Height = 0;
@@ -388,7 +423,8 @@ namespace Axicultus;
 		public void CloseInterfaces()
 		{
 			int hr = 0;
-			mediaControl?.StopWhenReady();
+			// (not StopWhenReady: it stops later, on the graph's own thread, which then met a graph already released and took the program down)
+			mediaControl?.Stop();
 			SetPlayState(PlayState.Stopped);
 			lock (this)
 			{
@@ -643,11 +679,12 @@ namespace Axicultus;
 			{
 				mediaControl.Stop();
 				DsLong start = new((long)(StartAt * 10_000_000)); // (100 ns)
-				StartAt = 0;
 				if (mediaSeeking.SetPositions(start, AMSeekingSeekingFlags.AbsolutePositioning, null, AMSeekingSeekingFlags.NoPositioning) < 0)
 				{
 					return false;
 				}
+				GetReady(StartAt);
+				StartAt = 0;
 				if (mediaControl.Run() < 0)
 				{
 					return false;
@@ -666,11 +703,13 @@ namespace Axicultus;
 			return DataUtil.Left(fileName, "<<Capture>>".Length) == "<<Capture>>";
 		}
 
-		public int GetCurrentPosition()
+		public int GetCurrentPosition() => (int)GetExactPosition();
+
+		internal double GetExactPosition()
 		{
 			double pllTime = 0.0;
 			mediaPosition?.get_CurrentPosition(out pllTime);
-			return (int)pllTime;
+			return pllTime;
 		}
 
 		public string GetCurrentPositionString()
@@ -741,11 +780,13 @@ namespace Axicultus;
 					}
 					else
 					{
+						AbortError = 0;
 						ClipEnded?.Invoke(this, EventArgs.Empty);
 					}
 				}
 				else if (lEventCode == EventCode.ErrorAbort)
 				{
+					AbortError = unchecked((int)lParam.ToInt64());
 					ClipEnded?.Invoke(this, EventArgs.Empty);
 				}
 			}
@@ -857,6 +898,7 @@ namespace Axicultus;
 				DsError.ThrowExceptionForHR(hr);
 				isVideo = true;
 				SetPlayState(PlayState.Running);
+				if (CaptureHeld) PauseClip(); // (paused while it was away)
 				ReportCapture("CameraConnected", lost: false);
 			}
 			catch (Exception ex)
@@ -941,6 +983,15 @@ namespace Axicultus;
 			EndCapture();
 			ReportCapture("ObsOwnsCamera", lost: false);
 			WaitForCaptureDevice();
+		}
+
+		/// <summary>The capture is paused by the operator, also while its device is waited for (a141).</summary>
+		internal bool CaptureHeld { get; private set; }
+
+		internal void HoldCapture(bool hold)
+		{
+			CaptureHeld = hold;
+			if (currentState == (hold ? PlayState.Running : PlayState.Paused)) PausePlayClip();
 		}
 
 		private string captureState = ""; // (the text's name in this class's texts)

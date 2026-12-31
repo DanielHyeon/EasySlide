@@ -221,7 +221,7 @@ public partial class FrmMain
         if (Gf.Show.Running)
         {
             Gf.Show.LastItemTransition = TransitionAction;
-            RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
+            RemoteControlLiveShow(LiveShowAction.Remote_SongReloaded);
         }
         RefreshSlidesFonts(Gf.OutputItem, TransitionAction);
         ApplyLyricsRichTextBoxFont(1);
@@ -835,10 +835,14 @@ public partial class FrmMain
         Debug.WriteLine($"flowLayoutPreviewLyrics_PreviewKeyDown key={e.KeyCode} input={e.IsInputKey} focus={ActiveControl?.Name}");
     }
 
+    // Beside the media page Space is the running show's (a141, as Axicultus); the other keys are the chosen row's.
+    private static SongSettings PreviewKeysItem(Keys key) =>
+        key == Keys.Space && Gf.Show.Running && Gf.PreviewItem.Type == "M" ? Gf.OutputItem : Gf.PreviewItem;
+
     private void flowLayoutPreviewLyrics_KeyUp(object sender, KeyEventArgs e)
     {
         Keys keyCode = e.KeyCode;
-        ItemKeyPressed(Gf.PreviewItem, keyCode, e.Shift);
+        ItemKeyPressed(PreviewKeysItem(keyCode), keyCode, e.Shift);
         Debug.WriteLine($"flowLayoutPreviewLyrics_KeyUp key={e.KeyCode} shift={e.Shift} focus={ActiveControl?.Name}");
     }
 

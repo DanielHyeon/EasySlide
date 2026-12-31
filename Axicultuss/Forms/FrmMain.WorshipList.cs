@@ -873,6 +873,7 @@ public partial class FrmMain
                 (WorshipListItems.Items[selectedIndex - 1].SubItems[i].Text, WorshipListItems.Items[selectedIndex].SubItems[i].Text) = (WorshipListItems.Items[selectedIndex].SubItems[i].Text, WorshipListItems.Items[selectedIndex - 1].SubItems[i].Text);
             }
             (WorshipListItems.Items[selectedIndex - 1].ImageIndex, WorshipListItems.Items[selectedIndex].ImageIndex) = (WorshipListItems.Items[selectedIndex].ImageIndex, WorshipListItems.Items[selectedIndex - 1].ImageIndex);
+            SwapMediaPlayerRow(WorshipListItems.Items[selectedIndex - 1], WorshipListItems.Items[selectedIndex]);
             WorshipListItems.Items[selectedIndex].Selected = false;
             WorshipListItems.Items[selectedIndex - 1].Selected = true;
             Gf.PreviewItem.CurItemNo = selectedIndex;
@@ -902,6 +903,7 @@ public partial class FrmMain
                 (WorshipListItems.Items[selectedIndex + 1].SubItems[i].Text, WorshipListItems.Items[selectedIndex].SubItems[i].Text) = (WorshipListItems.Items[selectedIndex].SubItems[i].Text, WorshipListItems.Items[selectedIndex + 1].SubItems[i].Text);
             }
             (WorshipListItems.Items[selectedIndex + 1].ImageIndex, WorshipListItems.Items[selectedIndex].ImageIndex) = (WorshipListItems.Items[selectedIndex].ImageIndex, WorshipListItems.Items[selectedIndex + 1].ImageIndex);
+            SwapMediaPlayerRow(WorshipListItems.Items[selectedIndex + 1], WorshipListItems.Items[selectedIndex]);
             WorshipListItems.Items[selectedIndex].Selected = false;
             WorshipListItems.Items[selectedIndex + 1].Selected = true;
             Gf.PreviewItem.CurItemNo = selectedIndex + 2;
@@ -963,6 +965,7 @@ public partial class FrmMain
         if (outputRowIsHere && RemovedRowsIncludeOutput(Gf.OutputItem.CurItemNo, removedRows))
         {
             removedOutputItem = true;
+            Gf.Show.MediaRow = -1; // (another row of its file takes the number: it is not the row that was paused, a141)
         }
         if (WorshipListItems.Items.Count > lastRemovedIndex)
         {
@@ -1816,6 +1819,8 @@ public partial class FrmMain
             ReportErrorNotice(UiText.Get(nameof(FrmMain), "WorshipItemNotMoved"));
             return;
         }
+        if (Array.IndexOf(selectedRows, _mediaPlayerItem) is >= 0 and var played) _mediaPlayerItem = inserted[played];
+        if (Array.IndexOf(selectedRows, _previewRow.Row) is >= 0 and var chosen) _previewRow.Row = inserted[chosen];
         RemoveWorshipListSong(UpdateCurItemNo: false);
         insertAt -= selectedBefore;
         // Rows moved to the top (insertAt 0) are selected as well.

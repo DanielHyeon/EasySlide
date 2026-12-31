@@ -181,9 +181,9 @@ public sealed class LiveItemOfAnotherListTests
     public void TheShowWindowsRowMovesWithTheOutputs(int live, int wanted) => WithAList("x,x,own,x", (form, list) =>
     {
         list.Items[2].SubItems[6].Text = "O";
-        Gf.LiveItem.CurItemNo = live;
+        Gf.LiveItem.CurItemNo = Gf.Show.MediaRow = live;
         typeof(FrmMain).GetMethod("UpdateOutputCurItemNo", any)!.Invoke(form, [false]);
-        Assert.Equal((3, 3, wanted), (Gf.Show.StartPresAt, Gf.OutputItem.CurItemNo, Gf.LiveItem.CurItemNo));
+        Assert.Equal((3, 3, wanted, wanted), (Gf.Show.StartPresAt, Gf.OutputItem.CurItemNo, Gf.LiveItem.CurItemNo, Gf.Show.MediaRow)); // (a clip that plays on keeps its place at a second send: a141)
     });
 
     /// <summary>What is sent tells the start row, but an item from elsewhere keeps the last one.</summary>

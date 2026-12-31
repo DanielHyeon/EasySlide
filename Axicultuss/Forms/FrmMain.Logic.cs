@@ -1293,7 +1293,11 @@ public partial class FrmMain : Form
     {
         Gf.Show.StartPresAt = 0;
         // Read before the file: a save made while the list loads then compares with what was loaded.
-        if (DataType == 0) RememberListStamp(InFileName);
+        if (DataType == 0)
+        {
+            _kept = default; // (a row of that number is another one now)
+            RememberListStamp(InFileName);
+        }
         string result = LoadIndexFile(DataType, InFileName, WorshipListItems, UsageMode.Worship, ref CurSessionNotes);
         WriteDebugLog($"LoadWorshipList() completed - Items loaded in ListView: {WorshipListItems.Items.Count}");
         PreviewNotes.Text = CurSessionNotes;
@@ -1904,6 +1908,7 @@ public partial class FrmMain : Form
         string prevTitle = "";
         string nextTitle = "";
         int itemPosition = Gf.Show.StartPresAt;
+        if (InItem == Gf.OutputItem && !SameFile(_kept.Row, RowKey(DataUtil.Mid(InIDString, 1), InItem.CurItemNo))) _kept = default; // (another item on the output)
         if (WorshipListItems.Items.Count > 0)
         {
             int prevIndex = -1;

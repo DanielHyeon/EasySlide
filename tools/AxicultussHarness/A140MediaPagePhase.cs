@@ -100,7 +100,8 @@ internal static partial class Program
             }
             await Settle(250);
             nint now = A140Focus();
-            if (now != focus) A140Check(false, $"{field}: the keyboard went from {focus:X} ({Control.FromHandle(focus)?.Name}) to {now:X} ({Control.FromChildHandle(now)?.Name}); the active window is {Form.ActiveForm?.Name ?? "another program's"}");
+            // (a141, as in Axicultus: after a press on the page the keyboard is the preview's, after one on the strip the output's)
+            if (!Part<Control>(field.StartsWith("_media") ? "flowLayoutPreviewLyrics" : "OutputInfo").ContainsFocus) A140Check(false, $"{field}: the keyboard went from {focus:X} ({Control.FromHandle(focus)?.Name}) to {now:X} ({Control.FromChildHandle(now)?.Name}); the active window is {Form.ActiveForm?.Name ?? "another program's"}");
         }
         async Task Choose(int row)
         {
@@ -343,12 +344,9 @@ internal static partial class Program
             await Press("_mediaPlay");
             A140Check(own.ClipState == PlayState.Paused, "pause: " + Seen());
             await Press("_mediaStop");
-            A140Check(own.Visible && own.ClipState == PlayState.Stopped && Text("_mediaStatus") == Word("MediaStateStopped"), "stop, as the key S: " + Seen());
+            A140Check(!own.Visible && !own.InUse && !strip.Visible && Text("_mediaStatus") == Word("MediaStateStopped"), "stop, as the key S: its window goes too (a141): " + Seen());
             await Choose(1);
-            A140Check(!volume.Enabled && Text("_mediaVolumeText") == "" && !Part<Control>("_mediaMute").Enabled && !Part<Control>("_mediaRepeat").Enabled && Part<Control>("_mediaPlay").Enabled, "a video still loaded, another row waits: " + Seen());
-            form.StopMediaPlayer();
-            Call(form, "RefreshMediaViews");
-            A140Check(volume.Enabled, "it is closed: the row waits no more");
+            A140Check(volume.Enabled && Part<Control>("_mediaMute").Enabled && Part<Control>("_mediaPlay").Enabled, "no video is left loaded, another row does not wait: " + Seen());
 
             // ---- the show ----
             Step("a140 show");
@@ -368,11 +366,10 @@ internal static partial class Program
             A140Check(live.ClipState == PlayState.Paused && Text("_stripStatus").StartsWith(Word("MediaStatePaused")) && Text("_mediaStatus") == Word("MediaStatePaused"), "the page pauses the live video: " + Seen());
             await Press("_stripPlay");
             A140Check(live.ClipState == PlayState.Running, "the strip's button plays it: " + Seen());
-            Call(form, "PlaySoundRow", tone); // (a double click on the sound's row)
+            Call(form, "PlaySoundRow", tone); // (what a double click on the sound's row asks first; then it is Windows' player's, a141)
             await Settle(700);
             await Press("_stripPlay");
-            A140Check(live.ClipState == PlayState.Paused && own.UnseenFile == tone && own.Remote_ItemPlayingStatus(), "a sound plays beside it: the strip's button pauses the clip the strip names: " + Seen());
-            form.StopMediaPlayer();
+            A140Check(live.ClipState == PlayState.Paused && Own() is not { InUse: true }, "a sound's row while it plays: the app's own player leaves the audience's clip alone, the strip's button pauses it: " + Seen());
             await Press("_stripPlay");
             await Choose(1);
             A140Check(Text("_mediaFile") == MediaStartMeter.Clip && live.PlayingOrPaused, "another row chosen: nothing changes for the audience, the page stays the live video's: " + Seen());
@@ -442,6 +439,11 @@ internal static partial class Program
             var slot = CaptureDevices.SlotDevices(cameras, Gf.MediaOutput.CaptureSlotPaths)[0];
             string name = slot is { } there ? CaptureDevices.DisplayName(cameras, there.Path) : CaptureDevices.UnknownName(1);
             Log("A140", $"NOTE cameras: {(cameras.Length == 0 ? "none" : string.Join(" | ", cameras.Select(c => c.Name)))}");
+            // (a141, as in Axicultus: a sent camera waits, and the status line has the row's title; the device is named from its play on)
+            string sent = Part<StatusStrip>("statusStripMain").Items[2].Text ?? "";
+            A140Check(Text("_stripStatus") == Word("MediaStripReady") + " | " + name && sent.Contains(CaptureDevices.UnknownName(1)) && !sent.Contains("<<") && (cameras.Length == 0 || !sent.Contains(name)), $"the sent camera waits, status line '{sent}': " + Seen());
+            await Press("_stripPlay");
+            await Settle(3000);
             A140Check(strip.Visible && Text("_stripSource") == name && Text("_stripStatus").Contains(name) && !Seen().Contains("<<") && !bar.Enabled && Part<StatusStrip>("statusStripMain").Items[2].Text is { } line && line.Contains(name) && !line.Contains("<<")
                 && Field<ListView>(form, "WorshipListItems")!.Items[4].Text == CaptureDevices.UnknownName(1), $"camera 1 is '{name}', status line '{Part<StatusStrip>("statusStripMain").Items[2].Text}': " + Seen());
             await Choose(5); // (as the options page makes it: a song with the camera under it)
@@ -461,7 +463,7 @@ internal static partial class Program
             await Settle(1000);
         }
         Call(form, "RefreshMediaViews");
-        A140Check(!strip.Visible, "the show is off: no strip");
+        A140Check(strip.Visible, "the show is off: the strip is the output area's item's (a141): " + Seen());
         foreach (string file in new[] { tone, hour }) File.Delete(file);
     }
 }

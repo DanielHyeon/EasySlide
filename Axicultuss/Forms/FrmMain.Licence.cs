@@ -96,6 +96,7 @@ public partial class FrmMain
     private void ShowLicenceRefusal(string sentence)
     {
         if (MainFormClosing) return;
+        _kept = default; // (a send that is refused leaves no place for a later one, a141)
         _licenceRefusal = sentence;
         if (_licenceRefusalTimer == null)
         {
