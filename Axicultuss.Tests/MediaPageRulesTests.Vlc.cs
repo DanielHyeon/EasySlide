@@ -118,16 +118,19 @@ public sealed partial class MediaPageRulesTests
         Assert.True(Until(() => player.NativeReference == 0));
     });
 
-    // One picture a second: none in the first second and a half, though libVLC plays. It is given a little more before DirectShow has the film.
+    // Its limit is over before its first picture: a clip that libVLC is at work on has a little more, once. Then DirectShow has it.
     [Fact]
-    public void AVlcClipThatPlaysIsWaitedForALittleLonger() => WithVlc((page, show, send, film, _) =>
+    public void AVlcClipAtWorkIsWaitedForOnceMore() => WithVlc((page, show, send, film, _) =>
     {
-        Assert.True(Until(() => { try { System.IO.File.WriteAllBytes(film, Film(60)); return true; } catch (System.IO.IOException) { return false; } }));
         send("M" + film, 1);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
         var player = Get<DShowLib>(show.MediaPlayer, "DShowPlayer");
-        Until(() => !player.IsVlc || Get<bool>(VlcOf(show.MediaPlayer), "shown"));
-        Assert.True(player.IsVlc || watch.ElapsedMilliseconds > 1900, $"after {watch.ElapsedMilliseconds} ms");
+        var clip = VlcOf(show.MediaPlayer);
+        for (var end = DateTime.Now.AddSeconds(1); PlayerOf(show.MediaPlayer).State is LibVLCSharp.Shared.VLCState.NothingSpecial && DateTime.Now < end;) System.Threading.Thread.Sleep(1);
+        Call(clip, "Late");
+        Assert.True(player.IsVlc);
+        Call(clip, "Late");
+        Assert.False(player.IsVlc);
+        AssertPlays(show.MediaPlayer, film, 0);
     });
 
     // As loud as before: DirectShow's percent is (p/100)^1.25, libVLC's the cube.
