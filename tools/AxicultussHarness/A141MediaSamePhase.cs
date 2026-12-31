@@ -30,7 +30,7 @@ internal static partial class Program
     private static async Task A141Phase(FrmMain form)
     {
         Step("a141");
-        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5, Plain = 6, PlainVideo = 7, SongVideo = 8, CameraRow = 9, SongSound = 10;
+        const int Song = 0, Tone = 1, Video = 2, Gone = 3, GoneSound = 4, Short = 5, Plain = 6, PlainVideo = 7, SongVideo = 8, CameraRow = 9, SongSound = 10, H264 = 11;
         T Part<T>(string field) where T : class => Field<T>(form, field)!;
         FrmLaunchMediaPlayer? Own() => Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow");
         FrmLaunchMediaPlayer? Live() => Gf.Show.Running ? Field<FrmLaunchShow>(form, "LiveShow")?.MediaPlayer : null;
@@ -109,7 +109,8 @@ internal static partial class Program
         var song = Part<ListView>("SongsList").Items.Cast<ListViewItem>().First(i => i.SubItems.Count > 1 && i.SubItems[1].Text.StartsWith('D'));
         ServiceListEntry[] rows = [new(song.SubItems[1].Text, song.Text, "", ""), new("M" + tone, "a141 sound", "", "52=30>54=0>"), new("M" + MediaStartMeter.Clip, "a141 video", "", "52=60>54=1>"),
             new("M" + gone, "a141 gone video", "", "54=0>"), new("M" + goneSound, "a141 gone sound", "", "54=0>"), new("M" + brief, "a141 short", "", "52=30>54=0>"), new("M" + brief, "a141 short, the list's format", "", ""),
-            new("M" + MediaStartMeter.Clip, "a141 video, the list's format", "", ""), new(song.SubItems[1].Text, song.Text, "", $"50=2>51={MediaStartMeter.Clip}>52=60>54=1>"), new("M<<Capture>>1", "a141 camera", "", "54=0>"), new(song.SubItems[1].Text, song.Text, "", $"50=2>51={tone}>52=30>54=0>")];
+            new("M" + MediaStartMeter.Clip, "a141 video, the list's format", "", ""), new(song.SubItems[1].Text, song.Text, "", $"50=2>51={MediaStartMeter.Clip}>52=60>54=1>"), new("M<<Capture>>1", "a141 camera", "", "54=0>"), new(song.SubItems[1].Text, song.Text, "", $"50=2>51={tone}>52=30>54=0>"),
+            new("M" + Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..\\..\\..\\..\\AxicultusHarness\\Media\\a128 h264.mp4")), "a141 H.264 video", "", "54=1>")];
         if (!await OpenOwnList(form, "99.a141", rows)) { A141Check(false, "the phase's list is open"); return; }
         List<string> told = [];
         var hook = typeof(FrmMain).GetField("noticeGiven", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -145,6 +146,20 @@ internal static partial class Program
             await Start(Song);
             await Send(Video);
             A141Check(OwnIsGone() && Live() is { Visible: true, ClipState: PlayState.Running }, "a video row sent ends the operator's sound: " + Seen());
+            // Its pictures are drawn from its start: a clip started unseen, or not made ready, loses those before its next key picture.
+            for (int play = 1; play <= 5; play++)
+            {
+                await Send(Song);
+                await Choose(H264);
+                form.CopyPreviewToOutput();
+                await Until(() => Live()?.ClipState == PlayState.Running, 5000);
+                await Settle(1500);
+                var graph = Live() is { } live ? Field<IGraphBuilder>(Field<DShowLib>(live, "DShowPlayer")!, "graphBuilder") : null;
+                double clock = -1;
+                (graph as IMediaPosition)?.get_CurrentPosition(out clock);
+                int drawn = DrawnOf(graph);
+                A141Check(clock > 0.5 && drawn >= clock * 30 * 0.8 - 2, $"an H.264 video sent, {play}: drawn from its start: {drawn} pictures of 30 a second at {clock:0.00} s");
+            }
             await End();
 
             // ---- a video with no show (3.1, 3.2) ----
