@@ -404,6 +404,23 @@ public sealed partial class MediaPageRulesTests
         Assert.False(IsClear(show));
     });
 
+    // Black, captions and alerts are in the show window: it is over the camera or the clip also while another program has the keyboard
+    // (Windows then refuses HWND_TOP, which is all BringToFront asks for). The test host is such a program in the background.
+    [Fact]
+    public void TheShowWindowIsOverItsMediaWindowWhoeverIsInFront() => WithShow((page, show, send) =>
+    {
+        _ = show.Handle;
+        show.TopMost = true;
+        using var media = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-31000, -31000), Size = new(20, 20), TopMost = true };
+        media.Show();
+        Call(show, "RaiseOverMedia");
+        bool over = IsOver(show, media);
+        page.Other.Focus();
+        Assert.True(over);
+        foreach (string opens in new[] { "internal void Remote_LiveCamStartStop()", "internal void RefreshLiveMediaMonitor()", "private void ShowLiveMediaWindow()" })
+            Assert.Contains("RaiseOverMedia();", LicenceWiringTests.Method("FrmLaunchShow", opens));
+    });
+
     // KeepAboveSlideShow is also asked for when the main form ran the deck's slide show once more, over everything.
     [Fact]
     public void TheCameraIsPutOverTheSlideShowWithTheShowWindow()

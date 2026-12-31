@@ -94,7 +94,7 @@ namespace Axicultus;
 				liveMediaWindow.Show();
 				liveMediaWindow.Remote_LoadLiveCam();
 				if (Visible)
-					BringToFront();
+					RaiseOverMedia();
 			}
 			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 			Gf.MinimizePowerPointWindows(Gf.LivePP);
@@ -149,6 +149,13 @@ namespace Axicultus;
 			}
 			liveMediaWindow.Hide();
 			return MediaBackgroundStyle.None;
+		}
+
+		// This window over its media window: Black, captions and alerts are in it.
+		private void RaiseOverMedia()
+		{
+			BringToFront(); // (the keyboard; Windows refuses it, and the place at the top, while another program is in front)
+			Gf.KeepWindowTopMost(Handle);
 		}
 
 		// Over a slide show that was raised; this window, with the captions, alerts and Black, goes over both.
@@ -257,7 +264,7 @@ namespace Axicultus;
 				Gf.LiveItem.Format.MediaTransparent = MediaOnAudience;
 				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None, false, true);
 				if (MediaOnAudience)
-					BringToFront();
+					RaiseOverMedia();
 			}
 		}
 
@@ -443,7 +450,7 @@ namespace Axicultus;
 			liveMediaWindow.TopMost = true;
 			liveMediaWindow.Show();
 			if (MediaOnAudience && Visible)
-				BringToFront();
+				RaiseOverMedia();
 		}
 
 		private MediaBackgroundStyle RemoteControlMediaPlayerWindow(MediaPlayerWindowAction action)
