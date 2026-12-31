@@ -147,7 +147,7 @@ These model files are not in the apps' own folders. The Setup exe carries them (
 They are separate files beside the program (`LibVLCSharp.dll`, the folder `libvlc\`) and can be replaced by other builds of the same version. The licence text is `LibVLCSharp-LICENSE.txt` beside them (in the repository `LibVLCSharp/LICENSE`).
 
 - LibVLCSharp 3.10.2, by VideoLAN, built from its unchanged source in `LibVLCSharp/` (see its `README.md`): https://github.com/videolan/libvlcsharp, GNU Lesser General Public License 2.1 or later.
-- libVLC 3.0.24 (NuGet package `VideoLAN.LibVLC.Windows`, binaries unchanged), by VideoLAN and the VLC authors: https://www.videolan.org/vlc/libvlc.html, GNU Lesser General Public License 2.1 or later; some of its plugins (`libvlc\win-x64\plugins`) are under the GNU General Public License 2 or later, as their files say. Source code: https://code.videolan.org/videolan/vlc (tag 3.0.24) and https://code.videolan.org/videolan/libvlc-nuget.
+- libVLC 3.0.24, by VideoLAN and the VLC authors: https://www.videolan.org/vlc/libvlc.html, GNU Lesser General Public License 2.1 or later; some of its plugins (`libvlc\win-x64\plugins`) are under the GNU General Public License 2 or later, as their files say. The files are our own build, not VideoLAN's binaries: built from the source at https://code.videolan.org/videolan/vlc (tag 3.0.24, commit `6de05adcbaf2e8b85fe86aad4169393098628119`) with the changes in `LibVLC/patches`, as `LibVLC/README.md` in the repository says. They hold the same files as VideoLAN's package `VideoLAN.LibVLC.Windows` 3.0.24.
 
 ## Lyrics in score pictures: PP-OCRv4 and Kiwi (a057)
 

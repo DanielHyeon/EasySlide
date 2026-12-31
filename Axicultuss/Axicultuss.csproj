@@ -17,8 +17,6 @@
     <ApplicationIcon>favicon.ico</ApplicationIcon>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
     <PlatformTarget>AnyCPU</PlatformTarget>
-    <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
-    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -66,9 +64,13 @@
     <Content Include="favicon.ico" />
   </ItemGroup>
 
+  <!-- the show's video files (a142): our own build of libVLC (LibVLC\README.md) goes to libvlc\win-x64 beside the program.
+       VlcWindowsX64Enabled=false leaves it out: the program then plays every clip by DirectShow -->
+  <ItemGroup Condition="'$(VlcWindowsX64Enabled)' != 'false'">
+    <Content Include="..\LibVLC\win-x64\**" Link="libvlc\win-x64\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
-    <!-- the show's video files (a142); its native files go to libvlc\win-x64 beside the program -->
-    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <PackageReference Include="MySql.Data" Version="9.1.0" />
     <PackageReference Include="MySqlConnector" Version="2.4.0" />
     <PackageReference Include="NetOffice.PowerPoint" Version="1.7.4.11" />
