@@ -216,8 +216,12 @@ public sealed partial class MediaPageRulesTests
     });
 
     // The repeat switched off while libVLC goes round by itself: at its next end the clip stands on its first picture, silent, told once.
-    [Fact]
-    public void AVlcClipThatNoLongerRepeatsEndsWhereItGoesRound() => WithVlc((page, show, send, film, _) =>
+    // Set late in its last second, it is played from there first; set at the very end it goes round while that place is still being set.
+    [Theory]
+    [InlineData(58, 1000)]
+    [InlineData(59.6, 100)]
+    [InlineData(60, 0)]
+    public void AVlcClipThatNoLongerRepeatsEndsWhereItGoesRound(double late, int notBefore) => WithVlc((page, show, send, film, _) =>
     {
         SendRepeating(send, film, repeats: true);
         var clip = show.MediaPlayer;
@@ -233,8 +237,10 @@ public sealed partial class MediaPageRulesTests
         clip.Seek(5);
         Assert.True(Until(() => clip.ClipPlace is > 5.5 and < 20));
         Assert.Equal(0, ends);
-        clip.Seek(58);
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        clip.Seek(late);
         Assert.True(Until(() => clip.ClipState == PlayState.Stopped));
+        Assert.InRange(since.ElapsedMilliseconds, notBefore, 5000);
         Assert.True(Until(() => StateOf(clip) == LibVLCSharp.Shared.VLCState.Paused));
         Assert.Equal((1, true, true, 1), (ends, player.IsVlc, Get<bool>(vlc, "stands"), Get<int>(vlc, "run")));
         for (var wait = DateTime.Now.AddMilliseconds(700); DateTime.Now < wait;) { Application.DoEvents(); System.Threading.Thread.Sleep(5); }
@@ -245,6 +251,60 @@ public sealed partial class MediaPageRulesTests
         Assert.True(Until(() => clip.ClipPlace > 0.5));
     });
 
+    // What libVLC tells, one after the other: only an emptied buffer near the end, or the clock's fall to the start, is a round.
+    [Fact]
+    public void AnEmptiedBufferIsARoundOnlyAtTheClipsEnd() => WithVlc((page, show, send, film, _) =>
+    {
+        using var clip = VlcClip.Open(film, show);
+        int rounds = 0;
+        clip.Over += end => rounds += end ? 1 : 100;
+        Set("loops");
+        void Set(string flag) => typeof(VlcClip).GetField(flag, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(clip, true);
+        void Clock(double seconds) => Call(clip, "ClockTold", seconds);
+        void Emptied(int expected)
+        {
+            for (int i = 0; i < 3; i++) Call(clip, "BufferEmptied"); // (libVLC says it more than once)
+            Application.DoEvents();
+            Assert.Equal(expected, rounds);
+        }
+        void Later() => System.Threading.Thread.Sleep(300);
+
+        Emptied(0); // (its start)
+        Clock(45);
+        Emptied(0); // (the drive stalled)
+        Clock(59.6);
+        Emptied(1);
+        Assert.Equal(0, clip.Place);
+        // The place set empties the buffer itself; the round after it counts.
+        clip.Place = 59.8;
+        Emptied(1);
+        Assert.Equal(59.8, clip.Place);
+        Later();
+        Emptied(2);
+        // So near the end that both come together: the clock tells of the round.
+        clip.Place = 60;
+        Emptied(2);
+        Later();
+        Clock(0.4);
+        Emptied(3);
+        // Set back from the end, with one more word of the clock from before it.
+        Clock(59.9);
+        clip.Place = 5;
+        Clock(59.9);
+        Emptied(3);
+        Later();
+        Clock(5.3);
+        Emptied(3);
+        // Paused in the moment of the round.
+        Clock(59.9);
+        Set("held");
+        Emptied(4);
+        // A file shorter than it says.
+        Clock(20);
+        Clock(0.4);
+        Emptied(5);
+    });
+
     // Paused as its last picture goes: it is started anew for its repeat, and waits there.
     [Fact]
     public void AVlcClipPausedAtItsEndIsStillPausedInItsNextRound() => WithVlc((page, show, send, film, _) =>
@@ -253,7 +313,10 @@ public sealed partial class MediaPageRulesTests
         var clip = show.MediaPlayer;
         clip.ToggleRepeat();
         clip.Seek(59);
-        Assert.True(Until(() => { System.Threading.Thread.Sleep(100); return StateOf(clip) == LibVLCSharp.Shared.VLCState.Ended; }) || Get<int>(VlcOf(clip), "run") == 2);
+        Assert.True(Until(() => clip.ClipPlace > 59.2));
+        // (this thread is held to the end, so the program has not heard of it yet when the pause comes)
+        for (var end = DateTime.Now.AddSeconds(8); StateOf(clip) != LibVLCSharp.Shared.VLCState.Ended && DateTime.Now < end;) System.Threading.Thread.Sleep(5);
+        Assert.Equal((LibVLCSharp.Shared.VLCState.Ended, 1), (StateOf(clip), Get<int>(VlcOf(clip), "run")));
         clip.Remote_PauseItem();
         Assert.True(Until(() => Get<int>(VlcOf(clip), "run") == 2 && StateOf(clip) == LibVLCSharp.Shared.VLCState.Paused));
         Assert.Equal((PlayState.Paused, 0), (clip.ClipState, clip.ClipPosition));

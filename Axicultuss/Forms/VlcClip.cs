@@ -48,8 +48,8 @@ internal sealed class VlcClip : IDisposable
 	private double? moved;
 	private double asked = -1; // (the place set last, until the clock says one itself)
 	private bool loops; // (libVLC goes back to the clip's start by itself: told to it at a start, for all of that play)
-	private double clock; // (the seconds it told last; 0: a place was set since)
-	private bool placing;
+	private double clock; // (the seconds it told last, or the place set since; 0: a start or a round)
+	private long placed; // (when a place was set last)
 
 	/// <summary>The control the clip is drawn in; its place is DShowLib's.</summary>
 	internal Panel Screen { get; } = new() { BackColor = Color.Black };
@@ -67,21 +67,36 @@ internal sealed class VlcClip : IDisposable
 		player = new MediaPlayer(Library) { EnableMouseInput = false, EnableKeyInput = false };
 		// (on libVLC's own threads: nothing of the player or of a window may be asked there)
 		player.Vout += (_, e) => { if (e.Count > 0) Post(Shown); };
-		player.TimeChanged += (_, e) =>
-		{
-			asked = -1;
-			if (!placing) clock = e.Time / 1000d; // (a place that is set is told at once, before libVLC goes there)
-		};
-		// (its buffer emptied late in the clip, and no place was set: it goes round. The clock itself says so up to half a second later.)
-		player.Buffering += (_, e) =>
-		{
-			if (!loops || held || e.Cache > 0 || clock < Seconds / 2) return;
-			(asked, clock) = (0, 0); // (paused before the clock says it, the clip would be shown at its end)
-			Post(() => Over?.Invoke(true));
-		};
+		player.TimeChanged += (_, e) => ClockTold(e.Time / 1000d);
+		player.Buffering += (_, e) => { if (e.Cache <= 0) BufferEmptied(); };
 		player.EndReached += (_, _) => Post(() => Over?.Invoke(true));
 		player.EncounteredError += (_, _) => Post(() => Over?.Invoke(false));
 		late.Tick += (_, _) => Late();
+	}
+
+	// What libVLC tells just after a place was set is of that place: its clock at once, before it goes there, and its buffer emptied, two or
+	// three times for each place, playing or paused (within 0.1 s, measured).
+	private bool JustPlaced => Environment.TickCount64 - placed < 250;
+
+	private void ClockTold(double seconds)
+	{
+		if (JustPlaced) return;
+		// (a round whose emptied buffer was not taken for one: just after a place set at the very end, or its file is shorter than it says)
+		if (loops && seconds < 1 && clock > seconds + 1) GoneRound();
+		(asked, clock) = (-1, seconds);
+	}
+
+	// At a round it empties its buffer, and only up to half a second later the clock says so. A drive that stalls empties it too, anywhere in
+	// the clip: so only near its end, where the clock was told last 0.38 s before it at the most (120 rounds of 4 clips).
+	private void BufferEmptied()
+	{
+		if (loops && !JustPlaced && clock > 0 && clock >= Seconds - 0.5) GoneRound();
+	}
+
+	private void GoneRound()
+	{
+		(asked, clock) = (0, 0); // (paused before the clock says it, the clip would be shown at its end)
+		Post(() => Over?.Invoke(true));
 	}
 
 	private void Post(Action told, int? start = null)
@@ -225,12 +240,9 @@ internal sealed class VlcClip : IDisposable
 		get => asked is >= 0 and var place ? place : Math.Max(0, player.Time / 1000d);
 		set
 		{
-			clock = value < Seconds - 1 ? 0 : value; // (from its last second it may go round before the clock is told again)
-			placing = true;
+			(placed, asked, clock) = (Environment.TickCount64, value, value);
 			if (shown) player.Time = (long)(value * 1000);
 			else moved = value;
-			placing = false;
-			asked = value;
 		}
 	}
 
