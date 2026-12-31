@@ -73,7 +73,7 @@ internal static partial class Program
             _vm.SelectedItem = video;
             await Settle(700);
             await Exec("GoLiveCommand", null, 1500); // (plays at once, a141)
-            await Task.Delay(2500);
+            await Task.Delay(path == "paused" ? 1000 : 2500); // (the clip is 6 s long: played on for 2.7 s it must not end)
             if (path == "paused") _vm.Media.PlayPauseCommand.Execute(null); else _vm.Media.StopCommand.Execute(null);
             await Task.Delay(500);
         }
