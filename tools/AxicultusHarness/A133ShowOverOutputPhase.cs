@@ -195,11 +195,11 @@ internal static partial class Program
             // The points beside the camera's picture, or those it covers.
             int[] Part(int[] p, bool beside)
             {
-                var from = cameraImage.PointToScreen(new System.Windows.Point(0, 0));
-                var to = cameraImage.PointToScreen(new System.Windows.Point(cameraImage.ActualWidth, cameraImage.ActualHeight));
+                double scale = screen.Width / output.ActualWidth, half = cameraImage.ActualWidth * scale / 2, tall = cameraImage.ActualHeight * scale / 2;
                 int wide = (screen.Width + 3) / 8;
-                return p.Where((_, n) => (screen.Left + 4 + n % wide * 8 is var x && screen.Top + 4 + n / wide * 8 is var y
-                    && x >= from.X - 2 && x <= to.X + 2 && y >= from.Y - 2 && y <= to.Y + 2) != beside).ToArray();
+                // (in the middle of the screen; not the points on its edge)
+                double Off(int n) => Math.Max(Math.Abs(4 + n % wide * 8 - screen.Width / 2.0) - half, Math.Abs(4 + n / wide * 8 - screen.Height / 2.0) - tall);
+                return p.Where((_, n) => beside ? Off(n) > 8 : Off(n) < -8).ToArray();
             }
             string Kind(int[] p, bool beside)
             {
@@ -219,6 +219,12 @@ internal static partial class Program
                 if (!picture) return false;
                 A128Picture(screen, "a133 " + what);
                 Log("A133", $"NOTE {what}: camera \"{_vm.LiveCameraName}\", picture {(cameraImage.Source as System.Windows.Media.Imaging.BitmapSource)?.PixelWidth}x{(cameraImage.Source as System.Windows.Media.Imaging.BitmapSource)?.PixelHeight} shown {cameraImage.ActualWidth:F0}x{cameraImage.ActualHeight:F0} on {screen}; beside it: {Kind(now, true)}");
+                cameraImage.MaxWidth = output.ActualHeight; // (as a camera whose picture is narrower than the screen)
+                await Idle(500);
+                A128Picture(screen, "a133 " + what + ", narrower");
+                Log("A133", $"NOTE {what}: made narrower, {cameraImage.ActualWidth:F0}x{cameraImage.ActualHeight:F0}; beside it: {Kind(A128Read(screen), true)}");
+                cameraImage.ClearValue(System.Windows.FrameworkElement.MaxWidthProperty);
+                await Idle(300);
                 cameraImage.Opacity = 0; // (what lies under it)
                 await Idle(500);
                 A128Picture(screen, "a133 " + what + ", under it");
