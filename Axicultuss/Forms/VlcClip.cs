@@ -18,30 +18,20 @@ internal sealed class VlcClip : IDisposable
 	// How long a picture, or an answer of libVLC, is waited for, in milliseconds. This is the UI's thread.
 	private const int Within = 1500;
 
-	private static LibVLC library;
-	private static bool looked;
-	private static readonly Lock loading = new();
+	/// <summary>libVLC itself, once for the program; null: not loaded (yet), its files are not there, or it does not start.</summary>
+	internal static LibVLC Library { get; private set; }
 
-	/// <summary>libVLC itself, once for the program; null: its files are not there, or it does not start.</summary>
-	internal static LibVLC Library
+	/// <summary>At the program's start, beside the UI's thread: the first time on a PC it takes some ten seconds.</summary>
+	internal static void Load()
 	{
-		get
+		try
 		{
-			lock (loading)
-			{
-				if (looked) return library;
-				looked = true;
-				try
-				{
-					LibVLCSharp.Shared.Core.Initialize();
-					library = new LibVLC("--no-video-title-show", "--no-osd");
-				}
-				catch (Exception ex) when (ex is VLCException or DllNotFoundException or BadImageFormatException or TypeInitializationException)
-				{
-					FrmMain.WriteDebugLog("libVLC: " + ex.Message);
-				}
-				return library;
-			}
+			LibVLCSharp.Shared.Core.Initialize();
+			Library = new LibVLC("--no-video-title-show", "--no-osd");
+		}
+		catch (Exception ex) when (ex is VLCException or DllNotFoundException or BadImageFormatException or TypeInitializationException)
+		{
+			FrmMain.WriteDebugLog("libVLC: " + ex.Message);
 		}
 	}
 
@@ -51,9 +41,10 @@ internal sealed class VlcClip : IDisposable
 
 	private readonly string file;
 	private readonly MediaPlayer player;
-	private readonly AutoResetEvent answered = new(false);
+	private readonly System.Windows.Forms.Timer late = new() { Interval = Within };
 	private Media media;
-	private bool pictures, closed;
+	private bool shown, held, stands, closed; // (shown: it has its video output. Before that libVLC takes neither a place nor a pause)
+	private double? moved;
 	private double asked = -1; // (the place set last, until the clock says one itself)
 
 	/// <summary>The control the clip is drawn in; its place is DShowLib's.</summary>
@@ -71,20 +62,30 @@ internal sealed class VlcClip : IDisposable
 		this.file = file;
 		player = new MediaPlayer(Library) { EnableMouseInput = false, EnableKeyInput = false };
 		// (on libVLC's own threads: nothing of the player or of a window may be asked there)
-		player.Vout += (_, e) => { if (e.Count > 0) { pictures = true; answered.Set(); } };
+		player.Vout += (_, e) => { if (e.Count > 0) Post(Shown); };
 		player.TimeChanged += (_, _) => asked = -1;
-		player.EndReached += (_, _) => { answered.Set(); Post(true); };
-		player.EncounteredError += (_, _) => { answered.Set(); Post(false); };
+		player.EndReached += (_, _) => Post(() => Over?.Invoke(true));
+		player.EncounteredError += (_, _) => Post(() => Over?.Invoke(false));
+		late.Tick += (_, _) => { late.Stop(); if (!shown && !stands) Over?.Invoke(false); };
 	}
 
-	private void Post(bool end)
+	private void Post(Action told, int? start = null)
 	{
-		int of = run;
-		if (!closed && opened) try { Screen.BeginInvoke(() => { if (!closed && of == run) Over?.Invoke(end); }); } catch (InvalidOperationException) { }
+		int of = start ?? run;
+		if (!closed) try { Screen.BeginInvoke(() => { if (!closed && of == run) told(); }); } catch (InvalidOperationException) { }
 	}
 
-	private bool opened;
 	private int run; // (a start: what an earlier one still tells is not of this one)
+
+	private void Shown()
+	{
+		if (shown) return;
+		shown = true;
+		late.Stop();
+		if (moved is { } place) Place = place;
+		if (held) Hold(true);
+		player.Volume = volume;
+	}
 
 	/// <summary>The file, ready to be played in <paramref name="parent"/>; null when libVLC is not there or does not know the file.</summary>
 	internal static VlcClip Open(string file, Control parent)
@@ -104,8 +105,7 @@ internal sealed class VlcClip : IDisposable
 	private bool Read()
 	{
 		using var media = new Media(Library, file);
-		var read = Task.Run(() => media.Parse(MediaParseOptions.ParseLocal, Within));
-		if (!Wait(read) || read.Result != MediaParsedStatus.Done) return false;
+		if (Task.Run(() => media.Parse(MediaParseOptions.ParseLocal, Within)).GetAwaiter().GetResult() != MediaParsedStatus.Done) return false;
 		if (media.Tracks.Where(t => t.TrackType == TrackType.Video).Select(t => (VideoTrack?)t.Data.Video).FirstOrDefault() is not { Width: > 0, Height: > 0 } video) return false;
 		Seconds = media.Duration / 1000d;
 		Picture = new((int)video.Width, (int)video.Height);
@@ -113,41 +113,47 @@ internal sealed class VlcClip : IDisposable
 		return Seconds > 0;
 	}
 
-	/// <summary>Plays from a place, or stands there (held). False: no picture came in time.</summary>
-	internal bool Start(double from, bool held = false)
+	/// <summary>
+	/// Plays from a place, or stands there without a sound (<paramref name="stand"/>). Its first picture comes later, as this thread must go on
+	/// for it; without one in time the clip tells that it broke off.
+	/// </summary>
+	internal void Start(double from, bool stand = false)
 	{
-		run++;
-		opened = pictures = false;
-		if (!Stop()) return false;
+		int of = ++run;
+		late.Stop();
+		(shown, held, stands, moved) = (false, stand, stand, stand ? from : null);
+		asked = from;
+		if (media == null) Begin(from);
+		else Task.Run(() => { player.Stop(); Post(() => Begin(from), of); }); // (a stop takes some tenths of a second)
+	}
+
+	private void Begin(double from)
+	{
 		media?.Dispose();
 		media = new Media(Library, file);
 		if (from > 0) media.AddOption(FormattableString.Invariant($":start-time={from:0.###}"));
-		asked = from;
-		answered.Reset();
-		player.Volume = held ? 0 : volume;
+		player.Volume = stands ? 0 : volume;
 		player.Play(media);
-		answered.WaitOne(Within);
-		if (!pictures) return false;
-		opened = true;
-		if (held)
-		{
-			player.SetPause(true);
-			Place = from;
-		}
-		player.Volume = volume;
-		return true;
+		late.Start();
 	}
 
 	/// <summary>Goes on from a place; a clip that is over starts anew.</summary>
-	internal bool PlayFrom(double place)
+	internal void PlayFrom(double place)
 	{
-		if (player.State is not (VLCState.Playing or VLCState.Paused)) return Start(place);
+		if (player.State is VLCState.Ended or VLCState.Stopped or VLCState.Error)
+		{
+			Start(place);
+			return;
+		}
 		Place = place;
 		Hold(false);
-		return true;
 	}
 
-	internal void Hold(bool on) => player.SetPause(on);
+	internal void Hold(bool on)
+	{
+		held = on;
+		if (shown) player.SetPause(on);
+	}
 
 	/// <summary>In seconds. (libVLC's clock moves in steps of about a quarter of a second.)</summary>
 	internal double Place
@@ -155,7 +161,8 @@ internal sealed class VlcClip : IDisposable
 		get => asked is >= 0 and var place ? place : Math.Max(0, player.Time / 1000d);
 		set
 		{
-			player.Time = (long)(value * 1000);
+			if (shown) player.Time = (long)(value * 1000);
+			else moved = value;
 			asked = value;
 		}
 	}
@@ -174,26 +181,21 @@ internal sealed class VlcClip : IDisposable
 		player.AspectRatio = $"{area.Width}:{area.Height}";
 	}
 
-	// Beside the UI's thread, which goes on answering libVLC's window meanwhile (a wait on this thread does).
-	private static bool Wait(Task task)
-	{
-		try { return ((IAsyncResult)task).AsyncWaitHandle.WaitOne(2 * Within) && task.IsCompletedSuccessfully; }
-		catch (ObjectDisposedException) { return false; }
-	}
-
-	private bool Stop() => Wait(Task.Run(player.Stop));
-
+	/// <summary>Out of its window at once; libVLC closes it beside the UI's thread, which goes on answering for its window meanwhile.</summary>
 	public void Dispose()
 	{
 		if (closed) return;
 		closed = true;
 		Over = null;
-		if (Stop()) // (one that does not stop is left as it is: its window may not go before it)
+		late.Dispose();
+		Screen.Parent = null;
+		player.SetPause(true); // (silent at once)
+		Task.Run(() =>
 		{
+			player.Stop();
 			player.Dispose();
 			media?.Dispose();
-			Screen.Dispose();
-		}
-		else Screen.Hide();
+			try { Screen.BeginInvoke(Screen.Dispose); } catch (InvalidOperationException) { }
+		});
 	}
 }

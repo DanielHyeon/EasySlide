@@ -98,7 +98,6 @@ namespace Axicultus;
 			if (FormFirstLoad)
 			{
 				Cursor = DShowLib.HiddenCursor;
-				System.Threading.Tasks.Task.Run(() => VlcClip.Library); // (loaded before the first video: from a cold disk it takes a while)
 				InitForm();
 				LiveScreen.MouseUp += FrmLiveShow_MouseUp;
 				LiveScreen.MouseDown += FrmLiveShow_MouseDown;

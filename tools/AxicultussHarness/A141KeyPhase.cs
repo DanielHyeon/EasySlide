@@ -248,8 +248,9 @@ internal static partial class Program
 
     // What the output monitor itself shows, whoever draws it: when a picture first stood there that is neither black nor the one before
     // the start, how often it changed in the second after that, and the longest it was black later on. In ms since the call; -1: never.
-    private static async Task<(double First, int Changes, double Black, byte[] Last)> KeyLook(byte[] before, int first, int then)
+    private static async Task<(double First, int Changes, double Black, int Desktop)> KeyLook(byte[] before, int first, int then, byte[]? desktop = null)
     {
+        int bare = 0;
         static double Apart(byte[] a, byte[] b) { long sum = 0; for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]); return (double)sum / a.Length; }
         var none = new byte[KeyW * KeyH * 3];
         var watch = Stopwatch.StartNew();
@@ -262,12 +263,13 @@ internal static partial class Program
             byte[] now = KeyPicture();
             double at = watch.Elapsed.TotalMilliseconds;
             bool dark = Apart(now, none) < 3;
+            if (desktop != null && Apart(now, desktop) < 3) { bare++; continue; }
             if (came < 0 && !dark && Apart(now, before) > 3) came = at;
             if (came >= 0 && at <= came + 1000 && Apart(now, last) > 0.05) changes++;
             if (!dark || came < 0) blackSince = -1; else { if (blackSince < 0) blackSince = at; black = Math.Max(black, at - blackSince); }
             last = now;
         }
-        return (came, changes, black, last);
+        return (came, changes, black, bare);
     }
 
     private static async Task KeyPhase(FrmMain form)
@@ -309,6 +311,7 @@ internal static partial class Program
         int Row(string file) => Enumerable.Range(0, list.Items.Count).First(i => list.Items[i].SubItems[1].Text.EndsWith(file, StringComparison.OrdinalIgnoreCase));
         string[] titles = ["27년신년카운트다운", "추억의영상"];
         await Select(0);
+        byte[] desktop = KeyPicture(); // (no show yet)
         Call(form, "PreviewItemToLive");
         await Until(() => Gf.Show.Running, 30_000);
         await Settle(3000);
@@ -414,8 +417,60 @@ internal static partial class Program
             string file = list.Items[row].SubItems[1].Text[1..], name = Path.GetFileNameWithoutExtension(file);
             void Start() { if (way == "send") Call(form, "PreviewItemToLive"); else Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty); }
             void Stop() { if (way == "send") Field<FrmLaunchShow>(form, "LiveShow")!.StopLiveVideo(); else form.StopMediaPlayer(); }
+            // "loop": what the output monitor shows from the clip's end into its next round, by its pixels.
+            if (way == "loop")
+            {
+                static double Apart(byte[] a, byte[] b) { long sum = 0; for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]); return (double)sum / a.Length; }
+                await Select(row);
+                Call(form, "PreviewItemToLive");
+                await Until(() => Clock(file) > 0.3, 15_000);
+                await Settle(1000);
+                var clip = Field<DShowLib>(Player(file)!, "DShowPlayer")!;
+                clip.LoopClip = true;
+                for (int round = 1; round <= plays; round++)
+                {
+                    clip.SetCurrentPosition(Math.Max(1, clip.GetClipDuration() - (KeyLate(file) > 3000 ? 9 : 4)));
+                    await Settle(300);
+                    var watch = Stopwatch.StartNew();
+                    var seen = new List<(double T, byte[] Picture)>();
+                    double last = Clock(file), wrap = -1;
+                    while (watch.ElapsedMilliseconds < (wrap < 0 ? 15_000 : wrap + KeyLate(file)))
+                    {
+                        double at = Clock(file);
+                        if (wrap < 0 && at < last - 1) wrap = watch.Elapsed.TotalMilliseconds;
+                        last = at;
+                        seen.Add((watch.Elapsed.TotalMilliseconds, KeyPicture()));
+                        await Task.Delay(15);
+                    }
+                    if (wrap < 0) { Log("A141KEY", $"NOTE {name}, loop {round}: no new round seen, clock {last:0.00}"); break; }
+                    // Stretches of 100 ms and more in which nothing changes, and what stands there.
+                    var end = seen.Last(s => s.T <= wrap).Picture;
+                    var none = new byte[KeyW * KeyH * 3];
+                    var said = new List<string>();
+                    int from = 0;
+                    for (int i = 1; i <= seen.Count; i++)
+                    {
+                        if (i < seen.Count && Apart(seen[i].Picture, seen[i - 1].Picture) <= 0.05) continue;
+                        double begins = seen[from].T - wrap, lasts = seen[i - 1].T - seen[from].T;
+                        if (lasts >= 100 && begins + lasts > -1000)
+                        {
+                            byte[] still = seen[from].Picture;
+                            double light = Apart(still, none), toEnd = Apart(still, end), toNext = i < seen.Count ? Apart(still, seen[i].Picture) : -1;
+                            said.Add($"{(light < 3 ? "BLACK" : toEnd < 1 ? "the end's picture" : "another picture")} stands from {begins:0} for {lasts:0} ms (light {light:0.0}, from the end's {toEnd:0.0}, from the next {toNext:0.0})");
+                        }
+                        from = i;
+                    }
+                    Log("A141KEY", $"NOTE {name}, loop {round}: {seen.Count} readings; ms from the new round: {(said.Count == 0 ? "nothing stood 100 ms" : string.Join("; ", said))}");
+                }
+                clip.LoopClip = false;
+                await Select(0);
+                Call(form, "PreviewItemToLive");
+                await Settle(500);
+                continue;
+            }
             var starts = new List<double>();
             // "see": sent, and judged by the pixels of the output monitor alone.
+            int direct = 0, done = 0;
             for (int play = 1; way == "see" && play <= plays; play++)
             {
                 await Select(row);
@@ -423,14 +478,17 @@ internal static partial class Program
                 var call = Stopwatch.StartNew();
                 Call(form, "PreviewItemToLive");
                 double sent = call.Elapsed.TotalMilliseconds;
-                var (first, changes, black, _) = await KeyLook(before, KeyLate(file), 1500);
+                var (first, changes, black, bareSeen) = await KeyLook(before, KeyLate(file), 1500, desktop);
+                done++;
                 bool vlc = Player(file) is { } player && Field<DShowLib>(player, "DShowPlayer")!.IsVlc;
-                bool right = first >= 0 && sent + first < 1500 && changes >= 10 && black == 0;
+                bool right = first >= 0 && sent + first < 1500 && changes >= 10 && black == 0 && bareSeen == 0;
+                if (!vlc) direct++;
                 if (first < 0) blank++; else if (!right) late++;
                 starts.Add(first < 0 ? 99999 : sent + first);
-                Log("A141KEY", $"NOTE {name}, see, play {play}: {(first < 0 ? "NO PICTURE" : right ? "right" : "NOT RIGHT")}; by {(vlc ? "libVLC" : "DirectShow")}, send took {sent:0} ms, picture {sent + first:0} ms after it, {changes} changes in its first second, black for {black:0} ms, clock {Clock(file):0.00}");
+                Log("A141KEY", $"NOTE {name}, see, play {play}: {(first < 0 ? "NO PICTURE" : right ? "right" : "NOT RIGHT")}; by {(vlc ? "libVLC" : "DirectShow")}, send took {sent:0} ms, picture {sent + first:0} ms after it, {changes} changes in its first second, black for {black:0} ms, desktop in {bareSeen} samples, clock {Clock(file):0.00}");
                 if (!right || play == 1) using (ScreenShot(Gf.OutputScreen.Bounds, $"see-{name}-{play}")) { }
-                if (!right) Log("A141KEY", $"NOTE operator: {Seen()}");
+                if (!right || !vlc) Log("A141KEY", $"NOTE operator: {Seen()}");
+                if (first < 0 || black > 1000 || bareSeen > 0) { Log("A141KEY", "NOTE stopped: a fault the audience would see"); break; }
                 await Select(0);
                 Call(form, "PreviewItemToLive");
                 await Settle(800);
@@ -438,7 +496,7 @@ internal static partial class Program
             if (way == "see")
             {
                 starts.Sort();
-                Log("A141KEY", $"NOTE {name}, see: NO PICTURE in {blank} of {plays} plays, not right in {late}, right in {plays - blank - late}; the picture came after {starts[0]:0} to {starts[^1]:0} ms, middle {starts[starts.Count / 2]:0}");
+                Log("A141KEY", $"NOTE {name}, see: NO PICTURE in {blank} of {done} plays, not right in {late}, right in {done - blank - late}, by DirectShow {direct}; the picture came after {starts[0]:0} to {starts[^1]:0} ms, middle {starts[starts.Count / 2]:0}");
                 continue;
             }
             for (int play = 1; play <= plays; play++)

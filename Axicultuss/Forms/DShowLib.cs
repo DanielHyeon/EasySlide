@@ -251,16 +251,18 @@ namespace Axicultus;
 				InitVideoWindow();
 				Update(); // (black until its first picture)
 				vlc.SetVolume(volumePercent, muted);
-				if (vlc.Start(ResumeFromPreviousPosition ? PreviousMediaStoppedPosition : StartAt))
-				{
-					SetPlayState(PlayState.Running);
-					return true;
-				}
-				CloseVlc();
-				isVideo = false;
+				vlc.Start(ResumeFromPreviousPosition ? PreviousMediaStoppedPosition : StartAt);
+				SetPlayState(PlayState.Running);
+				return true;
 			}
-			if (toldWithoutVlc.Add(VlcClip.Library == null ? "" : filename)) FrmMain.ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaWithoutVlc", System.IO.Path.GetFileName(filename)));
+			TellWithoutVlc(filename, VlcClip.Library == null ? "not there, or not loaded yet" : "could not open it");
 			return false;
+		}
+
+		private static void TellWithoutVlc(string filename, string why)
+		{
+			FrmMain.WriteDebugLog($"libVLC: {why}: {filename}");
+			if (toldWithoutVlc.Add(VlcClip.Library == null ? "" : filename)) FrmMain.ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaWithoutVlc", System.IO.Path.GetFileName(filename)));
 		}
 
 		private void CloseVlc()
@@ -285,13 +287,15 @@ namespace Axicultus;
 		{
 			if (!end)
 			{
+				TellWithoutVlc(newFilename, "no picture in time, or broke off");
 				GoOnWithoutVlc();
 				if (currentState is PlayState.Running or PlayState.Paused) return;
 				AbortError = unchecked((int)0x80004005); // E_FAIL
 				ClipEnded?.Invoke(this, EventArgs.Empty);
 				return;
 			}
-			if (vlc.Start(0, held: !LoopClip) && LoopClip) return;
+			vlc.Start(0, stand: !LoopClip);
+			if (LoopClip) return;
 			AbortError = 0;
 			ClipEnded?.Invoke(this, EventArgs.Empty);
 		}
@@ -774,7 +778,7 @@ namespace Axicultus;
 			}
 			if (vlc != null)
 			{
-				if (!vlc.PlayFrom(StartAt)) return false;
+				vlc.PlayFrom(StartAt);
 				StartAt = 0;
 				SetPlayState(PlayState.Running);
 				return true;

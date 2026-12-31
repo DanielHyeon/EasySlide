@@ -105,6 +105,7 @@ static class Program
                 {
                     FrmSplashScreen.ShowSplash();
                 });
+                Task.Run(VlcClip.Load);
                 Application.EnableVisualStyles();
                 mainForm = new Axicultus.FrmMain();
                 Application.Run(mainForm);

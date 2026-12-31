@@ -18,23 +18,18 @@ public sealed partial class MediaPageRulesTests
     [ModuleInitializer]
     internal static void WithoutVlc() => SetVlc(false);
 
-    private static readonly FieldInfo Library = typeof(VlcClip).GetField("library", BindingFlags.Static | BindingFlags.NonPublic)!, Looked = typeof(VlcClip).GetField("looked", BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static readonly PropertyInfo Library = typeof(VlcClip).GetProperty("Library", BindingFlags.Static | BindingFlags.NonPublic)!;
     private static object? _library; // (one for the process)
 
     private static void SetVlc(bool there, bool told = true)
     {
-        if (there)
+        if (there && _library == null)
         {
-            Library.SetValue(null, _library);
-            Looked.SetValue(null, _library != null);
+            VlcClip.Load();
             _library = VlcClip.Library;
             Assert.NotNull(_library); // (its files are beside the program)
         }
-        else
-        {
-            Library.SetValue(null, null);
-            Looked.SetValue(null, true);
-        }
+        Library.SetValue(null, there ? _library : null);
         var notes = (HashSet<string>)typeof(DShowLib).GetField("toldWithoutVlc", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
         notes.Clear();
         if (told) notes.Add("");
@@ -42,6 +37,8 @@ public sealed partial class MediaPageRulesTests
 
     private static void WithVlc(Action<Page, FrmLaunchShow, Action<string, int>, string, string> exercise) => WithFilm((page, show, send, film, song) =>
     {
+        // (with one picture a second libVLC has none to show in time, and DirectShow plays the film)
+        Assert.True(Until(() => { try { System.IO.File.WriteAllBytes(film, Film(60, rate: 10)); return true; } catch (System.IO.IOException) { return false; } }));
         SetVlc(true);
         try { exercise(page, show, send, film, song); }
         finally
@@ -55,7 +52,7 @@ public sealed partial class MediaPageRulesTests
     [InlineData(@"D:\a film.mp4", 0, true)]
     [InlineData(@"D:\a film.avi", -1, true)] // (an old "no balance")
     [InlineData(@"D:\a film.mp4", 30, false)]
-    [InlineData(@"D:\a sound.mp3", 0, false)]
+    [InlineData(@"D:\a sound.wav", 0, false)]
     [InlineData("<<Capture>>5", 0, false)]
     public void AVideoFileWithoutABalanceIsForVlc(string file, int balance, bool vlc) => Assert.Equal(vlc, VlcClip.Plays(file, balance));
 
@@ -98,7 +95,14 @@ public sealed partial class MediaPageRulesTests
         var player = Get<DShowLib>(clip, "DShowPlayer");
         player.LoopClip = true;
         clip.Seek(58);
-        Assert.True(Until(() => clip.ClipPosition is > 0 and < 50));
+        var seen = new List<string>();
+        bool repeated = Until(() =>
+        {
+            string now = $"{clip.ClipPlace:0.0} {clip.ClipState} {(player.IsVlc ? Get<LibVLCSharp.Shared.MediaPlayer>(Get<VlcClip>(player, "vlc"), "player").State : null)}";
+            if (seen.Count == 0 || seen[^1] != now) seen.Add(now);
+            return clip.ClipPosition is > 0 and < 50;
+        });
+        Assert.True(repeated, string.Join(" | ", seen));
         Assert.Equal(PlayState.Running, clip.ClipState);
         player.LoopClip = false;
         clip.Seek(58);
@@ -117,6 +121,7 @@ public sealed partial class MediaPageRulesTests
     {
         send("M" + film, 1);
         var clip = show.MediaPlayer;
+        Assert.True(Get<DShowLib>(clip, "DShowPlayer").IsVlc);
         clip.Seek(20);
         if (paused) clip.Remote_PauseItem();
         clip.SetClipBalance(40);
