@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- VideoLAN's LibVLCSharp, built here for the .NET version of the apps (a142): see ..\README.md -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows7.0</TargetFramework>
+    <!-- as the project's own Directory.Build.props sets them for a desktop target -->
+    <DefineConstants>$(DefineConstants);DESKTOP</DefineConstants>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>3.10.2</Version>
+    <Authors>VideoLAN</Authors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- its licence goes beside the program, with the assembly -->
+    <None Include="..\LICENSE" Link="LibVLCSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
