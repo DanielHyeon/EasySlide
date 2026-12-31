@@ -80,7 +80,7 @@ public sealed class LicenceSourceTests
         ["ApplyNativeSlidePositionAsync"] = "a slide of the deck on air", ["GoToOutputSlideAsync"] = "a slide of the deck on air",
         ["PublishOutputLyricsPage"] = "a page of the item on air", ["RefreshOutputVisual"] = "the item on air again",
         ["RepublishLiveSongForBodyChange"] = "the item on air again",
-        ["EnsureLiveOutputDisplay"] = "its callers ask", ["OpenAssignedMediaDisplay"] = "its callers ask",
+        ["EnsureLiveOutputDisplay"] = "its callers ask", ["OpenAssignedMediaDisplay"] = "its callers ask", ["OpenOutputForVideo"] = "its callers ask",
         ["ClearLiveMessage"] = "takes away", ["CancelReferenceAlertAutoHide"] = "takes away",
         ["RefreshDisplays"] = "moves a window that is open", ["OnSelectedOutputDisplayChanged"] = "moves a window that is open",
     };
@@ -99,7 +99,7 @@ public sealed class LicenceSourceTests
     public void EveryTestForAnOutputAlsoAsksTheLicence()
     {
         var lines = Read("Shell/MainViewModel.cs").Split('\n').Where(line => line.Contains("RefuseDisabledOutput()") && !line.Contains("private bool")).ToList();
-        lines.Should().HaveCount(8);
+        lines.Should().HaveCount(11);
         lines.Should().OnlyContain(line => Regex.IsMatch(line, @"RefuseDisabledOutput\(\) \|\| Refuse(Outside)?Send\("));
     }
 

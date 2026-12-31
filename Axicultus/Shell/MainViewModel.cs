@@ -6766,7 +6766,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsClipOnOutput && TryGetOutputStripMedia(out var row, out var clip) && IsLoaded(clip)
             && (Media.PlayerDisplay != null || !TryGetOutputMediaContext(out _, out var own) || !IsLoaded(own)))
         {
-            if (RefuseDisabledOutput() || (row is null ? RefuseSend(fromOrder: true) : RefuseSend(row))) return; // (no row's clip: as when it was played)
+            if (RefuseDisabledOutput() || RefuseSend(fromOrder: row is null || IsFromOrder(row))) return; // (no row's clip: as when it was played)
             PlayPauseOnOutput(clip);
             return;
         }

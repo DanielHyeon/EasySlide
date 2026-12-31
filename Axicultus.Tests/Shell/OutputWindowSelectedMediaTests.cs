@@ -1625,7 +1625,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             Until(() =>
             {
                 var now = player.Position;
-                if (now < furthest) return true; // (set back)
+                if (now < furthest - TimeSpan.FromSeconds(0.02)) return true; // (set back; a player at rest answers a millisecond up and down)
                 furthest = now;
                 backend.Position.Should().Be(place, "the bar does not run yet");
                 player.Volume.Should().Be(0);
