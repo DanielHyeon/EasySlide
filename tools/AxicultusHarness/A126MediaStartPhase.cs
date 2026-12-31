@@ -110,10 +110,10 @@ internal static partial class Program
             if (watched != null) { watched.MediaOpened -= Opened; watched.MediaFailed -= Failed; }
             // (whether and when the picture of a file from outside moves is the file's own affair too: held, not failed)
             bool held = picture && (meter.Picture < 0 || meter.Picture > meter.Sound + 700);
-            bool early = picture && opened > 20 && meter.Sound >= 0 && meter.Sound < opened + 200; // (opened by this play: its first 0.3 s are run in. This program's sound only)
+            bool early = picture && opened > 20 && meter.Output >= 0 && meter.Output < opened + 200; // (opened by this play: its first 0.3 s are run in, and only what leaves the PC counts)
             bool pass = (files.Length > 0 || (!held && !early)) && meter.Sound >= 0 && meter.Sound <= limit && (!picture || files.Length > 0 || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200 && meter.LastSound > 2000 && meter.Changes >= 3));
             Log("A126", $"{(!pass ? "FAIL" : held ? "OPEN" : "PASS")} {what}: sound {meter.Sound}, picture {(picture ? $"{meter.Picture} ({meter.Changes} changes, sound until {meter.LastSound})" : "-")} | play asked {playing}, " +
-                $"command returned {returned}, opened {opened}, position moved {position}, longest UI stop after it {gap} ms{(early ? ", HEARD WHILE IT RAN IN" : "")}, {_vm.Media.State}, volume {Element()?.Volume:0.##}{failed}" + (_vm.Media.State == MediaPlaybackState.Failed ? $", '{_vm.Media.StatusText}'" : "") + (files.Length > 0 && picture ? $" | picture changes at {meter.ChangeTimes}" : ""));
+                $"command returned {returned}, opened {opened}, position moved {position}, longest UI stop after it {gap} ms{(early ? $", HEARD WHILE IT RAN IN at {meter.Output} (or another program was)" : "")}, {_vm.Media.State}, volume {Element()?.Volume:0.##}{failed}" + (_vm.Media.State == MediaPlaybackState.Failed ? $", '{_vm.Media.StatusText}'" : "") + (files.Length > 0 && picture ? $" | picture changes at {meter.ChangeTimes}" : ""));
             await Settle(700);
         }
 
