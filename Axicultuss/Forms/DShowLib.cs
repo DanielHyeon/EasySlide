@@ -899,6 +899,8 @@ namespace Axicultus;
 				{
 					DsLong pCurrent = new(0L);
 					hr = mediaSeeking.SetPositions(pCurrent, AMSeekingSeekingFlags.AbsolutePositioning, null, AMSeekingSeekingFlags.NoPositioning);
+					// (the running graph plays on from there: after a Stop the picture stood until the clip's next key picture, a142)
+					if (LoopClip && hr >= 0) continue;
 					hr = mediaControl.Stop();
 					if (LoopClip)
 					{

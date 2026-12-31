@@ -548,6 +548,7 @@ internal static partial class Program
                 await Until(() => Clock(file) > 0.3, 15_000);
                 await Settle(1000);
                 var clip = Field<DShowLib>(Player(file)!, "DShowPlayer")!;
+                if (clip.IsVlc) Call(clip, "GoOnWithoutVlc"); // (a repeated clip is DirectShow's)
                 clip.LoopClip = true;
                 for (int round = 1; round <= plays; round++)
                 {
@@ -582,7 +583,7 @@ internal static partial class Program
                         }
                         from = i;
                     }
-                    Log("A141KEY", $"NOTE {name}, loop {round}: {seen.Count} readings; ms from the new round: {(said.Count == 0 ? "nothing stood 100 ms" : string.Join("; ", said))}");
+                    Log("A141KEY", $"NOTE {name}, loop {round} by {(clip.IsVlc ? "libVLC" : "DirectShow")}: {seen.Count} readings, {seen.Count(s => Apart(s.Picture, none) < 3)} black, {seen.Count(s => Apart(s.Picture, desktop) < 1)} the desktop; ms from the new round: {(said.Count == 0 ? "nothing stood 100 ms" : string.Join("; ", said))}");
                 }
                 clip.LoopClip = false;
                 await Select(0);

@@ -720,18 +720,37 @@ public sealed partial class MediaPageRulesTests
     });
 
     // A repeat runs on at once: no wait on the UI's thread, and nothing told, at each of them.
-    [Fact]
-    public void ARepeatedVideoDoesNotWaitForItsPicture() => WithFilm((page, show, send, film, _) =>
+    [Theory]
+    [InlineData("a video")]
+    [InlineData("a sound")]
+    public void ARepeatedVideoDoesNotWaitForItsPicture(string clip) => WithFilm((page, show, send, film, _) =>
     {
-        send("M" + film, 1);
+        send("M" + (clip == "a video" ? film : page.OwnFile), clip == "a video" ? 1 : 2);
         var player = Get<DShowLib>(show.MediaPlayer, "DShowPlayer");
         player.LoopClip = true;
-        Seek(show.MediaPlayer, 57);
+        int end = show.MediaPlayer.ClipSeconds - 3;
         DShowLib.ReadyWithin = -1; // (a wait would be told)
-        try { Assert.Empty(Told(() => Assert.True(Until(() => player.GetExactPosition() < 50)))); }
+        try
+        {
+            Assert.Empty(Told(() =>
+            {
+                for (int round = 1; round <= 2; round++)
+                {
+                    Seek(show.MediaPlayer, end);
+                    Assert.True(Until(() => player.GetExactPosition() < end - 1));
+                    Assert.True(Until(() => player.GetExactPosition() is > 0.5 and < 5)); // (it runs on)
+                }
+            }));
+        }
         finally { DShowLib.ReadyWithin = 1500; }
         Assert.Equal(PlayState.Running, show.MediaPlayer.ClipState);
     });
+
+    // A repeat goes back to the start in the running graph: after a Stop the picture stood until the clip's next key picture. (Only
+    // the pixels of an output monitor tell it, harness way "loop", so the source is looked at.)
+    [Fact]
+    public void ARepeatDoesNotStopTheGraph() =>
+        Assert.Matches(@"SetPositions\([^;]*;\s*(//.*\s*)*if \(LoopClip && hr >= 0\) continue;\s*hr = mediaControl\.Stop\(\);", LicenceWiringTests.Method("DShowLib", "HandleGraphEvent_MediaFile("));
 
     // It does not hold the program: after its time it runs as it is, and the operator is told.
     [Theory]
