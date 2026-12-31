@@ -523,7 +523,7 @@ internal static partial class Program
                         ("OBS takes it", () => Do(((Axicultus.Captions.ICaptionCommands)form).StopLiveCamera)),
                         ("a file that cannot be opened", async () => { File.WriteAllText(broken, "nothing to play"); await PlayOnOutput(broken); File.Delete(broken); }),
                         ("a sound played on the output", () => PlayOnOutput(tone)),
-                        ("a video of the page, stopped", async () => { await Choose(Video); await Press("_mediaPlay"); await Settle(1500); await Press("_mediaStop"); }),
+                        ("a video played on the output, stopped", async () => { await PlayOnOutput(MediaStartMeter.Clip); await Settle(1500); Call(form, "StopMediaPlayer"); }),
                         ("the switch's camera on and off", async () => { Call(form, "SetLiveCamera", true); await Settle(3000); Call(form, "SetLiveCamera", false); }),
                         ("stopped, another row chosen", async () => { await Choose(Video); await Press("_mediaStop"); await Choose(Tone); }),
                     })

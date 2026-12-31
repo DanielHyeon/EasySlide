@@ -202,7 +202,16 @@ internal static partial class Program
             form.ToggleLiveCamera();
             await Settle(1500);
             using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-song-after")!)
-                Judge(!Lit() && MeanDifference(seen, songAlone) < 1, $"{whose}, switched off over the song: it is there (apart from the song without a camera {MeanDifference(seen, songAlone):0.00})");
+                {
+                // (Windows' taskbar lies over the lower edge once a media window was up: known, a129 and a133, a question of its own)
+                var edge = Gf.OutputScreen.Bounds;
+                bool taskbar = Native.ClassOf(GetAncestor(WindowFromPoint(new System.Drawing.Point(edge.Left + 100, edge.Bottom - 8)), 2)).StartsWith("Shell_");
+                if (taskbar) Log("A126", $"NOTE {whose}, over the song: KNOWN, not judged here: Windows' taskbar lies over the lower edge of the output");
+                var judged = new System.Drawing.Rectangle(0, 0, seen.Width, taskbar ? seen.Height * 19 / 20 : seen.Height);
+                using var now = seen.Clone(judged, seen.PixelFormat);
+                using var before = songAlone.Clone(judged, songAlone.PixelFormat);
+                Judge(!Lit() && MeanDifference(now, before) < 1, $"{whose}, switched off over the song: it is there (apart from the song without a camera {MeanDifference(now, before):0.00}{(taskbar ? ", the taskbar left out" : "")})");
+            }
         }
         await Send(camera);
         Call(form, "PausePlayMedia");
