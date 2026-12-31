@@ -12,7 +12,7 @@ using Xunit;
 namespace Axicultus.Wpf.Tests.Shell;
 
 // a126: a sound file started by its row's double click or Play Media is the operator's: rows without a medium of their own, the show's
-// start and its end leave it alone. (The play button and "play on output" keep a116's rule: MediaKeys, SoundFile.)
+// start and its end leave it alone. (a141: started by any other button too: MediaSame.)
 public partial class MainViewModelTests
 {
     private sealed record HandRig(MediaRowRig Rows, SoundRecorder Window, SoundRecorder Listener, ShortcutRegistry Keys, string Sound, string Linked)
@@ -139,12 +139,13 @@ public partial class MainViewModelTests
 
         await rig.SendAsync(row);
 
-        (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
-        rig.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
+        rows.Playback.Current.Source.Should().NotBe(rig.Sound);
+        bool plays = row is "video" or "other sound"; // (a141: a media row plays at the send; a song's medium waits for the play button)
+        (rig.Listener.Sounding || rig.Window.Sounding, rig.Vm.Media.IsPlayingOrPaused).Should().Be((plays, plays));
         if (row == "song with a camera") return;
-        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        if (!plays) rig.Vm.PlayOutputMediaCommand.Execute(null);
         rows.Playback.Current.Source.Should().Be(row == "video" ? rows.Clip : rig.Linked);
-        rig.Window.Sounding.Should().BeTrue("the player is the sent row's");
+        (row == "video" ? rig.Window : rig.Listener).Sounding.Should().BeTrue("the player is the sent row's");
     }
 
     // The list's default medium is every row's that has none of its own, but not a deck's (FrmLaunchShow.LoadItem).
@@ -216,9 +217,9 @@ public partial class MainViewModelTests
         (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
     }
 
-    // Stopped, and started again by the play button: from then on it has the play button's rule.
+    // a141: the play button has no rule of its own.
     [Fact]
-    public async Task ASoundStartedByHand_StoppedAndStartedByThePlayButton_EndsWithTheShow()
+    public async Task ASoundStartedByHand_StoppedAndStartedByThePlayButton_IsStillTheOperators()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = await OpenHandRigAsync(folder);
@@ -234,7 +235,7 @@ public partial class MainViewModelTests
 
         await rig.Vm.StopLiveCommand.ExecuteAsync(null);
 
-        (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
+        rig.Plays.Should().BeTrue();
     }
 
     // A failure after it has played (its sound device is gone) is told; Windows' player would start the music over, in a window.
@@ -248,7 +249,7 @@ public partial class MainViewModelTests
         var rig = await OpenHandRigAsync(folder);
         using var rows = rig.Rows;
         await rig.SendAsync(live);
-        await PlayRowAsync(rows, rig.Vm.Queue[0], "double click");
+        if (live == "song") await PlayRowAsync(rows, rig.Vm.Queue[0], "double click"); // (sent, its own row plays it)
         rows.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
         if (second > 0) rows.Playback.ReportFilePosition(rig.Sound, System.TimeSpan.FromSeconds(second), System.TimeSpan.FromSeconds(60));
 
@@ -346,13 +347,13 @@ public partial class MainViewModelTests
             rows.Playback.ReportFileFailure(rig.Sound, new MediaPlaybackException("device gone"));
         }
         else rig.Vm.PlayOutputMediaCommand.Execute(null);
-        int loads = rig.Window.Loads;
+        int loads = rig.Listener.Loads;
 
         rig.Vm.RefreshOutputCommand.Execute(null);
 
         (rows.Playback.Current.Source, rows.Playback.Current.State).Should().Be((rig.Linked, afterAFailedSound ? MediaPlaybackState.Ready : MediaPlaybackState.Playing));
-        rig.Window.Loads.Should().Be(loads + 1);
-        rig.Window.Sounding.Should().Be(!afterAFailedSound);
+        rig.Listener.Loads.Should().Be(loads + 1);
+        rig.Listener.Sounding.Should().Be(!afterAFailedSound);
     }
 
     [Theory]
@@ -434,7 +435,7 @@ public partial class MainViewModelTests
         var page = rig.Vm.Media;
         page.StopCommand.Execute(null);
         if (loaded.StartsWith("in a show")) await rig.SendAsync("song");
-        if (loaded == "its own row live") await rig.SendAsync("sound");
+        if (loaded == "its own row live") await rig.SendAsync("sound"); // (it plays: stopped below)
         rig.Vm.SelectedItem = rig.Vm.Queue[0];
         if (loaded.EndsWith("by the page")) page.PagePlayCommand.Execute(null);
         else if (loaded is not ("only loaded" or "its own row live")) await PlayRowAsync(rows, rig.Vm.Queue[0], how);
@@ -445,7 +446,7 @@ public partial class MainViewModelTests
         rows.Options.Should().NotBe(first);
         rows.Playback.ReportFilePosition(rig.Sound, System.TimeSpan.FromSeconds(7), System.TimeSpan.FromSeconds(60));
         if (loaded == "paused") page.PlayPauseCommand.Execute(null);
-        if (loaded == "stopped") page.StopCommand.Execute(null);
+        if (loaded is "stopped" or "its own row live") page.StopCommand.Execute(null);
 
         await PlayRowAsync(rows, rig.Vm.Queue[0], how);
 
@@ -455,9 +456,9 @@ public partial class MainViewModelTests
         rows.Playback.Current.Position.Should().Be(System.TimeSpan.Zero);
     }
 
-    // What the page's play button starts ends with the show, as the output's play button (a116).
+    // a141 (it ended with the next send)
     [Fact]
-    public async Task ASoundStartedByThePage_IsNotStartedByHand()
+    public async Task ASoundStartedByThePage_IsStartedByHandToo()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = await OpenHandRigAsync(folder);
@@ -465,18 +466,18 @@ public partial class MainViewModelTests
         await rig.SendAsync("song");
         rig.Vm.SelectedItem = rig.Vm.Queue[0];
         rig.Vm.Media.PagePlayCommand.Execute(null);
-        (rig.Window.Sounding, rig.Vm.Media.IsByHand).Should().Be((true, false));
+        (rig.Plays, rig.Vm.Media.IsByHand).Should().Be((true, true));
 
         await rig.SendAsync("song 2");
 
-        (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
+        rig.Plays.Should().BeTrue();
     }
 
     // Its row waited while a sent video kept the player: the length that was read is kept, and it starts at its beginning as the operator's.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [InlineData(false, true)] // (the page's play button: not the operator's own, it ends with the next send)
+    [InlineData(false, true)]
     public async Task ASoundThatWaited_StartedByHand_KeepsItsLengthAndIsTheOperators(bool fails, bool byThePage = false)
     {
         using var folder = TempSettingsFolder.Create();
@@ -486,6 +487,7 @@ public partial class MainViewModelTests
         page.ReadLength = _ => System.TimeSpan.FromSeconds(200);
         rig.Vm.LoadQueue([.. new[] { "sound", "video", "song", "song 2" }.Select(id => rig.Vm.Queue.Single(item => item.Id == id))]);
         await rig.SendAsync("video");
+        rig.Vm.Media.StopCommand.Execute(null);
         rig.Vm.SelectedItem = rig.Vm.Queue[0];
         for (int i = 0; i < 100 && page.PageDurationText != "03:20"; i++) await Task.Delay(50);
         page.PageDurationText.Should().Be("03:20");
@@ -493,15 +495,8 @@ public partial class MainViewModelTests
         rig.Vm.Session.Current.CurrentItemId.Should().Be("song");
         page.Waiting.Should().NotBeNull();
 
-        if (byThePage)
-        {
-            page.PagePlayCommand.Execute(null);
-            (rig.Window.Sounding, page.IsByHand, page.PageDurationText).Should().Be((true, false, "03:20"));
-            await rig.SendAsync("song 2");
-            (rig.Listener.Sounding || rig.Window.Sounding).Should().BeFalse();
-            return;
-        }
-        await PlayRowAsync(rows, rig.Vm.Queue[0], "double click");
+        if (byThePage) page.PagePlayCommand.Execute(null);
+        else await PlayRowAsync(rows, rig.Vm.Queue[0], "double click");
 
         rows.Launched.Should().BeEmpty();
         rig.Plays.Should().BeTrue();

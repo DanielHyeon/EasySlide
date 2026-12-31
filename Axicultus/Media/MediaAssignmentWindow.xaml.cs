@@ -122,6 +122,7 @@ public partial class MediaAssignmentWindow : Window
     }
     private void PlaybackFailed(object sender, ExceptionRoutedEventArgs e)
     {
+        if (_preview.IsLettingGo) return; // (the file before this one)
         string? details = null;
         if (_loaded != null && _preview.TryFileFallback(_loaded, Player.Position, out details)) { _clock.Start(); return; }
         _loaded = null;
@@ -136,7 +137,7 @@ public partial class MediaAssignmentWindow : Window
     }
     private void PreviewEnded(object sender, RoutedEventArgs e)
     {
-        if (_loaded?.IsRepeatEnabled == true) { _preview.Seek(TimeSpan.Zero); _preview.Play(); }
+        if (!_preview.RanIn() && _loaded?.IsRepeatEnabled == true) { _preview.Seek(TimeSpan.Zero); _preview.Play(); }
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

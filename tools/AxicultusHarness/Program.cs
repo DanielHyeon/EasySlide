@@ -208,6 +208,7 @@ internal static partial class Program
         ["a133after"] = A133AfterPhase, // (alone: the next run, with -KeepState)
         ["a134"] = A134Phase, // (alone: it measures the first show of the process)
         ["a140"] = A140Phase,
+        ["a141"] = A141Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,

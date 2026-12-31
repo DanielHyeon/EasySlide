@@ -16,7 +16,7 @@ namespace Axicultus.Wpf.Media;
 /// 배경 미디어는 실제 백엔드가 <see cref="Attach"/> 되기 전엔 모든 호출을 no-op(크래시 없음)으로 흡수하고,
 /// Attach 후엔 그대로 위임한다. Attach 시점에 이미 로드된 미디어가 있으면 새 백엔드에 재적재하고
 /// 마지막 재생 의도(재생/일시정지)도 복원해, 출력 창이 미디어 선택·재생 이후에 열려도 현재 미디어가
-/// 이어지도록 한다. 단, 정확한 재생 위치는 브리지가 추적하지 못하므로 0(처음)부터 재생된다.
+/// 이어지도록 한다. 재생 중이던 위치는 브리지가 추적하지 못한다: 마지막으로 Seek 한 위치(없으면 처음)부터 재생된다.
 ///
 /// 스레딩 계약: 실제 백엔드(WpfMediaElementPlaybackBackend → MediaElement)는 WPF UI(디스패처)
 /// 스레드 전용이므로 이 브리지의 모든 멤버도 UI 스레드에서 호출돼야 한다(브리지는 마샬링하지 않음).
@@ -28,9 +28,8 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
     private IMediaPlaybackBackend? _player;
     private bool _usingPlayer;
     private IMediaPlaybackBackend? _inner;
-    // a116: a sound file needs no window. While no output window is open it plays in a backend of its own, and it
-    // stays there when the window opens (handed over, it would start again from the beginning).
-    // a126: one started by its row plays there with the window open too: it outlives the window.
+    // a116: a sound file needs no window: it plays in a backend of its own.
+    // a141: with the output window open too, however it was started: it outlives the window.
     private readonly Func<IMediaPlaybackBackend>? _createListener;
     private IMediaPlaybackBackend? _listener;
     private bool _listening;
@@ -58,7 +57,8 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
         if (!_usingPlayer && !_listening && _lastLoad is { } snapshot)
         {
             _inner.Load(snapshot);
-            // 부착 시점의 재생 의도 복원(위치는 추적 불가 → 처음부터). Stopped/Ready 는 Load 만으로 충분.
+            if (snapshot.Position > TimeSpan.Zero) _inner.Seek(snapshot.Position); // a141: the place set while no window was open
+            // 부착 시점의 재생 의도 복원. Stopped/Ready 는 Load 만으로 충분.
             if (_intent == MediaPlaybackState.Playing)
             {
                 _inner.Play();
@@ -95,7 +95,7 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
         _lastLoad = null;
         _intent = MediaPlaybackState.Empty;
         bool standalone = snapshot.PlayerDisplay != null;
-        bool listen = !standalone && (_inner == null || snapshot.ByHand) && _createListener != null
+        bool listen = !standalone && _createListener != null
             && snapshot is { SourceKind: MediaSourceKind.File, MediaType: "Audio" };
         if (standalone != _usingPlayer || listen != _listening) Active?.Unload();
         _usingPlayer = standalone;
@@ -112,13 +112,6 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
     public void Play()
     {
         _intent = MediaPlaybackState.Playing;
-        // a116: a sound file loaded for an output window that has closed since: it plays in the listener.
-        if (!_usingPlayer && !_listening && _inner == null && _createListener != null
-            && _lastLoad is { SourceKind: MediaSourceKind.File, MediaType: "Audio" } sound)
-        {
-            _listening = true;
-            (_listener ??= _createListener()).Load(sound);
-        }
         Active?.Play();
     }
 
@@ -139,10 +132,15 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
             return;
         }
         _intent = MediaPlaybackState.Stopped;
+        if (_lastLoad != null) _lastLoad = _lastLoad with { Position = TimeSpan.Zero };
         Active?.Stop();
     }
 
-    public void Seek(TimeSpan position) => Active?.Seek(position);
+    public void Seek(TimeSpan position)
+    {
+        if (_lastLoad != null) _lastLoad = _lastLoad with { Position = position };
+        Active?.Seek(position);
+    }
 
     public void ApplySettings(MediaPlaybackSnapshot snapshot)
     {

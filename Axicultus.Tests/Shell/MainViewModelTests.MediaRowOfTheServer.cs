@@ -72,6 +72,7 @@ public partial class MainViewModelTests
         const string monitor = @"\\.\DISPLAY3";
         MediaPlaybackSnapshot Played(int row)
         {
+            playback.Stop(); // (a141: the button is the playing clip's)
             sut.OutputItem = sut.Queue[row];
             sut.PlayOutputMediaCommand.Execute(null);
             return playback.Current;
