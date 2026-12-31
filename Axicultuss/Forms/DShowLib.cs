@@ -776,7 +776,6 @@ namespace Axicultus;
 					hr = mediaControl.Stop();
 					if (LoopClip)
 					{
-						GetReady(0);
 						hr = mediaControl.Run();
 					}
 					else

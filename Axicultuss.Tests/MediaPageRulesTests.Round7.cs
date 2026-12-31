@@ -71,6 +71,8 @@ public sealed partial class MediaPageRulesTests
     [InlineData("a song's video", "it breaks off")]
     [InlineData("a song's video", "a file that cannot be opened")]
     [InlineData("a song's video", "the live camera, on and off")]
+    [InlineData("a song's video", "an error of its pause")]
+    [InlineData("a video row", "an error of its pause")]
     [InlineData("a video row", "it breaks off")]
     [InlineData("a video row", "stopped, another row chosen")]
     [InlineData("a video row", "a song is sent")]
@@ -128,6 +130,12 @@ public sealed partial class MediaPageRulesTests
                 case "stopped by its key": page.Key(MediaKeyAction.StopPlaying); break;
                 case "its end": Seek(player, 59); Assert.True(Until(() => show.MediaPlayer == null)); break;
                 case "it breaks off": BreakOff(player); break;
+                case "an error of its pause":
+                    bool thrown = false;
+                    Get<DShowLib>(player, "DShowPlayer").ForeColorChanged += (_, _) => { if (!thrown) { thrown = true; throw new InvalidOperationException("no pause"); } };
+                    show.Remote_MediaItemPausePlay();
+                    Assert.Equal((true, null), (thrown, show.MediaPlayer));
+                    break;
                 case "the live camera, on and off":
                     SwitchCamera(show, true);
                     Assert.True(IsClear(show));
@@ -381,6 +389,25 @@ public sealed partial class MediaPageRulesTests
         EndShow(page, show);
         Assert.False(show.KeepsCamera);
     });
+
+    // A deck that runs is under the show window already: a camera that was over it leaves it as it is, also when a video was live before it.
+    [Fact]
+    public void ACameraOverARunningDeckLeavesItsSlideAlone() => WithFilm((page, show, send, film, song) => WithOutput(() =>
+    {
+        send("M" + film, 2);
+        send("P" + song + ".pptx", 3);
+        Gf.PowerPointRuns.LiveRun = Gf.LivePowerPointRun.None; // (a deck this window cannot move: the test has no PowerPoint)
+        try
+        {
+            Gf.LiveItem.CurSlide = -1; // (its end; a slide that is shown again gets a number)
+            ChooseCameraRow(page, "a song");
+            _ = Record.Exception(() => Call(page.Form, "WorshipListPlayOnOutputMonitor"));
+            Assert.True(show.MediaPlayer?.HasCamera);
+            page.Form.ToggleLiveCamera();
+            Assert.Equal((null, -1), (show.MediaPlayer, Gf.LiveItem.CurSlide));
+        }
+        finally { Gf.PowerPointRuns.LiveRun = Gf.LivePowerPointRun.None; }
+    }));
 
     // The same for the switch's own camera.
     [Fact]
@@ -657,25 +684,16 @@ public sealed partial class MediaPageRulesTests
     [InlineData("sent", 0)]
     [InlineData("sent from a place", 30)]
     [InlineData("played from a place", 20)]
-    [InlineData("repeats", 0)]
     public void AVideoRunsWithItsFirstPictureReady(string how, int place) => WithFilm((page, show, send, film, _) =>
     {
         page.Choose(film, 1);
         if (how == "sent from a place") SetPlace(page, film, 1); // (its middle)
         send("M" + film, 1);
         var player = Get<DShowLib>(show.MediaPlayer, "DShowPlayer");
-        void Forget() => typeof(DShowLib).GetProperty(nameof(DShowLib.StartedReady), Hidden)!.SetValue(player, false);
         if (how == "played from a place")
         {
-            Forget();
+            typeof(DShowLib).GetProperty(nameof(DShowLib.StartedReady), Hidden)!.SetValue(player, false);
             show.MediaPlayer.PlayFrom(place);
-        }
-        else if (how == "repeats")
-        {
-            player.LoopClip = true;
-            Seek(show.MediaPlayer, 57);
-            Forget();
-            Assert.True(Until(() => player.GetExactPosition() < 50));
         }
         Assert.True(player.StartedReady);
         AssertPlays(show.MediaPlayer, film, place);
@@ -699,6 +717,20 @@ public sealed partial class MediaPageRulesTests
         clip.ForeColorChanged += Runs;
         send("M" + film, 1);
         Assert.Equal((true, true), Assert.Single(seen));
+    });
+
+    // A repeat runs on at once: no wait on the UI's thread, and nothing told, at each of them.
+    [Fact]
+    public void ARepeatedVideoDoesNotWaitForItsPicture() => WithFilm((page, show, send, film, _) =>
+    {
+        send("M" + film, 1);
+        var player = Get<DShowLib>(show.MediaPlayer, "DShowPlayer");
+        player.LoopClip = true;
+        Seek(show.MediaPlayer, 57);
+        DShowLib.ReadyWithin = -1; // (a wait would be told)
+        try { Assert.Empty(Told(() => Assert.True(Until(() => player.GetExactPosition() < 50)))); }
+        finally { DShowLib.ReadyWithin = 1500; }
+        Assert.Equal(PlayState.Running, show.MediaPlayer.ClipState);
     });
 
     // It does not hold the program: after its time it runs as it is, and the operator is told.

@@ -497,7 +497,8 @@ namespace Axicultus;
 			catch (Exception ex)
 			{
 				FrmMain.WriteDebugLog("Live media " + action + ": " + ex.Message);
-				CloseLiveMediaWindow();
+				if (action == MediaPlayerWindowAction.Remote_StopShow) CloseLiveMediaWindow();
+				else LetClipGo(); // (the live item is seen again)
 			}
 			return MediaBackgroundStyle.None;
 		}

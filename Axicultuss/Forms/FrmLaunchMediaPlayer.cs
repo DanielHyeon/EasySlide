@@ -161,7 +161,7 @@ namespace Axicultus;
 			case PlayState.Running:
 			{
 				TimerAttemptConnect.Stop();
-				if (rowsCamera) { }
+				if (rowsCamera) { } // (the live item keeps its clock: it is not the camera's)
 				else if (Gf.Show.MediaRotates && !Gf.ShowLiveCam)
 				{
 					// (played on, or again: its item's clock goes on from the clip's place)

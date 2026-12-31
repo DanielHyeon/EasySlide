@@ -948,9 +948,10 @@ namespace Axicultus;
 					SetShowWindow(max: false);
 				}
 				CurItemRotates = false;
+				MediaCurrentItemIsVideo = false;
 				if (RowsCameraOn)
 				{
-					MediaCurrentItemIsVideo = InItem.Format.MediaTransparent = false; // (the deck's own window is under the camera's)
+					InItem.Format.MediaTransparent = false; // (the deck's own window is under the camera's)
 					PlaceRowsCamera();
 					RaiseRowsCamera();
 				}
