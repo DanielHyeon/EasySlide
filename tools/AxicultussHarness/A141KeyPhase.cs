@@ -63,6 +63,8 @@ internal static partial class Program
         rows.Add(new("M1", plain, "", ""));
     }
 
+    [DllImport("user32.dll")] private static extern int GetGuiResources(nint process, int kind);
+
     private static byte[] KeyPicture()
     {
         var area = Gf.OutputScreen.Bounds;
@@ -474,6 +476,44 @@ internal static partial class Program
                     await Settle(600);
                 }
                 Log("A141KEY", $"{(ends == plays && vlcs == plays ? "PASS" : "FAIL")} {name}, next: {plays} times the next item 0.2 s after the end; {ends} ends seen, {vlcs} by libVLC; the program goes on");
+                continue;
+            }
+            // "leak": one process, clip after clip (this row's and the countdown's k2 in turn), and what the process holds after every ten.
+            if (way == "leak")
+            {
+                using var self = Process.GetCurrentProcess();
+                int ends = 0, vlcs = 0, open = 0;
+                void Row10(int sends)
+                {
+                    GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); // (what is only not collected yet is no leak)
+                    self.Refresh();
+                    Log("A141KEY", $"NOTE leak;{sends};{self.PrivateMemorySize64};{self.WorkingSet64};{self.HandleCount};{self.Threads.Count};{GetGuiResources(self.Handle, 0)};{GetGuiResources(self.Handle, 1)};{GC.GetTotalMemory(false)};{ends};{vlcs};{open}");
+                }
+                int[] turn = [row, Row($"{titles[0]}-k2.mp4")];
+                Row10(0);
+                for (int play = 1; play <= plays; play++)
+                {
+                    int at = turn[play % 2];
+                    string sent = list.Items[at].SubItems[1].Text[1..];
+                    await Select(at);
+                    Call(form, "PreviewItemToLive");
+                    if (!await Until(() => Clock(sent) > 0.3, 8000)) open++; // (never played)
+                    await Settle(2000);
+                    if (Player(sent) is { } clip)
+                    {
+                        if (Field<DShowLib>(clip, "DShowPlayer")!.IsVlc) vlcs++;
+                        if (play % 20 is 5 or 14) // (each of the two clips to its end)
+                        {
+                            clip.Seek(clip.ClipSeconds - 1);
+                            if (await Until(() => clip.ClipState == PlayState.Stopped, 8000)) ends++;
+                        }
+                    }
+                    if (play % 10 == 0) Row10(play);
+                }
+                await Select(0);
+                Call(form, "PreviewItemToLive");
+                await Settle(3000);
+                Row10(plays + 1); // (no clip open)
                 continue;
             }
             // "loop": what the output monitor shows from the clip's end into its next round, by its pixels.

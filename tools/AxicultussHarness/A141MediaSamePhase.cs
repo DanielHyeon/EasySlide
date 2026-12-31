@@ -154,7 +154,8 @@ internal static partial class Program
                 byte[] stood = KeyPicture();
                 form.CopyPreviewToOutput();
                 var (came, changes, black, _) = await KeyLook(stood, 3000, 1500);
-                A141Check(came is >= 0 and < 1500 && changes >= 10 && black == 0, $"an H.264 video sent, {play}: seen from its start: a picture after {came:0} ms, {changes} changes in its first second, black for {black:0} ms");
+                // (5: this clip moves little. By libVLC and by DirectShow it gives 6 to 8 changes in the second after its first picture; a start that stands gave 2 on a countdown clip.)
+                A141Check(came is >= 0 and < 1500 && changes >= 5 && black == 0, $"an H.264 video sent, {play}: seen from its start: a picture after {came:0} ms, {changes} changes in its first second, black for {black:0} ms");
             }
             // Its repeats: how long the output is black between the end and the start.
             if (Live() is { } looped)
