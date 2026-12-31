@@ -641,12 +641,6 @@ internal static partial class Program
                         from = i;
                     }
                     Log("A141KEY", $"NOTE {name}, loop {round}{(repeat == "" ? "" : $" ({repeat})")}, {(vlc ? "libVLC" : "DirectShow")} to {(clip.IsVlc ? "libVLC" : "DirectShow")}: {seen.Count} readings, the program held for {held:0} ms at most, sound jumps at {string.Join(" ", beats.Where(b => Math.Abs(b - wrap) < 2600).Select(b => $"{b - wrap:0}"))}, {seen.Count(s => Apart(s.Picture, none) < 3)} black, {seen.Count(s => Apart(s.Picture, desktop) < 1)} the desktop; ms from the new round: {(said.Count == 0 ? "nothing stood 100 ms" : string.Join("; ", said))}");
-                    if (ending)
-                    {
-                        Log("A141KEY", $"NOTE {name}, loop {round} (off): {Player(file)?.ClipState}, repeats {clip.LoopClip}, place {Clock(file):0.00}; loudest from the new round on {peaks.Where(p => p.T > wrap - 200).Select(p => p.Peak).DefaultIfEmpty(-1).Max():0.0000}, heard last at {peaks.Where(p => p.Peak > 0.001).Select(p => p.T - wrap).DefaultIfEmpty(-9999).Max():0} ms; the picture stands from {seen[from = Enumerable.Range(1, seen.Count - 1).LastOrDefault(i => Apart(seen[i].Picture, seen[i - 1].Picture) > 0.05)].T - wrap:0} ms, light {Apart(seen[^1].Picture, none):0.0}");
-                        using (ScreenShot(Gf.OutputScreen.Bounds, $"loop-off-{name}")) { }
-                        break;
-                    }
                     // Judged by what was seen and heard alone: dark or bare for how long, when the picture and the sound came again after the clock.
                     double dark = 0, since = -1, gap = 0;
                     for (int i = 0; i < seen.Count; i++)
@@ -657,27 +651,39 @@ internal static partial class Program
                         if (since < 0) since = seen[i].T;
                         dark = Math.Max(dark, seen[i].T - since);
                     }
+                    if (ending)
+                    {
+                        // It has to stand on its first picture (not a dark one in these clips), silent from the round on.
+                        double loudest = peaks.Where(p => p.T > wrap - 200).Select(p => p.Peak).DefaultIfEmpty(9).Max(), lightThen = Apart(seen[^1].Picture, none);
+                        double stands = seen[Enumerable.Range(1, seen.Count - 1).LastOrDefault(i => Apart(seen[i].Picture, seen[i - 1].Picture) > 0.05)].T - wrap;
+                        bool readWell = gap is > 0 and < 100 && peaks.Any(p => p.T < wrap - 200 && p.Peak > 0.1);
+                        bool ended = Player(file)?.ClipState == PlayState.Stopped && !clip.LoopClip && clip.IsVlc && Clock(file) < 0.01 && loudest < 0.01 && stands < 500 && lightThen >= 3 && Apart(seen[^1].Picture, desktop!) >= 1;
+                        if (readWell && ended) rightRounds++;
+                        Log("A141KEY", $"NOTE {name}, loop {round} (off): {(!readWell ? "NOT MEASURED" : ended ? "RIGHT" : "NOT RIGHT")}; {Player(file)?.ClipState}, repeats {clip.LoopClip}, place {Clock(file):0.00}; loudest from the new round on {loudest:0.0000}, heard last at {peaks.Where(p => p.Peak > 0.001).Select(p => p.T - wrap).DefaultIfEmpty(-9999).Max():0} ms; the picture stands from {stands:0} ms, light {lightThen:0.0}; readings at most {gap:0} ms apart");
+                        using (ScreenShot(Gf.OutputScreen.Bounds, $"loop-off-{name}")) { }
+                        break;
+                    }
                     var moves = Enumerable.Range(1, seen.Count - 1).Where(i => seen[i].T > wrap && Apart(seen[i].Picture, seen[i - 1].Picture) > 0.05).Select(i => seen[i].T - wrap).ToList();
                     if (repeat != "")
                     {
-                        // By the pixels and the meter alone, not by libVLC's clock.
+                        // By the pixels and the meter; where to look is by the program's place.
                         string[] own = part.Length > 4 ? part[4].Split('/') : [];
                         double ownDark = own.Length > 0 ? double.Parse(own[0]) : 0, ownQuiet = own.Length > 1 ? double.Parse(own[1]) : -1;
                         var near = seen.Where(s => s.T > wrap - 1200 && s.T < wrap + 1200).ToList();
-                        // The longest time without a lit picture that moves, from the last one to the next, and the dark part of it.
+                        // The longest time without a lit picture that moves, from the last one to the next, and all dark times together.
                         double still = 0, black = 0, lit = near[0].T, step = near[0].T;
                         int changes = 0;
                         for (int i = 1; i < near.Count; i++)
                         {
                             if (Apart(near[i].Picture, none) < 3) continue;
-                            if (Apart(near[i - 1].Picture, none) < 3) black = Math.Max(black, near[i].T - lit);
+                            if (Apart(near[i - 1].Picture, none) < 3) black += near[i].T - lit;
                             lit = near[i].T;
                             if (Apart(near[i].Picture, near[i - 1].Picture) <= 0.05) continue;
                             changes++;
                             still = Math.Max(still, near[i].T - step);
                             step = near[i].T;
                         }
-                        (still, black) = (Math.Max(still, near[^1].T - step), Math.Max(black, near[^1].T - lit));
+                        (still, black) = (Math.Max(still, near[^1].T - step), black + near[^1].T - lit);
                         int uncovered = seen.Count(s => Apart(s.Picture, desktop!) < 1);
                         double beat = beats.Where(b => b > wrap - 600).DefaultIfEmpty(-99999).First(), second = beats.Where(b => b > beat).DefaultIfEmpty(-99999).First();
                         double quiet = beat - peaks.Where(p => p.T < beat - 20 && p.Peak >= 0.01).Select(p => p.T).DefaultIfEmpty(-99999).Last();
@@ -686,7 +692,7 @@ internal static partial class Program
                         bool sound = ownQuiet < 0 || (hears && Math.Abs(quiet - ownQuiet) <= 300 && Math.Abs(second - beat - 1000) <= 300);
                         bool fine = sees && (ownQuiet < 0 || hears) && black < ownDark + 100 && still < ownDark + 300 && uncovered == 0 && sound;
                         if (fine) rightRounds++;
-                        Log("A141KEY", $"NOTE {name}, loop {round} ({repeat}): {(fine ? "RIGHT" : sees && (ownQuiet < 0 || hears) ? "NOT RIGHT" : "NOT MEASURED")}; dark for {black:0} ms at most (its own {ownDark:0}), no lit picture moved for {still:0}, desktop {uncovered}; {(ownQuiet < 0 ? "sound not judged" : $"quiet for {quiet:0} before its first beat (its own {ownQuiet:0}), the next beat after {second - beat:0}")}; {changes} changes, readings at most {gap:0} ms apart");
+                        Log("A141KEY", $"NOTE {name}, loop {round} ({repeat}): {(fine ? "RIGHT" : sees && (ownQuiet < 0 || hears) ? "NOT RIGHT" : "NOT MEASURED")}; dark for {black:0} ms in all at most (its own {ownDark:0}), no lit picture moved for {still:0}, desktop {uncovered}; {(ownQuiet < 0 ? "sound not judged" : $"quiet for {quiet:0} before its first beat (its own {ownQuiet:0}), the next beat after {second - beat:0}")}; {changes} changes, readings at most {gap:0} ms apart");
                         continue;
                     }
                     double moved = moves.Where(m => moves.Count(n => n >= m && n < m + 500) >= 5).DefaultIfEmpty(99999).First(); // (and goes on moving)
@@ -698,7 +704,7 @@ internal static partial class Program
                     Log("A141KEY", $"NOTE {name}, loop {round}: light by ms from the new round: {string.Join(" ", seen.Where(s => s.T > wrap - 1000 && s.T < wrap + 400).Select(s => $"{s.T - wrap:0}={Apart(s.Picture, none):0.0}"))}");
                     Log("A141KEY", $"NOTE {name}, loop {round}: {(good ? "RIGHT" : measured ? "NOT RIGHT" : "NOT MEASURED")}; black or desktop {dark:0} ms, moves on at {moved:0}, sound at {heard:0}; readings at most {gap:0} ms apart, repeat {clip.LoopClip}");
                 }
-                Log("A141KEY", $"NOTE {name}, loop ({(repeat == "" ? "DirectShow" : repeat)}): {rightRounds} rounds right of {plays - (repeat == "off" ? 1 : 0)} asked for");
+                Log("A141KEY", $"NOTE {name}, loop ({(repeat == "" ? "DirectShow" : repeat)}): {rightRounds} rounds right of {plays} asked for");
                 if (clip.LoopClip) Player(file)!.ToggleRepeat();
                 await Select(0);
                 Call(form, "PreviewItemToLive");
