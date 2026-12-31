@@ -9,7 +9,7 @@ git config --global core.autocrlf false
 [ -d vlc/.git ] || git clone --branch 3.0.x https://code.videolan.org/videolan/vlc.git
 cd vlc
 git reset -q --hard
-git clean -q -fdx
+git clean -q -fdx -e contrib/tarballs   # (the libraries' source downloads stay: build.sh keeps them with each build)
 git checkout -q "$COMMIT"
 test "$(git rev-parse HEAD)" = "$COMMIT"
 for p in /work/patches/*.patch; do git apply -v "$p"; done

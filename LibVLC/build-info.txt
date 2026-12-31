@@ -1,0 +1,9 @@
+libVLC 3.0.24, our own build, not VideoLAN's binaries (LibVLC/README.md in the program's source)
+built: 2026-12-31T15:17:49Z
+source: https://code.videolan.org/videolan/vlc commit 6de05adcbaf2e8b85fe86aad4169393098628119
+patches: 0001-mmdevice-destroy-init-semaphore.patch
+sha256:
+bf542652c8af79890da721cd5b7936faceb14656561906f72128a165f8c5eb11  libvlc.dll
+d63316d46bd614177d158802cc53e9964bca3dca91a200ce98c6b0b5a6ad896d  libvlccore.dll
+ce984740e8569fe1605a7342b2f49cfb1c92333aa8707265f4a94c160b76d7e7  plugins/audio_output/libmmdevice_plugin.dll
+symbols and library sources of this build: /srv/vlc/kept/20261231-151749 (in the WSL distribution that built it)

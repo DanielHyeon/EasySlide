@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds our libVLC. Runs in a WSL distribution as root, with Docker installed (apt-get install docker.io git).
 # Started by Build-LibVlc.ps1. About 10 minutes on 32 threads; needs about 15 GB on the Linux disk and the network.
-# The log is /srv/vlc/own/build.log; the symbols stay in /srv/vlc/own/out/symbols (about 620 MB).
+# The log is /srv/vlc/own/build.log. Each build's symbols and library sources are kept in /srv/vlc/kept/<UTC time> (about 1.1 GB).
 set -e
 LIBVLC=${1:?usage: build.sh <the LibVLC folder, as a Linux path>}
 HERE=$LIBVLC/build
@@ -26,6 +26,25 @@ set -e
 tail -n 3 "$W/build.log"
 [ $rc -eq 0 ] || { echo "BUILD FAILED ($rc): see $W/build.log"; exit $rc; }
 
+# What a later build would delete and no later build can make again: this build's symbols and the libraries' sources.
+K=/srv/vlc/kept/$(date -u +%Y%m%d-%H%M%S)
+mkdir -p "$K"
+cp -R "$W/out/symbols" "$K/symbols"
+cp -R "$W/vlc/contrib/tarballs" "$K/tarballs"
+
+# The whole copy first, then the swap: a copy that fails must not leave half a folder for the program's build.
+rm -rf "$LIBVLC/win-x64.new"
+cp -R "$W/out/win-x64" "$LIBVLC/win-x64.new"
+test "$(find "$LIBVLC/win-x64.new" -type f | wc -l)" = "$(find "$W/out/win-x64" -type f | wc -l)"
 rm -rf "$LIBVLC/win-x64"
-cp -R "$W/out/win-x64" "$LIBVLC/win-x64"
-echo "BUILD DONE: $(find "$LIBVLC/win-x64" -type f | wc -l) files in $LIBVLC/win-x64"
+mv "$LIBVLC/win-x64.new" "$LIBVLC/win-x64"
+{
+    echo "libVLC 3.0.24, our own build, not VideoLAN's binaries (LibVLC/README.md in the program's source)"
+    echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "source: https://code.videolan.org/videolan/vlc commit $(sed -n 's/^COMMIT=\([0-9a-f]*\).*/\1/p' "$W/inside.sh")"
+    echo "patches: $(cd "$W/patches" && ls | tr '\n' ' ')"
+    echo "sha256:"
+    ( cd "$W/out/win-x64" && sha256sum libvlc.dll libvlccore.dll plugins/audio_output/libmmdevice_plugin.dll )
+    echo "symbols and library sources of this build: $K (in the WSL distribution that built it)"
+} > "$LIBVLC/build-info.txt"
+echo "BUILD DONE: $(find "$LIBVLC/win-x64" -type f | wc -l) files in $LIBVLC/win-x64; kept $K"

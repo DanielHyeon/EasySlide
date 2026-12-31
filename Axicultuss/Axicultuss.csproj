@@ -68,6 +68,9 @@
        VlcWindowsX64Enabled=false leaves it out: the program then plays every clip by DirectShow -->
   <ItemGroup Condition="'$(VlcWindowsX64Enabled)' != 'false'">
     <Content Include="..\LibVLC\win-x64\**" Link="libvlc\win-x64\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- what a user must get with it: the licence texts, which build it is, and that it is a changed build -->
+    <Content Include="..\LibVLC\COPYING.txt;..\LibVLC\COPYING.LIB.txt;..\LibVLC\build-info.txt" Link="libvlc\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
