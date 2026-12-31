@@ -161,6 +161,8 @@ internal static partial class Program
             await On();
             string at = Camera();
             using var cameraAlone = ScreenShot(Gf.OutputScreen.Bounds, shot + "-alone")!;
+            // (a camera without a picture is a black window: that it covers the slides is seen, what it shows is not)
+            if (OneColour(cameraAlone)) Log("A126", $"NOTE NOT CHECKED: {whose}, its picture over the deck, switched on again and over the next song: the camera gives one colour; only its window, state and place are");
             await Send(4);
             await Settle(1500);
             bool over = !byRow || Above(Own()!.Handle, Slides()); // (under the switch's camera the deck waits: it runs when the camera goes)
@@ -177,7 +179,7 @@ internal static partial class Program
             form.ToggleLiveCamera();
             await Settle(3000);
             using (var again = ScreenShot(Gf.OutputScreen.Bounds, shot + "-switched-on-again")!)
-                Judge(Lit() && Gf.ShowLiveCam && Own() is { Visible: true } && MeanDifference(again, deckAlone) > 5, $"{whose}, the switch again over the deck: the camera is seen (apart from the deck {MeanDifference(again, deckAlone):0.0})");
+                Judge(Camera() == "lit True, visible True, Running, under the show window True" && Gf.ShowLiveCam && MeanDifference(again, deckAlone) > 5, $"{whose}, the switch again over the deck: the camera's window covers it (apart from the deck {MeanDifference(again, deckAlone):0.0})");
             form.ToggleLiveCamera();
             await On();
             await Send(4);

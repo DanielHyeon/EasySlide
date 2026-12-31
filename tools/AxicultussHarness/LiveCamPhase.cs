@@ -306,7 +306,7 @@ internal static partial class Program
             await Settle(800);
             using (var blackShot = ScreenShot(area, "livecam-black"))
                 CamCheck(Gf.Show.Black && (!awake || blackShot != null && NotBlack(blackShot, whole) == 0),
-                    $"the black screen covers the camera ({(blackShot == null ? -1 : NotBlack(blackShot, whole))} pixels not black): " + State());
+                    $"the black screen covers the camera ({(blackShot == null ? -1 : NotBlack(blackShot, whole))} pixels not black{(camShot != null && OneColour(camShot) ? "; NOT CHECKED against a picture: the camera gives one colour" : "")}): " + State());
             black.PerformClick();
             await Settle(800);
 
