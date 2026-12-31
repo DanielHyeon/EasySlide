@@ -164,25 +164,68 @@ public sealed partial class MediaPageRulesTests
         Assert.False(Get<DShowLib>(page.Own, "DShowPlayer").IsVlc);
     });
 
+    // libVLC is black at each repeat: at the clip's end DirectShow has it from its start, as loud as it was, and nothing is told.
+    [Theory]
+    [InlineData("on the page before the send")]
+    [InlineData("while it plays")]
+    public void AVlcClipThatRepeatsGoesToDirectShowAtItsEnd(string set) => WithVlc((page, show, send, film, _) =>
+    {
+        page.Choose(film, 1);
+        if (set != "while it plays") page.Press("_mediaRepeat");
+        page.Press("_mediaMute");
+        send("M" + film, 1);
+        page.Refresh();
+        if (set == "while it plays") page.Press("_mediaRepeat");
+        var clip = show.MediaPlayer;
+        var player = Get<DShowLib>(clip, "DShowPlayer");
+        Assert.True(player.IsVlc && clip.ClipRepeats);
+        clip.SetClipVolume(30);
+        Assert.Empty(Told(() =>
+        {
+            clip.Seek(58);
+            Assert.True(Until(() => !player.IsVlc));
+        }));
+        AssertPlays(clip, film, 0);
+        Assert.Equal((30, true, true), (clip.ClipVolume, clip.ClipMuted, clip.ClipRepeats));
+        Assert.Equal(-10000, player.currentVolume);
+        // Switched off again it ends as DirectShow's clips do.
+        clip.ToggleRepeat();
+        Seek(clip, 57);
+        Assert.True(Until(() => clip.ClipState == PlayState.Stopped));
+        Assert.False(player.IsVlc);
+    });
+
+    // What DirectShow cannot open (here: the file is spoilt while it tries; which formats it knows differs by PC) libVLC repeats.
     [Fact]
-    public void AVlcClipThatEndsStandsOnItsFirstPictureOrRepeats() => WithVlc((page, show, send, film, _) =>
+    public void AVlcClipThatDirectShowCannotOpenRepeatsThere() => WithVlc((page, show, send, film, _) =>
     {
         send("M" + film, 1);
         var clip = show.MediaPlayer;
         var player = Get<DShowLib>(clip, "DShowPlayer");
+        var first = VlcOf(clip);
         clip.ToggleRepeat();
-        Assert.True(clip.ClipRepeats);
         clip.Seek(58);
-        var seen = new List<string>();
-        bool repeated = Until(() =>
+        byte[] head = System.IO.File.ReadAllBytes(film)[..512];
+        int closed = 0;
+        player.ForeColorChanged += (_, _) =>
         {
-            string now = $"{clip.ClipPlace:0.0} {clip.ClipState} {(player.IsVlc ? Get<LibVLCSharp.Shared.MediaPlayer>(Get<VlcClip>(player, "vlc"), "player").State : null)}";
-            if (seen.Count == 0 || seen[^1] != now) seen.Add(now);
-            return clip.ClipPosition is > 0 and < 50;
-        });
-        Assert.True(repeated && player.IsVlc, string.Join(" | ", seen));
-        Assert.Equal(PlayState.Running, clip.ClipState);
-        clip.ToggleRepeat();
+            if (player.currentState != PlayState.Init || ++closed > 2) return;
+            using var file = new System.IO.FileStream(film, System.IO.FileMode.Open, System.IO.FileAccess.Write, System.IO.FileShare.ReadWrite);
+            file.Write(closed == 1 ? new byte[512] : head);
+        };
+        Assert.True(Until(() => closed > 2));
+        Assert.True(player.IsVlc && first != VlcOf(clip));
+        AssertPlays(clip, film, 0);
+        Assert.True(Until(() => clip.ClipPosition is > 0 and < 50));
+        Assert.True(clip.ClipRepeats);
+    });
+
+    [Fact]
+    public void AVlcClipThatEndsStandsOnItsFirstPicture() => WithVlc((page, show, send, film, _) =>
+    {
+        send("M" + film, 1);
+        var clip = show.MediaPlayer;
+        var player = Get<DShowLib>(clip, "DShowPlayer");
         clip.Seek(58);
         Assert.True(Until(() => clip.ClipState == PlayState.Stopped));
         Assert.True(player.IsVlc);

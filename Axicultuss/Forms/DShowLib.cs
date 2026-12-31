@@ -281,10 +281,10 @@ namespace Axicultus;
 			vlc = null;
 		}
 
-		// The graph plays the clip on from its place: libVLC lost it, or it has a balance now.
-		private void GoOnWithoutVlc()
+		// The graph plays the clip on from a place: libVLC lost it, or it has a balance now, or repeats.
+		private void GoOnWithoutVlc(double place)
 		{
-			var (place, state) = (vlc.Place, currentState);
+			var state = currentState;
 			CloseVlc();
 			(MayBeVlc, ResumeFromPreviousPosition, StartAt) = (false, false, place);
 			OpenClip();
@@ -292,21 +292,25 @@ namespace Axicultus;
 			ApplyVolumeSettings(muted);
 		}
 
-		// As the graph's events: the end stands on the clip's first picture, or repeats.
+		// As the graph's events: the end stands on the clip's first picture, or the graph repeats it (libVLC is black at each repeat).
 		private void VlcIsOver(bool end)
 		{
-			if (!end)
+			if (end && !LoopClip)
 			{
-				TellWithoutVlc(newFilename, "no picture in time, or broke off");
-				GoOnWithoutVlc();
-				if (currentState is PlayState.Running or PlayState.Paused) return;
-				AbortError = unchecked((int)0x80004005); // E_FAIL
+				vlc.Start(0, stand: true);
+				AbortError = 0;
 				ClipEnded?.Invoke(this, EventArgs.Empty);
 				return;
 			}
-			vlc.Start(0, stand: !LoopClip);
-			if (LoopClip) return;
-			AbortError = 0;
+			if (!end) TellWithoutVlc(newFilename, "no picture in time, or broke off");
+			GoOnWithoutVlc(end ? 0 : vlc.Place);
+			if (end && !isVideo) // (only libVLC knows its format: it repeats there)
+			{
+				MayBeVlc = true;
+				OpenClip();
+			}
+			if (currentState is PlayState.Running or PlayState.Paused) return;
+			AbortError = unchecked((int)0x80004005); // E_FAIL
 			ClipEnded?.Invoke(this, EventArgs.Empty);
 		}
 
@@ -712,7 +716,7 @@ namespace Axicultus;
 
 		public void SetBalance(int InBalance)
 		{
-			if (vlc != null && CentredBalance(InBalance) != 0) GoOnWithoutVlc();
+			if (vlc != null && CentredBalance(InBalance) != 0) GoOnWithoutVlc(vlc.Place);
 			basicAudio?.put_Balance(BalanceAttenuation(InBalance));
 		}
 

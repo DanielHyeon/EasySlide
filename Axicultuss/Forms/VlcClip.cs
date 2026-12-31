@@ -36,8 +36,8 @@ internal sealed class VlcClip : IDisposable
 		}
 	}
 
-	// shortcut: libVLC has no balance, and a repeat of its is black for a moment, so a clip with either stays with DirectShow. (A repeat
-	// switched on while libVLC plays the clip does blink.)
+	// shortcut: libVLC has no balance, and a repeat of its is black for a moment, so a clip with either stays with DirectShow. (One whose
+	// repeat is switched on once libVLC has it goes to DirectShow at its end.)
 	internal static bool Plays(string file, int balance, bool repeats) =>
 		!DShowLib.IsCaptureSource(file) && !Gf.IsAudioFile(file) && DShowLib.CentredBalance(balance) == 0 && !repeats;
 
