@@ -160,6 +160,24 @@ internal static partial class Program
                 int drawn = DrawnOf(graph);
                 A141Check(clock > 0.5 && drawn >= clock * 30 * 0.8 - 2, $"an H.264 video sent, {play}: drawn from its start: {drawn} pictures of 30 a second at {clock:0.00} s");
             }
+            // Its repeats run on without a wait: what the first second of each draws.
+            if (Live() is { } looped)
+            {
+                var player = Field<DShowLib>(looped, "DShowPlayer")!;
+                var graph = Field<IGraphBuilder>(player, "graphBuilder")!;
+                double At() { ((IMediaPosition)graph).get_CurrentPosition(out double at); return at; }
+                player.LoopClip = true;
+                for (int loop = 1; loop <= 2; loop++)
+                {
+                    int drew = 0;
+                    double last = At();
+                    if (!await Until(() => { double at = At(); bool wrapped = at < last - 1; if (!wrapped) drew = DrawnOf(graph); last = at; return wrapped; }, 15_000)) { Log("A141", $"NOTE repeat {loop}: not seen"); break; }
+                    int drawn = DrawnOf(graph);
+                    await Settle(1000);
+                    Log("A141", $"NOTE repeat {loop}: {DrawnOf(graph)} pictures drawn at {At():0.00} s ({drew} before it, {drawn} at once after it; 30 a second)");
+                }
+                player.LoopClip = false;
+            }
             await End();
 
             // ---- a video with no show (3.1, 3.2) ----
