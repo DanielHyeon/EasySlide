@@ -27,7 +27,8 @@ internal sealed class VlcClip : IDisposable
 		try
 		{
 			LibVLCSharp.Shared.Core.Initialize();
-			Library = new LibVLC("--no-video-title-show", "--no-osd");
+			// (no search for subtitle files: in a full folder it held a clip's start for seconds, and one found would stand on the picture)
+			Library = new LibVLC("--no-video-title-show", "--no-osd", "--no-sub-autodetect-file");
 		}
 		catch (Exception ex) when (ex is VLCException or DllNotFoundException or BadImageFormatException or TypeInitializationException)
 		{

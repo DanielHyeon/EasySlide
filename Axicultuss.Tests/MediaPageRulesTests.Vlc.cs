@@ -93,7 +93,8 @@ public sealed partial class MediaPageRulesTests
         send("M" + film, 1);
         var clip = show.MediaPlayer;
         var player = Get<DShowLib>(clip, "DShowPlayer");
-        player.LoopClip = true;
+        clip.ToggleRepeat();
+        Assert.True(clip.ClipRepeats);
         clip.Seek(58);
         var seen = new List<string>();
         bool repeated = Until(() =>
@@ -102,9 +103,9 @@ public sealed partial class MediaPageRulesTests
             if (seen.Count == 0 || seen[^1] != now) seen.Add(now);
             return clip.ClipPosition is > 0 and < 50;
         });
-        Assert.True(repeated, string.Join(" | ", seen));
+        Assert.True(repeated && player.IsVlc, string.Join(" | ", seen));
         Assert.Equal(PlayState.Running, clip.ClipState);
-        player.LoopClip = false;
+        clip.ToggleRepeat();
         clip.Seek(58);
         Assert.True(Until(() => clip.ClipState == PlayState.Stopped));
         Assert.True(player.IsVlc);
