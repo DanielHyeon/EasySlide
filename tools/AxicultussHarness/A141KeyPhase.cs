@@ -64,6 +64,28 @@ internal static partial class Program
     }
 
     [DllImport("user32.dll")] private static extern int GetGuiResources(nint process, int kind);
+    [DllImport("ntdll.dll")] private static extern int NtQueryInformationProcess(nint process, int kind, nint to, int length, out int needed);
+    [DllImport("ntdll.dll")] private static extern int NtQueryObject(nint handle, int kind, nint to, int length, out int needed);
+
+    // What this process' own handles are, one word each; a registry key by its name.
+    private static List<string> HandleKinds()
+    {
+        nint all = Marshal.AllocHGlobal(1 << 20), one = Marshal.AllocHGlobal(4096);
+        var kinds = new List<string>();
+        try
+        {
+            string Text(nint handle, int kind) => NtQueryObject(handle, kind, one, 4096, out _) == 0 && Marshal.ReadIntPtr(one + 8) is var text and not 0 ? Marshal.PtrToStringUni(text, Marshal.ReadInt16(one) / 2) : "?";
+            if (NtQueryInformationProcess(-1, 51, all, 1 << 20, out _) != 0) return kinds;
+            for (int i = 0; i < Marshal.ReadInt64(all); i++)
+            {
+                nint handle = Marshal.ReadIntPtr(all + 16 + i * 40); // (the handle comes first in each entry of 40 bytes)
+                string kind = Text(handle, 2);
+                kinds.Add(kind == "Key" ? "Key:" + Text(handle, 1).Replace(' ', '_') : kind);
+            }
+            return kinds;
+        }
+        finally { Marshal.FreeHGlobal(all); Marshal.FreeHGlobal(one); }
+    }
 
     private static byte[] KeyPicture()
     {
@@ -488,6 +510,7 @@ internal static partial class Program
                     GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); // (what is only not collected yet is no leak)
                     self.Refresh();
                     Log("A141KEY", $"NOTE leak;{sends};{self.PrivateMemorySize64};{self.WorkingSet64};{self.HandleCount};{self.Threads.Count};{GetGuiResources(self.Handle, 0)};{GetGuiResources(self.Handle, 1)};{GC.GetTotalMemory(false)};{ends};{vlcs};{open}");
+                    Log("A141KEY", $"NOTE handles;{sends};{string.Join(" ", HandleKinds().GroupBy(h => h).OrderByDescending(g => g.Count()).Take(12).Select(g => $"{g.Key}={g.Count()}"))}");
                 }
                 int[] turn = [row, Row($"{titles[0]}-k2.mp4")];
                 Row10(0);
