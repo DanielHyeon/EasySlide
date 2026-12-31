@@ -61,7 +61,7 @@ internal sealed class FilePlaybackEvents : IDisposable
 
     private void Ended(object sender, RoutedEventArgs e)
     {
-        if (OwnsPlayback && !_backend.IsLettingGo && _element.Source is { IsFile: true } uri) _playback.ReportFileEnded(uri.LocalPath);
+        if (OwnsPlayback && !_backend.IsLettingGo && _element.Source is { IsFile: true } uri && !_backend.RanIn()) _playback.ReportFileEnded(uri.LocalPath);
     }
 
     private void Failed(object? sender, ExceptionRoutedEventArgs e)

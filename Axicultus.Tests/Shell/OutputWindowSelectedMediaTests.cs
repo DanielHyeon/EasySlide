@@ -1208,7 +1208,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             gone.Should().Equal([("one.avi", 0), (null, first == "tells nothing" ? 0 : 1), ("two.avi", first == "tells nothing" ? 0 : 1)]);
             if (first == "tells nothing") since.Elapsed.Should().BeCloseTo(WpfMediaElementPlaybackBackend.LetGoLimit, TimeSpan.FromSeconds(0.5));
             else since.Elapsed.Should().BeLessThan(WpfMediaElementPlaybackBackend.LetGoLimit);
-            (player.Visibility, player.IsMuted, player.Volume).Should().Be((Visibility.Visible, false, 0.4), "what was asked meanwhile is done");
+            (player.Visibility, player.Volume).Should().Be((Visibility.Visible, 0.4), "what was asked meanwhile is done");
+            Until(() => !player.IsMuted).Should().BeTrue("it ran in");
             FirstPlace(player).Should().BeGreaterThan(TimeSpan.FromSeconds(1.9));
             Until(() => playback.Current.Position > TimeSpan.FromSeconds(2.5)).Should().BeTrue("the second plays");
             playback.Current.State.Should().Be(MediaPlaybackState.Playing);
@@ -1577,6 +1578,79 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
             backend.Unload();
             window.Close();
         }
+    });
+
+    // a141: an opened clip's player first runs for a moment that nobody hears, and then the clip starts at its place: without that an H.264
+    // clip stood still to its next key frame. Whether the picture moves is seen only on a screen (harness: a128f, onekey).
+    [Theory]
+    [InlineData("from its beginning", 5, 0)]
+    [InlineData("from the place set", 5, 2)]
+    [InlineData("paused meanwhile", 5, 2)]
+    [InlineData("set muted meanwhile", 5, 0)]
+    [InlineData("shorter than that", 0.2, 0)]
+    [InlineData("set near its end", 5, 4.9)]
+    public void AnOpenedClip_RunsInUnheard_AndThenStartsAtItsPlace_Once(string way, double length, double from) => StaHelper.RunOnSta(() =>
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        string file = Path.Combine(_folder.FullName, "clip.avi");
+        File.WriteAllBytes(file, WhiteClip(320, 176, (int)(length * 30)));
+        var player = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual };
+        var cover = new Image();
+        var backend = new WpfMediaElementPlaybackBackend(player, cover);
+        using var bridge = new AttachableMediaPlaybackBackend();
+        using var playback = new MediaPlaybackService(bridge);
+        bridge.Attach(backend);
+        using var events = new FilePlaybackEvents(player, backend, playback, standalone: false);
+        var place = TimeSpan.FromSeconds(from);
+        try
+        {
+            playback.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.Zero, "Video"));
+            Until(() => playback.Current.Duration > TimeSpan.Zero).Should().BeTrue();
+            playback.Seek(place);
+            playback.Play();
+            if (way == "paused meanwhile")
+            {
+                Until(() => player.Position > place + TimeSpan.FromSeconds(0.05)).Should().BeTrue();
+                playback.Pause();
+                player.IsMuted.Should().BeFalse();
+                Until(() => player.Position == place).Should().BeTrue("nothing of it was heard yet");
+                playback.Play();
+            }
+            player.IsMuted.Should().BeTrue();
+            cover.Source.Should().BeNull("it stood open: its picture stays");
+            if (way == "set muted meanwhile") playback.SetMuted(true);
+
+            var furthest = TimeSpan.Zero;
+            Until(() =>
+            {
+                var now = player.Position;
+                if (now < furthest) return true; // (set back)
+                furthest = now;
+                backend.Position.Should().Be(place, "the bar does not run yet");
+                return false;
+            }).Should().BeTrue();
+            if (way is not ("shorter than that" or "set near its end")) furthest.Should().BeGreaterThan(place + TimeSpan.FromSeconds(0.25));
+            Until(() => player.IsMuted == (way == "set muted meanwhile")).Should().BeTrue();
+            player.Position.Should().BeCloseTo(place, TimeSpan.FromSeconds(0.15));
+            Until(() => player.Position > place + TimeSpan.FromSeconds(0.05)).Should().BeTrue("it plays");
+            playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+            if (way is "shorter than that" or "set near its end") Until(() => playback.Current.State != MediaPlaybackState.Playing).Should().BeTrue("then it ends");
+
+            playback.SetMuted(false);
+            playback.Stop();
+            playback.Play();
+            player.IsMuted.Should().BeFalse("it was not opened anew");
+
+            if (way != "from its beginning") return;
+            playback.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.Zero, "Video", IsWidescreen: true));
+            playback.Play();
+            playback.SetVolume(40);
+            cover.Stretch.Should().Be(Stretch.Fill, "it opens now: black over all of it");
+            cover.Source.Should().NotBeNull();
+            Until(() => !player.IsMuted).Should().BeTrue();
+            cover.Source.Should().BeNull();
+        }
+        finally { playback.Unload(); }
     });
 
     [Fact]

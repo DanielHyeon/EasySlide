@@ -103,9 +103,56 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
     /// <summary>The element still has a file that was given up: what it tells is not about the file that is loaded.</summary>
     internal bool IsLettingGo => _waiting != null;
 
+    // a141: the first play of an opened video loses its pictures up to the clip's next key frame: it stood still or was broken for
+    // 6 to 10 s (key frames 8 and 10 s apart), however long it had been open. Put back once it runs, it loses none. So the player
+    // first runs for a moment, silently, and then the clip starts at its place.
+    // (Shortcut: a fixed time, as the player tells nothing of its pictures. 0.1 s was too short in 5 of 12 starts, 0.3 s in 0 of 60
+    // with every core busy. Longer, when a PC is found where a clip stands still again.)
+    internal static TimeSpan RunInTime { get; } = TimeSpan.FromSeconds(0.3);
+    private DispatcherTimer? _runIn;
+    private bool _fresh; // opened, and its player has not run yet
+    private bool _muted;
+    // Black over a clip that opens with its play: one with a key frame in this moment would move and go back. (A clip that stood open stays seen.)
+    private static readonly System.Windows.Media.Imaging.BitmapSource Cover = System.Windows.Media.Imaging.BitmapSource.Create(1, 1, 96, 96, PixelFormats.Gray8, null, new byte[1], 1);
+
+    private bool RunsIn => _runIn?.IsEnabled == true;
+
+    private void Runs()
+    {
+        _element.Play();
+        if (!_fresh) return;
+        _element.IsMuted = true;
+        if (_opening && _videoSurface != null) (_videoSurface.Source, _videoSurface.Stretch) = (Cover, Stretch.Fill);
+        _runIn ??= new DispatcherTimer(TimeSpan.FromMilliseconds(20), DispatcherPriority.Send, (_, _) =>
+        {
+            if (_element.Position >= _place + RunInTime) RanIn();
+        }, _element.Dispatcher);
+        _runIn.Start();
+    }
+
+    // (true: a clip that ended meanwhile, shorter than this or set near its end, starts only now)
+    internal bool RanIn()
+    {
+        if (!RunsIn) return false;
+        _fresh = false;
+        EndRunIn();
+        _element.Play();
+        return true;
+    }
+
+    private void EndRunIn()
+    {
+        if (!RunsIn) return;
+        _runIn!.Stop();
+        _element.Position = _place;
+        _element.IsMuted = _muted;
+        if (_videoSurface?.Source == Cover) (_videoSurface.Source, _videoSurface.Stretch) = (null, _element.Stretch);
+    }
+
     private void Opens(Uri? file)
     {
         _opening = true;
+        _fresh = _file != null;
         _element.Source = file;
     }
 
@@ -182,6 +229,7 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
 
     private void CloseFile()
     {
+        EndRunIn();
         _opening = _played = false; // (its length can be known a moment before the player tells that it opened)
         _held = TimeSpan.Zero;
         _element.Close();
@@ -271,7 +319,7 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
             _element.Position = _place;
         }
         _playedOn = Environment.TickCount64;
-        if (_directShow != null) _directShow.Play(); else _element.Play();
+        if (_directShow != null) _directShow.Play(); else Runs();
         if (!_played)
         {
             GoToPlace(); // a141: the first play of a file starts at 0
@@ -289,7 +337,7 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
         if (_file == null || !_mayFail) return false;
         OpenFile();
         _element.Position = _place; // (given before it opens too: otherwise the screen is black once more)
-        _element.Play();
+        Runs();
         _played = true;
         _mayFail = false;
         return true;
@@ -302,12 +350,13 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
     }
 
     // Played on after a pause, the player answers for a moment with the place it was last given. (Longer than that it is really there.)
-    internal TimeSpan Position => _element.Position is var now && now < _held && Environment.TickCount64 - _playedOn < 1000 ? _held : now; // (read once: it changes meanwhile)
+    internal TimeSpan Position => RunsIn ? _place : _element.Position is var now && now < _held && Environment.TickCount64 - _playedOn < 1000 ? _held : now; // (read once: it changes meanwhile)
 
     public void Pause()
     {
         CancelSwitch();
         if (Waits(Pause)) return;
+        EndRunIn();
         _held = Position;
         _playedOn = long.MaxValue;
         if (_directShow != null) _directShow.Pause(); else _element.Pause();
@@ -317,6 +366,7 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
     {
         CancelSwitch();
         if (Waits(Stop)) return;
+        EndRunIn();
         _place = _held = TimeSpan.Zero;
         if (_directShow != null) { _directShow.Stop(); return; }
         _element.Stop();
@@ -340,6 +390,7 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
     private void ClearMedia(bool releaseCamera)
     {
         _ownership?.ReleaseLocalCamera -= Unload;
+        EndRunIn();
         _directShow?.Dispose();
         _directShow = null;
         if (releaseCamera) _ownership?.Release(this);
@@ -360,10 +411,11 @@ public sealed partial class WpfMediaElementPlaybackBackend : IMediaPlaybackBacke
         // A camera keeps its aspect on black (a069: a 4:3 webcam was stretched over a 16:9 output when not "widescreen").
         var stretch = snapshot.PlayerDisplay != null ? Stretch.UniformToFill
             : snapshot.IsWidescreen || snapshot.SourceKind == MediaSourceKind.CaptureDevice ? Stretch.Uniform : Stretch.Fill;
-        _videoSurface?.Stretch = stretch;
+        if (_videoSurface?.Source != Cover) _videoSurface?.Stretch = stretch;
         _element.Volume = snapshot.Volume / 100d;
         _element.Balance = snapshot.Balance / 100d;
-        _element.IsMuted = snapshot.IsMuted || IsLettingGo;
+        _muted = snapshot.IsMuted;
+        _element.IsMuted = _muted || IsLettingGo || RunsIn;
         _element.Stretch = stretch;
     }
 
