@@ -650,4 +650,82 @@ public sealed partial class MediaPageRulesTests
     [Fact]
     public void TheSendThatMovesOnAsksForIt() =>
         Assert.Matches(@"TellReady\(.*andNext: true\);", LicenceWiringTests.Method("FrmMain.Show", "btnToOutputMoveNext_Click("));
+
+    // A video runs only when its first picture is ready, from the place it was asked for: started at once, the decoder loses all that
+    // comes before the clip's next key picture (measured in the harness).
+    [Theory]
+    [InlineData("sent", 0)]
+    [InlineData("sent from a place", 30)]
+    [InlineData("played from a place", 20)]
+    [InlineData("repeats", 0)]
+    public void AVideoRunsWithItsFirstPictureReady(string how, int place) => WithFilm((page, show, send, film, _) =>
+    {
+        page.Choose(film, 1);
+        if (how == "sent from a place") SetPlace(page, film, 1); // (its middle)
+        send("M" + film, 1);
+        var player = Get<DShowLib>(show.MediaPlayer, "DShowPlayer");
+        void Forget() => typeof(DShowLib).GetProperty(nameof(DShowLib.StartedReady), Hidden)!.SetValue(player, false);
+        if (how == "played from a place")
+        {
+            Forget();
+            show.MediaPlayer.PlayFrom(place);
+        }
+        else if (how == "repeats")
+        {
+            player.LoopClip = true;
+            Seek(show.MediaPlayer, 57);
+            Forget();
+            Assert.True(Until(() => player.GetExactPosition() < 50));
+        }
+        Assert.True(player.StartedReady);
+        AssertPlays(show.MediaPlayer, film, place);
+    });
+
+    // It does not hold the program: after its time it runs as it is, and the operator is told.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public void AVideoThatIsNotReadyInTimeRunsAndIsTold(int place) => WithFilm((page, show, send, film, _) =>
+    {
+        page.Choose(film, 1);
+        send("M" + film, 1);
+        var player = Get<DShowLib>(show.MediaPlayer, "DShowPlayer");
+        DShowLib.ReadyWithin = -1;
+        try { Assert.Equal([UiText.Format(nameof(FrmMain), "MediaStartedUnready", Path.GetFileName(film))], Told(() => show.MediaPlayer.PlayFrom(place))); }
+        finally { DShowLib.ReadyWithin = 1500; }
+        Assert.False(player.StartedReady);
+        AssertPlays(show.MediaPlayer, film, place);
+    });
+
+    // Microsoft's H.264 decoder is in the graph without the graphics card's help, for an H.264 video only.
+    [Theory]
+    [InlineData("h264", true)]
+    [InlineData("another video", false)]
+    [InlineData("a sound", false)]
+    public void AnH264VideoIsDecodedWithoutTheGraphicsCard(string what, bool there) => WithFilm((page, show, send, film, _) =>
+    {
+        string clip = what == "h264" ? page.OwnFile + ".mp4" : what == "a sound" ? page.OwnFile : film;
+        if (what == "h264")
+        {
+            Gf.MediaFileExtensions.Add(new() { Extension = ".mp4", TypeName = nameof(MediaBackgroundStyle.Video) });
+            File.Copy(Path.Combine(CompactScaleTests.RepoRoot(), "tools", "AxicultusHarness", "Media", "a128 h264.mp4"), clip);
+        }
+        send("M" + clip, 1);
+        var graph = (IGraphBuilder)Get<object>(Get<DShowLib>(show.MediaPlayer, "DShowPlayer"), "graphBuilder");
+        int found = graph.FindFilterByName(DShowLib.H264DecoderName, out IBaseFilter decoder);
+        try
+        {
+            Assert.Equal(there, found == 0);
+            if (!there) return;
+            Assert.Equal(0, ((DShowLib.IDecoderSettings)decoder).GetValue(DShowLib.H264CardHelp, out object help));
+            Assert.Equal(0u, help);
+            Assert.True(DShowLib.TakesInput(decoder)); // (it is the one that decodes)
+        }
+        finally
+        {
+            if (decoder != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(decoder);
+            show.MediaPlayer.Remote_StopItem();
+            if (what == "h264") File.Delete(clip);
+        }
+    });
 }

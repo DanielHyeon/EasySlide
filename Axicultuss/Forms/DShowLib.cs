@@ -185,8 +185,7 @@ namespace Axicultus;
 			if (!(filename == string.Empty))
 			{
 				OpenInterfaces();
-				hr = graphBuilder.RenderFile(filename, null);
-				DsError.ThrowExceptionForHR(hr);
+				RenderFile(filename);
 				int visibilityResult = CheckVisibility();
 				hr = mediaEventEx.SetNotifyWindow(base.Handle, 32769, IntPtr.Zero);
 				DsError.ThrowExceptionForHR(hr);
@@ -200,10 +199,7 @@ namespace Axicultus;
 						DsError.ThrowExceptionForHR(hr);
 						// Position the video window before showing it, so it never
 						// appears at its default size and then jumps into place.
-						int sizeResult = InitVideoWindow();
-						hr = videoWindow.put_Visible(OABool.True);
-						DsError.ThrowExceptionForHR(hr);
-						DsError.ThrowExceptionForHR(sizeResult);
+						DsError.ThrowExceptionForHR(InitVideoWindow());
 						GetFrameStepInterface();
 					}
 					catch
@@ -215,7 +211,8 @@ namespace Axicultus;
 					hr = InitPlayerWindow();
 					DsError.ThrowExceptionForHR(hr);
 				}
-				if (StartAt > 0) SetCurrentPosition(StartAt); // (before it runs: nothing of the file's start is seen or heard)
+				GetReady(StartAt); // (before it runs: nothing of the file's start is seen or heard)
+				if (isVideo) videoWindow.put_Visible(OABool.True); // (with its picture: before that the desktop was seen through it)
 				hr = mediaControl.Run();
 				DsError.ThrowExceptionForHR(hr);
 				if (ResumeFromPreviousPosition)
@@ -224,6 +221,91 @@ namespace Axicultus;
 				}
 				SetPlayState(PlayState.Running);
 			}
+		}
+
+		/// <summary>How long a video may take to have its first picture ready, in milliseconds.</summary>
+		internal static int ReadyWithin = 1500;
+
+		/// <summary>The clip that runs had its first picture ready before it ran (a141).</summary>
+		internal bool StartedReady { get; private set; }
+
+		internal const string H264DecoderName = "Microsoft DTV-DVD Video Decoder";
+
+		internal static readonly Guid H264CardHelp = new("f7db8a2f-4f48-4ee8-ae31-8b6ebe558ae2"); // CODECAPI_AVDecVideoAcceleration_H264
+
+		[ComImport, Guid("212690FB-83E5-4526-8FD7-74478B7939CD")]
+		private class H264Decoder { }
+
+		/// <summary>ICodecAPI, as far as it is used here.</summary>
+		[ComImport, Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+		internal interface IDecoderSettings
+		{
+			[PreserveSig] int IsSupported(in Guid setting);
+			[PreserveSig] int IsModifiable(in Guid setting);
+			[PreserveSig] int GetParameterRange(in Guid setting, IntPtr least, IntPtr most, IntPtr step);
+			[PreserveSig] int GetParameterValues(in Guid setting, IntPtr values, IntPtr count);
+			[PreserveSig] int GetDefaultValue(in Guid setting, [MarshalAs(UnmanagedType.Struct)] out object value);
+			[PreserveSig] int GetValue(in Guid setting, [MarshalAs(UnmanagedType.Struct)] out object value);
+			[PreserveSig] int SetValue(in Guid setting, [In, MarshalAs(UnmanagedType.Struct)] ref object value);
+		}
+
+		// The clip at its place with its picture ready. A graph that runs at once loses what comes before the clip's next key picture;
+		// not so when it was ready once and is then set to its place (measured, a141). Within a time: this is the UI's thread.
+		private void GetReady(double start)
+		{
+			StartedReady = false;
+			if (!isVideo)
+			{
+				if (start > 0) SetCurrentPosition(start);
+				return;
+			}
+			mediaControl.Pause();
+			bool ready = PictureReady();
+			SetCurrentPosition(start);
+			StartedReady = ready && PictureReady();
+			if (!StartedReady) FrmMain.ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaStartedUnready", System.IO.Path.GetFileName(newFilename)));
+
+			bool PictureReady() => ReadyWithin >= 0 && mediaControl.GetState(ReadyWithin, out _) == 0;
+		}
+
+		private void RenderFile(string filename)
+		{
+			IBaseFilter decoder = Gf.IsAudioFile(filename) ? null : AddH264Decoder();
+			try
+			{
+				DsError.ThrowExceptionForHR(graphBuilder.RenderFile(filename, null));
+				if (decoder != null && !TakesInput(decoder)) graphBuilder.RemoveFilter(decoder);
+			}
+			finally
+			{
+				if (decoder != null) Marshal.ReleaseComObject(decoder);
+			}
+		}
+
+		// Without the graphics card's help: with it a clip now and then had no picture at all, 45 of 210 plays, and 0 of 81 without (2026-12-31, a141).
+		private IBaseFilter AddH264Decoder()
+		{
+			try
+			{
+				var decoder = (IBaseFilter)new H264Decoder();
+				object off = 0u;
+				((IDecoderSettings)decoder).SetValue(H264CardHelp, ref off);
+				graphBuilder.AddFilter(decoder, H264DecoderName);
+				return decoder;
+			}
+			catch (COMException)
+			{
+				return null; // (a Windows without it)
+			}
+		}
+
+		internal static bool TakesInput(IBaseFilter filter)
+		{
+			IPin input = DsFindPin.ByDirection(filter, PinDirection.Input, 0);
+			bool taken = input.ConnectedTo(out IPin from) == 0;
+			if (from != null) Marshal.ReleaseComObject(from);
+			Marshal.ReleaseComObject(input);
+			return taken;
 		}
 
 		private void OpenInterfaces()
@@ -648,11 +730,12 @@ namespace Axicultus;
 			{
 				mediaControl.Stop();
 				DsLong start = new((long)(StartAt * 10_000_000)); // (100 ns)
-				StartAt = 0;
 				if (mediaSeeking.SetPositions(start, AMSeekingSeekingFlags.AbsolutePositioning, null, AMSeekingSeekingFlags.NoPositioning) < 0)
 				{
 					return false;
 				}
+				GetReady(StartAt);
+				StartAt = 0;
 				if (mediaControl.Run() < 0)
 				{
 					return false;
@@ -744,6 +827,7 @@ namespace Axicultus;
 					hr = mediaControl.Stop();
 					if (LoopClip)
 					{
+						GetReady(0);
 						hr = mediaControl.Run();
 					}
 					else
