@@ -190,19 +190,63 @@ internal static partial class Program
             Over($"both taken off ({_vm.Session.Current.State})");
 
             // a141: a camera, playing or paused, is seen over the deck until it is switched off; then the slide is there without a new send.
+            var ownDeck = await A133Own(() => A128Read(screen));
+            var cameraImage = output.Scene.OutputCameraImage;
+            // The points beside the camera's picture, or those it covers.
+            int[] Part(int[] p, bool beside)
+            {
+                var from = cameraImage.PointToScreen(new System.Windows.Point(0, 0));
+                var to = cameraImage.PointToScreen(new System.Windows.Point(cameraImage.ActualWidth, cameraImage.ActualHeight));
+                int wide = (screen.Width + 3) / 8;
+                return p.Where((_, n) => (screen.Left + 4 + n % wide * 8 is var x && screen.Top + 4 + n / wide * 8 is var y
+                    && x >= from.X - 2 && x <= to.X + 2 && y >= from.Y - 2 && y <= to.Y + 2) != beside).ToArray();
+            }
+            string Kind(int[] p, bool beside)
+            {
+                int[] here = Part(p, beside);
+                return here.Length == 0 ? "none" : $"{here.Length} points, black {A128Black(here):P1}, the show's slide {1 - A128Changed(here, Part(stepSeen, beside)):P1}, the output window's own slide {1 - A128Changed(here, Part(ownDeck, beside)):P1}";
+            }
+            async Task<bool> CameraOver(string what, bool paused)
+            {
+                await Exec("ToggleOutputCameraCommand", null, 4000);
+                for (int i = 0; i < 60 && cameraImage.Source is null; i++) await Idle(100);
+                if (paused) { _vm.Media.PlayPauseCommand.Execute(null); await Idle(1000); }
+                Under(what);
+                bool picture = cameraImage.Source is not null;
+                var now = A128Read(screen);
+                if (picture) A133(A128Changed(now, stepSeen) > 0.3, $"{what}: the camera is seen, not the slide ({A128Changed(now, stepSeen):P1} differs, {_vm.Media.State})");
+                else Log("A133", $"NOTE {what}: its picture is NOT CHECKED, no camera gives one ({_vm.Media.State}); {A128Changed(now, stepSeen):P1} of the slide differs, black {A128Black(now):P1}");
+                if (!picture) return false;
+                A128Picture(screen, "a133 " + what);
+                Log("A133", $"NOTE {what}: camera \"{_vm.LiveCameraName}\", picture {(cameraImage.Source as System.Windows.Media.Imaging.BitmapSource)?.PixelWidth}x{(cameraImage.Source as System.Windows.Media.Imaging.BitmapSource)?.PixelHeight} shown {cameraImage.ActualWidth:F0}x{cameraImage.ActualHeight:F0} on {screen}; beside it: {Kind(now, true)}");
+                cameraImage.Opacity = 0; // (what lies under it)
+                await Idle(500);
+                A128Picture(screen, "a133 " + what + ", under it");
+                Log("A133", $"NOTE {what}: under it: {Kind(A128Read(screen), false)}");
+                cameraImage.ClearValue(System.Windows.UIElement.OpacityProperty);
+                await Idle(300);
+                return true;
+            }
             foreach (bool paused in new[] { false, true })
             {
                 string what = "camera " + (paused ? "paused" : "playing") + " over the deck";
-                await Exec("ToggleOutputCameraCommand", null, 4000);
-                if (!_vm.IsOutputCameraOn) { Log("A133", $"NOTE {what}: NOT CHECKED, no camera: {_vm.Media.State}, status \"{_vm.StatusText}\""); break; }
-                if (paused) { _vm.Media.PlayPauseCommand.Execute(null); await Idle(1000); }
-                Under(what);
-                if (output.Scene.OutputCameraImage.Source is null) Log("A133", $"NOTE {what}: its picture is NOT CHECKED, no camera gives one ({_vm.Media.State}); {A128Changed(A128Read(screen), stepSeen):P1} of the slide differs, black {A128Black(A128Read(screen)):P1}");
-                else A133(A128Changed(A128Read(screen), stepSeen) > 0.3, $"{what}: the camera is seen, not the slide ({A128Changed(A128Read(screen), stepSeen):P1} differs, {_vm.Media.State})");
+                await CameraOver(what, paused);
                 await Exec("ToggleOutputCameraCommand", null, 1500);
                 Over(what + ", switched off");
                 A133(A128Changed(A128Read(screen), stepSeen) < 0.03, $"{what}, switched off: the slide is back ({A128Changed(A128Read(screen), stepSeen):P1} differs)");
             }
+            await CameraOver("camera switched on again", false);
+            await Select(song);
+            await Exec("GoLiveCommand", null, 2500);
+            Under("the next song under the camera");
+            A133(_vm.IsOutputCameraOn && _vm.Session.Current.CurrentItemId == song.Id, $"the next song is live, the camera stays on ({_vm.Media.State})");
+            if (cameraImage.Source is not null) A133(A128Changed(A128Read(screen), songSeen) > 0.3, $"the next song: the camera is seen, not the song ({A128Changed(A128Read(screen), songSeen):P1} differs)");
+            await Exec("ToggleOutputCameraCommand", null, 1500);
+            A133(A128Changed(A128Read(screen), songSeen) < 0.03, $"the camera switched off: the song is seen ({A128Changed(A128Read(screen), songSeen):P1} differs)");
+            await Select(deck);
+            await Exec("GoLiveCommand", null, 500);
+            await Shown(deck);
+            A133(A128Changed(A128Read(screen), stepSeen) < 0.03, $"the deck is live again ({A128Changed(A128Read(screen), stepSeen):P1} differs)");
 
             // 1.7: a message or an alert for the audience is drawn by the output window, so that window lies over the show while one is
             // up. "(as before a133)": what the audience sees is compared with the log of a run on the code before a133.
