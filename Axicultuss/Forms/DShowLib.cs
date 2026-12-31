@@ -229,6 +229,7 @@ namespace Axicultus;
 					DsError.ThrowExceptionForHR(hr);
 				}
 				GetReady(StartAt); // (before it runs: nothing of the file's start is seen or heard)
+				ApplyVolumeSettings(muted); // (a muted clip was heard until its volume was set)
 				hr = mediaControl.Run();
 				DsError.ThrowExceptionForHR(hr);
 				if (ResumeFromPreviousPosition)
@@ -254,7 +255,7 @@ namespace Axicultus;
 					InitVideoWindow();
 					Update(); // (black until its first picture)
 					vlc.SetVolume(volumePercent, muted);
-					vlc.Start(ResumeFromPreviousPosition ? PreviousMediaStoppedPosition : StartAt);
+					vlc.Start(ResumeFromPreviousPosition ? PreviousMediaStoppedPosition : StartAt, repeats: LoopClip);
 					SetPlayState(PlayState.Running);
 					return true;
 				}
@@ -281,7 +282,7 @@ namespace Axicultus;
 			vlc = null;
 		}
 
-		// The graph plays the clip on from a place: libVLC lost it, or it has a balance now, or repeats.
+		// The graph plays the clip on from a place: libVLC lost it, or it has a balance now.
 		private void GoOnWithoutVlc(double place)
 		{
 			var state = currentState;
@@ -289,26 +290,27 @@ namespace Axicultus;
 			(MayBeVlc, ResumeFromPreviousPosition, StartAt) = (false, false, place);
 			OpenClip();
 			if (state != PlayState.Running) PauseClip();
-			ApplyVolumeSettings(muted);
 		}
 
-		// As the graph's events: the end stands on the clip's first picture, or the graph repeats it (libVLC is black at each repeat).
+		// As the graph's events: the end stands on the clip's first picture, or the clip repeats.
 		private void VlcIsOver(bool end)
 		{
-			if (end && !LoopClip)
+			if (end && LoopClip)
 			{
-				vlc.Start(0, stand: true);
+				if (!vlc.IsOver) return; // (libVLC has gone round by itself)
+				vlc.Start(0, repeats: true); // (it was not told of the repeat at its start)
+				if (currentState == PlayState.Paused) vlc.Hold(true);
+				return;
+			}
+			if (end)
+			{
+				vlc.Stand();
 				AbortError = 0;
 				ClipEnded?.Invoke(this, EventArgs.Empty);
 				return;
 			}
-			if (!end) TellWithoutVlc(newFilename, "no picture in time, or broke off");
-			GoOnWithoutVlc(end ? 0 : vlc.Place);
-			if (end && !isVideo) // (only libVLC knows its format: it repeats there)
-			{
-				MayBeVlc = true;
-				OpenClip();
-			}
+			TellWithoutVlc(newFilename, "no picture in time, or broke off");
+			GoOnWithoutVlc(vlc.Place);
 			if (currentState is PlayState.Running or PlayState.Paused) return;
 			AbortError = unchecked((int)0x80004005); // E_FAIL
 			ClipEnded?.Invoke(this, EventArgs.Empty);
@@ -722,6 +724,7 @@ namespace Axicultus;
 
 		public int SetMute(bool SetMuteOn)
 		{
+			muted = SetMuteOn;
 			if (vlc != null)
 			{
 				ApplyVolumeSettings(SetMuteOn);
@@ -797,7 +800,7 @@ namespace Axicultus;
 			}
 			if (vlc != null)
 			{
-				vlc.PlayFrom(StartAt);
+				vlc.PlayFrom(StartAt, LoopClip);
 				StartAt = 0;
 				SetPlayState(PlayState.Running);
 				return true;

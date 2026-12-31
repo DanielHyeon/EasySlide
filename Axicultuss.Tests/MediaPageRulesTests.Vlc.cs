@@ -49,13 +49,12 @@ public sealed partial class MediaPageRulesTests
     });
 
     [Theory]
-    [InlineData(@"D:\a film.mp4", 0, false, true)]
-    [InlineData(@"D:\a film.avi", -1, false, true)] // (an old "no balance")
-    [InlineData(@"D:\a film.mp4", 30, false, false)]
-    [InlineData(@"D:\a film.mp4", 0, true, false)]
-    [InlineData(@"D:\a sound.wav", 0, false, false)]
-    [InlineData("<<Capture>>5", 0, false, false)]
-    public void AVideoFileWithoutABalanceOrARepeatIsForVlc(string file, int balance, bool repeats, bool vlc) => Assert.Equal(vlc, VlcClip.Plays(file, balance, repeats));
+    [InlineData(@"D:\a film.mp4", 0, true)]
+    [InlineData(@"D:\a film.avi", -1, true)] // (an old "no balance")
+    [InlineData(@"D:\a film.mp4", 30, false)]
+    [InlineData(@"D:\a sound.wav", 0, false)]
+    [InlineData("<<Capture>>5", 0, false)]
+    public void AVideoFileWithoutABalanceIsForVlc(string file, int balance, bool vlc) => Assert.Equal(vlc, VlcClip.Plays(file, balance));
 
     private static VlcClip VlcOf(FrmLaunchMediaPlayer? player) => Get<VlcClip>(Get<DShowLib>(player, "DShowPlayer"), "vlc");
     private static LibVLCSharp.Shared.MediaPlayer PlayerOf(FrmLaunchMediaPlayer? player) => Get<LibVLCSharp.Shared.MediaPlayer>(VlcOf(player), "player");
@@ -164,60 +163,130 @@ public sealed partial class MediaPageRulesTests
         Assert.False(Get<DShowLib>(page.Own, "DShowPlayer").IsVlc);
     });
 
-    // libVLC is black at each repeat: at the clip's end DirectShow has it from its start, as loud as it was, and nothing is told.
+    // Bit 2 of the row's media options is its repeat.
+    private static void SendRepeating(Action<string, int> send, string film, bool repeats)
+    {
+        _songMedium = repeats ? "54=2>" : "";
+        try { send("M" + film, 1); }
+        finally { _songMedium = ""; }
+    }
+
+    private static LibVLCSharp.Shared.VLCState StateOf(FrmLaunchMediaPlayer clip) => PlayerOf(clip).State;
+
+    // libVLC goes round by itself when it was told of the repeat at the clip's start: the same play goes on. One that was not told is
+    // started anew at its first end and goes round from then on. Nothing is told, and the sound stays as it was.
     [Theory]
+    [InlineData("in the row")]
+    [InlineData("in the row, from a place")]
     [InlineData("on the page before the send")]
     [InlineData("while it plays")]
-    public void AVlcClipThatRepeatsGoesToDirectShowAtItsEnd(string set) => WithVlc((page, show, send, film, _) =>
+    public void AVlcClipThatRepeatsStaysWithVlc(string set) => WithVlc((page, show, send, film, _) =>
     {
-        page.Choose(film, 1);
-        if (set != "while it plays") page.Press("_mediaRepeat");
-        page.Press("_mediaMute");
-        send("M" + film, 1);
+        bool row = set.StartsWith("in the row");
+        page.Choose(film, 1, new SongFormat { MediaRepeat = row ? 1 : 0 });
+        if (set == "on the page before the send") page.Press("_mediaRepeat");
+        SendRepeating(send, film, row);
         page.Refresh();
-        if (set == "while it plays") page.Press("_mediaRepeat");
         var clip = show.MediaPlayer;
         var player = Get<DShowLib>(clip, "DShowPlayer");
-        Assert.True(player.IsVlc && clip.ClipRepeats);
+        if (set == "in the row, from a place") clip.Remote_PlayItem(30);
+        if (set == "while it plays") page.Press("_mediaRepeat");
+        page.Press("_mediaMute");
         clip.SetClipVolume(30);
+        Assert.True(player.IsVlc && clip.ClipRepeats);
+        var vlc = VlcOf(clip);
+        int first = Get<int>(vlc, "run"), ends = 0;
+        player.ClipEnded += (_, _) => ends++;
         Assert.Empty(Told(() =>
         {
-            clip.Seek(58);
-            Assert.True(Until(() => !player.IsVlc));
+            for (int round = 1; round <= 3; round++)
+            {
+                Assert.True(Until(() => Get<bool>(vlc, "shown") && clip.ClipPlace > 0));
+                clip.Seek(58);
+                Assert.True(Until(() => clip.ClipPlace > 58.2));
+                double place = 60;
+                Assert.True(Until(() => (place = clip.ClipPlace) < 50));
+                Assert.InRange(place, 0, 0.1); // (at once: libVLC's own clock says it up to half a second later)
+                Assert.True(Until(() => clip.ClipPlace is > 0.3 and < 5)); // (it runs on, from its start)
+            }
         }));
-        AssertPlays(clip, film, 0);
-        Assert.Equal((30, true, true), (clip.ClipVolume, clip.ClipMuted, clip.ClipRepeats));
-        Assert.Equal(-10000, player.currentVolume);
-        // Switched off again it ends as DirectShow's clips do.
-        clip.ToggleRepeat();
-        Seek(clip, 57);
-        Assert.True(Until(() => clip.ClipState == PlayState.Stopped));
-        Assert.False(player.IsVlc);
+        Assert.Equal((first + (set == "in the row" ? 0 : 1), 0), (Get<int>(vlc, "run"), ends));
+        Assert.Same(vlc, VlcOf(clip));
+        Assert.Equal((PlayState.Running, 30, true, true), (clip.ClipState, clip.ClipVolume, clip.ClipMuted, clip.ClipRepeats));
     });
 
-    // What DirectShow cannot open (here: the file is spoilt while it tries; which formats it knows differs by PC) libVLC repeats.
+    // The repeat switched off while libVLC goes round by itself: at its next end the clip stands on its first picture, silent, told once.
     [Fact]
-    public void AVlcClipThatDirectShowCannotOpenRepeatsThere() => WithVlc((page, show, send, film, _) =>
+    public void AVlcClipThatNoLongerRepeatsEndsWhereItGoesRound() => WithVlc((page, show, send, film, _) =>
+    {
+        SendRepeating(send, film, repeats: true);
+        var clip = show.MediaPlayer;
+        var player = Get<DShowLib>(clip, "DShowPlayer");
+        var vlc = VlcOf(clip);
+        int ends = 0;
+        player.ClipEnded += (_, _) => ends++;
+        Assert.True(clip.ClipRepeats && Until(() => clip.ClipPlace > 0));
+        clip.ToggleRepeat();
+        // A place set back from late in the clip is no end.
+        clip.Seek(50);
+        Assert.True(Until(() => clip.ClipPlace > 50.2));
+        clip.Seek(5);
+        Assert.True(Until(() => clip.ClipPlace is > 5.5 and < 20));
+        Assert.Equal(0, ends);
+        clip.Seek(58);
+        Assert.True(Until(() => clip.ClipState == PlayState.Stopped));
+        Assert.True(Until(() => StateOf(clip) == LibVLCSharp.Shared.VLCState.Paused));
+        Assert.Equal((1, true, true, 1), (ends, player.IsVlc, Get<bool>(vlc, "stands"), Get<int>(vlc, "run")));
+        for (var wait = DateTime.Now.AddMilliseconds(700); DateTime.Now < wait;) { Application.DoEvents(); System.Threading.Thread.Sleep(5); }
+        Assert.Equal((1, 0, PlayState.Stopped), (ends, clip.ClipPosition, clip.ClipState));
+        clip.PausePlayOrRestart();
+        Assert.False(Get<bool>(vlc, "stands"));
+        AssertPlays(clip, film, 0);
+        Assert.True(Until(() => clip.ClipPlace > 0.5));
+    });
+
+    // Paused as its last picture goes: it is started anew for its repeat, and waits there.
+    [Fact]
+    public void AVlcClipPausedAtItsEndIsStillPausedInItsNextRound() => WithVlc((page, show, send, film, _) =>
     {
         send("M" + film, 1);
         var clip = show.MediaPlayer;
-        var player = Get<DShowLib>(clip, "DShowPlayer");
-        var first = VlcOf(clip);
         clip.ToggleRepeat();
-        clip.Seek(58);
-        byte[] head = System.IO.File.ReadAllBytes(film)[..512];
-        int closed = 0;
+        clip.Seek(59);
+        Assert.True(Until(() => { System.Threading.Thread.Sleep(100); return StateOf(clip) == LibVLCSharp.Shared.VLCState.Ended; }) || Get<int>(VlcOf(clip), "run") == 2);
+        clip.Remote_PauseItem();
+        Assert.True(Until(() => Get<int>(VlcOf(clip), "run") == 2 && StateOf(clip) == LibVLCSharp.Shared.VLCState.Paused));
+        Assert.Equal((PlayState.Paused, 0), (clip.ClipState, clip.ClipPosition));
+    });
+
+    // The sound is set before the graph runs: a muted clip was heard for a moment.
+    [Theory]
+    [InlineData("sent")]
+    [InlineData("played again after its stop")]
+    public void AMutedClipIsMutedBeforeItsGraphRuns(string how) => WithShow((page, show, send) =>
+    {
+        send("M" + page.LiveFile, 1);
+        var clip = show.MediaPlayer;
+        var player = Get<DShowLib>(clip, "DShowPlayer");
+        var volumes = new List<int>();
         player.ForeColorChanged += (_, _) =>
         {
-            if (player.currentState != PlayState.Init || ++closed > 2) return;
-            using var file = new System.IO.FileStream(film, System.IO.FileMode.Open, System.IO.FileAccess.Write, System.IO.FileShare.ReadWrite);
-            file.Write(closed == 1 ? new byte[512] : head);
+            if (player.currentState != PlayState.Running) return;
+            ((DirectShowLib.IBasicAudio)Get<object>(player, "basicAudio")).get_Volume(out int volume);
+            volumes.Add(volume);
         };
-        Assert.True(Until(() => closed > 2));
-        Assert.True(player.IsVlc && first != VlcOf(clip));
-        AssertPlays(clip, film, 0);
-        Assert.True(Until(() => clip.ClipPosition is > 0 and < 50));
-        Assert.True(clip.ClipRepeats);
+        if (how == "sent")
+        {
+            Gf.LiveItem.Format.MediaMute = 1;
+            clip.Remote_PlayItem();
+        }
+        else
+        {
+            clip.ToggleStandaloneMute();
+            clip.Remote_StopItem();
+            clip.PausePlayOrRestart();
+        }
+        Assert.Equal(-10000, Assert.Single(volumes));
     });
 
     [Fact]

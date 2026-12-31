@@ -36,10 +36,9 @@ internal sealed class VlcClip : IDisposable
 		}
 	}
 
-	// shortcut: libVLC has no balance, and a repeat of its is black for a moment, so a clip with either stays with DirectShow. (One whose
-	// repeat is switched on once libVLC has it goes to DirectShow at its end.)
-	internal static bool Plays(string file, int balance, bool repeats) =>
-		!DShowLib.IsCaptureSource(file) && !Gf.IsAudioFile(file) && DShowLib.CentredBalance(balance) == 0 && !repeats;
+	// shortcut: libVLC has no balance, so a clip with one stays with DirectShow.
+	internal static bool Plays(string file, int balance) =>
+		!DShowLib.IsCaptureSource(file) && !Gf.IsAudioFile(file) && DShowLib.CentredBalance(balance) == 0;
 
 	private readonly string file;
 	private readonly MediaPlayer player;
@@ -48,11 +47,14 @@ internal sealed class VlcClip : IDisposable
 	private bool shown, held, stands, closed; // (shown: it has its video output. Before that libVLC takes neither a place nor a pause)
 	private double? moved;
 	private double asked = -1; // (the place set last, until the clock says one itself)
+	private bool loops; // (libVLC goes back to the clip's start by itself: told to it at a start, for all of that play)
+	private double clock; // (the seconds it told last; 0: a place was set since)
+	private bool placing;
 
 	/// <summary>The control the clip is drawn in; its place is DShowLib's.</summary>
 	internal Panel Screen { get; } = new() { BackColor = Color.Black };
 
-	/// <summary>Told on the UI's thread: the clip played to its end (true), or broke off.</summary>
+	/// <summary>Told on the UI's thread: the clip played to its end (true; one that repeats by itself plays on), or broke off.</summary>
 	internal event Action<bool> Over;
 
 	internal double Seconds { get; private set; }
@@ -65,7 +67,18 @@ internal sealed class VlcClip : IDisposable
 		player = new MediaPlayer(Library) { EnableMouseInput = false, EnableKeyInput = false };
 		// (on libVLC's own threads: nothing of the player or of a window may be asked there)
 		player.Vout += (_, e) => { if (e.Count > 0) Post(Shown); };
-		player.TimeChanged += (_, _) => asked = -1;
+		player.TimeChanged += (_, e) =>
+		{
+			asked = -1;
+			if (!placing) clock = e.Time / 1000d; // (a place that is set is told at once, before libVLC goes there)
+		};
+		// (its buffer emptied late in the clip, and no place was set: it goes round. The clock itself says so up to half a second later.)
+		player.Buffering += (_, e) =>
+		{
+			if (!loops || held || e.Cache > 0 || clock < Seconds / 2) return;
+			(asked, clock) = (0, 0); // (paused before the clock says it, the clip would be shown at its end)
+			Post(() => Over?.Invoke(true));
+		};
 		player.EndReached += (_, _) => Post(() => Over?.Invoke(true));
 		player.EncounteredError += (_, _) => Post(() => Over?.Invoke(false));
 		late.Tick += (_, _) => Late();
@@ -143,14 +156,16 @@ internal sealed class VlcClip : IDisposable
 
 	/// <summary>
 	/// Plays from a place, or stands there without a sound (<paramref name="stand"/>). Its first picture comes later, as this thread must go on
-	/// for it; without one in time the clip tells that it broke off.
+	/// for it; without one in time the clip tells that it broke off. <paramref name="repeats"/>: libVLC repeats it, with no black between.
 	/// </summary>
-	internal void Start(double from, bool stand = false)
+	internal void Start(double from, bool stand = false, bool repeats = false)
 	{
 		int of = ++run;
 		late.Stop();
 		(shown, held, stands, moved) = (false, stand, stand, stand ? from : null);
-		asked = from;
+		(asked, clock) = (from, 0);
+		// shortcut: libVLC would repeat from the place it began at, so a clip begun elsewhere is started anew at its first end (black for 0.3 s, once).
+		loops = repeats && from <= 0;
 		if (media == null) Begin(from);
 		else Behind(() => { player.Stop(); Post(() => Begin(from), of); }); // (a stop takes some tenths of a second)
 	}
@@ -160,18 +175,35 @@ internal sealed class VlcClip : IDisposable
 		media?.Dispose();
 		media = new Media(Library, file);
 		if (from > 0) media.AddOption(FormattableString.Invariant($":start-time={from:0.###}"));
+		if (loops) media.AddOption(":input-repeat=65535"); // (the most it takes; after these the clip is over and started anew)
 		ApplyVolume();
 		player.Play(media);
 		late.Interval = Within;
 		late.Start();
 	}
 
-	/// <summary>Goes on from a place; a clip that is over starts anew.</summary>
-	internal void PlayFrom(double place)
+	/// <summary>It has to be started anew to play.</summary>
+	internal bool IsOver => player.State is VLCState.Ended or VLCState.Stopped or VLCState.Error;
+
+	/// <summary>Its end without a repeat: it stands on its first picture, silent.</summary>
+	internal void Stand()
 	{
-		if ((stands && !shown) || player.State is VLCState.Ended or VLCState.Stopped or VLCState.Error)
+		if (IsOver)
 		{
-			Start(place);
+			Start(0, stand: true);
+			return;
+		}
+		(stands, asked) = (true, 0); // (it has just gone round by itself)
+		ApplyVolume();
+		Hold(true);
+	}
+
+	/// <summary>Goes on from a place; a clip that is over starts anew.</summary>
+	internal void PlayFrom(double place, bool repeats)
+	{
+		if ((stands && !shown) || IsOver)
+		{
+			Start(place, repeats: repeats);
 			return;
 		}
 		Place = place;
@@ -193,8 +225,11 @@ internal sealed class VlcClip : IDisposable
 		get => asked is >= 0 and var place ? place : Math.Max(0, player.Time / 1000d);
 		set
 		{
+			clock = value < Seconds - 1 ? 0 : value; // (from its last second it may go round before the clock is told again)
+			placing = true;
 			if (shown) player.Time = (long)(value * 1000);
 			else moved = value;
+			placing = false;
 			asked = value;
 		}
 	}
