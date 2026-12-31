@@ -242,20 +242,30 @@ namespace Axicultus;
 		// False: the graph plays it, as before a142.
 		private bool OpenVlc(string filename)
 		{
-			vlc = VlcClip.Open(filename, this);
-			if (vlc != null)
+			string why = VlcClip.Library == null ? "not there, or not loaded yet" : "could not open it";
+			try
 			{
-				vlc.Over += VlcIsOver;
-				vlc.Screen.Cursor = HiddenCursor;
-				isVideo = true;
-				InitVideoWindow();
-				Update(); // (black until its first picture)
-				vlc.SetVolume(volumePercent, muted);
-				vlc.Start(ResumeFromPreviousPosition ? PreviousMediaStoppedPosition : StartAt);
-				SetPlayState(PlayState.Running);
-				return true;
+				vlc = VlcClip.Open(filename, this);
+				if (vlc != null)
+				{
+					vlc.Over += VlcIsOver;
+					vlc.Screen.Cursor = HiddenCursor;
+					isVideo = true;
+					InitVideoWindow();
+					Update(); // (black until its first picture)
+					vlc.SetVolume(volumePercent, muted);
+					vlc.Start(ResumeFromPreviousPosition ? PreviousMediaStoppedPosition : StartAt);
+					SetPlayState(PlayState.Running);
+					return true;
+				}
 			}
-			TellWithoutVlc(filename, VlcClip.Library == null ? "not there, or not loaded yet" : "could not open it");
+			catch (Exception ex)
+			{
+				CloseVlc();
+				isVideo = false;
+				why = ex.Message;
+			}
+			TellWithoutVlc(filename, why);
 			return false;
 		}
 
@@ -708,6 +718,11 @@ namespace Axicultus;
 
 		public int SetMute(bool SetMuteOn)
 		{
+			if (vlc != null)
+			{
+				ApplyVolumeSettings(SetMuteOn);
+				return 0;
+			}
 			int hr = 0;
 			if (graphBuilder == null || basicAudio == null)
 			{

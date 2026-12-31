@@ -417,6 +417,65 @@ internal static partial class Program
             string file = list.Items[row].SubItems[1].Text[1..], name = Path.GetFileNameWithoutExtension(file);
             void Start() { if (way == "send") Call(form, "PreviewItemToLive"); else Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty); }
             void Stop() { if (way == "send") Field<FrmLaunchShow>(form, "LiveShow")!.StopLiveVideo(); else form.StopMediaPlayer(); }
+            // "mute": what the speakers' device plays (its own meter) of a clip that is muted and unmuted, and of one sent muted from the page.
+            if (way == "mute")
+            {
+                using var devices = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+                async Task<float> Peak(int wait = 500)
+                {
+                    await Settle(wait);
+                    using var speakers = devices.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.Role.Multimedia);
+                    float peak = 0;
+                    for (int i = 0; i < 60; i++, await Task.Delay(20)) peak = Math.Max(peak, speakers.AudioMeterInformation.MasterPeakValue);
+                    return peak;
+                }
+                void Mute() => Call(Field<FrmLaunchShow>(form, "LiveShow")!, "ToggleLiveVideoMute"); // (the button's own)
+                string Player2() => Player(file) is { } p ? $"{(Field<DShowLib>(p, "DShowPlayer")!.IsVlc ? "libVLC" : "DirectShow")} {p.ClipState} muted {p.ClipMuted}" : "none";
+                async Task Send() { Call(form, "PreviewItemToLive"); await Until(() => Clock(file) > 0.3, 8000); }
+                float still = await Peak();
+                await Select(row);
+                await Send();
+                float open = await Peak(); string first = Player2();
+                Mute(); float muted = await Peak(); string second = Player2();
+                Mute(); float again = await Peak(); string third = Player2();
+                Log("A141KEY", $"{(open > 0.001 && open > still * 5 && muted < open / 50 && again > open / 5 ? "PASS" : "FAIL")} {name}, mute: nothing played {still:0.00000}; plays {open:0.00000} ({first}); muted {muted:0.00000} ({second}); unmuted {again:0.00000} ({third})");
+                await Select(0); Call(form, "PreviewItemToLive"); await Settle(800); await Select(row);
+                Field<Axicultus.Module.SongFormat>(form, "_mediaOptions")!.MediaMute = 1; // (the page's button before the send)
+                await Send();
+                muted = await Peak(); second = Player2(); Mute(); again = await Peak(); third = Player2();
+                Log("A141KEY", $"{(muted < open / 50 && again > open / 5 ? "PASS" : "FAIL")} {name}, sent muted: {muted:0.00000} ({second}); unmuted {again:0.00000} ({third})");
+                // Its end: it is played again for its first picture, and nothing of that may be heard.
+                if (Player(file) is { } ending)
+                {
+                    ending.Seek(ending.ClipSeconds - 1);
+                    bool over = await Until(() => ending.ClipState == PlayState.Stopped, 8000);
+                    float after = await Peak(100); // (what the device still held of the clip is out)
+                    Log("A141KEY", $"{(over && after < open / 50 ? "PASS" : "FAIL")} {name}, after its end: {after:0.00000}; end seen {over}, {Player2()}");
+                }
+                await Select(0); Call(form, "PreviewItemToLive"); await Settle(800);
+                continue;
+            }
+            // "next": the next item sent 0.2 s after the clip's end, while libVLC still stops it. (A fault here ends the program.)
+            if (way == "next")
+            {
+                int ends = 0, vlcs = 0;
+                for (int play = 1; play <= plays; play++)
+                {
+                    await Select(row);
+                    Call(form, "PreviewItemToLive");
+                    await Until(() => Clock(file) > 0.3, 8000);
+                    if (Player(file) is not { } clip) continue;
+                    if (Field<DShowLib>(clip, "DShowPlayer")!.IsVlc) vlcs++;
+                    list.SelectedItems.Clear(); list.Items[0].Selected = list.Items[0].Focused = true; Call(form, "WorshipListIndexChanged"); await Settle(300);
+                    clip.Seek(clip.ClipSeconds - 1);
+                    if (await Until(() => clip.ClipState == PlayState.Stopped, 8000)) ends++;
+                    await Task.Delay(200);
+                    Call(form, "PreviewItemToLive");
+                    await Settle(600);
+                }
+                Log("A141KEY", $"{(ends == plays && vlcs == plays ? "PASS" : "FAIL")} {name}, next: {plays} times the next item 0.2 s after the end; {ends} ends seen, {vlcs} by libVLC; the program goes on");
+                continue;
+            }
             // "loop": what the output monitor shows from the clip's end into its next round, by its pixels.
             if (way == "loop")
             {

@@ -578,7 +578,7 @@ namespace Axicultus;
 			PreviousItemLocation = mediaLocation;
 			ItemFirstPlay = true;
 			DShowPlayer.ResumeFromPreviousPosition = ResumeFromPreviousPosition;
-			DShowPlayer.MayBeVlc = PlaysTheShow && !capture && VlcClip.Plays(mediaLocation, clipBalance);
+			DShowPlayer.MayBeVlc = PlaysTheShow && !capture && VlcClip.Plays(mediaLocation, clipBalance, format?.MediaRepeat > 0);
 			if (standalonePath == null) Gf.Show.MediaRotates = false; // (an item loaded says it anew: Start_ItemRotate)
 			if (DShowPlayer.MayBeVlc && !ResumeFromPreviousPosition)
 			{

@@ -36,9 +36,10 @@ internal sealed class VlcClip : IDisposable
 		}
 	}
 
-	// shortcut: libVLC has no balance, so a clip with one stays with DirectShow.
-	internal static bool Plays(string file, int balance) =>
-		!DShowLib.IsCaptureSource(file) && !Gf.IsAudioFile(file) && DShowLib.CentredBalance(balance) == 0;
+	// shortcut: libVLC has no balance, and a repeat of its is black for a moment, so a clip with either stays with DirectShow. (A repeat
+	// switched on while libVLC plays the clip does blink.)
+	internal static bool Plays(string file, int balance, bool repeats) =>
+		!DShowLib.IsCaptureSource(file) && !Gf.IsAudioFile(file) && DShowLib.CentredBalance(balance) == 0 && !repeats;
 
 	private readonly string file;
 	private readonly MediaPlayer player;
@@ -67,7 +68,7 @@ internal sealed class VlcClip : IDisposable
 		player.TimeChanged += (_, _) => asked = -1;
 		player.EndReached += (_, _) => Post(() => Over?.Invoke(true));
 		player.EncounteredError += (_, _) => Post(() => Over?.Invoke(false));
-		late.Tick += (_, _) => { late.Stop(); if (!shown && !stands) Over?.Invoke(false); };
+		late.Tick += (_, _) => Late();
 	}
 
 	private void Post(Action told, int? start = null)
@@ -78,6 +79,19 @@ internal sealed class VlcClip : IDisposable
 
 	private int run; // (a start: what an earlier one still tells is not of this one)
 
+	private void Late()
+	{
+		late.Stop();
+		if (shown || stands) return;
+		if (late.Interval == Within && player.State is (VLCState.Opening or VLCState.Buffering or VLCState.Playing))
+		{
+			late.Interval = Within / 3; // (it is at it: this thread may have been held, and the picture waits for it)
+			late.Start();
+			return;
+		}
+		Over?.Invoke(false);
+	}
+
 	private void Shown()
 	{
 		if (shown) return;
@@ -85,7 +99,7 @@ internal sealed class VlcClip : IDisposable
 		late.Stop();
 		if (moved is { } place) Place = place;
 		if (held) Hold(true);
-		player.Volume = volume;
+		ApplyVolume();
 	}
 
 	/// <summary>The file, ready to be played in <paramref name="parent"/>; null when libVLC is not there or does not know the file.</summary>
@@ -105,14 +119,27 @@ internal sealed class VlcClip : IDisposable
 
 	private bool Read()
 	{
-		using var media = new Media(Library, file);
-		if (Task.Run(() => media.Parse(MediaParseOptions.ParseLocal, Within)).GetAwaiter().GetResult() != MediaParsedStatus.Done) return false;
-		if (media.Tracks.Where(t => t.TrackType == TrackType.Video).Select(t => (VideoTrack?)t.Data.Video).FirstOrDefault() is not { Width: > 0, Height: > 0 } video) return false;
-		Seconds = media.Duration / 1000d;
-		Picture = new((int)video.Width, (int)video.Height);
-		Aspect = video.SarNum > 0 && video.SarDen > 0 ? new((int)(video.Width * video.SarNum), (int)(video.Height * video.SarDen)) : Picture;
-		return Seconds > 0;
+		var media = new Media(Library, file);
+		var read = Task.Run(() => media.Parse(MediaParseOptions.ParseLocal, Within));
+		try
+		{
+			// (a limit of our own too: a drive that does not answer would hold this thread)
+			if (!read.Wait(Within + 500) || read.Result != MediaParsedStatus.Done) return false;
+			if (media.Tracks.Where(t => t.TrackType == TrackType.Video).Select(t => (VideoTrack?)t.Data.Video).FirstOrDefault() is not { Width: > 0, Height: > 0 } video) return false;
+			Seconds = media.Duration / 1000d;
+			Picture = new((int)video.Width, (int)video.Height);
+			Aspect = video.SarNum > 0 && video.SarDen > 0 ? new((int)(video.Width * video.SarNum), (int)(video.Height * video.SarDen)) : Picture;
+			return Seconds > 0;
+		}
+		finally
+		{
+			read.ContinueWith(_ => media.Dispose(), TaskScheduler.Default);
+		}
 	}
+
+	// What may take a while, or must wait for libVLC, one after the other beside the UI's thread: a stop of a player that is gone ends the program.
+	private void Behind(Action act) => behind = behind.ContinueWith(_ => act(), TaskScheduler.Default);
+	private Task behind = Task.CompletedTask;
 
 	/// <summary>
 	/// Plays from a place, or stands there without a sound (<paramref name="stand"/>). Its first picture comes later, as this thread must go on
@@ -125,7 +152,7 @@ internal sealed class VlcClip : IDisposable
 		(shown, held, stands, moved) = (false, stand, stand, stand ? from : null);
 		asked = from;
 		if (media == null) Begin(from);
-		else Task.Run(() => { player.Stop(); Post(() => Begin(from), of); }); // (a stop takes some tenths of a second)
+		else Behind(() => { player.Stop(); Post(() => Begin(from), of); }); // (a stop takes some tenths of a second)
 	}
 
 	private void Begin(double from)
@@ -133,15 +160,16 @@ internal sealed class VlcClip : IDisposable
 		media?.Dispose();
 		media = new Media(Library, file);
 		if (from > 0) media.AddOption(FormattableString.Invariant($":start-time={from:0.###}"));
-		player.Volume = stands ? 0 : volume;
+		ApplyVolume();
 		player.Play(media);
+		late.Interval = Within;
 		late.Start();
 	}
 
 	/// <summary>Goes on from a place; a clip that is over starts anew.</summary>
 	internal void PlayFrom(double place)
 	{
-		if (player.State is VLCState.Ended or VLCState.Stopped or VLCState.Error)
+		if ((stands && !shown) || player.State is VLCState.Ended or VLCState.Stopped or VLCState.Error)
 		{
 			Start(place);
 			return;
@@ -154,6 +182,9 @@ internal sealed class VlcClip : IDisposable
 	{
 		held = on;
 		if (shown) player.SetPause(on);
+		if (on) return;
+		stands = false;
+		ApplyVolume();
 	}
 
 	/// <summary>In seconds. (libVLC's clock moves in steps of about a quarter of a second.)</summary>
@@ -173,7 +204,13 @@ internal sealed class VlcClip : IDisposable
 	/// <summary>As loud as DirectShow plays the same percent: there (p/100)^1.25, here the cube.</summary>
 	internal static int VolumeOf(int percent) => (int)Math.Round(100 * Math.Pow(Math.Clamp(percent, 0, 100) / 100d, 1.25 / 3));
 
-	internal void SetVolume(int percent, bool muted) => player.Volume = volume = muted ? 0 : VolumeOf(percent);
+	internal void SetVolume(int percent, bool muted)
+	{
+		volume = muted ? 0 : VolumeOf(percent);
+		ApplyVolume();
+	}
+
+	private void ApplyVolume() => player.Volume = stands ? 0 : volume; // (one that only stands on its first picture was played for it)
 
 	/// <summary>The rectangle the picture fills.</summary>
 	internal void SetArea(Rectangle area)
@@ -190,9 +227,9 @@ internal sealed class VlcClip : IDisposable
 		Over = null;
 		late.Dispose();
 		Screen.Parent = null;
-		player.SetPause(true); // (silent at once)
-		Task.Run(() =>
+		Behind(() =>
 		{
+			player.SetPause(true); // (silent before the stop, which takes a while)
 			player.Stop();
 			player.Dispose();
 			media?.Dispose();
