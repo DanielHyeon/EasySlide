@@ -423,7 +423,7 @@ public sealed partial class MediaPageRulesTests
         page.Other.Focus();
         Assert.True(over);
         foreach (string opens in new[] { "internal void Remote_LiveCamStartStop()", "internal void RefreshLiveMediaMonitor()", "private void ShowLiveMediaWindow()" })
-            Assert.Contains("RaiseOverMedia();", LicenceWiringTests.Method("FrmLaunchShow", opens));
+            Assert.Contains("RaiseOverMedia();", LicenceWiringTests.Method("FrmLaunchShow.Media", opens));
     });
 
     // KeepAboveSlideShow is also asked for when the main form ran the deck's slide show once more, over everything.
