@@ -404,6 +404,11 @@ public sealed partial class MediaPageRulesTests
         Assert.False(IsClear(show));
     });
 
+    // (What it is for is seen with PowerPoint and the taskbar only: the harness, a134, "the lower edge of the output".)
+    [Fact]
+    public void ADeckUnderACameraKeepsTheSizeOfItsSlideShowOnTheOutputsOwnMonitor() =>
+        Assert.Matches(@"if \(!OutputScreen\.Dual\) InPPT\.ResSetAllShowWindows\(", File.ReadAllText(Path.Combine(CompactScaleTests.RepoRoot(), "Axicultuss", "Global", "gfPowerPoint.cs")));
+
     // Black, captions and alerts are in the show window: it is over the camera or the clip also while another program has the keyboard
     // (Windows then refuses HWND_TOP, which is all BringToFront asks for). The test host is such a program in the background.
     [Fact]
