@@ -15,7 +15,8 @@ namespace Harness;
 internal static partial class Program
 {
     // a128: does a clip play each time, and when is it seen? A player that was loaded and hidden failed in 2 to 4 of 120 plays,
-    // never in a short run. A128_RUN: "path:clip:plays" with commas between; clip is h264 (it changes its colour each 250 ms) or avi.
+    // never in a short run. A128_RUN: "path:clip:plays" with commas between; clip is h264 (it changes its colour each 250 ms),
+    // onekey (the same with one key frame, its first: a player that lost its pictures stands still to the end, a141) or avi.
     //   selected  a song is live, the clip's row is only selected and played
     //   sent      the clip's row goes live and plays at once (a141: the play is the send here and below)
     //   new       the same, the clip opened anew each time (a141)
@@ -51,7 +52,7 @@ internal static partial class Program
     {
         bool sends = path is not ("selected" or "hidden");
         int limit = sends ? 2700 : 1700;
-        string file = clip == "avi" ? A128Media().Clip : Path.Combine(AppContext.BaseDirectory, "Media", "a128 h264.mp4");
+        string file = clip == "avi" ? A128Media().Clip : Path.Combine(AppContext.BaseDirectory, "Media", $"a128 {clip}.mp4");
         _vm.LoadQueue([new("a128:s", "a128 song", LiveItemKinds.Song) { Lyrics = "[1]\none\ntwo" }, A128Row("video", file)]);
         var (song, video) = (_vm.Queue[0], _vm.Queue[1]);
         _vm.SelectedItem = song;
