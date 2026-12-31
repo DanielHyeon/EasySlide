@@ -67,6 +67,15 @@ internal static partial class Program
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmRegisterResources(uint session, uint files, string[] names, uint programs, nint program, uint services, nint service);
     [DllImport("rstrtmgr.dll")] private static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] RmProcess[] found, out uint reasons);
 
+    // Camera rows ("camera 1") and the live camera on a camera that has a picture, not OBS' virtual one; for this run only.
+    private static string UseCameraWithAPicture()
+    {
+        if (CaptureDevices.List().Where(device => !device.Name.Contains("OBS", StringComparison.OrdinalIgnoreCase)).Take(1).ToArray() is not [var camera]) return "none but OBS'";
+        Gf.MediaOutput.CaptureSlotPaths[0] = camera.Path;
+        (Gf.MediaOutput.CamDevicePath, Gf.MediaOutput.CamDeviceName) = (camera.Path, camera.Name);
+        return camera.Name;
+    }
+
     private static async Task A126Show(FrmMain form)
     {
         var list = Field<ListView>(form, "WorshipListItems")!;
@@ -124,6 +133,7 @@ internal static partial class Program
             Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}: the show's player before [{before}, {from} s], after [{after}, {to} s]; the sound row plays in the app's other player {HandPlays()}, in Windows' player [{named}] (its file free before {free}, that player ended {ended})");
             form.StopMediaPlayer();
         }
+        Log("A126", $"NOTE the camera of this run: {UseCameraWithAPicture()}");
         // A camera that plays or is paused stays seen over a deck and the item after it; its switch gives the deck back at once, as it is
         // without a camera (a141, as Axicultus: OutputWindow.UpdateClipShown).
         Step("a126 a camera and a deck");
@@ -162,12 +172,14 @@ internal static partial class Program
             string at = Camera();
             using var cameraAlone = ScreenShot(Gf.OutputScreen.Bounds, shot + "-alone")!;
             // (a camera without a picture is a black window: that it covers the slides is seen, what it shows is not)
-            if (OneColour(cameraAlone)) Log("A126", $"NOTE NOT CHECKED: {whose}, its picture over the deck, switched on again and over the next song: the camera gives one colour; only its window, state and place are");
+            bool picture = !OneColour(cameraAlone);
+            bool Nearer(System.Drawing.Bitmap seen, System.Drawing.Bitmap than) => !picture || MeanDifference(seen, cameraAlone) < MeanDifference(seen, than);
+            if (!picture) Log("A126", $"NOTE NOT CHECKED: {whose}, its picture over the deck, switched on again and over the next song: the camera gives one colour; only its window, state and place are");
             await Send(4);
             await Settle(1500);
             bool over = !byRow || Above(Own()!.Handle, Slides()); // (under the switch's camera the deck waits: it runs when the camera goes)
             using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-over-deck")!)
-                Judge(at == wanted && Camera() == wanted && over && MeanDifference(seen, deckAlone) > 5, $"{whose}, a deck sent: [{Camera()}], over the slides {over}, apart from the deck {MeanDifference(seen, deckAlone):0.0}, from the camera before {MeanDifference(seen, cameraAlone):0.0}");
+                Judge(at == wanted && Camera() == wanted && over && MeanDifference(seen, deckAlone) > 5 && Nearer(seen, deckAlone), $"{whose}, a deck sent (judged with a picture {picture}): [{Camera()}], over the slides {over}, apart from the deck {MeanDifference(seen, deckAlone):0.0}, from the camera before {MeanDifference(seen, cameraAlone):0.0}");
             int first = Gf.LiveItem.CurSlide;
             await Next();
             over = !byRow || Above(Own()!.Handle, Slides());
@@ -179,14 +191,14 @@ internal static partial class Program
             form.ToggleLiveCamera();
             await Settle(3000);
             using (var again = ScreenShot(Gf.OutputScreen.Bounds, shot + "-switched-on-again")!)
-                Judge(Camera() == "lit True, visible True, Running, under the show window True" && Gf.ShowLiveCam && MeanDifference(again, deckAlone) > 5, $"{whose}, the switch again over the deck: the camera's window covers it (apart from the deck {MeanDifference(again, deckAlone):0.0})");
+                Judge(Camera() == "lit True, visible True, Running, under the show window True" && Gf.ShowLiveCam && MeanDifference(again, deckAlone) > 5 && Nearer(again, deckAlone), $"{whose}, the switch again over the deck (judged with a picture {picture}): the camera's window covers it (apart from the deck {MeanDifference(again, deckAlone):0.0}, from the camera before {MeanDifference(again, cameraAlone):0.0})");
             form.ToggleLiveCamera();
             await On();
             await Send(4);
             await Send(0);
             string next = Camera();
             using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-next-song")!)
-                Judge(next == wanted && MeanDifference(seen, songAlone) > 5 && MeanDifference(seen, deckAlone) > 5, $"{whose}, a deck, then a song: [{next}], apart from the song {MeanDifference(seen, songAlone):0.0}, from the deck {MeanDifference(seen, deckAlone):0.0}");
+                Judge(next == wanted && MeanDifference(seen, songAlone) > 5 && MeanDifference(seen, deckAlone) > 5 && Nearer(seen, songAlone), $"{whose}, a deck, then a song (judged with a picture {picture}): [{next}], apart from the song {MeanDifference(seen, songAlone):0.0}, from the deck {MeanDifference(seen, deckAlone):0.0}, from the camera before {MeanDifference(seen, cameraAlone):0.0}");
             form.ToggleLiveCamera();
             await Settle(1500);
             using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-song-after")!)

@@ -481,6 +481,7 @@ internal static partial class Program
                 bool Lit() => Part<ToolStripMenuItem>("_liveCameraMenu").Checked;
 
                 // ---- a row's camera and what comes after it (the fourth review) ----
+                Log("A141", $"NOTE the camera of this run: {UseCameraWithAPicture()}");
                 await Send(SongSound);
                 await Settle(2000);
                 using var lyrics = ScreenShot(Gf.OutputScreen.Bounds, "a141-song-sound");
@@ -511,6 +512,37 @@ internal static partial class Program
                     A141Check(stayed && !window.RowsCameraOn && Live() is { Visible: false, ClipState: PlayState.Running } && !Pictures() && !Gf.LiveItem.Format.MediaTransparent && apart < 1,
                         $"the song's own sound played over the camera: the lyrics are on their own background again (apart from them without a camera {apart:0.00}): " + Seen());
                 }
+                await Send(Song);
+                // ---- each way a camera ends gives the song back, by its pixels; before it the camera's own picture is seen (round 7) ----
+                static Task Do(Action action) { action(); return Task.CompletedTask; }
+                Task PlayOnOutput(string file) => Do(() => typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [file, null, 0.0, false]));
+                foreach (bool rowsCamera in new[] { true, false })
+                    foreach (var (way, end) in new (string, Func<Task>)[]
+                    {
+                        ("its switch", () => Do(form.ToggleLiveCamera)),
+                        ("OBS takes it", () => Do(((Axicultus.Captions.ICaptionCommands)form).StopLiveCamera)),
+                        ("a file that cannot be opened", async () => { File.WriteAllText(broken, "nothing to play"); await PlayOnOutput(broken); File.Delete(broken); }),
+                        ("a sound played on the output", () => PlayOnOutput(tone)),
+                        ("a video of the page, stopped", async () => { await Choose(Video); await Press("_mediaPlay"); await Settle(1500); await Press("_mediaStop"); }),
+                        ("the switch's camera on and off", async () => { Call(form, "SetLiveCamera", true); await Settle(3000); Call(form, "SetLiveCamera", false); }),
+                        ("stopped, another row chosen", async () => { await Choose(Video); await Press("_mediaStop"); await Choose(Tone); }),
+                    })
+                    {
+                        if (!rowsCamera && (way.StartsWith("the switch") || way.StartsWith("stopped"))) continue; // (a row's only)
+                        if (rowsCamera) { await Send(CameraRow); await Press("_stripPlay"); }
+                        else Call(form, "SetLiveCamera", true);
+                        await Settle(3000);
+                        await Send(Song);
+                        bool lit = Lit() && (rowsCamera ? window.RowsCameraOn : Gf.ShowLiveCam), picture;
+                        double from;
+                        using (var overSong = ScreenShot(Gf.OutputScreen.Bounds, "a141-camera-over-the-song")!)
+                            (picture, from) = (!OneColour(overSong), MeanDifference(overSong, songAlone));
+                        await end();
+                        await Settle(1000);
+                        apartNow = Apart(songAlone, "a141-camera-ended");
+                        A141Check(lit && from > 5 && !Lit() && !Pictures() && apartNow < 1, $"{(rowsCamera ? "a row's camera" : "the switch's camera")} over the song (apart from it {from:0.0}; {(picture ? "judged with a picture" : "its picture NOT CHECKED: the camera gives one colour")}) ended by: {way}: the song is there (apart from it before {apartNow:0.00}): " + Seen());
+                        Call(form, "StopMediaPlayer");
+                    }
                 await Send(Song);
                 var (path, name) = (Gf.MediaOutput.CamDevicePath, Gf.MediaOutput.CamDeviceName);
                 if (CaptureDevices.Present() is { Length: > 0 } cameras)
@@ -552,6 +584,8 @@ internal static partial class Program
                 await Settle(3000);
                 using (var cameraPicture = SmallShot())
                 {
+                    await Settle(1000);
+                    using var cameraLater = SmallShot(); // (how far its own pictures are from each other)
                     bool on = window.RowsCameraOn;
                     await End();
                     await Send(Video);
@@ -561,7 +595,7 @@ internal static partial class Program
                     var seenFrames = frames();
                     var held = seenFrames.Where(frame => frame.Camera).ToList();
                     long changed = seenFrames.Skip(1).FirstOrDefault(frame => MeanDifference(frame.Picture, seenFrames[0].Picture) > 5).At;
-                    A141Check(on && Gf.Show.Running && Live() is { Visible: true, ClipState: PlayState.Running } && !Lit() && held.Count == 0, $"a row's camera kept, the next show starts with a video: it plays, the output changed after {changed} ms, the camera was open in {held.Count} of {seenFrames.Count} pictures, its picture among them {(OneColour(cameraPicture) ? "NOT CHECKED (the camera gives one colour)" : $"at the nearest {seenFrames.Min(frame => MeanDifference(cameraPicture, frame.Picture)):0.0} apart")}: " + Seen());
+                    A141Check(on && Gf.Show.Running && Live() is { Visible: true, ClipState: PlayState.Running } && !Lit() && held.Count == 0, $"a row's camera kept, the next show starts with a video: it plays, the output changed after {changed} ms, the camera was open in {held.Count} of {seenFrames.Count} pictures, its picture among them {(OneColour(cameraPicture) ? "NOT CHECKED (the camera gives one colour)" : $"at the nearest {seenFrames.Min(frame => MeanDifference(cameraPicture, frame.Picture)):0.0} apart, its own pictures {MeanDifference(cameraPicture, cameraLater):0.0}")}: " + Seen());
                     foreach (var (_, _, picture) in seenFrames) picture.Dispose();
                 }
                 await End();
