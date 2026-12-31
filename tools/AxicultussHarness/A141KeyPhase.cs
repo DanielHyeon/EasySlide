@@ -61,6 +61,8 @@ internal static partial class Program
         string plain = Path.Combine(folder, "plain h264.mp4");
         File.Copy(Path.Combine(AppContext.BaseDirectory, "..\\..\\..\\..\\AxicultusHarness\\Media\\a128 h264.mp4"), plain, true);
         rows.Add(new("M1", plain, "", ""));
+        // Each file once more, with its repeat saved (bit 2 of a row's media options).
+        foreach (var row in rows.Where(r => r.ItemId == "M1" && r.Title.StartsWith(folder)).ToList()) rows.Add(row with { FormatData = "54=2>" });
     }
 
     [DllImport("user32.dll")] private static extern int GetGuiResources(nint process, int kind);
@@ -476,6 +478,28 @@ internal static partial class Program
                     float after = await Peak(100); // (what the device still held of the clip is out)
                     Log("A141KEY", $"{(over && after < open / 50 ? "PASS" : "FAIL")} {name}, after its end: {after:0.00000}; end seen {over}, {Player2()}");
                 }
+                // Muted, it goes to DirectShow: nothing of it is heard while the graph is opened and run (read beside this thread, which is held).
+                await Select(0); Call(form, "PreviewItemToLive"); await Settle(800); await Select(row);
+                Field<Axicultus.Module.SongFormat>(form, "_mediaOptions")!.MediaMute = 1;
+                await Send();
+                await Settle(700);
+                var held2 = Field<DShowLib>(Player(file)!, "DShowPlayer")!;
+                bool was = held2.IsVlc, done2 = false;
+                float loudest = 0;
+                int readings = 0;
+                var ear = new Thread(() =>
+                {
+                    using var own = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+                    using var speakers = own.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.Role.Multimedia);
+                    for (; !Volatile.Read(ref done2); Thread.Sleep(3), readings++) loudest = Math.Max(loudest, speakers.AudioMeterInformation.MasterPeakValue);
+                }) { IsBackground = true };
+                ear.Start();
+                Call(held2, "GoOnWithoutVlc", 0.0); // (from its start: the countdown's first beat is there)
+                await Settle(1500);
+                Volatile.Write(ref done2, true);
+                ear.Join(1000);
+                second = Player2(); Mute(); again = await Peak();
+                Log("A141KEY", $"{(was && !held2.IsVlc && readings > 100 && loudest < open / 50 && again > open / 5 ? "PASS" : "FAIL")} {name}, muted on its way to DirectShow: loudest {loudest:0.00000} in {readings} readings ({second}); unmuted {again:0.00000}");
                 await Select(0); Call(form, "PreviewItemToLive"); await Settle(800);
                 continue;
             }
@@ -540,26 +564,35 @@ internal static partial class Program
                 continue;
             }
             // "loop": what the output monitor shows from the clip's end into its next round, by its pixels. DirectShow plays it; with a 4th
-            // part libVLC begins it: "page", repeat set on the page before the send; "on", switched on while it plays.
+            // part libVLC does: "saved", the row has repeat; "page", repeat set on the page before the send; "on", switched on while it plays;
+            // "place", saved and begun at 20 s; "off", saved and switched off in the last round, which then has to end. A 5th part is what the
+            // clip itself has at its repeat, in ms: "<dark pictures>/<sound under 0.01 before its first beat>"; its own fade is no fault.
             if (way == "loop")
             {
                 static double Apart(byte[] a, byte[] b) { long sum = 0; for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]); return (double)sum / a.Length; }
                 string repeat = part.Length > 3 ? part[3] : "";
+                if (repeat is "saved" or "place" or "off") row = Enumerable.Range(0, list.Items.Count).Last(i => list.Items[i].SubItems[1].Text[1..] == file); // (KeyRows)
                 await Select(row);
                 if (repeat == "page") Field<Axicultus.Module.SongFormat>(form, "_mediaOptions")!.MediaRepeat = 1; // (the page's button)
+                if (repeat == "place") SetField(form, "_mediaStart", 20.0);
                 Call(form, "PreviewItemToLive");
                 await Until(() => Clock(file) > 0.3, 15_000);
                 await Settle(1000);
                 var clip = Field<DShowLib>(Player(file)!, "DShowPlayer")!;
                 if (repeat == "" && clip.IsVlc) Call(clip, "GoOnWithoutVlc", clip.GetExactPosition());
-                if (repeat != "page") Player(file)!.ToggleRepeat();
+                if (repeat is "" or "on") Player(file)!.ToggleRepeat();
+                int rightRounds = 0;
+                Log("A141KEY", $"NOTE {name}, loop ({repeat}): sent with repeat {Gf.LiveItem.Format.MediaRepeat}, rotation {Gf.LiveItem.RotateStyle}/{Gf.LiveItem.RotateTotal}, restart {Gf.Show.RestartCurrentItem}; the page's {Field<Axicultus.Module.SongFormat>(form, "_mediaOptions")!.MediaRepeat}, the clip repeats {clip.LoopClip}");
                 for (int round = 1; round <= plays; round++)
                 {
+                    bool ending = repeat == "off" && round == plays;
+                    if (ending) Player(file)!.ToggleRepeat();
                     clip.SetCurrentPosition(Math.Max(1, clip.GetClipDuration() - (KeyLate(file) > 3000 ? 9 : 4)));
                     await Settle(300);
                     var watch = Stopwatch.StartNew();
                     var seen = new List<(double T, byte[] Picture)>();
                     var beats = new List<double>(); // (when the speakers' meter jumps)
+                    var peaks = new List<(double T, float Peak)>();
                     bool stop = false, vlc = clip.IsVlc;
                     double last = Clock(file), wrap = -1, looked = 0, held = 0;
                     // (beside this thread, which the program may hold while it opens the clip anew)
@@ -572,6 +605,7 @@ internal static partial class Program
                             double t = watch.Elapsed.TotalMilliseconds;
                             seen.Add((t, KeyPicture()));
                             float peak = speakers.AudioMeterInformation.MasterPeakValue;
+                            peaks.Add((watch.Elapsed.TotalMilliseconds, peak));
                             if (peak > 0.1 && before < 0.05) beats.Add(t);
                             before = peak;
                         }
@@ -606,8 +640,65 @@ internal static partial class Program
                         }
                         from = i;
                     }
-                    Log("A141KEY", $"NOTE {name}, loop {round}{(repeat == "" ? "" : $" ({repeat})")}, {(vlc ? "libVLC" : "DirectShow")} to {(clip.IsVlc ? "libVLC" : "DirectShow")}: {seen.Count} readings, the program held for {held:0} ms at most, sound jumps at {string.Join(" ", beats.Where(b => Math.Abs(b - wrap) < 1500).Select(b => $"{b - wrap:0}"))}, {seen.Count(s => Apart(s.Picture, none) < 3)} black, {seen.Count(s => Apart(s.Picture, desktop) < 1)} the desktop; ms from the new round: {(said.Count == 0 ? "nothing stood 100 ms" : string.Join("; ", said))}");
+                    Log("A141KEY", $"NOTE {name}, loop {round}{(repeat == "" ? "" : $" ({repeat})")}, {(vlc ? "libVLC" : "DirectShow")} to {(clip.IsVlc ? "libVLC" : "DirectShow")}: {seen.Count} readings, the program held for {held:0} ms at most, sound jumps at {string.Join(" ", beats.Where(b => Math.Abs(b - wrap) < 2600).Select(b => $"{b - wrap:0}"))}, {seen.Count(s => Apart(s.Picture, none) < 3)} black, {seen.Count(s => Apart(s.Picture, desktop) < 1)} the desktop; ms from the new round: {(said.Count == 0 ? "nothing stood 100 ms" : string.Join("; ", said))}");
+                    if (ending)
+                    {
+                        Log("A141KEY", $"NOTE {name}, loop {round} (off): {Player(file)?.ClipState}, repeats {clip.LoopClip}, place {Clock(file):0.00}; loudest from the new round on {peaks.Where(p => p.T > wrap - 200).Select(p => p.Peak).DefaultIfEmpty(-1).Max():0.0000}, heard last at {peaks.Where(p => p.Peak > 0.001).Select(p => p.T - wrap).DefaultIfEmpty(-9999).Max():0} ms; the picture stands from {seen[from = Enumerable.Range(1, seen.Count - 1).LastOrDefault(i => Apart(seen[i].Picture, seen[i - 1].Picture) > 0.05)].T - wrap:0} ms, light {Apart(seen[^1].Picture, none):0.0}");
+                        using (ScreenShot(Gf.OutputScreen.Bounds, $"loop-off-{name}")) { }
+                        break;
+                    }
+                    // Judged by what was seen and heard alone: dark or bare for how long, when the picture and the sound came again after the clock.
+                    double dark = 0, since = -1, gap = 0;
+                    for (int i = 0; i < seen.Count; i++)
+                    {
+                        if (i > 0 && Math.Abs(seen[i].T - wrap) < 2000) gap = Math.Max(gap, seen[i].T - seen[i - 1].T);
+                        if (seen[i].T < wrap - 1000) continue;
+                        if (Apart(seen[i].Picture, none) >= 3 && Apart(seen[i].Picture, desktop!) >= 1) { since = -1; continue; }
+                        if (since < 0) since = seen[i].T;
+                        dark = Math.Max(dark, seen[i].T - since);
+                    }
+                    var moves = Enumerable.Range(1, seen.Count - 1).Where(i => seen[i].T > wrap && Apart(seen[i].Picture, seen[i - 1].Picture) > 0.05).Select(i => seen[i].T - wrap).ToList();
+                    if (repeat != "")
+                    {
+                        // By the pixels and the meter alone, not by libVLC's clock.
+                        string[] own = part.Length > 4 ? part[4].Split('/') : [];
+                        double ownDark = own.Length > 0 ? double.Parse(own[0]) : 0, ownQuiet = own.Length > 1 ? double.Parse(own[1]) : -1;
+                        var near = seen.Where(s => s.T > wrap - 1200 && s.T < wrap + 1200).ToList();
+                        // The longest time without a lit picture that moves, from the last one to the next, and the dark part of it.
+                        double still = 0, black = 0, lit = near[0].T, step = near[0].T;
+                        int changes = 0;
+                        for (int i = 1; i < near.Count; i++)
+                        {
+                            if (Apart(near[i].Picture, none) < 3) continue;
+                            if (Apart(near[i - 1].Picture, none) < 3) black = Math.Max(black, near[i].T - lit);
+                            lit = near[i].T;
+                            if (Apart(near[i].Picture, near[i - 1].Picture) <= 0.05) continue;
+                            changes++;
+                            still = Math.Max(still, near[i].T - step);
+                            step = near[i].T;
+                        }
+                        (still, black) = (Math.Max(still, near[^1].T - step), Math.Max(black, near[^1].T - lit));
+                        int uncovered = seen.Count(s => Apart(s.Picture, desktop!) < 1);
+                        double beat = beats.Where(b => b > wrap - 600).DefaultIfEmpty(-99999).First(), second = beats.Where(b => b > beat).DefaultIfEmpty(-99999).First();
+                        double quiet = beat - peaks.Where(p => p.T < beat - 20 && p.Peak >= 0.01).Select(p => p.T).DefaultIfEmpty(-99999).Last();
+                        bool sees = gap is > 0 and < 100 && clip.LoopClip && vlc && clip.IsVlc && near.Count > 30 && changes > 10 && (ownDark == 0 || black > 0);
+                        bool hears = beat > -99999 && second > -99999 && quiet < 90000;
+                        bool sound = ownQuiet < 0 || (hears && Math.Abs(quiet - ownQuiet) <= 300 && Math.Abs(second - beat - 1000) <= 300);
+                        bool fine = sees && (ownQuiet < 0 || hears) && black < ownDark + 100 && still < ownDark + 300 && uncovered == 0 && sound;
+                        if (fine) rightRounds++;
+                        Log("A141KEY", $"NOTE {name}, loop {round} ({repeat}): {(fine ? "RIGHT" : sees && (ownQuiet < 0 || hears) ? "NOT RIGHT" : "NOT MEASURED")}; dark for {black:0} ms at most (its own {ownDark:0}), no lit picture moved for {still:0}, desktop {uncovered}; {(ownQuiet < 0 ? "sound not judged" : $"quiet for {quiet:0} before its first beat (its own {ownQuiet:0}), the next beat after {second - beat:0}")}; {changes} changes, readings at most {gap:0} ms apart");
+                        continue;
+                    }
+                    double moved = moves.Where(m => moves.Count(n => n >= m && n < m + 500) >= 5).DefaultIfEmpty(99999).First(); // (and goes on moving)
+                    double heard = beats.Select(b => b - wrap).Where(b => b > -400).DefaultIfEmpty(99999).First();
+                    bool measured = gap is > 0 and < 100 && clip.LoopClip && !vlc && !clip.IsVlc;
+                    bool good = measured && dark < 100 && moved < 300 && heard < 300;
+                    if (good) rightRounds++;
+                    // (the clip's own light on its way: a clip that fades to black is dark at its end without any fault)
+                    Log("A141KEY", $"NOTE {name}, loop {round}: light by ms from the new round: {string.Join(" ", seen.Where(s => s.T > wrap - 1000 && s.T < wrap + 400).Select(s => $"{s.T - wrap:0}={Apart(s.Picture, none):0.0}"))}");
+                    Log("A141KEY", $"NOTE {name}, loop {round}: {(good ? "RIGHT" : measured ? "NOT RIGHT" : "NOT MEASURED")}; black or desktop {dark:0} ms, moves on at {moved:0}, sound at {heard:0}; readings at most {gap:0} ms apart, repeat {clip.LoopClip}");
                 }
+                Log("A141KEY", $"NOTE {name}, loop ({(repeat == "" ? "DirectShow" : repeat)}): {rightRounds} rounds right of {plays - (repeat == "off" ? 1 : 0)} asked for");
                 if (clip.LoopClip) Player(file)!.ToggleRepeat();
                 await Select(0);
                 Call(form, "PreviewItemToLive");
