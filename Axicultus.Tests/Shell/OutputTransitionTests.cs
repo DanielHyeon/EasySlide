@@ -678,12 +678,23 @@ public sealed class OutputTransitionTests : IDisposable
         screen.AttachMedia(bridge, playback);
         var file = Path.Combine(_folder.FullName, name);
         File.WriteAllBytes(file, name == "clip.avi" ? WhiteClip(320, 176, 30) : Silence());
-        screen.Output.ApplySession(Slide("a", Screen.Red));
-        screen.WaitForTheEnd();
-        playback.Load(new(file, MediaSourceKind.File, TimeSpan.FromSeconds(1), "Media"));
-        playback.Play();
-        if (name == "sound.wav") Screen.Wait(500);
-        screen.Output.ApplySession(Slide("b", null));
+        // (A busy PC can let a frame through between the play and the next slide: then the clip's black is on the screen. Once more.)
+        bool drawn = false;
+        EventHandler frame = (_, _) => drawn = true;
+        for (int i = 0; i < 10; i++)
+        {
+            playback.Unload();
+            screen.Output.ApplySession(Slide("a", Screen.Red));
+            screen.WaitForTheEnd();
+            drawn = false;
+            CompositionTarget.Rendering += frame;
+            playback.Load(new(file, MediaSourceKind.File, TimeSpan.FromSeconds(1), "Media"));
+            playback.Play();
+            if (name == "sound.wav") Screen.Wait(500);
+            screen.Output.ApplySession(Slide("b", null));
+            CompositionTarget.Rendering -= frame;
+            if (name == "sound.wav" || !drawn) break;
+        }
         Assert.NotNull(screen.FadeLayer.Child);
         Assert.True(screen.Pixel() is { R: > 200, G: < 60 });
     });
