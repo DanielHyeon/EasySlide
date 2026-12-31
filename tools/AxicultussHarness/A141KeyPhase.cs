@@ -246,6 +246,30 @@ internal static partial class Program
         return drawn;
     }
 
+    // What the output monitor itself shows, whoever draws it: when a picture first stood there that is neither black nor the one before
+    // the start, how often it changed in the second after that, and the longest it was black later on. In ms since the call; -1: never.
+    private static async Task<(double First, int Changes, double Black, byte[] Last)> KeyLook(byte[] before, int first, int then)
+    {
+        static double Apart(byte[] a, byte[] b) { long sum = 0; for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]); return (double)sum / a.Length; }
+        var none = new byte[KeyW * KeyH * 3];
+        var watch = Stopwatch.StartNew();
+        double came = -1, black = 0, blackSince = -1;
+        int changes = 0;
+        byte[] last = KeyPicture();
+        while (watch.Elapsed.TotalMilliseconds < (came < 0 ? first : came + then))
+        {
+            await Task.Delay(30);
+            byte[] now = KeyPicture();
+            double at = watch.Elapsed.TotalMilliseconds;
+            bool dark = Apart(now, none) < 3;
+            if (came < 0 && !dark && Apart(now, before) > 3) came = at;
+            if (came >= 0 && at <= came + 1000 && Apart(now, last) > 0.05) changes++;
+            if (!dark || came < 0) blackSince = -1; else { if (blackSince < 0) blackSince = at; black = Math.Max(black, at - blackSince); }
+            last = now;
+        }
+        return (came, changes, black, last);
+    }
+
     private static async Task KeyPhase(FrmMain form)
     {
         var list = Field<ListView>(form, "WorshipListItems")!;
@@ -259,7 +283,7 @@ internal static partial class Program
         FrmLaunchMediaPlayer? Player(string file) => new[] { Field<FrmLaunchShow>(form, "LiveShow")?.MediaPlayer, Field<FrmLaunchMediaPlayer>(form, "_mediaPlayerWindow") }
             .FirstOrDefault(p => p is { IsDisposed: false } && string.Equals(p.ClipFile, file, StringComparison.OrdinalIgnoreCase));
         IGraphBuilder? Graph(FrmLaunchMediaPlayer? player) => player == null ? null : Field<IGraphBuilder>(Field<DShowLib>(player, "DShowPlayer")!, "graphBuilder");
-        double Clock(string file) { double at = -1; try { if (Graph(Player(file)) is IMediaPosition position) position.get_CurrentPosition(out at); } catch (COMException) { } return at; }
+        double Clock(string file) { double at = -1; try { if (Player(file) is { } vlc && Field<DShowLib>(vlc, "DShowPlayer")!.IsVlc) return vlc.ClipPlace; if (Graph(Player(file)) is IMediaPosition position) position.get_CurrentPosition(out at); } catch (COMException) { } return at; }
         string Renderer(string file)
         {
             if (Graph(Player(file)) is not { } graph) return "no graph";
@@ -391,6 +415,32 @@ internal static partial class Program
             void Start() { if (way == "send") Call(form, "PreviewItemToLive"); else Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty); }
             void Stop() { if (way == "send") Field<FrmLaunchShow>(form, "LiveShow")!.StopLiveVideo(); else form.StopMediaPlayer(); }
             var starts = new List<double>();
+            // "see": sent, and judged by the pixels of the output monitor alone.
+            for (int play = 1; way == "see" && play <= plays; play++)
+            {
+                await Select(row);
+                byte[] before = KeyPicture();
+                var call = Stopwatch.StartNew();
+                Call(form, "PreviewItemToLive");
+                double sent = call.Elapsed.TotalMilliseconds;
+                var (first, changes, black, _) = await KeyLook(before, KeyLate(file), 1500);
+                bool vlc = Player(file) is { } player && Field<DShowLib>(player, "DShowPlayer")!.IsVlc;
+                bool right = first >= 0 && sent + first < 1500 && changes >= 10 && black == 0;
+                if (first < 0) blank++; else if (!right) late++;
+                starts.Add(first < 0 ? 99999 : sent + first);
+                Log("A141KEY", $"NOTE {name}, see, play {play}: {(first < 0 ? "NO PICTURE" : right ? "right" : "NOT RIGHT")}; by {(vlc ? "libVLC" : "DirectShow")}, send took {sent:0} ms, picture {sent + first:0} ms after it, {changes} changes in its first second, black for {black:0} ms, clock {Clock(file):0.00}");
+                if (!right || play == 1) using (ScreenShot(Gf.OutputScreen.Bounds, $"see-{name}-{play}")) { }
+                if (!right) Log("A141KEY", $"NOTE operator: {Seen()}");
+                await Select(0);
+                Call(form, "PreviewItemToLive");
+                await Settle(800);
+            }
+            if (way == "see")
+            {
+                starts.Sort();
+                Log("A141KEY", $"NOTE {name}, see: NO PICTURE in {blank} of {plays} plays, not right in {late}, right in {plays - blank - late}; the picture came after {starts[0]:0} to {starts[^1]:0} ms, middle {starts[starts.Count / 2]:0}");
+                continue;
+            }
             for (int play = 1; play <= plays; play++)
             {
                 await Select(row);

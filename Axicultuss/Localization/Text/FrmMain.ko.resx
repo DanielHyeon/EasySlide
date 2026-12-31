@@ -489,6 +489,7 @@
   <data name="MediaStatePaused" xml:space="preserve"><value>일시 정지</value></data>
   <data name="MediaStateStopped" xml:space="preserve"><value>정지됨</value></data>
   <data name="MediaStateFailed" xml:space="preserve"><value>실패: {0}</value></data>
+  <data name="MediaWithoutVlc" xml:space="preserve"><value>새 재생기로 열 수 없어 이전 방식으로 재생합니다: {0}</value></data>
   <data name="MediaStartedUnready" xml:space="preserve"><value>첫 화면을 기다리지 않고 재생했습니다: {0}</value></data>
   <data name="CameraOpensInOutput" xml:space="preserve"><value>연결된 카메라는 송출 모니터 재생에서 열 수 있습니다.</value></data>
   <data name="MediaStripReady" xml:space="preserve"><value>준비</value></data>

@@ -51,6 +51,9 @@ namespace Axicultus;
 
 		private DShowLib DShowPlayer = new();
 
+		/// <summary>The show's own player: libVLC plays its video files (a142).</summary>
+		internal bool PlaysTheShow;
+
 		// Whether the player shows the live camera (a069): the whole output, centred, whatever the media video size.
 		private bool liveCamera;
 
@@ -575,7 +578,13 @@ namespace Axicultus;
 			PreviousItemLocation = mediaLocation;
 			ItemFirstPlay = true;
 			DShowPlayer.ResumeFromPreviousPosition = ResumeFromPreviousPosition;
+			DShowPlayer.MayBeVlc = PlaysTheShow && !capture && VlcClip.Plays(mediaLocation, clipBalance);
 			if (standalonePath == null) Gf.Show.MediaRotates = false; // (an item loaded says it anew: Start_ItemRotate)
+			if (DShowPlayer.MayBeVlc && !ResumeFromPreviousPosition)
+			{
+				DShowPlayer.CloseClip();
+				DShowPlayer.SetVolume(clipVolume, clipMuted); // (libVLC is heard from its first moment)
+			}
 			DShowPlayer.OpenClip();
 			ApplySound(); // (on the graph just built: a live item lost its mute and never had its balance)
 			if (standalonePath != null) DShowPlayer.LoopClip = format?.MediaRepeat > 0;
