@@ -12,7 +12,7 @@ Axicultuss에서 송출한 동영상 파일이 가끔 화면 없이 시작한다
 
 ## What Changes
 
-- Axicultuss는 쇼가 송출 모니터에 올리는 동영상 파일을 libVLC로 재생한다. 소리 파일, 카메라, 운영자의 미리보기 재생기, 좌우 균형을 준 클립, 반복이 켜진 클립은 지금처럼 DirectShow가 재생한다.
+- Axicultuss는 쇼가 송출 모니터에 올리는 동영상 파일을 libVLC로 재생한다. 소리 파일, 카메라, 운영자의 미리보기 재생기, 좌우 균형을 준 클립은 지금처럼 DirectShow가 재생한다. 반복은 libVLC가 스스로 한다.
 - libVLC가 없거나, 파일을 열지 못하거나, 첫 화면을 제때 내지 못하면 같은 자리에서 DirectShow가 이어 재생하고 상태 줄에 알린다.
 - libVLC는 프로그램이 시작할 때 UI 옆에서 불러온다. 첫 송출이 libVLC를 기다리지 않는다.
 - `LibVLCSharp\`: LibVLCSharp 3.10.2의 소스(파일을 고치지 않음)와 .NET 11용 프로젝트.
@@ -25,7 +25,7 @@ Axicultuss에서 송출한 동영상 파일이 가끔 화면 없이 시작한다
 - Axicultus(WPF)의 재생 방식을 바꾸는 일.
 - libVLC를 Rust 등 다른 언어로 옮기는 일. 측정한 누수는 패치 한 곳으로 없어졌다.
 - 버전 3 조건이 붙는 라이브러리(GMP, Nettle, GnuTLS, live555, asdcplib)까지 뺀 LGPL 전용 빌드. GPL로 표시된 플러그인 넷(`libx26410b`, `liblua`, `libdolby_surround_decoder`, `libheadphone_channel_mixer`)과 Lua 스크립트는 뺐다(2027-01-01, 관리자의 권고대로). [사용자 결정 대기: 프로그램을 배포하거나 팔 계획이면 LGPL 전용 빌드를 따로 한다]
-- 반복 재생과 좌우 균형을 libVLC로 하는 일.
+- 좌우 균형을 libVLC로 하는 일.
 
 ## Impact
 
