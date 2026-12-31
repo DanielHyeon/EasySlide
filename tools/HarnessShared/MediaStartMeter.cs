@@ -19,7 +19,7 @@ internal sealed class MediaStartMeter : IDisposable
 {
     private readonly Thread _thread;
     private volatile bool _stop;
-    private long _from, _sound = -1, _lastSound = -1, _picture = -1;
+    private long _from, _output = -1, _sound = -1, _lastSound = -1, _picture = -1;
     private int _changes;
 
     internal static string Clip => Sample("clip.mp4");
@@ -94,6 +94,7 @@ internal sealed class MediaStartMeter : IDisposable
 
     internal long Now => (long)Stopwatch.GetElapsedTime(Interlocked.Read(ref _from)).TotalMilliseconds;
     internal long Sound => Interlocked.Read(ref _sound);
+    internal long Output => Interlocked.Read(ref _output); // what leaves the PC, after volume and mute; any other program's sound counts too
     internal long Picture => Interlocked.Read(ref _picture);
     internal long LastSound => Interlocked.Read(ref _lastSound);
     internal int Changes => Volatile.Read(ref _changes);
@@ -104,6 +105,7 @@ internal sealed class MediaStartMeter : IDisposable
     {
         Interlocked.Exchange(ref _from, Stopwatch.GetTimestamp());
         Interlocked.Exchange(ref _sound, -1);
+        Interlocked.Exchange(ref _output, -1);
         Interlocked.Exchange(ref _playerSound, -1);
         Interlocked.Exchange(ref _lastSound, -1);
         Interlocked.Exchange(ref _picture, -1);
@@ -128,6 +130,7 @@ internal sealed class MediaStartMeter : IDisposable
             {
                 long from = Interlocked.Read(ref _from);
                 if (from != of) { of = from; Array.Clear(colours); Array.Fill(changed, long.MinValue / 2); foreach (var m in movement) m.Reset(); window = null; }
+                if (from != 0 && Output < 0 && device.AudioMeterInformation.MasterPeakValue > 0.0005f && from == Interlocked.Read(ref _from)) Interlocked.Exchange(ref _output, Now);
                 if (from != 0 && Peak(device, [Environment.ProcessId]) > 0.0005f && from == Interlocked.Read(ref _from))
                 {
                     if (Sound < 0) Interlocked.Exchange(ref _sound, Now);
