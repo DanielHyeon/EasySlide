@@ -155,6 +155,13 @@ internal static partial class Program
         await Settle(1500);
         using var deckAlone = ScreenShot(Gf.OutputScreen.Bounds, "a126-deck-alone")!;
         var (frontAlone, slideAlone) = (Front(), Gf.LiveItem.CurSlide);
+        // Windows' taskbar over the output's lower edge: when it comes and goes (measured, not judged: a129, a133).
+        string WindowAt(double x, double y) => Native.ClassOf(GetAncestor(WindowFromPoint(new System.Drawing.Point((int)(Gf.OutputScreen.Bounds.Left + x * Gf.OutputScreen.Bounds.Width), (int)(Gf.OutputScreen.Bounds.Top + y * Gf.OutputScreen.Bounds.Height))), 2));
+        bool Taskbar() => WindowAt(0.04, 0.994).StartsWith("Shell_");
+        void Edge(string when) => Log("A126", $"NOTE taskbar over the output {(Taskbar() ? "YES" : "no")}: {when}");
+        Edge("a deck, no camera yet");
+        await Send(0);
+        Edge("a deck, then a song, no camera yet");
         foreach (string whose in new[] { "a row's camera", "a row's camera, paused", "the switch's camera" })
         {
             bool byRow = whose.StartsWith("a row");
@@ -180,6 +187,7 @@ internal static partial class Program
             bool over = !byRow || Above(Own()!.Handle, Slides()); // (under the switch's camera the deck waits: it runs when the camera goes)
             using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-over-deck")!)
                 Judge(at == wanted && Camera() == wanted && over && MeanDifference(seen, deckAlone) > 5 && Nearer(seen, deckAlone), $"{whose}, a deck sent (judged with a picture {picture}): [{Camera()}], over the slides {over}, apart from the deck {MeanDifference(seen, deckAlone):0.0}, from the camera before {MeanDifference(seen, cameraAlone):0.0}");
+            Edge($"{whose}, a deck sent");
             int first = Gf.LiveItem.CurSlide;
             await Next();
             over = !byRow || Above(Own()!.Handle, Slides());
@@ -191,11 +199,22 @@ internal static partial class Program
             form.ToggleLiveCamera();
             await Settle(3000);
             using (var again = ScreenShot(Gf.OutputScreen.Bounds, shot + "-switched-on-again")!)
-                Judge(Camera() == "lit True, visible True, Running, under the show window True" && Gf.ShowLiveCam && MeanDifference(again, deckAlone) > 5 && Nearer(again, deckAlone), $"{whose}, the switch again over the deck (judged with a picture {picture}): the camera's window covers it (apart from the deck {MeanDifference(again, deckAlone):0.0}, from the camera before {MeanDifference(again, cameraAlone):0.0})");
+                Judge(Camera() == "lit True, visible True, Running, under the show window True" && Gf.ShowLiveCam && MeanDifference(again, deckAlone) > 5 && Nearer(again, deckAlone), $"{whose}, the switch again over the deck (judged with a picture {picture}): [{Camera()}], switch {Gf.ShowLiveCam}, the camera's window covers it (apart from the deck {MeanDifference(again, deckAlone):0.0}, from the camera before {MeanDifference(again, cameraAlone):0.0})");
+            Edge($"{whose}, off and on again over the deck");
+            for (int again = 1; again <= 5; again++)
+            {
+                form.ToggleLiveCamera();
+                await Settle(2500);
+                bool off = !Lit();
+                form.ToggleLiveCamera();
+                await Settle(3000);
+                Judge(off && Camera() == "lit True, visible True, Running, under the show window True" && Gf.ShowLiveCam, $"{whose}, switch off and on over the deck, {again} of 5: [{Camera()}], switch {Gf.ShowLiveCam}, in front at the middle {WindowAt(0.5, 0.5)}, the keyboard's window {Native.ClassOf(GetForegroundWindow())}");
+            }
             form.ToggleLiveCamera();
             await On();
             await Send(4);
             await Send(0);
+            Edge($"{whose}, a deck, then a song");
             string next = Camera();
             using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-next-song")!)
                 Judge(next == wanted && MeanDifference(seen, songAlone) > 5 && MeanDifference(seen, deckAlone) > 5 && Nearer(seen, songAlone), $"{whose}, a deck, then a song (judged with a picture {picture}): [{next}], apart from the song {MeanDifference(seen, songAlone):0.0}, from the deck {MeanDifference(seen, deckAlone):0.0}, from the camera before {MeanDifference(seen, cameraAlone):0.0}");
@@ -204,14 +223,25 @@ internal static partial class Program
             using (var seen = ScreenShot(Gf.OutputScreen.Bounds, shot + "-song-after")!)
                 {
                 // (Windows' taskbar lies over the lower edge once a media window was up: known, a129 and a133, a question of its own)
-                var edge = Gf.OutputScreen.Bounds;
-                bool taskbar = Native.ClassOf(GetAncestor(WindowFromPoint(new System.Drawing.Point(edge.Left + 100, edge.Bottom - 8)), 2)).StartsWith("Shell_");
-                if (taskbar) Log("A126", $"NOTE {whose}, over the song: KNOWN, not judged here: Windows' taskbar lies over the lower edge of the output");
+                bool taskbar = Taskbar();
+                Edge($"{whose}, switched off over the song");
                 var judged = new System.Drawing.Rectangle(0, 0, seen.Width, taskbar ? seen.Height * 19 / 20 : seen.Height);
                 using var now = seen.Clone(judged, seen.PixelFormat);
                 using var before = songAlone.Clone(judged, songAlone.PixelFormat);
                 Judge(!Lit() && MeanDifference(now, before) < 1, $"{whose}, switched off over the song: it is there (apart from the song without a camera {MeanDifference(now, before):0.00}{(taskbar ? ", the taskbar left out" : "")})");
             }
+            await Send(0);
+            Edge($"{whose}, then the song sent again");
+            Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+            await Settle(1500);
+            Edge($"{whose}, then Black");
+            Call(form, "Menu_BlackScreen_Click", form, EventArgs.Empty);
+            await Settle(1500);
+            Edge($"{whose}, then Black off");
+            await Send(4);
+            Edge($"{whose}, then a deck sent");
+            await Send(0);
+            Edge($"{whose}, then a song sent");
         }
         await Send(camera);
         Call(form, "PausePlayMedia");
