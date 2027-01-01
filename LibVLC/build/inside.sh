@@ -23,19 +23,16 @@ D=/work/vlc/win64/vlc-3.0.24
 O=/work/out/win-x64
 SYM=/work/out/symbols
 rm -rf /work/out; mkdir -p "$O" "$SYM"
-cp -R "$D"/{libvlc.dll,libvlccore.dll,hrtfs,plugins} "$O/"
+cp -R "$D"/{libvlc.dll,libvlccore.dll,hrtfs,lua,plugins} "$O/"
 
 # Keep the files VideoLAN's own package for programs (VideoLAN.LibVLC.Windows) keeps: it leaves out the GUI and most GPL plugins.
+# Four of its plugins declare the GPL (x264 10 bit encoder, Lua, Dolby surround decoder, headphone mixer); they and Lua's scripts stay in by
+# the owner's word (2027-01-01). Look at that licence before the program is given out to others.
 ( cd "$O" && find . -type f | sed 's#^\./##' | LC_ALL=C sort ) > /work/out/built.txt
-# Less the four plugins of that package whose files declare the GPL (x264 10 bit encoder, Lua, Dolby surround decoder, headphone mixer)
-# and Lua's scripts: a file play needs none of them.
-grep -E '^(hrtfs/|plugins/|libvlc\.dll$|libvlccore\.dll$)' /work/package-files.txt \
-    | grep -vE '^plugins/(codec/libx26410b|lua/liblua|audio_filter/libdolby_surround_decoder|audio_filter/libheadphone_channel_mixer)_plugin\.dll$' \
-    | LC_ALL=C sort > /work/out/wanted.txt
+grep -E '^(hrtfs/|lua/|plugins/|libvlc\.dll$|libvlccore\.dll$)' /work/package-files.txt | LC_ALL=C sort > /work/out/wanted.txt
 LC_ALL=C comm -23 /work/out/built.txt /work/out/wanted.txt > /work/out/removed.txt
 LC_ALL=C comm -13 /work/out/built.txt /work/out/wanted.txt > /work/out/missing.txt
 while read -r f; do rm -f "$O/$f"; done < /work/out/removed.txt
-find "$O" -type d -empty -delete
 
 # Symbols beside, as VideoLAN's package-win-strip does. objcopy 2.27 breaks on two plugins; they are stripped without a symbol file.
 find "$O" -type f -name '*.dll' | while read -r i; do
