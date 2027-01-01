@@ -189,6 +189,10 @@ internal sealed class VlcClip : IDisposable
 	{
 		media?.Dispose();
 		media = new Media(Library, file);
+		// (with more, a pause leaves one of them waiting for room for a picture; after 1 s it gives the picture up, and when the clip goes on
+		// those after it are damaged up to the next key picture. The graphics card decodes: a clip starts no later with one)
+		// shortcut: one thread also for a file the card cannot decode; 4K was in time on the dev PC, to be looked at again for a slow one.
+		media.AddOption(":avcodec-threads=1");
 		if (from > 0) media.AddOption(FormattableString.Invariant($":start-time={from:0.###}"));
 		if (loops) media.AddOption(":input-repeat=65535"); // (the most it takes; after these the clip is over and started anew)
 		ApplyVolume();

@@ -443,6 +443,35 @@ internal static partial class Program
             string file = list.Items[row].SubItems[1].Text[1..], name = Path.GetFileNameWithoutExtension(file);
             void Start() { if (way == "send") Call(form, "PreviewItemToLive"); else Call(form, "CMenuWorship_PlayOnOutput_Click", form, EventArgs.Empty); }
             void Stop() { if (way == "send") Field<FrmLaunchShow>(form, "LiveShow")!.StopLiveVideo(); else form.StopMediaPlayer(); }
+            // "pause": paused longer than libVLC waits for room for a picture (1 s), played on, paused and closed at once. Its decoder gives up
+            // no picture: each one given up is lost, and those after it are damaged until the next key picture.
+            if (way == "pause")
+            {
+                int given = 0, vlcs = 0;
+                void Told(object sender, LibVLCSharp.Shared.LogEventArgs e) { if (e.Message.Contains("picture allocation failed")) Interlocked.Increment(ref given); }
+                VlcClip.Library!.Log += Told;
+                for (int play = 0; play < plays; play++)
+                {
+                    await Select(row);
+                    Call(form, "PreviewItemToLive");
+                    await Until(() => Clock(file) > 0.3, 8000);
+                    await Settle(1000);
+                    var clip = Player(file)!;
+                    if (Field<DShowLib>(clip, "DShowPlayer")!.IsVlc) vlcs++;
+                    clip.PausePlayOrRestart();
+                    await Settle(2000);
+                    clip.PausePlayOrRestart();
+                    await Settle(1500);
+                    clip.PausePlayOrRestart();
+                    await Settle(100);
+                    await Select(0);
+                    Call(form, "PreviewItemToLive");
+                    await Settle(1500);
+                }
+                VlcClip.Library.Log -= Told;
+                Log("A141KEY", $"{(given == 0 && vlcs == plays ? "PASS" : "FAIL")} {name}, pause: {given} pictures given up by libVLC's decoder in {plays} plays, {vlcs} by libVLC");
+                continue;
+            }
             // "mute": what the speakers' device plays (its own meter) of a clip that is muted and unmuted, and of one sent muted from the page.
             if (way == "mute")
             {
