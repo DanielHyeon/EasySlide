@@ -148,6 +148,23 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal(1, given);
     });
 
+    // The tab is made at the app's start behind the live tab. Until it is seen it reads no deck; put on air from the live
+    // tab without ever being seen, the caption follows the deck on the screen.
+    [Fact]
+    public Task ATabNeverSeenReadsTheScreensDeckOnceItsCaptionIsPutOnAir() => WithConsole(async (console, session, directory) =>
+    {
+        string path = CaptionScorePictureTests.LyricsDeck(directory.FullName, CaptionScorePictureTests.SomewhatSmallerLyrics());
+        console.ScreenDeck = () => (path, 2);
+        await (Task)typeof(CaptionConsole).GetMethod("SyncScreenAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(console, null)!;
+        Assert.False(console.IsLoaded);
+        Assert.Null(session.Deck);
+
+        await ClickAsync(console.AirButton);
+        for (int i = 0; i < 100 && !session.Following; i++) await Task.Delay(100);
+        Assert.Equal(path, session.Deck?.Path);
+        Assert.Equal((true, 2), (session.Following, session.CurrentSlide));
+    }, show: false, asOpened: true);
+
     [Fact]
     public Task WhileTheSlidesPictureIsReadAgainTheLastRowIsTakenDown() => WithConsole(async (console, session, directory) =>
     {

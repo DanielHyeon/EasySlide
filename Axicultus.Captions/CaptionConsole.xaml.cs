@@ -578,7 +578,7 @@ public partial class CaptionConsole : UserControl
     // Screen mode follows the output screen whether or not the show is live: its deck, or else its text.
     private async Task SyncScreenAsync()
     {
-        if (_closed || ScreenMode.IsChecked != true || !IsLoaded) return;
+        if (_closed || ScreenMode.IsChecked != true || !(IsLoaded || _started)) return;
         var screen = ScreenDeck ?? (() => FindCurrentDeck(includeSelected: false));
         if (screen() is var (path, slide))
         {
@@ -586,6 +586,7 @@ public partial class CaptionConsole : UserControl
             {
                 if (_readingDeck != null && SamePath(_readingDeck, path)) return;
                 _captions.ShowScreenText("");
+                if (!_started) return; // (no caption is used yet: a deck's scores and lyrics are not read for nothing, StartWhenUsed)
                 _readingDeck = path;
                 try { if (!await PrepareDeckAsync(path, slide)) return; }
                 finally { _readingDeck = null; }
@@ -1437,27 +1438,32 @@ public partial class CaptionConsole : UserControl
     private void StartAutomatically(object sender, RoutedEventArgs e)
     {
         Loaded -= StartAutomatically;
-        // The console opens following the screen (chosen before it loaded, so started here as a pick of it would be).
-        if (ScreenMode.IsChecked == true)
-        {
-            _captions.Mirror(true);
-            _ = SyncScreenAsync();
-        }
         StartWhenUsed();
+        if (!_started) FollowScreen();
+    }
+
+    // The console opens following the screen (chosen before it loaded, so started here as a pick of it would be).
+    private void FollowScreen()
+    {
+        if (ScreenMode.IsChecked != true) return;
+        _captions.Mirror(true);
+        _ = SyncScreenAsync();
     }
 
     private bool _started;
     private bool _obsFieldsRead; // the settings window was filled from obs.json as read (not its defaults)
 
-    // The tab is there from the app's start, behind the live tab. The caption server starts and OBS is connected with
-    // the saved settings when the captions are first used: the tab seen, or the caption put on air from the live tab.
+    // The tab is there from the app's start, behind the live tab. The caption server starts, OBS is connected with
+    // the saved settings and the screen's decks are read (a145) when the captions are first used: the tab seen, or the
+    // caption put on air from the live tab (the WPF app's tab is not even loaded until it is seen).
     // A tab made before obs.json was read waits for the read (started here if the host has not) and shows its values
     // (a050 design 18). Connecting writes the settings window's values back: not when obs.json could not be read; then
     // only the operator's Connect writes it, and the OBS line and the settings window say so (a050 design 2, 13, 19).
     private async void StartWhenUsed()
     {
-        if (_started || _closed || !IsLoaded || !(IsVisible || _captions.Visible)) return;
+        if (_started || _closed || !(IsLoaded && IsVisible || _captions.Visible)) return;
         _started = true;
+        FollowScreen();
         await StartServerAsync();
         if (!_obsFieldsRead)
         {

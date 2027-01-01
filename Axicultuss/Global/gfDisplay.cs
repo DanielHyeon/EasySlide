@@ -326,10 +326,7 @@ internal unsafe partial class Gf
 			bool fitAllIntoOneScreen = FitWholeLyricPage(InItem);
 			int width;
 			int height;
-			if (!EnsureBackgroundAndSize(InItem, ref InPictureBox, out width, out height))
-			{
-				return;
-			}
+			EnsureBackgroundAndSize(InItem, ref InPictureBox, out width, out height);
 			ResetLyricsLayout(InItem);
 			EnsureImageBuffers(ref InPictureBox);
 			ComputeTransition(InItem, ref InPictureBox, options.TransitionAction);
@@ -410,21 +407,15 @@ internal unsafe partial class Gf
 			InPictureBox.Go(options.TransitionAction, firstShowing, options.ClearAll, options.DoActiveIndicator, liveCamOnShow);
 		}
 
-		private static bool EnsureBackgroundAndSize(SongSettings InItem, ref ImageTransitionControl InPictureBox, out int width, out int height)
+		// (also for a pane with no room now: it shows this item when it comes back, and drops the last one's large pictures, a145)
+		private static void EnsureBackgroundAndSize(SongSettings InItem, ref ImageTransitionControl InPictureBox, out int width, out int height)
 		{
-			width = 0;
-			height = 0;
-			if ((InPictureBox.Width <= 0) || (InPictureBox.Height <= 0))
-			{
-				return false;
-			}
 			if (InPictureBox.NewBackgroundPicture == null)
 			{
 				SetShowBackground(InItem, ref InPictureBox);
 			}
 			width = InPictureBox.NewBackgroundPicture.Width;
 			height = InPictureBox.NewBackgroundPicture.Height;
-			return true;
 		}
 
 		private static void ResetLyricsLayout(SongSettings InItem)

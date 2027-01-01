@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using Axicultus.Wpf;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Harness;
 
@@ -35,6 +36,18 @@ internal static partial class Program
             for (int s = 3; s <= 15; s += 3) { await Settle(3000); Told($"{what}, {s} s"); }
         }
         var captions = _main.CaptionTab!;
+        Log("A145", $"NOTE caption tab never shown: loaded {captions.IsLoaded}, follows the screen {captions.ScreenMode.IsChecked}, deck '{captions.DeckLabel.Text}'");
+        Ctx("a145 caption put on air from the live tab");
+        var air = captions.Strip.AirButton;
+        void Press() => ((System.Windows.Automation.Provider.IInvokeProvider)new System.Windows.Automation.Peers.ButtonAutomationPeer(air).GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)).Invoke();
+        var session = _sp.GetRequiredService<Axicultus.Wpf.Captions.CaptionSession>();
+        Press(); await Settle(6000);
+        Log("A145", $"NOTE on air from the live tab: visible {session.Visible}, loaded {captions.IsLoaded}, deck {Path.GetFileName(session.Deck?.Path ?? "none")}, row image {session.PublicImage != null}");
+        Press(); await Settle(1000);
+        Ctx("a145 caption tab shown");
+        _main.ShowCaptionTab(true);
+        for (int s = 3; s <= 12; s += 3) { await Settle(3000); Told($"score deck, caption tab shown, {s} s"); }
+        _main.ShowCaptionTab(false);
         await Task.WhenAny(Task.WhenAll(captions.ScorePreparation, captions.LyricsReading), Task.Delay(40_000));
         await Settle(5000);
         Told($"score deck, lyrics read ({captions.LyricsReading.Status}, {captions.DeckLabel.Text})");

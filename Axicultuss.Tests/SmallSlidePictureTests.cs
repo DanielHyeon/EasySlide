@@ -85,6 +85,23 @@ public class SmallSlidePictureTests
         Assert.All(Held(screen), image => Assert.Equal(new Size(width, height), image.Size));
     });
 
+    // The window minimized or the live picture folded away: the pane has no room, and its item changes all the same.
+    [Fact]
+    public void APaneWithNoRoomTakesTheSlideAndDropsTheSong() => WithSlide(new Size(2560, 1440), (screen, slide, song) =>
+    {
+        Size room = screen.Size;
+        Show(screen, song);
+        screen.Size = Size.Empty;
+        Show(screen, slide);
+        Assert.Equal(new Size(640, 360), screen.NewCombinedImage.Size);
+        Assert.Equal(Color.Red.ToArgb(), ((Bitmap)screen.NewCombinedImage).GetPixel(320, 180).ToArgb());
+        Assert.All(Held(screen), image => Assert.Equal(new Size(640, 360), image.Size));
+        screen.Size = room;
+        using var frame = new Bitmap(screen.Width, screen.Height);
+        screen.DrawToBitmap(frame, screen.ClientRectangle);
+        Assert.Equal(Color.Red.ToArgb(), frame.GetPixel(10, 10).ToArgb());
+    });
+
     // The song after a slide can come with a transition, which draws both pictures with one size.
     [Fact]
     public void EveryTransitionFromASlideToASongDrawsTheWholeSlide() => WithSlide(new Size(2560, 1440), (screen, slide, song) =>

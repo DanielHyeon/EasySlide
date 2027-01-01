@@ -938,13 +938,13 @@ namespace Axicultus;
 
 		public static void SetImageFormat(ref ImageTransitionControl InPic, string File_Name, ImageMode PicMode, bool SetTransparent, Size? pictureSize = null)
 		{
-			if (InPic.Width <= 0 || InPic.Height <= 0)
-				return;
-
 			var file = new FileInfo(File_Name);
 			var size = pictureSize ?? new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
+			// A pane with no room (the window minimized, the live picture folded away) has the item's picture all the same: else it
+			// kept the last item's background (shown when the pane came back) and its large pictures (a145).
+			Size viewport = InPic.Width > 0 && InPic.Height > 0 ? InPic.Size : size;
 			var key = new ImageTransitionControl.BackgroundFileKey(file.FullName, file.LastWriteTimeUtc,
-				file.Length, PicMode, size, InPic.Size);
+				file.Length, PicMode, size, viewport);
 			if (InPic.RenderedBackground == key && InPic.BackgroundID == "")
 			{
 				InPic.CurrentBackgroundPicture = InPic.NewBackgroundPicture;
@@ -958,7 +958,7 @@ namespace Axicultus;
 			using (var decoded = Image.FromStream(stream))
 			using (var source = new Bitmap(decoded))
 			using (var graphics = Graphics.FromImage(image))
-				DrawFileBackground(graphics, source, size, InPic.Size, PicMode);
+				DrawFileBackground(graphics, source, size, viewport, PicMode);
 
 			InPic.TransitBackPictureAction = InPic.BackgroundID != "" && InPic.BackgroundID == DefaultBackgroundID
 				? ImageTransitionControl.BackPicturesTransition.NewOnly

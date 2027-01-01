@@ -34,6 +34,11 @@ internal static partial class Program
             for (int s = 3; s <= 15; s += 3) { await Settle(3000); Told($"{what}, {s} s"); }
         }
         var captions = form.CaptionTab!;
+        Log("A145", $"NOTE caption tab never shown: loaded {captions.IsLoaded}, follows the screen {captions.ScreenMode.IsChecked}, deck '{captions.DeckLabel.Text}'");
+        Step("a145 caption tab shown");
+        form.ShowCaptionTab(true);
+        for (int s = 3; s <= 12; s += 3) { await Settle(3000); Told($"score deck, caption tab shown, {s} s"); }
+        form.ShowCaptionTab(false);
         await Task.WhenAny(Task.WhenAll(captions.ScorePreparation, captions.LyricsReading), Task.Delay(40_000));
         await Settle(5000);
         Told($"score deck, lyrics read ({captions.LyricsReading.Status}, {captions.DeckLabel.Text})");
