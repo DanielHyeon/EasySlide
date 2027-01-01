@@ -290,6 +290,9 @@ namespace Axicultus;
 			(MayBeVlc, ResumeFromPreviousPosition, StartAt) = (false, false, place);
 			OpenClip();
 			if (state != PlayState.Running) PauseClip();
+			if (currentState is PlayState.Running or PlayState.Paused) return;
+			AbortError = unchecked((int)0x80004005); // E_FAIL
+			ClipEnded?.Invoke(this, EventArgs.Empty);
 		}
 
 		// As the graph's events: the end stands on the clip's first picture, or the clip repeats.
@@ -311,9 +314,6 @@ namespace Axicultus;
 			}
 			TellWithoutVlc(newFilename, "no picture in time, or broke off");
 			GoOnWithoutVlc(vlc.Place);
-			if (currentState is PlayState.Running or PlayState.Paused) return;
-			AbortError = unchecked((int)0x80004005); // E_FAIL
-			ClipEnded?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>How long a video may take to have its first picture ready, in milliseconds.</summary>

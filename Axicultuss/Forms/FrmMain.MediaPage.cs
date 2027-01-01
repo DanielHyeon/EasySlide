@@ -14,8 +14,8 @@ namespace Axicultus;
 
 /// <summary>
 /// a140: the media page over the Preview page (a media item chosen) and the media strip under the live lyrics (the live item
-/// has media; with no show the clip on the output or the output item's, a141), as in the WPF app. The two players stay as they are: the app's own (_mediaPlayerWindow) and the show's. While a
-/// clip plays or is paused the page is that clip's, whatever row is chosen; else it is the chosen row's. Both are read again on
+/// has media; with no show the clip on the output or the output item's, a141), as in the WPF app. The two players stay as they are: the app's own (_mediaPlayerWindow) and the show's. The
+/// page is always the chosen row's (a143). Both are read again on
 /// the flasher's tick. No part takes the keyboard.
 /// </summary>
 public partial class FrmMain

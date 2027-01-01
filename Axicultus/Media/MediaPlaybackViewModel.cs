@@ -27,7 +27,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     [NotifyPropertyChangedFor(nameof(PageSource), nameof(PageStatusText), nameof(PagePositionText), nameof(PageDurationText))]
     [NotifyPropertyChangedFor(nameof(PagePositionSeconds), nameof(PageDurationSeconds), nameof(CanSeekPage))]
     [NotifyPropertyChangedFor(nameof(PageVolume), nameof(PageVolumeText), nameof(PageBalance), nameof(PageBalanceText), nameof(CanSetPageVolume))]
-    [NotifyPropertyChangedFor(nameof(PageIsMuted), nameof(PageMuteSymbol), nameof(PageIsRepeatEnabled))]
+    [NotifyPropertyChangedFor(nameof(PageIsMuted), nameof(PageMuteSymbol), nameof(PageIsRepeatEnabled), nameof(PagePlayPauseSymbol))]
     [NotifyCanExecuteChangedFor(nameof(PagePlayCommand), nameof(PageRestartCommand), nameof(PageStopCommand))]
     [NotifyCanExecuteChangedFor(nameof(FastForwardCommand), nameof(FastReverseCommand))]
     [NotifyCanExecuteChangedFor(nameof(PageToggleMuteCommand), nameof(PageToggleRepeatCommand))]
@@ -113,6 +113,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     // (null, neither on nor off: the loaded clip's switches are not those of the clip that waits)
     public bool? PageIsMuted => Waiting is null ? IsMuted : null;
     public bool? PageIsRepeatEnabled => Waiting is null ? IsRepeatEnabled : null;
+    public SymbolRegular PagePlayPauseSymbol => Waiting is null ? PlayPauseSymbol : EsIcons.MediaPlay;
     public SymbolRegular PageMuteSymbol => Waiting is null ? MuteSymbol : EsIcons.MediaUnmute;
     [ObservableProperty] private string _mediaType = string.Empty;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PagePositionSeconds))] private TimeSpan _position = TimeSpan.Zero;
@@ -128,7 +129,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     // 재생/일시정지 텍스트("Play"/"Pause"). 버튼은 이제 아이콘(PlayPauseSymbol)을 쓰지만, 자동화·툴팁·향후 용도를 위해 유지.
     [ObservableProperty] private string _playPauseLabel = "Play";
     // 재생/일시정지 버튼의 Fluent 아이콘 — 재생 중이면 일시정지 아이콘, 아니면 재생 아이콘(레이블과 짝).
-    [ObservableProperty] private SymbolRegular _playPauseSymbol = EsIcons.MediaPlay;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PagePlayPauseSymbol))] private SymbolRegular _playPauseSymbol = EsIcons.MediaPlay;
     // 음소거 토글의 Fluent 아이콘 — 음소거면 ×표시 스피커, 아니면 소리나는 스피커(현재 상태를 정직하게).
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PageMuteSymbol))] private SymbolRegular _muteSymbol = EsIcons.MediaUnmute;
 
@@ -274,10 +275,22 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private bool PlayWaiting()
     {
         if (Waiting is not { } clip) return false;
-        Load(clip);
-        if (CanUsePlaybackControls()) Play();
+        if (!MayPlay(clip)) return true;
+        Starting = clip;
+        try
+        {
+            Load(clip);
+            if (CanUsePlaybackControls()) Play();
+        }
+        finally { Starting = null; }
+        Started?.Invoke(this, EventArgs.Empty);
         return true;
     }
+
+    // a143: the waiting clip takes the player from one that may play: asked before that, named while it does, told after it.
+    internal Func<MediaPlaybackRequest, bool> MayPlay { get; set; } = _ => true;
+    internal MediaPlaybackRequest? Starting { get; private set; }
+    internal event EventHandler? Started;
 
     private bool CanPlayPage() => Waiting is not null || CanUsePlaybackControls();
 

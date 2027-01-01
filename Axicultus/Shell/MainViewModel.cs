@@ -1383,6 +1383,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Media.PropertyChanged += OnMediaPropertyChanged;
         Media.CameraName = () => MediaDisplayName(Media.Source);
         Media.PlayRefused += OnMediaPlayRefused;
+        Media.MayPlay = clip =>
+        {
+            if (clip.SourceKind != MediaSourceKind.File || TryResolveExistingFile(clip.Source, out _)) return true;
+            StatusText = UiText.Format("MainViewModel", "MediaFileNotFound", clip.Source); // (what plays goes on)
+            return false;
+        };
+        Media.Started += (_, _) => CloseVideosOutput(); // (it could not play)
 
         OpenOutputCommand = new RelayCommand(OpenOutput);
         CloseOutputCommand = new AsyncRelayCommand(CloseOutputAsync, () => _output.Current.IsOpen || Media.IsOutputPlayerVisible);
@@ -4984,7 +4991,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool SoundToStop() => Media.HasSoundFile && Media.IsPlayingOrPaused;
         // (the loaded sound, whatever clip the page names, a143; else the page's)
         registry.Bind(MainCommandIds.SoundPlayPause, () => (Media.HasSoundFile ? Media.PlayPauseCommand : Media.PagePlayCommand).Execute(null),
-            () => Media.HasSoundFile || (!Media.IsPlayingOrPaused && Media.Waiting is { MediaType: "Audio" }));
+            () => Media.HasSoundFile || ((!Media.IsPlayingOrPaused || IsClipSetAside) && Media.Waiting is { MediaType: "Audio" }));
         registry.Bind(MainCommandIds.SoundStop, () => Media.StopCommand.Execute(null), SoundToStop);
         registry.Bind(MainCommandIds.OutputSpace, () =>
         {
@@ -6319,10 +6326,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private MediaPlaybackRequest? UnlessLoaded(MediaPlaybackRequest? clip)
         => string.Equals(clip?.Source, Media.Source, StringComparison.OrdinalIgnoreCase) ? null : clip;
 
+    // The item the media page is about. (While only the order may be sent, a file from outside it is no clip to play: PreviewMediaSource.)
+    private LiveQueueItem? PageItem => OnlyOrderAllowed ? SelectedItem : PreviewItem;
+
     // a143: another clip than the selected one was started: the page stays the selected one's.
     private void KeepPageOnSelectedClip()
     {
-        if (Media.IsPlayingOrPaused) Media.Waiting = UnlessLoaded(ClipOf(OnlyOrderAllowed ? SelectedItem : PreviewItem));
+        if (Media.IsPlayingOrPaused) Media.Waiting = UnlessLoaded(ClipOf(PageItem));
     }
 
     // a128: another item is live, or the list changed: what that means for the video that was sent.
@@ -6337,8 +6347,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!IsClipSetAside) return;
         // It waits for its row. When the list does not have that row (any more), it is let go, and its file with it.
         if (!Queue.Any(row => row.Id == Media.SentFor)) Media.Unload();
-        // (while only the order may be sent, a file from outside it is no clip to play: PreviewMediaSource)
-        else Media.Waiting ??= UnlessLoaded(ClipOf(OnlyOrderAllowed ? SelectedItem : PreviewItem));
+        else Media.Waiting ??= UnlessLoaded(ClipOf(PageItem));
     }
 
     // selected: the clip of the row or file that is selected; null for one that has none.
@@ -7912,7 +7921,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // preview's play button works at once. (a128: the audience does not see it, so a video too while their window is open.)
     private void LoadSelectedMediaAgain()
     {
-        if (SelectedItem is not { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path } row) return;
+        if (PageItem is not { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path } row) return;
         if (Media.State == MediaPlaybackState.Empty
             || (Media.State == MediaPlaybackState.Stopped && !IsShowRunning && !string.Equals(Media.Source, path, StringComparison.OrdinalIgnoreCase)))
             Media.Load(GetItemMediaRequest(row, path));
@@ -7941,6 +7950,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void CloseVideosOutput()
     {
         if (!_videoOpenedOutput || (Media.IsPlayingOrPaused && !Media.HasSoundFile)) return;
+        // a143: another video is about to play on this monitor: the desktop is not seen between the two.
+        if (Media.Starting is { MediaType: not "Audio" } next
+            && (FindMediaDisplay(next.OutputDisplayId) ?? SelectedOutputDisplay ?? GetPreferredOutputDisplay(null)).Id == _output.Current.Display?.Id) return;
         _videoOpenedOutput = false;
         CloseOutputWindow();
     }
@@ -11312,7 +11324,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var item = CreateExternalFileItem(filePath, LiveItemKinds.Media);
         SetSourcePreview(item);
         // (while only the order may be sent, the player holds no other clip: it would play in the audience window)
-        if (!OnlyOrderAllowed && Media.PlayerDisplay is null) LoadSelectedMedia(GetItemMediaRequest(item, filePath));
+        if (!OnlyOrderAllowed) LoadSelectedMedia(GetItemMediaRequest(item, filePath));
     }
 
     private void SetSourcePreview(LiveQueueItem item)

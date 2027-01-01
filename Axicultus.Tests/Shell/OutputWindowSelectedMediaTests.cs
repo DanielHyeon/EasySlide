@@ -629,6 +629,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         SendIn(s, state);
         s.Vm.SelectedItem = s.Clip2;
         s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        s.Vm.Media.PagePlayPauseSymbol.Should().Be(Axicultus.Wpf.Theme.EsIcons.MediaPlay, "it would start that one, not pause the live one");
         (s.Playback.Current.Source, s.Playback.Current.State).Should().Be((s.Clip.ContentPath, state));
         s.ClipIsSeen.Should().BeTrue();
 

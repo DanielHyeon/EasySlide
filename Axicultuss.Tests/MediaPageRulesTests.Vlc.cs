@@ -219,6 +219,27 @@ public sealed partial class MediaPageRulesTests
         }
     }));
 
+    // a143: DirectShow cannot go on with what libVLC played: it broke off, and no black window stays on the output.
+    [Fact]
+    public void ABalanceOnAVideoThatDirectShowCannotOpenTakesItsWindowDown() => WithVlc((page, show, send, film, _) => WithOutput(() =>
+    {
+        try
+        {
+            page.Choose(film, 1);
+            page.Press("_mediaPlay");
+            var own = page.Own;
+            Assert.True(Until(() => Get<bool>(VlcOf(own), "shown")));
+            Get<DShowLib>(own, "DShowPlayer").newFilename = film + ".gone.avi";
+            bool broke = false, over = false;
+            own.BrokeOff += (_, _) => broke = true; // (the operator is told)
+            own.VideoEnded += (_, _) => over = true; // (the window goes)
+            own.SetClipBalance(40);
+            Assert.True(Until(() => broke && over));
+            Assert.False(own.PlayingOrPaused);
+        }
+        finally { page.Form.StopMediaPlayer(); }
+    }));
+
     // Bit 2 of the row's media options is its repeat.
     private static void SendRepeating(Action<string, int> send, string film, bool repeats)
     {

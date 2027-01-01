@@ -3899,7 +3899,7 @@
                                                         Margin="0,0,8,8"
                                                         ToolTip="{loc:Text MainWindow.PlayPauseTip}"
                                                         AutomationProperties.Name="재생/일시정지">
-                                                    <ui:SymbolIcon Symbol="{Binding Media.PlayPauseSymbol}" />
+                                                    <ui:SymbolIcon Symbol="{Binding Media.PagePlayPauseSymbol}" />
                                                 </Button>
                                                 <Button Grid.Column="2" Command="{Binding Media.PageRestartCommand}"
                                                         Style="{StaticResource EsButton.Secondary}"

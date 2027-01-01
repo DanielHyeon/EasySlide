@@ -171,6 +171,23 @@ public partial class MainViewModelTests
         rig.Vm.Media.IsByHand.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task ASoundThatWaits_IsPlayedByCtrlM_WhileAPausedVideoIsSetAside()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = await OpenHandRigAsync(folder);
+        using var rows = rig.Rows;
+        await rig.SendAsync("video");
+        rig.Vm.Media.PlayPauseCommand.Execute(null);
+        rig.Vm.SelectedItem = rig.Vm.Queue.Single(item => item.Id == "other sound");
+        rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeFalse("the video is on the output");
+        rig.Vm.PublishNotice("come in").Should().BeTrue();
+
+        rig.Keys.TryInvoke(MainCommandIds.SoundPlayPause).Should().BeTrue();
+
+        (rows.Playback.Current.Source, rows.Playback.Current.State).Should().Be((rig.Linked, MediaPlaybackState.Playing));
+    }
+
     // Pause and play are not a start: under a notice too it is the sent row's sound, and ends with it.
     [Theory]
     [InlineData(false)]
@@ -611,6 +628,71 @@ public partial class MainViewModelTests
         AnySound(rig).Should().BeFalse();
         rig.Output.Current.IsOpen.Should().BeFalse();
         rig.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
+    }
+
+    // ── a143: a second video while the first one plays ────────────────────────────────────────────
+
+    private static LiveQueueItem AddSecondClip(SoundRig rig, LiveQueueItem clip)
+    {
+        string path = Path.Combine(Path.GetDirectoryName(clip.ContentPath)!, "second.mp4");
+        File.Copy(clip.ContentPath!, path);
+        var second = clip with { Id = "second", Title = "second", ContentPath = path };
+        rig.Vm.LoadQueue([.. rig.Vm.Queue, second]);
+        return second;
+    }
+
+    [Fact]
+    public void AnotherVideoPlayedByThePage_KeepsTheWindowOpen()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        var second = AddSecondClip(rig, clip);
+        PressPlay(rig, clip, "page");
+        int closed = 0;
+        rig.Output.OutputChanged += (_, e) => { if (!e.State.IsOpen) closed++; };
+
+        PressPlay(rig, second, "page");
+
+        (rig.Vm.Media.Source, rig.Vm.Media.State, closed).Should().Be((second.ContentPath!, MediaPlaybackState.Playing, 0));
+        rig.Vm.Media.StopCommand.Execute(null);
+        rig.Output.Current.IsOpen.Should().BeFalse();
+    }
+
+    [Fact]
+    public void AnotherVideoWhoseFileIsGone_LeavesTheOneThatPlaysAlone()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        var second = AddSecondClip(rig, clip);
+        PressPlay(rig, clip, "page");
+        File.Delete(second.ContentPath!);
+
+        PressPlay(rig, second, "page");
+
+        (rig.Vm.Media.Source, rig.Vm.Media.State).Should().Be((clip.ContentPath!, MediaPlaybackState.Playing));
+        rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "MediaFileNotFound", second.ContentPath!));
+    }
+
+    [Theory]
+    [InlineData("page", false)]
+    [InlineData("page", true)]
+    [InlineData("output", false)]
+    public async Task AFileOfTheMediaTabChosenMeanwhile_HasThePage_AlsoOnceTheVideoIsOver(string how, bool show)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = VideoRig(folder, out var clip);
+        string file = AddSecondClip(rig, clip).ContentPath!;
+        rig.Vm.LoadQueue([.. rig.Vm.Queue.SkipLast(1)]);
+        if (show) await GoLiveAsync(rig, rig.Song);
+        PressPlay(rig, clip, how);
+
+        rig.Vm.PreviewMediaSource(file);
+        (rig.Vm.Media.PageSource, rig.Vm.Media.Source, rig.Vm.Media.State).Should().Be((file, clip.ContentPath!, MediaPlaybackState.Playing));
+
+        rig.Vm.Media.StopCommand.Execute(null);
+        rig.Vm.Media.PageSource.Should().Be(file);
+        rig.Vm.Media.PagePlayCommand.Execute(null);
+        (rig.Vm.Media.Source, rig.Vm.Media.State).Should().Be((file, MediaPlaybackState.Playing));
     }
 
     // The window a video opened is taken over by what is put in it next.
