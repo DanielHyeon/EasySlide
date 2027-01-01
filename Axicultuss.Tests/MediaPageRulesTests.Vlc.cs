@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using Axicultus.Localization;
 using Axicultus.Module;
@@ -14,8 +13,7 @@ namespace Axicultus.Tests;
 // a142: a video file of the show is played by libVLC; all else, and what libVLC cannot play, by DirectShow as before.
 public sealed partial class MediaPageRulesTests
 {
-    // The other tests look into DirectShow's graph: for them libVLC is not there, and that was told already.
-    [ModuleInitializer]
+    // The other tests look into DirectShow's graph: for them libVLC is not there, and that was told already. (TestSettingsFile calls it)
     internal static void WithoutVlc() => SetVlc(false);
 
     private static readonly PropertyInfo Library = typeof(VlcClip).GetProperty("Library", BindingFlags.Static | BindingFlags.NonPublic)!;
