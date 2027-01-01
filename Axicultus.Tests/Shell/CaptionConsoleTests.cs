@@ -165,6 +165,20 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal((true, 2), (session.Following, session.CurrentSlide));
     }, show: false, asOpened: true);
 
+    // The deck was edited and is read again: the slide is rendered again, and its score is cut from that render.
+    [Fact]
+    public Task ASlideRenderedAgainIsShownAsItIsNow() => WithConsole(async (console, session, directory) =>
+    {
+        var path = CaptionAllTextTests.WriteDeck(directory.FullName, [], CaptionAllTextTests.TextSlide("일장"), CaptionAllTextTests.TextSlide("이장"));
+        Assert.True(await console.PrepareDeckAsync(path, 1));
+        object? Sharp() => typeof(CaptionConsole).GetMethod("SharpSlide", Private)!.Invoke(console, [session.Deck, 1]);
+        for (int i = 0; i < 50 && Sharp() == null; i++) await Pump(console, 100);
+        var before = Assert.IsAssignableFrom<System.Windows.Media.Imaging.BitmapSource>(Sharp());
+        Assert.Same(before, Sharp());
+        await (Task)typeof(CaptionConsole).GetMethod("RenderSlideAsync", Private)!.Invoke(console, [path, 1, null])!;
+        Assert.NotSame(before, Sharp());
+    }, render: new StaffRender());
+
     [Fact]
     public Task WhileTheSlidesPictureIsReadAgainTheLastRowIsTakenDown() => WithConsole(async (console, session, directory) =>
     {

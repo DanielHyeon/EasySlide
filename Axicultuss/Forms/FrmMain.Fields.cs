@@ -232,9 +232,9 @@ public partial class FrmMain : Form
     private int frmLeft;
 
     // Named so that a paint failure in the log and the error notice says which screen failed.
-    private ImageTransitionControl PreviewScreen = new() { Name = "PreviewScreen" };
+    private ImageTransitionControl PreviewScreen = new() { Name = "PreviewScreen", SmallPictures = true };
 
-    private ImageTransitionControl OutputScreen = new() { Name = "OutputScreen", ReferenceKeepsTime = true };
+    private ImageTransitionControl OutputScreen = new() { Name = "OutputScreen", ReferenceKeepsTime = true, SmallPictures = true };
 
     private int ThumbImageClicked = 0;
 

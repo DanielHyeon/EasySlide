@@ -586,7 +586,9 @@ public partial class CaptionConsole : UserControl
             {
                 if (_readingDeck != null && SamePath(_readingDeck, path)) return;
                 _captions.ShowScreenText("");
-                if (!_started) return; // (no caption is used yet: a deck's scores and lyrics are not read for nothing, StartWhenUsed)
+                // (before a service, with no caption used yet, a deck is not read for nothing; live it is, so that the first caption is
+                // put on air with its score and lyrics at once)
+                if (!_started && _live.Current.State == CaptionLiveState.Off) return;
                 _readingDeck = path;
                 try { if (!await PrepareDeckAsync(path, slide)) return; }
                 finally { _readingDeck = null; }
@@ -840,6 +842,8 @@ public partial class CaptionConsole : UserControl
         var frame = Decode(result.Bytes);
         if (_sharp.Count >= 40) _sharp.Clear();
         _sharp[(path, slide)] = result.Bytes;
+        if (_sharpOpen?.Key == (path, slide) || _captions.Deck?.Path == path && _captions.CurrentSlide == slide)
+            _sharpOpen = ((path, slide), frame); // (a slide rendered again is not shown as it was)
         return (frame, result.Bytes, result.ContentType);
     }
 
@@ -851,7 +855,7 @@ public partial class CaptionConsole : UserControl
     // to. The pictures and their measured rows are kept packed (a score of 11.5 MB takes 0.2 MB) up to a size in bytes and
     // read and measured again (off the UI thread) when dropped; each picture is measured from itself alone, so it is cut
     // the same however often it is read.
-    internal const long PictureCache = 64L << 20;
+    internal const long PictureCache = 128L << 20;
     private (CaptionDeck Deck, HashSet<int> Slides, RowExtent Target)? _scoreDeck;
     private (CaptionDeck Deck, HashSet<int> Slides)? _noStaves;
     private CaptionDeck? _preparingScore;
@@ -900,8 +904,11 @@ public partial class CaptionConsole : UserControl
         {
             int count = Math.Min(together, slides.Count - first);
             Parallel.For(0, count, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = together }, i =>
-                read[i] = ScorePicture(deckPath, slides[first + i], error => { lock (gate) failed?.Invoke(first + i + 1, error); })
-                    is var (image, page) ? (new PackedScore(image, page), page.Reach) : null);
+            {
+                void Failed(Exception error) { lock (gate) failed?.Invoke(first + i + 1, error); }
+                try { read[i] = ScorePicture(deckPath, slides[first + i], Failed) is var (image, page) ? (new PackedScore(image, page), page.Reach) : null; }
+                catch (Exception error) { Failed(error); } // (one slide's picture that cannot be packed is not the whole deck's failure)
+            });
             for (int i = 0; i < count; i++)
             {
                 if (read[i] is not var (packed, rows)) continue;
@@ -955,6 +962,7 @@ public partial class CaptionConsole : UserControl
     private async Task PrepareScoreCoreAsync(CaptionDeck deck, CancellationToken token)
     {
         _preparingScore = deck;
+        _giveBacks++; // (a give-back that waits is asked for again when this is read)
         _scoreDeck = null;
         _noStaves = null;
         _pictures.Clear();
@@ -1174,6 +1182,7 @@ public partial class CaptionConsole : UserControl
             foreach (var slide in slides)
             {
                 if (_closed || !ReferenceEquals(_captions.Deck, deck)) return;
+                _giveBacks++; // (as above)
                 DeckLabel.Text = CaptionText.Format("CaptionConsole", "ReadingLyrics", Path.GetFileName(deck.Path), slide, deck.Slides.Length);
                 // The content picture the score rows are cut from, when it shows staves; else the slide's render.
                 var page = deck.Slides[slide - 1];
@@ -1246,6 +1255,7 @@ public partial class CaptionConsole : UserControl
         catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException
             or InvalidOperationException or UnauthorizedAccessException or OperationCanceledException or TimeoutException)
         {
+            _ = GiveBackMemoryAsync();
             if (_closed) return;
             _host.WriteError("read lyrics in pictures", error);
             if (!ReferenceEquals(_captions.Deck, deck)) return; // (a deck left: the next deck's label and status are its own, design 17)

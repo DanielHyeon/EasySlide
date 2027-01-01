@@ -612,7 +612,11 @@ public partial class CaptionConsole
             BitmapSource cut = new CroppedBitmap(image, area);
             double scale = Math.Min(1, 96d / Math.Max(1, area.Height));
             if (scale < 1) cut = new TransformedBitmap(cut, new ScaleTransform(scale, scale));
-            var copy = new WriteableBitmap(cut);
+            // (made on pool threads: a WriteableBitmap would leave each of them a hidden window)
+            int stride = (cut.PixelWidth * cut.Format.BitsPerPixel + 7) / 8;
+            var pixels = new byte[stride * cut.PixelHeight];
+            cut.CopyPixels(pixels, stride, 0);
+            var copy = BitmapSource.Create(cut.PixelWidth, cut.PixelHeight, 96, 96, cut.Format, cut.Palette, pixels, stride);
             copy.Freeze();
             return copy;
         }
