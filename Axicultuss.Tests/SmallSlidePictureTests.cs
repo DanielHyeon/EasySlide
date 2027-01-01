@@ -163,6 +163,18 @@ public class SmallSlidePictureTests
         finally { Gf.ReferencePick.Source = kept; }
     });
 
+    // On a pane larger than its picture the slide goes to the right and the lower edge.
+    [Fact]
+    public void ASlideFillsAPaneLargerThanItsPicture() => WithSlide(new Size(2560, 1440), (screen, slide, _) =>
+    {
+        screen.Size = new Size(1612, 907);
+        Show(screen, slide);
+        using var frame = new Bitmap(screen.Width, screen.Height);
+        screen.DrawToBitmap(frame, screen.ClientRectangle);
+        foreach (var at in new[] { new Point(0, 0), new Point(1611, 400), new Point(800, 906), new Point(1611, 906) })
+            Assert.Equal(Color.Red.ToArgb(), frame.GetPixel(at.X, at.Y).ToArgb());
+    });
+
     // An opaque panel covers the slide up to the left and right edges.
     [Fact]
     public void AnOpaquePanelLeavesNoGapAtTheEdges() => WithSlide(new Size(2560, 1440), (screen, slide, _) =>

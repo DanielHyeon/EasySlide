@@ -53,6 +53,10 @@ internal static partial class Program
         }
         var preview = Field<ImageTransitionControl>(form, "PreviewScreen")!;
         var output = Field<ImageTransitionControl>(form, "OutputScreen")!;
+        if (form.CaptionTabShown) form.ShowCaptionTab(false); // (the output pane is on the live tab)
+        Call(form, "FitOutputPicture"); // (the copy's saved splitter leaves it no height)
+        await Settle(1000);
+        A144Check(output.Width > 0 && output.Height > 0 && output.Visible, $"the output pane is on the screen ({output.Size}, visible {output.Visible}, picture shown {form.LivePictureShown})");
         var full = new Size(Gf.OutputScreen.BufferWidth, Gf.OutputScreen.BufferHeight);
         string pictures = Path.Combine(Path.GetDirectoryName(HarnessRoot + Path.DirectorySeparatorChar)!, "logs");
         string run = Environment.GetEnvironmentVariable("A144_BEFORE") == "1" ? "before" : "after";
