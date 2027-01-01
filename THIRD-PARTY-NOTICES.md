@@ -142,6 +142,13 @@ These model files are not in the apps' own folders. The Setup exe carries them (
 - Silero VAD (`silero_vad.onnx`), by the Silero Team: https://github.com/snakers4/silero-vad, MIT. From the sherpa-onnx releases.
 - SenseVoice-Small (`model.int8.onnx`, `tokens.txt`), by FunAudioLLM, Alibaba Group: https://github.com/FunAudioLLM/SenseVoice, under the FunASR Model Open Source License Agreement, version 1.1 (https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE; read 2026-11-30: use, copying, modification and sharing are allowed with the source and author named and the model's name kept). The files are the ONNX conversion published at https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.
 
+## Video files on the output monitor: libVLC (a142)
+
+They are separate files beside the program (`LibVLCSharp.dll`, the folder `libvlc\`) and can be replaced by other builds of the same version. The licence texts are beside them: `LibVLCSharp-LICENSE.txt` (in the repository `LibVLCSharp/LICENSE`), and in `libvlc\` the files `COPYING.LIB.txt` (GNU Lesser General Public License 2.1) and `COPYING.txt` (GNU General Public License 2) of VLC. `libvlc\build-info.txt` says which build the files are.
+
+- LibVLCSharp 3.10.2, by VideoLAN, built from its unchanged source in `LibVLCSharp/` (see its `README.md`): https://github.com/videolan/libvlcsharp, GNU Lesser General Public License 2.1 or later.
+- libVLC 3.0.24, by VideoLAN and the VLC authors: https://www.videolan.org/vlc/libvlc.html, GNU Lesser General Public License 2.1 or later; some of its plugins (`libvlc\win-x64\plugins`) are under the GNU General Public License 2 or later, as their files say. The files are our own build, not VideoLAN's binaries: built from the source at https://code.videolan.org/videolan/vlc (tag 3.0.24, commit `6de05adcbaf2e8b85fe86aad4169393098628119`) with the changes in `LibVLC/patches`, as `LibVLC/README.md` in the repository says. They hold the same files as VideoLAN's package `VideoLAN.LibVLC.Windows` 3.0.24. The plugins hold other projects' libraries, built from their source by VLC's build (`contrib/src` in VLC's source names each one, its version and where it comes from; ffmpeg is the largest). Some of them have other terms than libVLC, by VLC's own build rules: GMP and Nettle (GNU General Public License 2 or later, or GNU Lesser General Public License 3 or later), GnuTLS, live555 and asdcplib (marked as needing version 3 of the GNU licences). A copy of the libraries' source archives is kept with each build we give out.
+
 ## Lyrics in score pictures: PP-OCRv4 and Kiwi (a057)
 
 Included with the apps, in the OCR helper's folder (`ocr\`):

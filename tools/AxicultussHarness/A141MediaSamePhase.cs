@@ -151,30 +151,23 @@ internal static partial class Program
             {
                 await Send(Song);
                 await Choose(H264);
+                byte[] stood = KeyPicture();
                 form.CopyPreviewToOutput();
-                await Until(() => Live()?.ClipState == PlayState.Running, 5000);
-                await Settle(1500);
-                var graph = Live() is { } live ? Field<IGraphBuilder>(Field<DShowLib>(live, "DShowPlayer")!, "graphBuilder") : null;
-                double clock = -1;
-                (graph as IMediaPosition)?.get_CurrentPosition(out clock);
-                int drawn = DrawnOf(graph);
-                A141Check(clock > 0.5 && drawn >= clock * 30 * 0.8 - 2, $"an H.264 video sent, {play}: drawn from its start: {drawn} pictures of 30 a second at {clock:0.00} s");
+                var (came, changes, black, _) = await KeyLook(stood, 3000, 1500);
+                // (5: this clip moves little. By libVLC and by DirectShow it gives 6 to 8 changes in the second after its first picture; a start that stands gave 2 on a countdown clip.)
+                A141Check(came is >= 0 and < 1500 && changes >= 5 && black == 0, $"an H.264 video sent, {play}: seen from its start: a picture after {came:0} ms, {changes} changes in its first second, black for {black:0} ms");
             }
-            // Its repeats run on without a wait: what the first second of each draws.
+            // Its repeats: how long the output is black between the end and the start.
             if (Live() is { } looped)
             {
                 var player = Field<DShowLib>(looped, "DShowPlayer")!;
-                var graph = Field<IGraphBuilder>(player, "graphBuilder")!;
-                double At() { ((IMediaPosition)graph).get_CurrentPosition(out double at); return at; }
                 player.LoopClip = true;
                 for (int loop = 1; loop <= 2; loop++)
                 {
-                    int drew = 0;
-                    double last = At();
-                    if (!await Until(() => { double at = At(); bool wrapped = at < last - 1; if (!wrapped) drew = DrawnOf(graph); last = at; return wrapped; }, 15_000)) { Log("A141", $"NOTE repeat {loop}: not seen"); break; }
-                    int drawn = DrawnOf(graph);
-                    await Settle(1000);
-                    Log("A141", $"NOTE repeat {loop}: {DrawnOf(graph)} pictures drawn at {At():0.00} s ({drew} before it, {drawn} at once after it; 30 a second)");
+                    looped.Seek(looped.ClipSeconds - 1.5);
+                    await Settle(300);
+                    var (_, _, black, _) = await KeyLook(new byte[KeyW * KeyH * 3], 1000, 3000);
+                    Log("A141", $"NOTE repeat {loop}: black for {black:0} ms, now at {looped.ClipPlace:0.00} s, {looped.ClipState}");
                 }
                 player.LoopClip = false;
             }

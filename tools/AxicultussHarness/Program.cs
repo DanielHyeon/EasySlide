@@ -201,6 +201,7 @@ internal static partial class Program
         if (_phases.Contains("a079kept")) RegUtil.SaveRegValue("settings", "LivePictureShown", 0); // (as a close with the picture hidden saves it)
         _a077RowBefore = RegUtil.GetRegValue("settings", "SlidesRowShown", -1);
         if (_phases.Contains("a134")) A134Seed();
+        _ = Task.Run(VlcClip.Load); // (as the app does)
         var form = new FrmMain();
         if (form.IsDisposed || Field<bool>(form, "InitFormLoad"))
         {

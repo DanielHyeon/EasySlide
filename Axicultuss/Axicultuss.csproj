@@ -64,6 +64,15 @@
     <Content Include="favicon.ico" />
   </ItemGroup>
 
+  <!-- the show's video files (a142): our own build of libVLC (LibVLC\README.md) goes to libvlc\win-x64 beside the program.
+       VlcWindowsX64Enabled=false leaves it out: the program then plays every clip by DirectShow -->
+  <ItemGroup Condition="'$(VlcWindowsX64Enabled)' != 'false'">
+    <Content Include="..\LibVLC\win-x64\**" Link="libvlc\win-x64\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- what a user must get with it: the licence texts, which build it is, and that it is a changed build -->
+    <Content Include="..\LibVLC\COPYING.txt;..\LibVLC\COPYING.LIB.txt;..\LibVLC\build-info.txt" Link="libvlc\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="MySql.Data" Version="9.1.0" />
     <PackageReference Include="MySqlConnector" Version="2.4.0" />
@@ -96,6 +105,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Axicultus.Win32\Axicultus.Win32.csproj" />
+    <ProjectReference Include="..\LibVLCSharp\src\LibVLCSharp.csproj" />
     <ProjectReference Include="..\DirectShow\src\DirectShowLib.csproj">
       <Private>True</Private>
     </ProjectReference>

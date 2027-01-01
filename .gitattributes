@@ -26,6 +26,8 @@
 *.ps1       text eol=crlf
 
 # --- 바이너리: 변환/정규화 금지 ---
+# our libVLC build goes out as it was built, its text files too
+LibVLC/win-x64/** -text
 *.png       binary
 *.jpg       binary
 *.jpeg      binary

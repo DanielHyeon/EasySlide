@@ -16,8 +16,9 @@ namespace Axicultus.Tests;
 public sealed partial class MediaPageRulesTests
 {
     // An uncompressed film of white pictures, one a second: every Windows plays it.
-    private static byte[] Film(int seconds, int side = 32)
+    private static byte[] Film(int seconds, int side = 32, int rate = 1)
     {
+        seconds *= rate; // (its pictures, from here on)
         int size = side * side * 3;
         using var file = new MemoryStream();
         using var b = new BinaryWriter(file);
@@ -25,8 +26,8 @@ public sealed partial class MediaPageRulesTests
         void Numbers(params int[] numbers) { foreach (int number in numbers) b.Write(number); }
         int movi = 4 + seconds * (8 + size), hdrl = 4 + 8 + 56 + 8 + 4 + 8 + 56 + 8 + 40;
         Text("RIFF"); Numbers(4 + 8 + hdrl + 8 + movi + 8 + 16 * seconds); Text("AVI LIST"); Numbers(hdrl);
-        Text("hdrlavih"); Numbers(56, 1000000, size, 0, 0x10, seconds, 0, 1, size, side, side, 0, 0, 0, 0);
-        Text("LIST"); Numbers(4 + 8 + 56 + 8 + 40); Text("strlstrh"); Numbers(56); Text("vidsDIB "); Numbers(0, 0, 0, 1, 1, 0, seconds, size, -1, size, 0, side | side << 16);
+        Text("hdrlavih"); Numbers(56, 1000000 / rate, size * rate, 0, 0x10, seconds, 0, 1, size, side, side, 0, 0, 0, 0);
+        Text("LIST"); Numbers(4 + 8 + 56 + 8 + 40); Text("strlstrh"); Numbers(56); Text("vidsDIB "); Numbers(0, 0, 0, 1, rate, 0, seconds, size, -1, size, 0, side | side << 16);
         Text("strf"); Numbers(40, 40, side, side, 1 | 24 << 16, 0, size, 0, 0, 0, 0);
         Text("LIST"); Numbers(movi); Text("movi");
         var white = new byte[size];

@@ -410,7 +410,7 @@ namespace Axicultus;
 		{
 			if (liveMediaWindow == null || liveMediaWindow.IsDisposed)
 			{
-				liveMediaWindow = new FrmLaunchMediaPlayer();
+				liveMediaWindow = new FrmLaunchMediaPlayer { PlaysTheShow = true };
 				liveMediaWindow.OnMessage += MediaPlayerWindow_OnMessage;
 				liveMediaWindow.BrokeOff += LiveClipBrokeOff;
 				liveMediaWindow.VideoEnded += (sender, _) => { if (sender == liveMediaWindow) StopLiveVideo(); };

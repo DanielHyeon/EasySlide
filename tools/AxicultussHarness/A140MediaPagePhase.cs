@@ -71,6 +71,7 @@ internal static partial class Program
         int Loud(FrmLaunchMediaPlayer player)
         {
             var clip = Field<object>(player, "DShowPlayer")!;
+            if (Field<VlcClip>(clip, "vlc") is { } vlc) return Field<LibVLCSharp.Shared.MediaPlayer>(vlc, "player")!.Volume == 0 ? -10000 : 0;
             ((IBasicAudio)Field<object>(clip, "basicAudio")!).get_Volume(out int level);
             return level;
         }

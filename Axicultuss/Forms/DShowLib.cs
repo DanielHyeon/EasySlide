@@ -28,6 +28,17 @@ namespace Axicultus;
 
 		private IMediaControl mediaControl = null;
 
+		// A video file on the output is played by libVLC in place of the graph (a142); null: the graph plays, or nothing is open.
+		private VlcClip vlc;
+
+		/// <summary>The next clip may be libVLC's: a video file of the show, without a balance (a142).</summary>
+		internal bool MayBeVlc;
+
+		/// <summary>libVLC plays the clip.</summary>
+		internal bool IsVlc => vlc != null;
+
+		private static readonly HashSet<string> toldWithoutVlc = [];
+
 		private IMediaEventEx mediaEventEx = null;
 
 		private IVideoWindow videoWindow = null;
@@ -182,6 +193,7 @@ namespace Axicultus;
 		private void PlayMovieInWindow(string filename)
 		{
 			int hr = 0;
+			if (MayBeVlc && OpenVlc(filename)) return;
 			if (!(filename == string.Empty))
 			{
 				OpenInterfaces();
@@ -217,6 +229,7 @@ namespace Axicultus;
 					DsError.ThrowExceptionForHR(hr);
 				}
 				GetReady(StartAt); // (before it runs: nothing of the file's start is seen or heard)
+				ApplyVolumeSettings(muted); // (a muted clip was heard until its volume was set)
 				hr = mediaControl.Run();
 				DsError.ThrowExceptionForHR(hr);
 				if (ResumeFromPreviousPosition)
@@ -225,6 +238,82 @@ namespace Axicultus;
 				}
 				SetPlayState(PlayState.Running);
 			}
+		}
+
+		// False: the graph plays it, as before a142.
+		private bool OpenVlc(string filename)
+		{
+			string why = VlcClip.Library == null ? "not there, or not loaded yet" : "could not open it";
+			try
+			{
+				vlc = VlcClip.Open(filename, this);
+				if (vlc != null)
+				{
+					vlc.Over += VlcIsOver;
+					vlc.Screen.Cursor = HiddenCursor;
+					isVideo = true;
+					InitVideoWindow();
+					Update(); // (black until its first picture)
+					vlc.SetVolume(volumePercent, muted);
+					vlc.Start(ResumeFromPreviousPosition ? PreviousMediaStoppedPosition : StartAt, repeats: LoopClip);
+					SetPlayState(PlayState.Running);
+					return true;
+				}
+			}
+			catch (Exception ex)
+			{
+				CloseVlc();
+				isVideo = false;
+				why = ex.Message;
+			}
+			TellWithoutVlc(filename, why);
+			return false;
+		}
+
+		private static void TellWithoutVlc(string filename, string why)
+		{
+			FrmMain.WriteDebugLog($"libVLC: {why}: {filename}");
+			if (toldWithoutVlc.Add(VlcClip.Library == null ? "" : filename)) FrmMain.ReportErrorNotice(UiText.Format(nameof(FrmMain), "MediaWithoutVlc", System.IO.Path.GetFileName(filename)));
+		}
+
+		private void CloseVlc()
+		{
+			vlc?.Dispose();
+			vlc = null;
+		}
+
+		// The graph plays the clip on from a place: libVLC lost it, or it has a balance now.
+		private void GoOnWithoutVlc(double place)
+		{
+			var state = currentState;
+			CloseVlc();
+			(MayBeVlc, ResumeFromPreviousPosition, StartAt) = (false, false, place);
+			OpenClip();
+			if (state != PlayState.Running) PauseClip();
+		}
+
+		// As the graph's events: the end stands on the clip's first picture, or the clip repeats.
+		private void VlcIsOver(bool end)
+		{
+			if (end && LoopClip)
+			{
+				if (!vlc.IsOver) return; // (libVLC has gone round by itself)
+				vlc.Start(0, repeats: true); // (it was not told of the repeat at its start)
+				if (currentState == PlayState.Paused) vlc.Hold(true);
+				return;
+			}
+			if (end)
+			{
+				vlc.Stand();
+				AbortError = 0;
+				ClipEnded?.Invoke(this, EventArgs.Empty);
+				return;
+			}
+			TellWithoutVlc(newFilename, "no picture in time, or broke off");
+			GoOnWithoutVlc(vlc.Place);
+			if (currentState is PlayState.Running or PlayState.Paused) return;
+			AbortError = unchecked((int)0x80004005); // E_FAIL
+			ClipEnded?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>How long a video may take to have its first picture ready, in milliseconds.</summary>
@@ -310,6 +399,14 @@ namespace Axicultus;
 		public int InitVideoWindow()
 		{
 			bool capture = IsCaptureSource(newFilename);
+			if (vlc != null)
+			{
+				Dock = DockStyle.Fill;
+				vlc.SetArea(FitVideo(new Rectangle(Default_Left, Default_Top, Default_Width, Default_Heigth), vlc.Picture.Width, vlc.Picture.Height,
+					vlc.Aspect.Width, vlc.Aspect.Height, isWidescreen, Default_Align));
+				(Media_Width, Media_Height) = (vlc.Picture.Width, vlc.Picture.Height);
+				return 0;
+			}
 			if (videoWindow == null || basicVideo2 == null)
 			{
 				DebugMessage("InitVideoWindow Quit: no video window");
@@ -423,6 +520,7 @@ namespace Axicultus;
 		public void CloseInterfaces()
 		{
 			int hr = 0;
+			CloseVlc();
 			// (not StopWhenReady: it stops later, on the graph's own thread, which then met a graph already released and took the program down)
 			mediaControl?.Stop();
 			SetPlayState(PlayState.Stopped);
@@ -518,26 +616,38 @@ namespace Axicultus;
 
 		public void PausePlayClip()
 		{
-			if (mediaControl == null)
+			if (vlc == null && mediaControl == null)
 			{
 				return;
 			}
 			if (currentState is PlayState.Paused or PlayState.Stopped)
 			{
-				if (mediaControl.Run() >= 0)
+				if (RunIt())
 				{
 					SetPlayState(PlayState.Running);
 				}
 			}
-			else if (mediaControl.Pause() >= 0)
+			else if (HoldIt())
 			{
 				SetPlayState(PlayState.Paused);
 			}
 		}
 
+		private bool RunIt()
+		{
+			vlc?.Hold(false);
+			return vlc != null || mediaControl?.Run() >= 0;
+		}
+
+		private bool HoldIt()
+		{
+			vlc?.Hold(true);
+			return vlc != null || mediaControl?.Pause() >= 0;
+		}
+
 		public void PlayClip()
 		{
-			if (mediaControl != null && currentState == PlayState.Paused && mediaControl.Run() >= 0)
+			if (currentState == PlayState.Paused && RunIt())
 			{
 				SetPlayState(PlayState.Running);
 			}
@@ -545,7 +655,7 @@ namespace Axicultus;
 
 		public void PauseClip()
 		{
-			if (mediaControl != null && currentState == PlayState.Running && mediaControl.Pause() >= 0)
+			if (currentState == PlayState.Running && HoldIt())
 			{
 				SetPlayState(PlayState.Paused);
 			}
@@ -559,6 +669,7 @@ namespace Axicultus;
 				InVolume = 20;
 			}
 			VolumeStored = PercentToLog(InVolume);
+			volumePercent = InVolume;
 			ApplyVolumeSettings(Muted);
 		}
 
@@ -572,9 +683,14 @@ namespace Axicultus;
 			return (int)(Math.Log10(adjustedPercent / 100.0) * 2500.0);
 		}
 
+		private int volumePercent = 100;
+		private bool muted;
+
 		private void ApplyVolumeSettings(bool Muted)
 		{
 			currentVolume = Muted ? VolumeSilence : VolumeStored;
+			muted = Muted;
+			vlc?.SetVolume(volumePercent, Muted);
 			int plVolume = 0;
 			basicAudio?.get_Volume(out plVolume);
 			basicAudio?.put_Volume(currentVolume);
@@ -602,11 +718,18 @@ namespace Axicultus;
 
 		public void SetBalance(int InBalance)
 		{
+			if (vlc != null && CentredBalance(InBalance) != 0) GoOnWithoutVlc(vlc.Place);
 			basicAudio?.put_Balance(BalanceAttenuation(InBalance));
 		}
 
 		public int SetMute(bool SetMuteOn)
 		{
+			muted = SetMuteOn;
+			if (vlc != null)
+			{
+				ApplyVolumeSettings(SetMuteOn);
+				return 0;
+			}
 			int hr = 0;
 			if (graphBuilder == null || basicAudio == null)
 			{
@@ -667,13 +790,20 @@ namespace Axicultus;
 		/// </summary>
 		private bool TryRestartLoadedClip()
 		{
-			if (mediaControl == null || mediaSeeking == null)
+			if (vlc == null && (mediaControl == null || mediaSeeking == null))
 			{
 				return false;
 			}
 			if (newFilename == string.Empty || newFilename != curFilename || IsCaptureSource(newFilename))
 			{
 				return false;
+			}
+			if (vlc != null)
+			{
+				vlc.PlayFrom(StartAt, LoopClip);
+				StartAt = 0;
+				SetPlayState(PlayState.Running);
+				return true;
 			}
 			try
 			{
@@ -707,6 +837,7 @@ namespace Axicultus;
 
 		internal double GetExactPosition()
 		{
+			if (vlc != null) return vlc.Place;
 			double pllTime = 0.0;
 			mediaPosition?.get_CurrentPosition(out pllTime);
 			return pllTime;
@@ -722,6 +853,7 @@ namespace Axicultus;
 		{
 			try
 			{
+				if (vlc != null) vlc.Place = llTime;
 				mediaPosition?.put_CurrentPosition(llTime);
 			}
 			catch
@@ -732,6 +864,7 @@ namespace Axicultus;
 
 		public int GetClipDuration()
 		{
+			if (vlc != null) return (int)vlc.Seconds;
 			double pLength = 0.0;
 			if (mediaPosition != null)
 			{
@@ -773,6 +906,8 @@ namespace Axicultus;
 				{
 					DsLong pCurrent = new(0L);
 					hr = mediaSeeking.SetPositions(pCurrent, AMSeekingSeekingFlags.AbsolutePositioning, null, AMSeekingSeekingFlags.NoPositioning);
+					// (the running graph plays on from there: after a Stop the picture stood until the clip's next key picture, a142)
+					if (LoopClip && hr >= 0) continue;
 					hr = mediaControl.Stop();
 					if (LoopClip)
 					{
