@@ -116,7 +116,7 @@ public class MediaPageTests(ITestOutputHelper output)
     private static void Set(object of, string field, object? value) => of.GetType().GetField(field, Part)!.SetValue(of, value);
 
     [Fact]
-    public void ThePageIsThePlayingClipsElseTheChosenRows() => MediaClipTests.WithPlayer((player, file) =>
+    public void ThePageIsTheChosenRows_AlsoWhileAnotherClipPlays() => MediaClipTests.WithPlayer((player, file) =>
     {
         var form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain));
         GC.SuppressFinalize(form);
@@ -135,11 +135,13 @@ public class MediaPageTests(ITestOutputHelper output)
             Assert.Equal((row.ItemID, null, false, false), ClipOfPage(form)); // (nothing is loaded)
 
             if (player.PlayStandaloneFile(file, unseen: true) == 0) { output.WriteLine("No sound device here: not checked."); return; }
-            Assert.Equal((file, player, false, false), ClipOfPage(form)); // (it plays: another row does not take the controls)
+            Assert.Equal((row.ItemID, null, false, true), ClipOfPage(form)); // (another clip plays: the chosen row keeps the page, and waits)
             player.Remote_PausePlayItem();
+            Assert.Equal((row.ItemID, null, false, true), ClipOfPage(form));
+            row.ItemID = file;
             Assert.Equal((file, player, false, false), ClipOfPage(form));
 
-            // The show's clip plays too: the chosen row says which of the two; for a third row the app's own player, as the media button.
+            // The show's clip plays too: the chosen row says which of the two; a third row waits.
             (Gf.LiveItem.Type, Gf.LiveItem.ItemID) = ("M", liveFile);
             Gf.LiveItem.Format = new SongFormat { MediaOption = 2, MediaLocation = liveFile };
             live.PreparePlayer();
@@ -149,10 +151,12 @@ public class MediaPageTests(ITestOutputHelper output)
             Assert.Equal(file, ClipOfPage(form).File); // (no show runs)
             Gf.Show.Running = true;
             Assert.Equal((file, player, false, false), ClipOfPage(form));
+            row.ItemID = @"C:\media\other.mp3";
+            Assert.Equal((row.ItemID, null, false, true), ClipOfPage(form));
             row.ItemID = liveFile.ToUpperInvariant();
             Assert.Equal((liveFile, live, true, false), ClipOfPage(form));
 
-            // Nothing plays: the page is the chosen row's. One still loaded makes another row wait: no switch acts on it.
+            // Nothing plays, one is still loaded: it makes another row wait, and no switch acts on it.
             player.Remote_StopItem();
             live.Remote_StopItem();
             Assert.Equal((liveFile, live, true, false), ClipOfPage(form));
@@ -305,11 +309,14 @@ public class MediaPageTests(ITestOutputHelper output)
             live.Seek(20);
             Set(show, "liveMediaWindow", live);
             (Gf.Show.MediaLocation, Gf.Show.Running) = (liveFile, true);
-            (row.Type, row.ItemID) = ("M", rowFile);
+            (row.Type, row.ItemID) = ("M", file);
 
-            // Two clips are paused: the page is theirs, and nothing is read.
+            // Two clips are paused: each one's own row has its player's place, and nothing is read.
             Assert.Equal((60, 10.0), Place());
+            row.ItemID = liveFile;
+            Assert.Equal((60, 20.0), Place());
             Assert.Null(typeof(FrmMain).GetField("_lengths", Part)!.GetValue(form));
+            row.ItemID = rowFile;
 
             // Both stopped, and the live clip's player gone (while it is loaded the row waits: ARowBesideAVideoThatStandsStillShowsOnlyItsLength).
             Set(show, "liveMediaWindow", null);
