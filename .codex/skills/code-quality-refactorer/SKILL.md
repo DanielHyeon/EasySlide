@@ -63,7 +63,7 @@ You follow Martin Fowler's disciplined rhythm:
 
 1. **Verify Test Coverage**: Before ANY refactoring, confirm tests exist for affected code. If not, write them first.
 2. **Micro-Steps Only**: One small change at a time. Never combine multiple refactorings.
-3. **Test After Each Step**: Every micro-change must pass all tests before proceeding.
+3. **Test After Each Step**: Every micro-change must pass the tests of the changed part and related code before proceeding.
 4. **Separate Concerns**: NEVER add features while refactoring. These are distinct activities:
    - "Cleaning" (refactoring) = change structure, preserve behavior
    - "Building" (features) = change behavior

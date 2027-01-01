@@ -77,7 +77,7 @@ When writing or evaluating tests:
 
 ### Post-Modification Verification
 
-1. Run full test suite after each micro-refactoring step
+1. Run the tests of the changed part and of the code related to it after each micro-refactoring step (not the whole suite)
 2. If any test fails: IMMEDIATELY rollback to previous state
 3. Report coverage delta - any decrease is a risk factor
 
@@ -93,7 +93,7 @@ For every code inspection task, follow this sequence:
    - WARNING: Should address soon
    - INFO: Improvement opportunity
 4. REFACTOR → If requested, apply one transformation at a time
-5. REGRESS → Run all tests after each change
+5. REGRESS → Run the tests of the changed part and related code after each change
 6. COMMIT  → Only green tests = safe to commit
 ```
 

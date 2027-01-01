@@ -31,7 +31,7 @@ namespace Axicultus;
 		// A video file on the output is played by libVLC in place of the graph (a142); null: the graph plays, or nothing is open.
 		private VlcClip vlc;
 
-		/// <summary>The next clip may be libVLC's: a video file of the show, without a balance (a142).</summary>
+		/// <summary>The next clip may be libVLC's: a video file without a balance (a142; the operator's play on the output too, a143).</summary>
 		internal bool MayBeVlc;
 
 		/// <summary>libVLC plays the clip.</summary>
@@ -290,6 +290,9 @@ namespace Axicultus;
 			(MayBeVlc, ResumeFromPreviousPosition, StartAt) = (false, false, place);
 			OpenClip();
 			if (state != PlayState.Running) PauseClip();
+			if (currentState is PlayState.Running or PlayState.Paused) return;
+			AbortError = unchecked((int)0x80004005); // E_FAIL
+			ClipEnded?.Invoke(this, EventArgs.Empty);
 		}
 
 		// As the graph's events: the end stands on the clip's first picture, or the clip repeats.
@@ -311,9 +314,6 @@ namespace Axicultus;
 			}
 			TellWithoutVlc(newFilename, "no picture in time, or broke off");
 			GoOnWithoutVlc(vlc.Place);
-			if (currentState is PlayState.Running or PlayState.Paused) return;
-			AbortError = unchecked((int)0x80004005); // E_FAIL
-			ClipEnded?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>How long a video may take to have its first picture ready, in milliseconds.</summary>

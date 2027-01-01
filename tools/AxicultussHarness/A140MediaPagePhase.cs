@@ -271,10 +271,13 @@ internal static partial class Program
             // ---- another row while it plays, and after the stop ----
             Step("a140 rows");
             await Choose(2);
-            A140Check(Text("_mediaFile") == tone && own.Remote_ItemPlayingStatus(), "another row chosen while it plays: the page stays the clip's: " + Seen());
+            A140Check(Text("_mediaFile") == MediaStartMeter.Clip && own.Remote_ItemPlayingStatus() && own.ClipFile == tone, "another row chosen while it plays: the page is that row's, the clip plays on (a143): " + Seen());
+            await Choose(1);
+            A140Check(Text("_mediaFile") == tone && own.Remote_ItemPlayingStatus(), "its own row chosen again: the page is the clip's: " + Seen());
             await Press("_mediaRestart");
             A140Check(own.ClipPosition <= 1 && own.Remote_ItemPlayingStatus() && own.ClipVolume == shown, $"from the start: {own.ClipPosition}, volume {own.ClipVolume}");
             await Press("_mediaStop");
+            await Choose(2);
             A140Check(!own.InUse && Text("_mediaFile") == MediaStartMeter.Clip && volume.Value == 60 && Part<CheckBox>("_mediaMute").Checked && Part<CheckBox>("_mediaRepeat").Checked, "stop: the page is the chosen row's, with its options: " + Seen());
             await Choose(1);
             A140Check(volume.Value == 30 && !Part<CheckBox>("_mediaRepeat").Checked, "the sound row chosen again has its own options again: " + Seen());
@@ -373,8 +376,9 @@ internal static partial class Program
             A140Check(live.ClipState == PlayState.Paused && Own() is not { InUse: true }, "a sound's row while it plays: the app's own player leaves the audience's clip alone, the strip's button pauses it: " + Seen());
             await Press("_stripPlay");
             await Choose(1);
-            A140Check(Text("_mediaFile") == MediaStartMeter.Clip && live.PlayingOrPaused, "another row chosen: nothing changes for the audience, the page stays the live video's: " + Seen());
-            await Press("_mediaStop");
+            A140Check(Text("_mediaFile") == tone && live.PlayingOrPaused, "another row chosen: nothing changes for the audience, the page is that row's (a143): " + Seen());
+            live.StopAtStart(); // (the key S)
+            await Settle(700);
             A140Check(Gf.Show.Running && Live() is { ClipState: PlayState.Stopped } && Text("_mediaFile") == tone && !volume.Enabled, "stop, as the key: the show runs on, the chosen row waits: " + Seen());
             await Press("_stripPlay");
             A140Check(live.ClipState == PlayState.Running && live.ClipPosition <= 1, "the strip's button plays the stopped live clip again: " + Seen());

@@ -363,6 +363,7 @@ WorshipList 선택 → WorshipListIndexChanged → LoadItem
 - **한글 식별자·주석** — 초등학생도 이해할 수준. 단, 기존 스타일 일관성 우선.
 - **SDD 계약 문서(OpenSpec proposal/design/spec/tasks/codegraph-impact 및 직접 소유하는 SDD 문서)** — 기본 작성 언어는 한글. 예외적으로 외부 표준명, CLI 에러 원문, 코드 심볼, 경로, 명령어는 원문을 유지할 수 있다. OpenSpec이 파싱에 의존하는 구조 키워드(`## ADDED Requirements`, `### Requirement:`, `#### Scenario:`, `GIVEN`, `WHEN`, `THEN`, `AND`, `SHALL`, `MUST` 등)는 보수적으로 원문을 유지한다.
 - **작은 단위 커밋 + PR** (예: `feat(wpf): … (증분160-E)`). 문서·코드·테스트 일치, 문서 없이 기능 추가 지양(TDD 우선).
+- **테스트 범위** — 고친 부분과 그와 관련된 부분(고친 코드를 부르거나 쓰는 코드)의 테스트만 돌린다. 전체 테스트는 Setup exe를 만들기 직전에 한 번만 돌린다.
 - **백업 파일(`.bak`, `.bak2`…) 임의 삭제 금지** (리팩토링 중 의도적 생성).
 - **거대 파일은 partial/기능별 분할** 우선. 새 메서드는 적합한 `gf*.cs`를 먼저 찾고 없을 때만 새 파일.
 - **gf → Gf 리네이밍은 별도 refactor phase로 분리** (기능 변경과 섞지 않음).

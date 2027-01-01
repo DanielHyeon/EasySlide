@@ -376,7 +376,8 @@ public partial class MainViewModelTests
         rows.Options.Should().Be(options);
     }
 
-    // a140: the media page is the sound's, whatever row is chosen; what its controls change stays across a send, and its stop ends the sound.
+    // a143: the media page is the chosen row's, and the sound's again with its own row; what its controls change stays across a send, and its
+    // stop ends the sound.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -389,7 +390,10 @@ public partial class MainViewModelTests
         if (show) await rig.SendAsync("song");
         await StartByHandAsync(rig);
         rig.Vm.SelectedItem = rig.Vm.Queue.Single(item => item.Id == "other sound");
+        (page.PageSource, page.CanSeekPage, page.CanSetPageVolume).Should().Be((rig.Linked, false, false));
+        rig.Plays.Should().BeTrue();
 
+        rig.Vm.SelectedItem = rig.Vm.Queue.Single(item => item.Id == "prelude");
         (page.PageSource, page.CanSeekPage, page.CanSetPageVolume).Should().Be((rig.Sound, true, true));
         page.PageVolume = 30;
         page.PageBalance = -50;

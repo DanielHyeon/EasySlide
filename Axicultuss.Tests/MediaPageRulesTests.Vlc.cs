@@ -42,6 +42,7 @@ public sealed partial class MediaPageRulesTests
         finally
         {
             show.MediaPlayer?.Remote_StopItem();
+            page.Own.Remote_StopItem();
             SetVlc(false);
         }
     });
@@ -180,9 +181,64 @@ public sealed partial class MediaPageRulesTests
         AssertPlays(show.MediaPlayer, film, 10);
         send("M" + page.OwnFile, 2);
         Assert.False(player.IsVlc || Get<DShowLib>(show.MediaPlayer, "DShowPlayer").IsVlc);
-        PlayOnOutput(page, film);
-        Assert.False(Get<DShowLib>(page.Own, "DShowPlayer").IsVlc);
     });
+
+    // a143: a video is sent and paused, and another one chosen. The page is the chosen one's at once, and its button plays that one in place
+    // of the other, by libVLC too (DirectShow now and then played it with a black picture). The strip is the output's all the while.
+    [Theory]
+    [InlineData("sent")]
+    [InlineData("played by the page")]
+    public void TheChosenVideoHasThePageWhileAnotherIsPaused(string first) => WithVlc((page, show, send, film, _) => WithOutput(() =>
+    {
+        string next = film + ".next.avi";
+        System.IO.File.Copy(film, next);
+        try
+        {
+            page.Choose(film, 1);
+            if (first == "sent") send("M" + film, 1); else page.Press("_mediaPlay");
+            var clip = first == "sent" ? show.MediaPlayer : page.Own;
+            Assert.True(Until(() => Get<bool>(VlcOf(clip), "shown")));
+            page.Press("_mediaPlay");
+            Assert.Equal((film, PlayState.Paused), (page.Text("_mediaFile"), clip.ClipState));
+            page.Choose(next, 2);
+            Assert.Equal((next, Word("MediaStateReady"), false), (page.Text("_mediaFile"), page.Text("_mediaStatus"), page.On("_mediaStop")));
+            Assert.Equal((film, PlayState.Paused), (clip.ClipFile, clip.ClipState));
+            page.Choose(film, 1);
+            Assert.Equal((film, true), (page.Text("_mediaFile"), page.On("_mediaStop")));
+            page.Choose(next, 2);
+            page.Press("_mediaPlay");
+            Assert.Equal((next, PlayState.Running, true), (page.Own.ClipFile, page.Own.ClipState, Get<DShowLib>(page.Own, "DShowPlayer").IsVlc));
+            Assert.True(Until(() => Get<bool>(VlcOf(page.Own), "shown")));
+            Assert.Null(show.MediaPlayer);
+            Assert.Equal((next, true), (page.Text("_mediaFile"), page.On("_mediaStop")));
+        }
+        finally
+        {
+            page.Form.StopMediaPlayer();
+            Until(() => { try { System.IO.File.Delete(next); return true; } catch (System.IO.IOException) { return false; } });
+        }
+    }));
+
+    // a143: DirectShow cannot go on with what libVLC played: it broke off, and no black window stays on the output.
+    [Fact]
+    public void ABalanceOnAVideoThatDirectShowCannotOpenTakesItsWindowDown() => WithVlc((page, show, send, film, _) => WithOutput(() =>
+    {
+        try
+        {
+            page.Choose(film, 1);
+            page.Press("_mediaPlay");
+            var own = page.Own;
+            Assert.True(Until(() => Get<bool>(VlcOf(own), "shown")));
+            Get<DShowLib>(own, "DShowPlayer").newFilename = film + ".gone.avi";
+            bool broke = false, over = false;
+            own.BrokeOff += (_, _) => broke = true; // (the operator is told)
+            own.VideoEnded += (_, _) => over = true; // (the window goes)
+            own.SetClipBalance(40);
+            Assert.True(Until(() => broke && over));
+            Assert.False(own.PlayingOrPaused);
+        }
+        finally { page.Form.StopMediaPlayer(); }
+    }));
 
     // Bit 2 of the row's media options is its repeat.
     private static void SendRepeating(Action<string, int> send, string film, bool repeats)

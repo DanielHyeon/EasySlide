@@ -623,7 +623,7 @@ public sealed partial class MediaPageRulesTests : IDisposable
 
     // ---- a sound started by its row (a126) ----
 
-    // The page is its page, whatever row is chosen, alone and beside a show whose item has no medium: every control acts on it and
+    // The page is its page while its row is chosen, alone and beside a show whose item has no medium: every control acts on it and
     // leaves it the operator's own. The page's stop ends it as the keys do; the keyboard hook goes with it unless a show runs.
     [Theory]
     [InlineData(false)]
@@ -634,6 +634,8 @@ public sealed partial class MediaPageRulesTests : IDisposable
         page.Choose(page.OwnFile, 1, new SongFormat { MediaVolume = 50, MediaBalance = 20 });
         DoubleClick(page, page.OwnFile);
         page.Choose(page.LiveFile, 2, new SongFormat { MediaVolume = 90 });
+        Assert.Equal((page.LiveFile, false, true), (page.Text("_mediaFile"), page.On("_mediaStop"), page.Own.PlayingOrPaused));
+        page.Choose(page.OwnFile, 1, new SongFormat { MediaVolume = 50, MediaBalance = 20 });
         Assert.Equal((page.OwnFile, 50.0, 20.0), (page.Text("_mediaFile"), page.Slider("_mediaVolume").Value, page.Slider("_mediaBalance").Value));
         Assert.False(page.Part<Control>("_mediaStrip").Visible);
         page.Drag("_mediaVolume", 0.2);
@@ -654,7 +656,8 @@ public sealed partial class MediaPageRulesTests : IDisposable
 
         page.Press("_mediaStop");
         Assert.Equal((false, show), (page.Own.InUse, page.Part<bool>("_isMediaPlayerHookActive")));
-        Assert.Equal((page.LiveFile, 90.0), (page.Text("_mediaFile"), page.Slider("_mediaVolume").Value)); // (the chosen row's page again)
+        page.Choose(page.LiveFile, 2, new SongFormat { MediaVolume = 90 });
+        Assert.Equal((page.LiveFile, 90.0), (page.Text("_mediaFile"), page.Slider("_mediaVolume").Value));
     });
 
     // What the page's play button starts is the operator's as well (a141): a send and the show's end leave it, playing or paused.
@@ -688,13 +691,15 @@ public sealed partial class MediaPageRulesTests : IDisposable
         Assert.Equal((PlayState.Running, 0), (page.Own.ClipState, page.Own.ClipPosition));
     });
 
-    // While the operator's sound plays, the page is that sound's, whatever media row is chosen.
+    // While the operator's sound plays, the page is the chosen row's (a143): the sound goes on, and its own row chosen again has its buttons.
     [Fact]
-    public void ThePageOfAnotherRowIsTheSoundThatPlays() => WithPage(page =>
+    public void ThePageOfAnotherRowIsThatRowsWhileASoundPlays() => WithPage(page =>
     {
         page.Choose(page.OwnFile, 1);
         DoubleClick(page, page.OwnFile);
         page.Choose(page.OwnFile + ".other", 3);
+        Assert.Equal((page.OwnFile + ".other", false, true), (page.Text("_mediaFile"), page.On("_mediaStop"), page.Own.PlayingOrPaused));
+        page.Choose(page.OwnFile, 1);
         Assert.Equal(page.OwnFile, page.Text("_mediaFile"));
         page.Press("_mediaStop");
         Assert.False(page.Own.InUse);
@@ -974,7 +979,6 @@ public sealed partial class MediaPageRulesTests : IDisposable
         Assert.Equal((now, TimeSpan.Zero), (state.MediaStartTime, state.MediaPlayedTime));
     }
 
-    // Without a row change too: the live item's clip came under the page.
     [Fact]
     public void AnotherClipOpensThePageAtItsTop() => WithPage(page =>
     {
@@ -984,7 +988,7 @@ public sealed partial class MediaPageRulesTests : IDisposable
         var panel = page.Part<Panel>("_mediaPage");
         panel.AutoScrollPosition = new Point(0, 500);
         Assert.True(panel.AutoScrollPosition.Y < 0);
-        page.GoLive();
+        page.Choose(page.LiveFile, 2);
         Assert.Equal((page.LiveFile, 0), (page.Text("_mediaFile"), panel.AutoScrollPosition.Y));
     });
 

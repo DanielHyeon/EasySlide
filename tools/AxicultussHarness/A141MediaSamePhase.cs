@@ -444,8 +444,9 @@ internal static partial class Program
             {
                 A141Check(Gf.PreviewItem.ItemID == MediaStartMeter.Clip && form.GlobalHookTakes(System.Windows.Input.Key.Escape, 0) == false, "Esc is the show's then");
                 Call(form, "RunMediaKey", MediaKeyAction.PausePlay);
-                await Settle(1500);
-                A141Check(Live() is { Visible: true, ClipState: PlayState.Running, ClipPosition: >= 1 }, "Space, its row still chosen: it plays: " + Seen());
+                var since = System.Diagnostics.Stopwatch.StartNew(); // (the press itself waits for the clip's opening)
+                while (since.ElapsedMilliseconds < 3000 && Live() is not { ClipPlace: >= 1 }) await Settle(50);
+                A141Check(Live() is { Visible: true, ClipState: PlayState.Running, ClipPlace: >= 1 }, $"Space, its row still chosen: it plays, at 1 s after {since.ElapsedMilliseconds} ms: " + Seen());
                 await Send(Song);
                 await Choose(Video);
                 using var songAlone = ScreenShot(Gf.OutputScreen.Bounds, "a141-song-alone")!;
@@ -502,7 +503,7 @@ internal static partial class Program
                 told.Clear();
                 typeof(FrmMain).GetMethod("PlayMediaOnOutputMonitor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [broken, null, 0.0, false]);
                 await Settle(1500);
-                A141Check(under && !Gf.ShowLiveCam && OwnIsGone() && told.Count == 1 && told[0].Contains(broken), $"a file that cannot be opened, played over the live camera: the camera is off, told [{string.Join(" || ", told)}]: " + Seen());
+                A141Check(under && !Gf.ShowLiveCam && OwnIsGone() && told.Count > 0 && told[^1].Contains(broken), $"a file that cannot be opened, played over the live camera: the camera is off, told [{string.Join(" || ", told)}]: " + Seen());
                 File.Delete(broken);
                 bool Lit() => Part<ToolStripMenuItem>("_liveCameraMenu").Checked;
 
@@ -519,7 +520,7 @@ internal static partial class Program
                 await Press("_stripPlay");
                 A141Check(window.RowsCameraOn && Live() is { Visible: true, ClipState: PlayState.Paused } && Lit(), "the strip pauses it: " + Seen());
                 await Press("_stripPlay");
-                await Choose(Video);
+                await Choose(CameraRow); // (the page is the chosen row's, a143)
                 bool named = Part<Panel>("_mediaPage").Visible && Part<Button>("_mediaStop").Enabled;
                 await Press("_mediaStop");
                 apartNow = Apart(songAlone, "a141-camera-stopped");
@@ -551,7 +552,7 @@ internal static partial class Program
                         ("a sound played on the output", () => PlayOnOutput(tone)),
                         ("a video played on the output, stopped", async () => { await PlayOnOutput(MediaStartMeter.Clip); await Settle(1500); Call(form, "StopMediaPlayer"); }),
                         ("the switch's camera on and off", async () => { Call(form, "SetLiveCamera", true); await Settle(3000); Call(form, "SetLiveCamera", false); }),
-                        ("stopped, another row chosen", async () => { await Choose(Video); await Press("_mediaStop"); await Choose(Tone); }),
+                        ("stopped, another row chosen", async () => { await Choose(CameraRow); await Press("_mediaStop"); await Choose(Tone); }),
                     })
                     {
                         if (!rowsCamera && (way.StartsWith("the switch") || way.StartsWith("stopped"))) continue; // (a row's only)

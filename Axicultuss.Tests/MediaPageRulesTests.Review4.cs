@@ -97,7 +97,7 @@ public sealed partial class MediaPageRulesTests
     [InlineData("a deck")]
     [InlineData("a file that is missing")]
     [InlineData("a song whose file is missing")]
-    public void ACameraThatStayedOnHasTheStripAndThePage(string item) => WithFilm((page, show, send, film, song) =>
+    public void ACameraThatStayedOnHasTheStripAndItsRowThePage(string item) => WithFilm((page, show, send, film, song) =>
     {
         page.Part<ListView>("WorshipListItems").Items.Add(new ListViewItem(["our camera", "M<<Capture>>5", ""]));
         PlayCameraRow(page, show, send);
@@ -106,11 +106,12 @@ public sealed partial class MediaPageRulesTests
         send(item == "a deck" ? "P" + song + ".pptx" : item == "a file that is missing" ? "M" + film + ".gone.avi" : "T" + song, 2);
         page.Choose(film, 3);
         Assert.Equal((true, "our camera"), (StripShown(page), page.Text("_stripTitle")));
-        Assert.True(ShowsPause(page, "_stripPlay") && page.On("_mediaStop"));
+        Assert.Equal((true, film, false), (ShowsPause(page, "_stripPlay"), page.Text("_mediaFile"), page.On("_mediaStop")));
         page.Press("_stripPlay");
         Assert.Equal((camera, PlayState.Paused, true), (show.MediaPlayer, camera.ClipState, CameraLit(page)));
         page.Press("_stripPlay");
         Assert.Equal(PlayState.Running, camera.ClipState);
+        page.Choose("<<Capture>>5", 1);
         page.Press("_mediaPlay");
         Assert.Equal(PlayState.Paused, camera.ClipState);
     });
@@ -151,16 +152,18 @@ public sealed partial class MediaPageRulesTests
     [InlineData("in the show")]
     [InlineData("after the show")]
     [InlineData("at its end")]
-    public void AStoppedCameraHasThePageUntilAnotherRowIsChosen(string when) => WithFilm((page, show, send, film, song) =>
+    public void AStoppedCameraStaysUntilAnotherRowIsChosen(string when) => WithFilm((page, show, send, film, song) =>
     {
         PlayCameraRow(page, show, send);
         var camera = show.MediaPlayer;
         send("T" + song, 2);
-        page.Choose(film, 3);
+        page.Choose("<<Capture>>5", 1); // (the page is the chosen row's, a143)
         page.Press("_mediaStop");
         page.Press("_mediaPlay");
         Assert.Equal((camera, PlayState.Running, false), (show.MediaPlayer, camera.ClipState, page.Own.InUse));
-        page.Press("_mediaStop");
+        page.Choose(film, 3);
+        show.StopLiveVideo();
+        page.Refresh();
         if (when == "after the show") page.Choose("<<Capture>>5", 1);
         if (when != "in the show") EndShow(page, show);
         Assert.Equal(when != "at its end", CameraLit(page));

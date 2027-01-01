@@ -2336,7 +2336,7 @@ public class MainMenuBarTests
 
     [Theory]
     // 상태에 따라 바뀌는 아이콘은 VM 심볼 프로퍼티에 바인딩(재생↔일시정지, 음소거↔소리켜짐).
-    [InlineData("Symbol=\"{Binding Media.PlayPauseSymbol}\"")] // 재생/일시정지
+    [InlineData("Symbol=\"{Binding Media.PagePlayPauseSymbol}\"")] // 재생/일시정지
     [InlineData("Symbol=\"{Binding Media.PageMuteSymbol}\"")]      // 음소거/소리켜짐
     public void MediaControls_BindStateDrivenSymbols(string binding)
         => Xaml.Should().Contain(binding, $"{binding} 상태 구동 아이콘 바인딩이 있어야 함");
