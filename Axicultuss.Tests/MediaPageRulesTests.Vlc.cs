@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using Axicultus.Localization;
 using Axicultus.Module;
@@ -14,8 +13,7 @@ namespace Axicultus.Tests;
 // a142: a video file of the show is played by libVLC; all else, and what libVLC cannot play, by DirectShow as before.
 public sealed partial class MediaPageRulesTests
 {
-    // The other tests look into DirectShow's graph: for them libVLC is not there, and that was told already.
-    [ModuleInitializer]
+    // The other tests look into DirectShow's graph: for them libVLC is not there, and that was told already. (TestSettingsFile calls it)
     internal static void WithoutVlc() => SetVlc(false);
 
     private static readonly PropertyInfo Library = typeof(VlcClip).GetProperty("Library", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -115,6 +113,29 @@ public sealed partial class MediaPageRulesTests
         Assert.NotEqual(0, player.NativeReference);
         goOn.Set();
         Assert.True(Until(() => player.NativeReference == 0));
+    });
+
+    // Sent over while libVLC makes its first picture (there after about 0.2 s): it is closed all the same, and the clip after it has its
+    // picture.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(50)]
+    [InlineData(100)]
+    [InlineData(150)]
+    [InlineData(200)]
+    [InlineData(250)]
+    [InlineData(300)]
+    public void AVlcClipClosedBeforeItsPictureLeavesTheNextOneItsOwn(int after) => WithVlc((page, show, send, film, _) =>
+    {
+        send("M" + film, 1);
+        var first = PlayerOf(show.MediaPlayer);
+        var close = DateTime.Now.AddMilliseconds(after);
+        Until(() => DateTime.Now >= close); // (this thread answers for its windows, as in the program)
+        show.MediaPlayer.Remote_StopItem();
+        send("M" + film, 2);
+        Assert.NotSame(first, PlayerOf(show.MediaPlayer));
+        Assert.True(Until(() => Get<bool>(VlcOf(show.MediaPlayer), "shown")));
+        Assert.True(Until(() => first.NativeReference == 0));
     });
 
     // Its limit is over before its first picture: a clip that libVLC is at work on has a little more, once. Then DirectShow has it.

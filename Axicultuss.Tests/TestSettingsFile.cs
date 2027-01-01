@@ -28,6 +28,7 @@ internal static class TestSettingsFile
         Check(RegUtil.Profile.FilePath);
         TestOnAirMark.Own();
         TestUiLanguage.Korean();
+        MediaPageRulesTests.WithoutVlc();
     }
 
     internal static void Check(string file)
