@@ -384,7 +384,11 @@ internal unsafe partial class Gf
 			{
 				if (((ListFormat.ShowDataDisplayMode == 1 && options.HideDisplayPanel == 0) || InItem.Show_LicAdim) && InItem.Type != "G")
 				{
-					DrawDisplayPanel(InItem, options.HideDisplayPanel, ref InPictureBox, panelGraphics);
+					Size layout = LayoutSizeOf(new Size(width, height));
+					if (layout.Width == width)
+						DrawDisplayPanel(InItem, options.HideDisplayPanel, ref InPictureBox, panelGraphics);
+					else
+						DrawSmallDisplayPanel(InItem, options.HideDisplayPanel, ref InPictureBox, panelGraphics, layout, (float)width / layout.Width);
 				}
 				if (InItem.Type is "D" or "B" or "T" or "I" or "W" or "M")
 				{
@@ -1460,6 +1464,22 @@ internal unsafe partial class Gf
 					_onEvict(last.Value.Value);
 				}
 			}
+		}
+
+		// a144: the panel on a small slide picture: drawn at the output's size (its texts are measured and cut for that, and the
+		// widths are kept for every screen), then made small.
+		private static void DrawSmallDisplayPanel(SongSettings item, int hidePanel, ref ImageTransitionControl screen, Graphics g, Size layout, float scale)
+		{
+			int top = Math.Clamp(item.Lyrics[3].FS_Top - 10, 0, layout.Height - 1);
+			using var strip = new Bitmap(layout.Width, layout.Height - top, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+			using (Graphics panel = Graphics.FromImage(strip))
+			{
+				panel.TextRenderingHint = g.TextRenderingHint;
+				panel.TranslateTransform(0, -top);
+				DrawDisplayPanel(item, hidePanel, ref screen, panel);
+			}
+			g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+			g.DrawImage(strip, new RectangleF(0, top * scale, strip.Width * scale, strip.Height * scale));
 		}
 
 		public static void DrawDisplayPanel(SongSettings InItem, int InHideDisplayPanel, ref ImageTransitionControl InPictureBox, Graphics g)
