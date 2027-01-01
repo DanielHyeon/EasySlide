@@ -66,6 +66,10 @@ public sealed partial class MediaPageRulesTests
         using var show = new FrmLaunchShow();
         var kept = Gf.LiveItem.LyricsAndNotationsList;
         using var lines = new ListView(); // (one of this thread)
+        // No PowerPoint is attached for a deck that is sent: it would stay in Gf.LivePP for the tests after this one.
+        FieldInfo open = typeof(gfFileHelpers).GetField("openFile", Hidden)!, attached = typeof(gfFileHelpers).GetField("attachedForFiles", Hidden)!;
+        object opening = open.GetValue(null)!;
+        open.SetValue(null, (Func<string, string>)(_ => "Error Loading: "));
         try
         {
             Gf.InitializeVerseHeadings();
@@ -83,14 +87,18 @@ public sealed partial class MediaPageRulesTests
                 Gf.OutputItem.Type = item[..1];
                 if (item[0] != 'M') Gf.OutputItem.Format = new SongFormat();
                 Gf.OutputItem.Format.FormatString = "21=0>" + _songMedium; // (its own format: the list's is not loaded here)
+                attached.SetValue(null, true);
                 var drawing = Record.Exception(() => show.Remote_SongChanged(false)); // (its drawing at the end needs a window that is shown)
                 Assert.True(Gf.LiveItem.ItemID == item[1..] && (Gf.LiveItem.Type != "M" || Gf.ShowLiveCam || !File.Exists(Gf.LiveItem.ItemID) || item.Contains(".broken.") || show.MediaPlayer != null), drawing?.ToString());
                 page.Refresh();
             });
+            Assert.Null(Gf.LivePP.prePowerPointApp);
         }
         finally
         {
             Gf.Show.Running = false;
+            open.SetValue(null, opening);
+            attached.SetValue(null, false);
             show.MediaPlayer?.Remote_StopItem();
             Gf.LiveItem.LyricsAndNotationsList = kept;
             main.SetValue(null, before.Item1);
