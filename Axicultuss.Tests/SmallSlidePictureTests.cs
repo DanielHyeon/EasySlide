@@ -5,6 +5,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using Axicultus.Module;
 using Xunit;
@@ -114,6 +115,74 @@ public class SmallSlidePictureTests
             }
             Paint(100f);
             Assert.Equal(Color.Blue.ToArgb(), frame.GetPixel(screen.Width - 3, screen.Height - 3).ToArgb());
+        }
+    });
+
+    // As the next item of a show loads the song: a transition is asked for, its type is none. Only the song is painted, so the
+    // slide's pictures are dropped, not made as large as the output (140 ms before the song is seen).
+    [Fact]
+    public void WithoutATransitionTheSlidesPicturesAreDropped() => WithSlide(new Size(2560, 1440), (screen, slide, song) =>
+    {
+        Show(screen, slide);
+        Show(screen, song, ImageTransitionControl.TransitionAction.AsStoredSlide);
+        Assert.Equal(ImageTransitionControl.TransitionTypes.None, screen.TransitionType);
+        Assert.Same(screen.NewCombinedImage, screen.CurrentCombinedImage);
+        Assert.All(Held(screen), image => Assert.Equal(new Size(2560, 1440), image.Size));
+    });
+
+    // The slide shown again after the setting went from 16:9 to 4:3: the reference is laid out for the new output.
+    [Fact]
+    public void AfterAChangeOfTheShapeTheReferenceIsLaidOutForTheNewOutput() => WithSlide(new Size(2560, 1440), (screen, slide, _) =>
+    {
+        var kept = Gf.ReferencePick.Source;
+        var form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain)); // (the main form cannot be made in a test)
+        GC.SuppressFinalize(form);
+        typeof(FrmMain).GetField("PreviewScreen", Part)!.SetValue(form, screen);
+        try
+        {
+            Gf.ReferencePick.Source = 1;
+            (slide.Title, slide.TotalSlides, slide.CurSlide) = ("Hymn 21", 1, 1);
+            void Load()
+            {
+                slide.FirstShowing = true;
+                typeof(FrmMain).GetMethod("ShowDualMonitorPP_Preview", Part)!.Invoke(form, [slide]);
+            }
+            Size Layout()
+            {
+                object reference = typeof(ImageTransitionControl).GetField("_reference", Part)!.GetValue(screen)!;
+                return (Size)reference.GetType().GetField("_layout", Part)!.GetValue(reference)!;
+            }
+            Load();
+            Assert.Equal(new Size(640, 360), screen.NewCombinedImage.Size);
+            Assert.Equal(new Size(2560, 1440), Layout());
+            (Gf.OutputScreen.BufferWidth, Gf.OutputScreen.BufferHeight) = (1920, 1440);
+            Load();
+            Assert.Equal(new Size(640, 480), screen.NewCombinedImage.Size);
+            Assert.Equal(new Size(1920, 1440), Layout());
+        }
+        finally { Gf.ReferencePick.Source = kept; }
+    });
+
+    // An opaque panel covers the slide up to the left and right edges.
+    [Fact]
+    public void AnOpaquePanelLeavesNoGapAtTheEdges() => WithSlide(new Size(2560, 1440), (screen, slide, _) =>
+    {
+        var kept = (Gf.ListFormat.ShowDataDisplayMode, Gf.ListFormat.ShowDataDisplayTitle, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelBackColour);
+        using var font = new Font("Malgun Gothic", 40);
+        try
+        {
+            (Gf.ListFormat.ShowDataDisplayMode, Gf.ListFormat.ShowDataDisplayTitle, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelBackColour) = (1, 1, 0, Color.Navy);
+            (slide.Title, slide.TotalSlides, slide.CurSlide) = ("Title", 1, 1);
+            slide.Lyrics[0].Font = font;
+            (slide.Lyrics[3].FS_Font, slide.Lyrics[3].FS_Left, slide.Lyrics[3].FS_Top, slide.Lyrics[3].FS_Width, slide.Lyrics[3].FS_Height) = (font, 0, 1300, 2500, 130);
+            Gf.SetShowBackground(slide, ref screen);
+            Gf.DrawText(slide, ref screen, slide.LyricsAndNotationsList, 0, 0, 0, 0, 0, 0, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, ClearAll: false);
+            var panel = (Bitmap)screen.NewPanelImage;
+            Assert.Equal((255, 255, 255), (panel.GetPixel(0, 345).A, panel.GetPixel(320, 345).A, panel.GetPixel(639, 345).A));
+        }
+        finally
+        {
+            (Gf.ListFormat.ShowDataDisplayMode, Gf.ListFormat.ShowDataDisplayTitle, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelBackColour) = kept;
         }
     });
 

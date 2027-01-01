@@ -206,7 +206,6 @@ public partial class FrmMain
                 InItem.Format.BackgroundPicture = (InItem.OutputStyleScreen ? Gf.OutputSlideImages.FullPath : Gf.PreviewSlideImages.FullPath) + slideNo + ".jpg";
                 InItem.UseDefaultFormat = false;
                 InItem.Format.BackgroundMode = ImageMode.BestFit;
-                Gf.DrawText(InItem, ref PreviewScreen, ref OutputScreen, InItem.LyricsAndNotationsList);
                 if (InItem.OutputStyleScreen)
                 {
                     Gf.SetShowBackground(InItem, ref OutputScreen);

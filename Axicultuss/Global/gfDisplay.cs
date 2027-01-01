@@ -1478,8 +1478,12 @@ internal unsafe partial class Gf
 				panel.TranslateTransform(0, -top);
 				DrawDisplayPanel(item, hidePanel, ref screen, panel);
 			}
-			g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-			g.DrawImage(strip, new RectangleF(0, top * scale, strip.Width * scale, strip.Height * scale));
+			g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+			g.PixelOffsetMode = PixelOffsetMode.Half;
+			using var edges = new ImageAttributes();
+			edges.SetWrapMode(WrapMode.TileFlipXY); // (else the slide shows through the first and the last column)
+			g.DrawImage(strip, [new(0, top * scale), new(strip.Width * scale, top * scale), new(0, (top + strip.Height) * scale)],
+				new RectangleF(0, 0, strip.Width, strip.Height), GraphicsUnit.Pixel, edges);
 		}
 
 		public static void DrawDisplayPanel(SongSettings InItem, int InHideDisplayPanel, ref ImageTransitionControl InPictureBox, Graphics g)

@@ -892,7 +892,10 @@ internal partial class ImageTransitionControl : Control
 				CurrentCombinedImage = NewCombinedImage;
 			}
 			NewCombinedImage = composed;
-			FitCurrentPictures(composed.Size);
+			if (TransitionAction != TransitionAction.AsFade && TransitionType == TransitionTypes.None)
+				DropPicturesOfAnotherSize(composed.Size); // (only the new picture is painted: scaling the old ones cost 140 ms)
+			else
+				FitCurrentPictures(composed.Size);
 			// Dispose previous timer to prevent multiple timers running
 			t?.Dispose();
 			var tickState = new TransitionTickState();
