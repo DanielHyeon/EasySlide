@@ -60,10 +60,9 @@ public partial class FrmMain
         List<PageClip> loaded = [];
         if (_mediaPlayerWindow is { IsDisposed: false, InUse: true } own) loaded.Add(new(own.ClipFile, own, false, false, MediaPlayerRow));
         if (Gf.Show.Running && LiveShow?.MediaPlayer is { } live) loaded.Add(new(live.ClipFile, live, true, false, Gf.LiveItem.CurItemNo));
-        var inPlay = loaded.Where(clip => clip.Player.PlayingOrPaused || clip.Player.HasCamera).ToList(); // (a stopped camera has the page until another row is chosen)
-        foreach (var clip in inPlay.Where(clip => SameFile(clip.File, row)).Concat(inPlay).Concat(loaded.Where(clip => SameFile(clip.File, row))))
-            return clip;
-        return new(row, null, false, !IsAside(row) && (loaded.Count > 0 || _aside.File != null), Gf.PreviewItem.CurItemNo);
+        // The chosen row has the page, also while another clip plays or is paused: that one has the output's strip (a143).
+        return loaded.Where(clip => SameFile(clip.File, row)).OrderByDescending(clip => clip.Player.PlayingOrPaused || clip.Player.HasCamera)
+            .FirstOrDefault(new PageClip(row, null, false, !IsAside(row) && (loaded.Count > 0 || _aside.File != null), Gf.PreviewItem.CurItemNo));
     }
 
     private bool IsAside(string file) => _aside.File != null && SameFile(_aside.File, file);
@@ -461,7 +460,7 @@ public partial class FrmMain
 
     private void RefreshMediaPage()
     {
-        // Another row was chosen: Axicultus' one player goes to it, but from a clip that plays, is paused or stands on the output.
+        // Another row was chosen: Axicultus' one player goes to it, but from a clip that plays, is paused or stands on the output (the page does, a143).
         // (a list edit may give it another number: it is still that row)
         var chosen = (Item: Gf.PreviewItem.Type + Gf.PreviewItem.ItemID, Number: Gf.PreviewItem.CurItemNo, Row: ListRow(Gf.PreviewItem.CurItemNo));
         bool another = chosen.Item != _previewRow.Item || (chosen.Number != _previewRow.Number && (chosen.Row == null || chosen.Row != _previewRow.Row));

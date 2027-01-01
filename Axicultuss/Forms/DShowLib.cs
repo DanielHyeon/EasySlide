@@ -31,7 +31,7 @@ namespace Axicultus;
 		// A video file on the output is played by libVLC in place of the graph (a142); null: the graph plays, or nothing is open.
 		private VlcClip vlc;
 
-		/// <summary>The next clip may be libVLC's: a video file of the show, without a balance (a142).</summary>
+		/// <summary>The next clip may be libVLC's: a video file without a balance (a142; the operator's play on the output too, a143).</summary>
 		internal bool MayBeVlc;
 
 		/// <summary>libVLC plays the clip.</summary>

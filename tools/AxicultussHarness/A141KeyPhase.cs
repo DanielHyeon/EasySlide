@@ -472,6 +472,64 @@ internal static partial class Program
                 Log("A141KEY", $"{(given == 0 && vlcs == plays ? "PASS" : "FAIL")} {name}, pause: {given} pictures given up by libVLC's decoder in {plays} plays, {vlcs} by libVLC");
                 continue;
             }
+            // "steps": the 4th part's steps, then this row is chosen (what does the page name?) and started; what the output monitor shows then,
+            // each 100 ms for 4 s. Steps, by ';': send=<row's file end>, pick=<the same, only chosen>, page (the page's play button), strip (the strip's),
+            // wait=<ms>, end (to 2 s before the clip's end, and waited for). The last one is how this row is started: send or page.
+            if (way == "steps")
+            {
+                string[] steps = part[3].Split(';');
+                int wrongPage = 0, dark = 0;
+                string now = "";
+                async Task Step(string step)
+                {
+                    string[] s = step.Split('=');
+                    if (s[0] is "send" or "pick" && s.Length > 1) { now = list.Items[Row(s[1])].SubItems[1].Text[1..]; await Select(Row(s[1])); }
+                    if (s[0] == "send") Call(form, "PreviewItemToLive");
+                    else if (s[0] == "page") Call(Field<Button>(form, "_mediaPlay")!, "OnClick", EventArgs.Empty);
+                    else if (s[0] == "strip") Call(form, "StripPlayOrPause");
+                    else if (s[0] == "wait") await Settle(int.Parse(s[1]));
+                    else if (s[0] == "end") { Player(now)!.Seek(Player(now)!.ClipSeconds - 2); await Settle(3500); }
+                }
+                for (int play = 1; play <= plays; play++)
+                {
+                    foreach (string step in steps[..^1]) await Step(step);
+                    await Select(row);
+                    string page = Field<Control>(form, "_mediaFile")!.Text, state = Field<Control>(form, "_mediaStatus")!.Text;
+                    bool wrong = !string.Equals(page, file, StringComparison.OrdinalIgnoreCase);
+                    if (wrong) wrongPage++;
+                    byte[] old = KeyPicture();
+                    var watch = Stopwatch.StartNew();
+                    await Step(steps[^1]);
+                    double sent = watch.Elapsed.TotalMilliseconds;
+                    var line = new List<string>();
+                    int darks = 0, olds = 0;
+                    while (watch.ElapsedMilliseconds < 4000)
+                    {
+                        byte[] seen = KeyPicture();
+                        double light = seen.Average(b => (double)b);
+                        bool same = Enumerable.Range(0, seen.Length).Sum(i => (long)Math.Abs(seen[i] - old[i])) < seen.Length;
+                        if (watch.ElapsedMilliseconds > 1500) { if (light < 3) darks++; else if (same) olds++; }
+                        line.Add($"{light:0}{(same ? "=" : "")}");
+                        await Settle(100);
+                    }
+                    bool bad = darks + olds > 0;
+                    if (bad) dark++;
+                    string by = Player(file) is { } player ? Field<DShowLib>(player, "DShowPlayer")!.IsVlc ? "libVLC" : "DirectShow" : "no player";
+                    Log("A141KEY", $"NOTE {name} after {part[3]}, play {play}: page named '{Path.GetFileName(page)}' ({state}); {(bad ? "DARK OR OLD PICTURE" : "right")}; by {by}, start took {sent:0} ms, {Player(file)?.ClipState}, clock {Clock(file):0.00}; light [{string.Join(' ', line)}]");
+                    if (bad || play == 1)
+                    {
+                        using (ScreenShot(Gf.OutputScreen.Bounds, $"steps-{name}-{Array.IndexOf(many, spec)}-{play}")) { }
+                        using (ScreenShot(Screen.PrimaryScreen!.Bounds, $"steps-{name}-{Array.IndexOf(many, spec)}-{play}-operator")) { }
+                        Log("A141KEY", $"NOTE operator: {Seen()}");
+                    }
+                    await Select(0);
+                    Call(form, "PreviewItemToLive");
+                    form.StopMediaPlayer();
+                    await Settle(700);
+                }
+                Log("A141KEY", $"{(wrongPage + dark == 0 ? "PASS" : "FAIL")} {name} after {part[3]}: the page named another clip in {wrongPage} of {plays}, the output was dark or stood on the old picture in {dark}");
+                continue;
+            }
             // "mute": what the speakers' device plays (its own meter) of a clip that is muted and unmuted, and of one sent muted from the page.
             if (way == "mute")
             {

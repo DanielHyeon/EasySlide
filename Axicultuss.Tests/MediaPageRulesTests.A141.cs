@@ -555,7 +555,7 @@ public sealed partial class MediaPageRulesTests
     });
 
     [Fact]
-    public void AStripPlayThatDoesNotStartMarksNoRowAndKeepsThePlace() => WithPage(page =>
+    public void AStripPlayThatDoesNotStartMarksNoRow() => WithPage(page =>
     {
         string video = page.OwnFile + ".mp4";
         File.Copy(page.OwnFile, video);
@@ -567,20 +567,20 @@ public sealed partial class MediaPageRulesTests
             Field(page.Form, "_mediaPlayerRow").SetValue(page.Form, 1);
             page.Refresh();
             Assert.Equal([UiText.Get("FrmMain", "ConfigureOutputMonitor")], Told(() => page.Press("_stripPlay")));
-            Assert.Equal((page.OwnFile, 1, 30.0), (page.Own.UnseenFile, page.Part<int>("_mediaPlayerRow"), Math.Round(page.Part<double>("_mediaStart"))));
+            Assert.Equal((page.OwnFile, 1), (page.Own.UnseenFile, page.Part<int>("_mediaPlayerRow")));
         }
         finally { page.Own.Remote_StopItem(); File.Delete(video); }
     });
 
     [Fact]
-    public void TheStripsPlayUsesTheOutputItemsPlaceAndLeavesTheChosenRowsOwn() => WithPage(page =>
+    public void TheStripsPlayUsesTheOutputItemsPlaceAndNotTheChosenRows() => WithPage(page =>
     {
         SetPlace(page, page.LiveFile, 7);
         SetOutputItem(page.OwnFile, 1);
         page.Refresh();
         page.Press("_stripPlay");
         Assert.Equal((page.OwnFile, 0), (page.Own.UnseenFile, page.Own.ClipPosition));
-        Assert.Equal((30.0, false), (Math.Round(page.Part<double>("_mediaStart")), page.Part<bool>("_mediaRowPlayed")));
+        Assert.Equal((page.LiveFile, 0.0, false), (page.Text("_mediaFile"), page.Part<double>("_mediaStart"), page.Part<bool>("_mediaRowPlayed"))); // (it waits: the clip that plays took its place, a143)
         page.Own.Remote_StopItem();
 
         SetPlace(page, page.OwnFile, 1);

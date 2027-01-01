@@ -4982,7 +4982,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool VideoToClose() => IsVideoOnScreen && Media.IsPlayingOrPaused;
         bool ShowToEnd() => IsShowRunning || _nativeShowMayExist;
         bool SoundToStop() => Media.HasSoundFile && Media.IsPlayingOrPaused;
-        registry.Bind(MainCommandIds.SoundPlayPause, () => Media.PagePlayCommand.Execute(null), () => Media.HasSoundFile || Media.Waiting is { MediaType: "Audio" });
+        // (the loaded sound, whatever clip the page names, a143; else the page's)
+        registry.Bind(MainCommandIds.SoundPlayPause, () => (Media.HasSoundFile ? Media.PlayPauseCommand : Media.PagePlayCommand).Execute(null),
+            () => Media.HasSoundFile || (!Media.IsPlayingOrPaused && Media.Waiting is { MediaType: "Audio" }));
         registry.Bind(MainCommandIds.SoundStop, () => Media.StopCommand.Execute(null), SoundToStop);
         registry.Bind(MainCommandIds.OutputSpace, () =>
         {
@@ -6303,7 +6305,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 PowerPoint.Clear();
             }
 
-            if (Media.IsOutputPlayerVisible) return;
             LoadSelectedMedia(ClipOf(item));
         }
         catch (Exception ex)
@@ -6318,6 +6319,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private MediaPlaybackRequest? UnlessLoaded(MediaPlaybackRequest? clip)
         => string.Equals(clip?.Source, Media.Source, StringComparison.OrdinalIgnoreCase) ? null : clip;
 
+    // a143: another clip than the selected one was started: the page stays the selected one's.
+    private void KeepPageOnSelectedClip()
+    {
+        if (Media.IsPlayingOrPaused) Media.Waiting = UnlessLoaded(ClipOf(OnlyOrderAllowed ? SelectedItem : PreviewItem));
+    }
+
     // a128: another item is live, or the list changed: what that means for the video that was sent.
     private void SettleSentVideo()
     {
@@ -6325,13 +6332,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             // (it plays on over another live item: it is that moment's clip, not its own row's. Paused then, it stands there)
             if (IsClipSetAside) Media.MarkSent(null);
+            return;
         }
-        else if (!IsClipSetAside)
-        {
-            if (Media.State == MediaPlaybackState.Paused) Media.Waiting = null; // (back on its row: the page is its own again)
-        }
+        if (!IsClipSetAside) return;
         // It waits for its row. When the list does not have that row (any more), it is let go, and its file with it.
-        else if (!Queue.Any(row => row.Id == Media.SentFor)) Media.Unload();
+        if (!Queue.Any(row => row.Id == Media.SentFor)) Media.Unload();
         // (while only the order may be sent, a file from outside it is no clip to play: PreviewMediaSource)
         else Media.Waiting ??= UnlessLoaded(ClipOf(OnlyOrderAllowed ? SelectedItem : PreviewItem));
     }
@@ -6344,7 +6349,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // (The live row's own clip is loaded again, for the row's media options: the picture and the place stay.)
         bool ownClip = selected is not null && UnlessLoaded(selected) is null && PreviewItem?.Id == Media.SentFor;
         bool sentVideoStays = IsShowRunning && Media.HasSentVideo && !ownClip && (selected is null || !IsClipSetAside);
-        Media.Waiting = Media.IsPlayingOrPaused ? null : UnlessLoaded(selected); // (loaded below, it waits no more)
+        // a143: the page is the selected clip's, also while another one plays or is paused: that one has the output's strip.
+        Media.Waiting = UnlessLoaded(selected); // (loaded below, it waits no more)
+        if (Media.IsOutputPlayerVisible) return;
         // FrmMain drives its media player from the live item, never from the list selection: media or a
         // camera that is playing or paused stays on screen when another row is selected.
         if (sentVideoStays || (Media.IsPlayingOrPaused && !IsClipSetAside)) return;
@@ -7879,6 +7886,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StatusText = Media.StatusText;
         if (e.PropertyName is nameof(Media.Source) or nameof(Media.State)) // (a camera's name)
         {
+            KeepPageOnSelectedClip();
             NotifyOutputMediaProperties(); // (a141: also whether there is a strip)
             PlayOutputMediaCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(LiveCameraName));

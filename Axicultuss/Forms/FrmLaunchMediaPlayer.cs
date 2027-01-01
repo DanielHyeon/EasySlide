@@ -51,9 +51,6 @@ namespace Axicultus;
 
 		private DShowLib DShowPlayer = new();
 
-		/// <summary>The show's own player: libVLC plays its video files (a142).</summary>
-		internal bool PlaysTheShow;
-
 		// Whether the player shows the live camera (a069): the whole output, centred, whatever the media video size.
 		private bool liveCamera;
 
@@ -578,7 +575,7 @@ namespace Axicultus;
 			PreviousItemLocation = mediaLocation;
 			ItemFirstPlay = true;
 			DShowPlayer.ResumeFromPreviousPosition = ResumeFromPreviousPosition;
-			DShowPlayer.MayBeVlc = PlaysTheShow && !capture && VlcClip.Plays(mediaLocation, clipBalance);
+			DShowPlayer.MayBeVlc = !capture && VlcClip.Plays(mediaLocation, clipBalance);
 			if (standalonePath == null) Gf.Show.MediaRotates = false; // (an item loaded says it anew: Start_ItemRotate)
 			if (!capture && !ResumeFromPreviousPosition)
 			{

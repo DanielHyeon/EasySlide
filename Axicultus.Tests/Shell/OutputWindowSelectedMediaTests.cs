@@ -387,7 +387,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Vm.TryHandleMediaKey(System.Windows.Input.Key.Space, false, false, false).Should().BeTrue();
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
         s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
-        s.Vm.Media.PageSource.Should().Be(s.Clip.ContentPath, "the page is about what plays");
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath, "the page is the selected row's");
         s.Vm.Media.StopCommand.Execute(null);
         s.ClipIsSeen.Should().BeTrue();
         s.Vm.SelectedItem = s.Clip2;
@@ -550,9 +550,8 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     public void AClipSelectedBeforeTheLiveOneWasSetAside_IsPlayedByThePage(MediaPlaybackState state, string selected, string sent) => Run(s =>
     {
         SendIn(s, state);
-        bool asOnMain = state == MediaPlaybackState.Paused;
         if (selected == "file") s.Vm.PreviewMediaSource(s.Clip2.ContentPath!); else s.Vm.SelectedItem = s.Clip2;
-        s.Vm.Media.PageSource.Should().Be(asOnMain ? s.Clip.ContentPath : s.Clip2.ContentPath);
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
 
         if (sent == "notice") s.Vm.PublishNotice("Please stand"); else s.Vm.PreviousOutputItemCommand.Execute(null);
         s.ClipIsSeen.Should().BeFalse();
@@ -620,16 +619,32 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Empty);
     });
 
-    // Main's way, kept: the play button is the paused live video's, whatever is selected.
-    [Fact]
-    public void APausedLiveClip_GoesOnByThePlayButton_WhenAnotherVideoIsSelected() => Run(s =>
+    // a143: the page is the selected video's, also while the live one plays or is paused; that one has the output's strip, which leaves the
+    // page alone.
+    [Theory]
+    [InlineData(MediaPlaybackState.Playing)]
+    [InlineData(MediaPlaybackState.Paused)]
+    public void AnotherVideoSelected_HasThePageAtOnce_WhileTheLiveOnePlaysOrIsPaused(MediaPlaybackState state) => Run(s =>
     {
-        SendIn(s, MediaPlaybackState.Paused);
+        SendIn(s, state);
         s.Vm.SelectedItem = s.Clip2;
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        (s.Playback.Current.Source, s.Playback.Current.State).Should().Be((s.Clip.ContentPath, state));
+        s.ClipIsSeen.Should().BeTrue();
+
+        foreach (var next in new[] { MediaPlaybackState.Paused, MediaPlaybackState.Playing }.OrderBy(other => other == state)) // (the other state first)
+        {
+            s.Vm.PlayOutputMediaCommand.Execute(null);
+            (s.Playback.Current.Source, s.Playback.Current.State).Should().Be((s.Clip.ContentPath, next));
+            s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
+        }
+
+        s.Vm.SelectedItem = s.Clip;
         s.Vm.Media.PageSource.Should().Be(s.Clip.ContentPath);
+        s.Vm.SelectedItem = s.Clip2;
         s.Vm.Media.PagePlayCommand.Execute(null);
-        s.Playback.Current.Source.Should().Be(s.Clip.ContentPath);
-        s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        (s.Playback.Current.Source, s.Playback.Current.State).Should().Be((s.Clip2.ContentPath, MediaPlaybackState.Playing));
+        s.Vm.Media.PageSource.Should().Be(s.Clip2.ContentPath);
     });
 
     // a140: the clip that waits shows its length, read apart from the one player, which keeps the live video as it is.
@@ -1684,7 +1699,10 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
 
         s.Vm.Media.PlayPauseCommand.Execute(null);
         s.Vm.Media.PlayPauseCommand.Execute(null);
-        player.Position.Should().BeGreaterThan(TimeSpan.FromSeconds(1), "after a pause it goes on, it is not opened again");
+        // (for a moment the player answers with the place it was last given; opened again it would need more than a second to come there)
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        Until(() => player.Position > TimeSpan.FromSeconds(1)).Should().BeTrue();
+        since.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(0.9), "after a pause it goes on, it is not opened again");
         player.HasVideo.Should().BeTrue();
     });
 

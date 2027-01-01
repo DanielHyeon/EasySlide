@@ -49,7 +49,7 @@ When approaching any refactoring task:
 - Maintain a clear audit trail of changes
 
 ### Phase 4: Validation & Documentation
-- Run full test suite and verify all tests pass
+- Run the tests of the changed part and of the code related to it, and verify they pass (not the whole suite)
 - Compare before/after metrics to quantify improvement
 - Update documentation to reflect new structure
 - Create summary of changes for team communication

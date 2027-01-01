@@ -294,7 +294,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
 
     private void ApplySnapshot(MediaPlaybackSnapshot snapshot)
     {
-        if (snapshot.State == MediaPlaybackState.Playing || snapshot.Source != Source) Waiting = null;
+        if (snapshot.Source != Source) Waiting = null;
         State = snapshot.State;
         // A listener of State may load the next media at once (the selected row's): that is shown, not this older state.
         if (snapshot != _playback.Current) return;
