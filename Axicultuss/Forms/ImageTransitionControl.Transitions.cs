@@ -1409,7 +1409,9 @@ internal partial class ImageTransitionControl
 		{
 			Rectangle client = base.ClientRectangle;
 			e.Graphics.FillRectangle(Brushes.Black, client);
-			e.Graphics.DrawImage(_newCombinedImage, client, new Rectangle(0, 0, _newCombinedImage.Width, _newCombinedImage.Height), GraphicsUnit.Pixel);
+			using ImageAttributes edges = _newCombinedImage.Width < client.Width ? new() : null;
+			edges?.SetWrapMode(WrapMode.TileFlipXY); // (a144: a small slide picture made larger: else its right and lower edges are mixed with the black)
+			e.Graphics.DrawImage(_newCombinedImage, client, 0, 0, _newCombinedImage.Width, _newCombinedImage.Height, GraphicsUnit.Pixel, edges);
 		}
 
 		private void Draw_CurrentImage(PaintEventArgs e)

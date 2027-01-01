@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using Axicultus.Localization;
@@ -736,6 +737,63 @@ internal partial class ImageTransitionControl : Control
 		/// </summary>
 		internal bool TransitionPending => t != null;
 
+		private bool CurrentPicturesFit(Size size) => new[] { _currentCombinedImage, _currentBackgroundPicture, _currentTextImage, _currentPanelImage }
+			.All(image => image == null || image.Size == size);
+
+		/// <summary>
+		/// a144: the screen went from a large picture to a small one (a PowerPoint slide on a pane) or back, with no transition:
+		/// nothing starts from the old pictures, so they and the buffers of that size are released.
+		/// </summary>
+		private void DropPicturesOfAnotherSize(Size size)
+		{
+			if (!CurrentPicturesFit(size))
+			{
+				CurrentCombinedImage = NewCombinedImage;
+				CurrentBackgroundPicture = NewBackgroundPicture;
+				CurrentTextImage = NewTextImage;
+				CurrentPanelImage = NewPanelImage;
+			}
+			foreach (var (buffers, graphics) in new (Bitmap[], Graphics[])[] { (_textDrawBuffers, _textDrawGraphics), (_panelDrawBuffers, _panelDrawGraphics), (_compositeBuffers, null) })
+			{
+				for (int i = 0; i < buffers.Length; i++)
+				{
+					if (buffers[i] == null || buffers[i].Size == size || IsReferenced(buffers[i]))
+						continue;
+					if (graphics != null)
+					{
+						graphics[i]?.Dispose();
+						graphics[i] = null;
+					}
+					buffers[i].Dispose();
+					buffers[i] = null;
+				}
+			}
+		}
+
+		/// <summary>a144: a transition draws the old and the new pictures with one size: old ones of another size are made that large.</summary>
+		private void FitCurrentPictures(Size size)
+		{
+			if (CurrentPicturesFit(size))
+				return;
+			Image Fit(Image image)
+			{
+				if (image == null || image.Size == size)
+					return image;
+				var fitted = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+				using (Graphics graphics = Graphics.FromImage(fitted))
+				{
+					graphics.CompositingMode = CompositingMode.SourceCopy;
+					graphics.PixelOffsetMode = PixelOffsetMode.Half;
+					graphics.DrawImage(image, new Rectangle(Point.Empty, size), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel);
+				}
+				return AdoptImage(fitted);
+			}
+			CurrentCombinedImage = Fit(CurrentCombinedImage);
+			CurrentBackgroundPicture = Fit(CurrentBackgroundPicture);
+			CurrentTextImage = Fit(CurrentTextImage);
+			CurrentPanelImage = Fit(CurrentPanelImage);
+		}
+
 		private Bitmap GetCompositeBuffer(Size size)
 		{
 			int available = -1;
@@ -825,6 +883,7 @@ internal partial class ImageTransitionControl : Control
 					StopRef();
 				}
 				NewCombinedImage = composed;
+				DropPicturesOfAnotherSize(composed.Size);
 				Invalidate();
 				return;
 			}
@@ -833,6 +892,10 @@ internal partial class ImageTransitionControl : Control
 				CurrentCombinedImage = NewCombinedImage;
 			}
 			NewCombinedImage = composed;
+			if (TransitionAction != TransitionAction.AsFade && TransitionType == TransitionTypes.None)
+				DropPicturesOfAnotherSize(composed.Size); // (only the new picture is painted: scaling the old ones cost 140 ms)
+			else
+				FitCurrentPictures(composed.Size);
 			// Dispose previous timer to prevent multiple timers running
 			t?.Dispose();
 			var tickState = new TransitionTickState();

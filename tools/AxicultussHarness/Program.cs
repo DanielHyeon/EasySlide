@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("a126" or "smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "a086wide" or "a121" or "a121kept" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead" or "licence" or "a134" or "a140" or "a141")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("a126" or "smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "a086wide" or "a121" or "a121kept" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead" or "licence" or "a134" or "a140" or "a141" or "a144")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: a126, smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, a086wide, a121, a121kept, editopen, editeddeck, onair, onairkill, slidesahead, licence, a134, a140, a141)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: a126, smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, a086wide, a121, a121kept, editopen, editeddeck, onair, onairkill, slidesahead, licence, a134, a140, a141, a144)");
             return 5;
         }
         if (phases.Contains("a086wide") && phases.Length > 1)
@@ -268,6 +268,7 @@ internal static partial class Program
                 if (_phases.Contains("a126")) await A126Phase(form);
                 if (_phases.Contains("a140")) await A140Phase(form);
                 if (_phases.Contains("a141")) await A141Phase(form);
+                if (_phases.Contains("a144")) await A144Phase(form);
                 if (_phases.Contains("a121") || _phases.Contains("a121kept")) await A121Phase(form, _phases.Contains("a121kept"));
                 if (_phases.Contains("chordswitch")) await ChordSwitchPhase(form);
                 if (_phases.Contains("gallery")) await GalleryPhase(form);

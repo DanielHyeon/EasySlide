@@ -66,6 +66,9 @@ namespace Axicultus;
 
 			private int _originY = 0;
 
+			// The picture size the box was laid out for (a small slide picture counts as the output's size, a144).
+			private Size _layout;
+
 			private Rectangle _overallBackGroundRect = default(Rectangle);
 
 			private Rectangle _messageBackGroundRect = default(Rectangle);
@@ -164,8 +167,9 @@ namespace Axicultus;
 				// The callers release first already; this keeps a later caller from leaking the previous bitmaps.
 				ReleaseImages();
 				Image picture = _owner._newBackgroundPicture;
-				int pictureWidth = picture.Width;
-				int pictureHeight = picture.Height;
+				_layout = Gf.LayoutSizeOf(picture.Size);
+				int pictureWidth = _layout.Width;
+				int pictureHeight = _layout.Height;
 				int width = pictureWidth;
 				// Height the text may take, from the bottom border. The reference computes it in float
 				// (3.1f, 1.1f), as it always has; 1.1 x is its margin for vertical alignment 1.
@@ -468,8 +472,8 @@ namespace Axicultus;
 				{
 					return;
 				}
-				float scaleX = (float)_owner.ClientRectangle.Width / (float)_owner._newBackgroundPicture.Width;
-				float scaleY = (float)_owner.ClientRectangle.Height / (float)_owner._newBackgroundPicture.Height;
+				float scaleX = (float)_owner.ClientRectangle.Width / (float)_layout.Width;
+				float scaleY = (float)_owner.ClientRectangle.Height / (float)_layout.Height;
 				Rectangle backgroundRect = new(0, (int)((float)_originY * scaleY), (int)((float)_overallBackGroundRect.Width * scaleX), (int)((float)_overallBackGroundRect.Height * scaleY));
 				int messageHeight = (int)((float)_messageBackGroundRect.Height * scaleY);
 				// Reference only: on a small screen the box, scaled down, can come out no taller than the text;

@@ -774,7 +774,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				SetImageFormat(ref InPic, backgroundImagePath, picMode, SetTransparent: false);
+				SetImageFormat(ref InPic, backgroundImagePath, picMode, SetTransparent: false, IsSlidePicture(InItem, backgroundImagePath) ? SlidePictureSize : null);
 			}
 		}
 
@@ -924,13 +924,25 @@ namespace Axicultus;
 			}
 		}
 
-		public static void SetImageFormat(ref ImageTransitionControl InPic, string File_Name, ImageMode PicMode, bool SetTransparent)
+		// a144: a PowerPoint slide on the preview or the output pane is its exported picture, 640 on its longer side: the pane's
+		// pictures are made that large, in the output's shape (640x360 or 640x480 by the setting), not at the output's size.
+		internal static Size SlidePictureSize => OutputScreen.BufferWidth <= 640
+			? new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight)
+			: new Size(640, Math.Max(1, (int)Math.Round(640.0 * OutputScreen.BufferHeight / OutputScreen.BufferWidth)));
+
+		private static bool IsSlidePicture(SongSettings item, string path) => item.Type == "P" &&
+			new[] { PreviewSlideImages.FullPath, OutputSlideImages.FullPath }.Any(prefix => !string.IsNullOrEmpty(prefix) && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
+		/// <summary>The size texts and panels are laid out for on this picture: the output's, also on a small slide picture.</summary>
+		internal static Size LayoutSizeOf(Size picture) => picture == SlidePictureSize ? new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight) : picture;
+
+		public static void SetImageFormat(ref ImageTransitionControl InPic, string File_Name, ImageMode PicMode, bool SetTransparent, Size? pictureSize = null)
 		{
 			if (InPic.Width <= 0 || InPic.Height <= 0)
 				return;
 
 			var file = new FileInfo(File_Name);
-			var size = new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
+			var size = pictureSize ?? new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
 			var key = new ImageTransitionControl.BackgroundFileKey(file.FullName, file.LastWriteTimeUtc,
 				file.Length, PicMode, size, InPic.Size);
 			if (InPic.RenderedBackground == key && InPic.BackgroundID == "")

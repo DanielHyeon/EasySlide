@@ -209,6 +209,7 @@ internal static partial class Program
         ["a134"] = A134Phase, // (alone: it measures the first show of the process)
         ["a140"] = A140Phase,
         ["a141"] = A141Phase,
+        ["a144"] = A144Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
