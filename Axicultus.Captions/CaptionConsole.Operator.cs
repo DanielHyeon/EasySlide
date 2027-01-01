@@ -601,11 +601,11 @@ public partial class CaptionConsole
     {
         if (_rowThumbs.TryGetValue((deck.Path, slide), out var kept)) return kept;
         if (_scoreDeck is not { } prepared || !ReferenceEquals(prepared.Deck, deck) || !prepared.Slides.Contains(slide)
-            || !_pictures.TryGet((deck.Path, slide), out var picture)) return null;
-        return _rowThumbs[(deck.Path, slide)] = [.. picture.Page.Fit(prepared.Target).Select(row => Thumbnail(picture.Image, row.Area))];
+            || _pictures.Packed((deck.Path, slide)) is not { } picture) return null;
+        return _rowThumbs[(deck.Path, slide)] = picture.Thumbs;
     }
 
-    private static BitmapSource? Thumbnail(BitmapSource image, Int32Rect area)
+    internal static BitmapSource? Thumbnail(BitmapSource image, Int32Rect area)
     {
         try
         {

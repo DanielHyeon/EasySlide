@@ -134,6 +134,21 @@ public sealed partial class CaptionConsoleTests
     });
 
     [Fact]
+    public Task AReadDecksMemoryIsGivenBackOnceAfterTheLastOfItsReadings() => WithConsole(async (console, _, directory) =>
+    {
+        int given = 0;
+        console.GiveBack = () => Interlocked.Increment(ref given);
+        console.GiveBackDelay = TimeSpan.FromMilliseconds(700);
+        console.ReadLyrics = (files, _) => Task.FromResult(files.Select(file => new OcrPage(file, null, [])).ToArray());
+        Assert.True(await console.PrepareDeckAsync(CaptionScorePictureTests.LyricsDeck(directory.FullName, CaptionScorePictureTests.SomewhatSmallerLyrics()), 1));
+        await console.ScorePreparation;
+        await console.LyricsReading;
+        Assert.Equal(0, given); // not while the deck is read
+        await Task.Delay(1500);
+        Assert.Equal(1, given);
+    });
+
+    [Fact]
     public Task WhileTheSlidesPictureIsReadAgainTheLastRowIsTakenDown() => WithConsole(async (console, session, directory) =>
     {
         var path = CaptionScorePictureTests.LyricsDeck(directory.FullName, CaptionScorePictureTests.SomewhatSmallerLyrics());
