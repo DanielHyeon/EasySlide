@@ -444,8 +444,9 @@ internal static partial class Program
             {
                 A141Check(Gf.PreviewItem.ItemID == MediaStartMeter.Clip && form.GlobalHookTakes(System.Windows.Input.Key.Escape, 0) == false, "Esc is the show's then");
                 Call(form, "RunMediaKey", MediaKeyAction.PausePlay);
-                await Settle(1500);
-                A141Check(Live() is { Visible: true, ClipState: PlayState.Running, ClipPosition: >= 1 }, "Space, its row still chosen: it plays: " + Seen());
+                var since = System.Diagnostics.Stopwatch.StartNew(); // (the press itself waits for the clip's opening)
+                while (since.ElapsedMilliseconds < 3000 && Live() is not { ClipPlace: >= 1 }) await Settle(50);
+                A141Check(Live() is { Visible: true, ClipState: PlayState.Running, ClipPlace: >= 1 }, $"Space, its row still chosen: it plays, at 1 s after {since.ElapsedMilliseconds} ms: " + Seen());
                 await Send(Song);
                 await Choose(Video);
                 using var songAlone = ScreenShot(Gf.OutputScreen.Bounds, "a141-song-alone")!;

@@ -109,6 +109,40 @@ internal static partial class Program
                 "a show that starts ends the video and has the window: " + Now());
             await Exec("CloseOutputCommand", null, 1500);
 
+            // a143: a second video chosen while the first one is paused or plays: the page is the second one's at once, the strip the first one's.
+            foreach (var (show, paused) in new[] { (false, true), (false, false), (true, true), (true, false) })
+            {
+                string what = $"{(show ? "in a show" : "no show")}, the first video {(paused ? "paused" : "playing")}";
+                Ctx("a143 " + what);
+                if (show)
+                {
+                    _vm.SelectedItem = video;
+                    await Settle(500);
+                    await Exec("GoLiveCommand", null, 1500);
+                }
+                else await Play("page");
+                if (paused) { media.PlayPauseCommand.Execute(null); await Idle(500); }
+                var state = media.State;
+                _vm.SelectedItem = film;
+                await Settle(500);
+                A141(media.PageSource == h264 && media.Source == avi && media.State == state && state == (paused ? MediaPlaybackState.Paused : MediaPlaybackState.Playing) && Colour() is "blue" or "red",
+                    $"{what}, another chosen: the page is that one's, the output stays: page {Path.GetFileName(media.PageSource)}: {Now()}");
+                if (show && paused) SaveWindowPicture(_main, "a143-second-chosen.png");
+                await Exec("PlayOutputMediaCommand", null, 500);
+                A141(media.PageSource == h264 && media.Source == avi && media.State == (paused ? MediaPlaybackState.Playing : MediaPlaybackState.Paused), $"{what}: the strip's button is the first one's: {Now()}");
+                bool closed = false;
+                void Closed(object? sender, OutputWindowChangedEventArgs e) => closed |= !e.State.IsOpen;
+                var output = _sp.GetRequiredService<IOutputWindowService>();
+                output.OutputChanged += Closed;
+                media.PagePlayCommand.Execute(null);
+                await Idle(1500);
+                output.OutputChanged -= Closed;
+                A141(media.Source == h264 && media.State == MediaPlaybackState.Playing && media.Position.TotalSeconds > 0.3 && !closed && await Until(() => Colour() is not ("black" or "blue" or "red" or "no window")), $"{what}: the page plays the chosen one, its window {(closed ? "CLOSED between" : "stayed open")}: {Now()}");
+                media.StopCommand.Execute(null);
+                if (show) await Exec("StopLiveCommand", null, 1000);
+                if (_vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 1000);
+            }
+
             // A sent row plays at once, from its beginning or from the place set on the bar.
             foreach (var (row, open, placed) in new[] { (video, false, true), (video, true, true), (film, false, true), (video, false, false), (video, true, false), (film, true, false) })
             {
