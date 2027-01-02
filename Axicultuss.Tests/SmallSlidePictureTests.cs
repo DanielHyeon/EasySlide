@@ -270,6 +270,36 @@ public class SmallSlidePictureTests
             Assert.Equal(Color.Red.ToArgb(), frame.GetPixel(at.X, at.Y).ToArgb());
     });
 
+    // So it does while a transition is drawn; a picture that moves in is not seen mirrored beside itself.
+    [Fact]
+    public void ATransitionFillsAPaneLargerThanItsPictures() => WithSlide(new Size(2560, 1440), (show, slide, song) =>
+    {
+        using var pane = new ImageTransitionControl { Size = new Size(1612, 907), SmallPictures = true };
+        var screen = pane;
+        Gf.SetDefaultBackScreen(ref screen);
+        using var frame = new Bitmap(pane.Width, pane.Height);
+        using var graphics = Graphics.FromImage(frame);
+        Show(pane, slide);
+        song.Format.ShowItemTransition = song.Format.ShowSlideTransition = (int)ImageTransitionControl.TransitionTypes.Fade;
+        Show(pane, song, ImageTransitionControl.TransitionAction.AsStoredSlide);
+        typeof(ImageTransitionControl).GetField("_currentPercentage", Part)!.SetValue(pane, 0.5f);
+        graphics.Clear(Color.Lime);
+        typeof(ImageTransitionControl).GetMethod("PaintScreen", Part)!.Invoke(pane, [new PaintEventArgs(graphics, pane.ClientRectangle)]);
+        var middle = frame.GetPixel(800, 450);
+        foreach (var at in new[] { new Point(0, 0), new Point(1611, 400), new Point(800, 906), new Point(1611, 906) })
+        {
+            var seen = frame.GetPixel(at.X, at.Y);
+            Assert.True(Math.Abs(seen.R - middle.R) <= 2 && seen.G <= middle.G + 2 && Math.Abs(seen.B - middle.B) <= 2, $"{at}: {seen}, in the middle {middle}");
+        }
+        // (the source goes past the picture: what is outside stays as it was)
+        graphics.Clear(Color.Lime);
+        object[] outside = [new PaintEventArgs(graphics, pane.ClientRectangle), pane.NewCombinedImage, pane.ClientRectangle, new Rectangle(0, 180, 640, 360), null, null];
+        var draw = typeof(ImageTransitionControl).GetMethod("DrawImageToOutput", Part)!;
+        outside[5] = Enum.ToObject(draw.GetParameters()[5].ParameterType, draw.GetParameters()[5].DefaultValue!);
+        draw.Invoke(pane, outside);
+        Assert.Equal(Color.Lime.ToArgb(), frame.GetPixel(800, 800).ToArgb());
+    });
+
     // An opaque panel covers the slide up to the left and right edges.
     [Fact]
     public void AnOpaquePanelLeavesNoGapAtTheEdges() => WithSlide(new Size(2560, 1440), (screen, slide, _) =>

@@ -1181,7 +1181,11 @@ public partial class CaptionConsole : UserControl
                 catch (Exception error) { _host.WriteError("read score picture", error); }
             foreach (var slide in slides)
             {
-                if (_closed || !ReferenceEquals(_captions.Deck, deck)) return;
+                if (_closed || !ReferenceEquals(_captions.Deck, deck))
+                {
+                    _ = GiveBackMemoryAsync(); // (the next deck may have nothing to read, which would ask for it)
+                    return;
+                }
                 _giveBacks++; // (as above)
                 DeckLabel.Text = CaptionText.Format("CaptionConsole", "ReadingLyrics", Path.GetFileName(deck.Path), slide, deck.Slides.Length);
                 // The content picture the score rows are cut from, when it shows staves; else the slide's render.

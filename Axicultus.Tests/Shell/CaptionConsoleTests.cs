@@ -148,6 +148,28 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal(1, given);
     });
 
+    // The next deck has no picture, so no reading of its own asks for the memory of the one that was left.
+    [Fact]
+    public Task ADeckLeftWhileItsLyricsAreReadGivesItsMemoryBack() => WithConsole(async (console, _, directory) =>
+    {
+        int given = 0;
+        console.GiveBack = () => Interlocked.Increment(ref given);
+        console.GiveBackDelay = TimeSpan.FromMilliseconds(700);
+        console.ReadLyrics = (files, _) => Task.FromResult(files.Select(file => new OcrPage(file, null, [])).ToArray());
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        int Asked() => (int)typeof(CaptionConsole).GetField("_giveBacks", flags)!.GetValue(console)!;
+        Assert.True(await console.PrepareDeckAsync(CaptionScorePictureTests.LyricsDeck(directory.FullName, CaptionScorePictureTests.SomewhatSmallerLyrics()), 1));
+        await console.ScorePreparation;
+        int prepared = Asked();
+        for (int i = 0; i < 5000 && Asked() == prepared && !console.LyricsReading.IsCompleted; i++) await Task.Delay(1);
+        Assert.False(console.LyricsReading.IsCompleted, "the lyrics were read before the deck was left");
+        var text = Directory.CreateDirectory(Path.Combine(directory.FullName, "text"));
+        Assert.True(await console.PrepareDeckAsync(CaptionAllTextTests.WriteDeck(text.FullName, [], CaptionAllTextTests.TextSlide("일장")), 1));
+        await console.LyricsReading;
+        for (int i = 0; i < 40 && given == 0; i++) await Task.Delay(100);
+        Assert.Equal(1, given);
+    });
+
     // The tab is made at the app's start behind the live tab. Until it is seen it reads no deck; put on air from the live
     // tab without ever being seen, the caption follows the deck on the screen.
     [Fact]

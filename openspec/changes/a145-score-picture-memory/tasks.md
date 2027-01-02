@@ -10,7 +10,8 @@
 - [x] 3.2 Related tests, Release: Axicultuss.Tests 939 passed, 1 skipped; Axicultus.Tests, captions: 654 passed, 1 skipped.
 - [x] 3.3 Harness phases a144 and a145 of Axicultuss (before the last two edits of `gfDisplay.cs`), private memory before and after: song 452 to 221 MB, score deck with the caption tab never opened 742 to 224 MB, with its captions read 841 to 305 MB. Peak while a deck is read: 512 MB in the sample at 3 s. Real data unchanged.
 - [x] 3.4 Harness phases captiontab and liveview of both apps on 88f291e1: real data unchanged; failures as in earlier runs, except "the splitters saved at close" in Axicultuss (both phases in one run; passed with captiontab alone in earlier runs). To be looked at with captiontab alone.
-- [ ] 3.5 Harness again on the last code: a144 and a145 (time of deck to deck: 37 ms in 3.3, 19 ms in a144, should be back), captiontab, liveview.
-- [ ] 3.6 A second review, of the changes after 88f291e1.
+- [x] 3.5 Harness on 72c707a2, real data unchanged. Axicultuss a144 and a145: 10 passed, 0 failed; song 224 MB, score deck 228 MB, captions read 303 to 328 MB, deck to deck 21 ms. Axicultus a145: song 150, deck 242, captions read 289 to 311 MB. captiontab alone: "the splitters saved at close" passed, the 5 failures are those known before. liveview: 2 failures, both the harness's own: its saved reference pictures were 2560x1440, the preview's are 640x360 now; the references are kept per size since.
+- [x] 3.6 Second review (Opus, of 88f291e1..72c707a2): 2 low. Repaired with tests that fail without the repair: the right and lower edges of a small picture while a transition is drawn on a larger pane; the memory of a deck left while its lyrics are read. Related tests, Release: Axicultus.Tests captions 655 passed, 1 skipped; Axicultuss.Tests 510 passed, 1 skipped. `ARefusedLineStaysInTheBoxAndTheConsoleSaysWhy` failed once in four runs of its class or alone, cause not found.
+- [ ] 3.7 liveview again with the references per size.
 - [ ] 4.1 Debug and Release builds of both apps in the repository's own bin.
 - [ ] 5.1 The user's word before merge, push, whole test run, Setup exes and install.
