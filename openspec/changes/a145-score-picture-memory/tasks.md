@@ -14,4 +14,4 @@
 - [x] 3.6 Second review (Opus, of 88f291e1..72c707a2): 2 low. Repaired with tests that fail without the repair: the right and lower edges of a small picture while a transition is drawn on a larger pane; the memory of a deck left while its lyrics are read. Related tests, Release: Axicultus.Tests captions 655 passed, 1 skipped; Axicultuss.Tests 510 passed, 1 skipped. `ARefusedLineStaysInTheBoxAndTheConsoleSaysWhy` failed once in four runs of its class or alone, cause not found.
 - [x] 3.7 liveview again with the references per size: 99 PASS 0 FAIL on a quiet PC (two runs beside other work: 98 PASS, only the time of 176 thumbnails over its limit).
 - [x] 4.1 Debug and Release builds of both apps in the worktree, 0 errors; the repository's own bin after the merge.
-- [ ] 5.1 The user's word before merge, push, whole test run, Setup exes and install.
+- [x] 5.1 The user's word (2027-01-02): merged bae7e7b2, pushed. Whole test run: one failure of 11651, the MCP test ABoxWithoutAutofitShrinksItsOverflowingTextWhenAsked (its PowerPoint closed late), passed 3 times alone. Setup exes bae7e7b2, installed on the dev PC (-NoServer). By-hand tries open.
