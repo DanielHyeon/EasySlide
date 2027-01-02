@@ -134,6 +134,74 @@ public sealed partial class CaptionConsoleTests
     });
 
     [Fact]
+    public Task AReadDecksMemoryIsGivenBackOnceAfterTheLastOfItsReadings() => WithConsole(async (console, _, directory) =>
+    {
+        int given = 0;
+        console.GiveBack = () => Interlocked.Increment(ref given);
+        console.GiveBackDelay = TimeSpan.FromMilliseconds(700);
+        console.ReadLyrics = (files, _) => Task.FromResult(files.Select(file => new OcrPage(file, null, [])).ToArray());
+        Assert.True(await console.PrepareDeckAsync(CaptionScorePictureTests.LyricsDeck(directory.FullName, CaptionScorePictureTests.SomewhatSmallerLyrics()), 1));
+        await console.ScorePreparation;
+        await console.LyricsReading;
+        Assert.Equal(0, given); // not while the deck is read
+        await Task.Delay(1500);
+        Assert.Equal(1, given);
+    });
+
+    // The next deck has no picture, so no reading of its own asks for the memory of the one that was left.
+    [Fact]
+    public Task ADeckLeftWhileItsLyricsAreReadGivesItsMemoryBack() => WithConsole(async (console, _, directory) =>
+    {
+        int given = 0;
+        console.GiveBack = () => Interlocked.Increment(ref given);
+        console.GiveBackDelay = TimeSpan.FromMilliseconds(700);
+        console.ReadLyrics = (files, _) => Task.FromResult(files.Select(file => new OcrPage(file, null, [])).ToArray());
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        int Asked() => (int)typeof(CaptionConsole).GetField("_giveBacks", flags)!.GetValue(console)!;
+        Assert.True(await console.PrepareDeckAsync(CaptionScorePictureTests.LyricsDeck(directory.FullName, CaptionScorePictureTests.SomewhatSmallerLyrics()), 1));
+        await console.ScorePreparation;
+        int prepared = Asked();
+        for (int i = 0; i < 5000 && Asked() == prepared && !console.LyricsReading.IsCompleted; i++) await Task.Delay(1);
+        Assert.False(console.LyricsReading.IsCompleted, "the lyrics were read before the deck was left");
+        var text = Directory.CreateDirectory(Path.Combine(directory.FullName, "text"));
+        Assert.True(await console.PrepareDeckAsync(CaptionAllTextTests.WriteDeck(text.FullName, [], CaptionAllTextTests.TextSlide("일장")), 1));
+        await console.LyricsReading;
+        for (int i = 0; i < 40 && given == 0; i++) await Task.Delay(100);
+        Assert.Equal(1, given);
+    });
+
+    // The tab is made at the app's start behind the live tab. Until it is seen it reads no deck; put on air from the live
+    // tab without ever being seen, the caption follows the deck on the screen.
+    [Fact]
+    public Task ATabNeverSeenReadsTheScreensDeckOnceItsCaptionIsPutOnAir() => WithConsole(async (console, session, directory) =>
+    {
+        string path = CaptionScorePictureTests.LyricsDeck(directory.FullName, CaptionScorePictureTests.SomewhatSmallerLyrics());
+        console.ScreenDeck = () => (path, 2);
+        await (Task)typeof(CaptionConsole).GetMethod("SyncScreenAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(console, null)!;
+        Assert.False(console.IsLoaded);
+        Assert.Null(session.Deck);
+
+        await ClickAsync(console.AirButton);
+        for (int i = 0; i < 100 && !session.Following; i++) await Task.Delay(100);
+        Assert.Equal(path, session.Deck?.Path);
+        Assert.Equal((true, 2), (session.Following, session.CurrentSlide));
+    }, show: false, asOpened: true);
+
+    // The deck was edited and is read again: the slide is rendered again, and its score is cut from that render.
+    [Fact]
+    public Task ASlideRenderedAgainIsShownAsItIsNow() => WithConsole(async (console, session, directory) =>
+    {
+        var path = CaptionAllTextTests.WriteDeck(directory.FullName, [], CaptionAllTextTests.TextSlide("일장"), CaptionAllTextTests.TextSlide("이장"));
+        Assert.True(await console.PrepareDeckAsync(path, 1));
+        object? Sharp() => typeof(CaptionConsole).GetMethod("SharpSlide", Private)!.Invoke(console, [session.Deck, 1]);
+        for (int i = 0; i < 50 && Sharp() == null; i++) await Pump(console, 100);
+        var before = Assert.IsAssignableFrom<System.Windows.Media.Imaging.BitmapSource>(Sharp());
+        Assert.Same(before, Sharp());
+        await (Task)typeof(CaptionConsole).GetMethod("RenderSlideAsync", Private)!.Invoke(console, [path, 1, null])!;
+        Assert.NotSame(before, Sharp());
+    }, render: new StaffRender());
+
+    [Fact]
     public Task WhileTheSlidesPictureIsReadAgainTheLastRowIsTakenDown() => WithConsole(async (console, session, directory) =>
     {
         var path = CaptionScorePictureTests.LyricsDeck(directory.FullName, CaptionScorePictureTests.SomewhatSmallerLyrics());

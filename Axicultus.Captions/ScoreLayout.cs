@@ -42,6 +42,8 @@ internal sealed class ScorePage
     public ScoreRow[] Rows { get; }
     public RowExtent[] Reach { get; }
     public double[] Spacing { get; }
+    internal byte[] Owner => _owner;
+    internal int Stride => _stride;
 
     /// <summary>The rows padded with white to the deck's target (see <see cref="ScoreLayout.Target"/>), without their marks.</summary>
     public ScoreRow[] Fit(RowExtent target) => [.. Rows.Select((row, k) =>
@@ -61,9 +63,6 @@ internal sealed class ScorePage
         Volatile.Write(ref _erase[k], (object?)marks ?? Nothing);
         return marks;
     }
-
-    /// <summary>The memory it takes beside the picture.</summary>
-    public long Bytes => _owner.Length + _erase.Sum(marks => (long)((marks as byte[])?.Length ?? 0));
 
     // For each pixel of the area: Erased where it shows ink that is not the row's own or lies within halo of such ink (its
     // glow) and is not the row's own ink; Paper where it is no ink at all and stays; else 0 (ink that stays). Null when

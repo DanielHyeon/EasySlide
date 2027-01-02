@@ -829,6 +829,11 @@ internal partial class ImageTransitionControl : Control
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 		internal bool CombineOnGo { get; init; } = true;
 
+		/// <summary>a145: a pane of the main window, seen by the operator alone: its pictures are small (Gf.SmallPictureSize), what
+		/// is drawn on them is laid out for the output as on the show's screen.</summary>
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal bool SmallPictures { get; init; }
+
 		/// <summary>a074: the last Go was for the live camera (its picture the key colour), read where Go does not combine.</summary>
 		internal bool LiveCamOnShowAtGo { get; private set; }
 
@@ -866,7 +871,8 @@ internal partial class ImageTransitionControl : Control
 				throw;
 			}
 
-			if (TransitionAction == TransitionAction.None)
+			// (with no room there is no paint, which would end the transition)
+			if (TransitionAction == TransitionAction.None || Width <= 0 || Height <= 0)
 			{
 				lock (_transitionLock)
 				{

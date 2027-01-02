@@ -1019,7 +1019,7 @@ public sealed class CaptionScorePictureTests
         var path = LyricsDeck(folder, SmallLyrics(out var lyrics));
         var deck = CaptionDeck.Read(path);
         var (slides, target) = CaptionConsole.PrepareScore(deck.Path, deck.Slides, CancellationToken.None);
-        var (image, page) = slides[4]!.Value;
+        var (image, page) = slides[4]!.Open();
         Assert.Equal(Page.Width, image.PixelWidth);
         var rows = page.Fit(target);
         double Sent(int k)
@@ -1053,21 +1053,56 @@ public sealed class CaptionScorePictureTests
     }
 
     [Fact]
+    public void APackedPictureOpensAsItWasAndOnlyTheLastOneStaysOpen() => StaHelper.RunOnSta(() =>
+    {
+        var picture = Page.Draw(Page.Staff(150), Page.Text("가사 첫 줄", 160, 250, 28), Page.Staff(400), Page.Text("둘째 줄", 160, 500, 28));
+        var page = ScoreLayout.Layout(picture);
+        static byte[] Pixels(BitmapSource image)
+        {
+            int stride = (image.PixelWidth * image.Format.BitsPerPixel + 7) / 8;
+            var pixels = new byte[stride * image.PixelHeight];
+            image.CopyPixels(pixels, stride, 0);
+            return pixels;
+        }
+        var packed = new PackedScore(picture, page);
+        Assert.True(packed.Bytes < Pixels(picture).Length / 10, $"{packed.Bytes} bytes packed");
+        Assert.Equal(page.Rows.Length, packed.Thumbs.Length);
+        Assert.All(packed.Thumbs, Assert.NotNull);
+        var (image, rows) = packed.Open();
+        Assert.Equal(picture.Format, image.Format);
+        Assert.True(Pixels(picture).SequenceEqual(Pixels(image)));
+        Assert.Equal(page.Rows, rows.Rows);
+        Assert.Equal((page.Reach, page.Spacing), (rows.Reach, rows.Spacing));
+        for (int k = 0; k < page.Rows.Length; k++) Assert.Equal(page.Erase(k), rows.Erase(k));
+
+        var cache = new ScorePictures(CaptionConsole.PictureCache);
+        for (int n = 1; n <= 30; n++) cache.Keep(("a.pptx", n), packed);
+        Assert.Equal(30, cache.Count); // a whole song
+        cache.TryGet(("a.pptx", 1), out var first);
+        cache.TryGet(("a.pptx", 1), out var again);
+        Assert.Same(first.Image, again.Image); // (the rows of a slide are cut without opening it again)
+        cache.TryGet(("a.pptx", 2), out _);
+        cache.TryGet(("a.pptx", 1), out again);
+        Assert.NotSame(first.Image, again.Image);
+    });
+
+    [Fact]
     public void ThePictureCacheDropsTheLeastRecentlyUsedSlideButNeverTheOneOnAir() => StaHelper.RunOnSta(() =>
     {
         var picture = Page.Draw(Page.Staff(150), Page.Text("가사 첫 줄", 160, 250, 28));
         var page = ScoreLayout.Layout(picture);
-        var cache = new ScorePictures(2 * CaptionConsole.Bytes(picture, page));
-        cache.Keep(("a.pptx", 1), picture, page);
-        cache.Keep(("a.pptx", 2), picture, page);
+        var packed = new PackedScore(picture, page);
+        var cache = new ScorePictures(2 * packed.Bytes);
+        cache.Keep(("a.pptx", 1), packed);
+        cache.Keep(("a.pptx", 2), packed);
         cache.OnAir = ("a.pptx", 1); // the oldest, on air
-        cache.Keep(("a.pptx", 3), picture, page);
+        cache.Keep(("a.pptx", 3), packed);
         Assert.True(cache.Contains(("a.pptx", 1)), "the slide on air was dropped");
         Assert.False(cache.Contains(("a.pptx", 2)));
         Assert.True(cache.Contains(("a.pptx", 3)), "the slide just read was dropped");
         cache.OnAir = null;
         Assert.True(cache.TryGet(("a.pptx", 1), out _)); // used again: slide 3 is now the least recent
-        cache.Keep(("a.pptx", 4), picture, page);
+        cache.Keep(("a.pptx", 4), packed);
         Assert.True(cache.Contains(("a.pptx", 1)) && cache.Contains(("a.pptx", 4)) && !cache.Contains(("a.pptx", 3)));
     });
 

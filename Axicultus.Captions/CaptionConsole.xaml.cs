@@ -578,7 +578,7 @@ public partial class CaptionConsole : UserControl
     // Screen mode follows the output screen whether or not the show is live: its deck, or else its text.
     private async Task SyncScreenAsync()
     {
-        if (_closed || ScreenMode.IsChecked != true || !IsLoaded) return;
+        if (_closed || ScreenMode.IsChecked != true || !(IsLoaded || _started)) return;
         var screen = ScreenDeck ?? (() => FindCurrentDeck(includeSelected: false));
         if (screen() is var (path, slide))
         {
@@ -586,6 +586,9 @@ public partial class CaptionConsole : UserControl
             {
                 if (_readingDeck != null && SamePath(_readingDeck, path)) return;
                 _captions.ShowScreenText("");
+                // (before a service, with no caption used yet, a deck is not read for nothing; live it is, so that the first caption is
+                // put on air with its score and lyrics at once)
+                if (!_started && _live.Current.State == CaptionLiveState.Off) return;
                 _readingDeck = path;
                 try { if (!await PrepareDeckAsync(path, slide)) return; }
                 finally { _readingDeck = null; }
@@ -760,16 +763,34 @@ public partial class CaptionConsole : UserControl
     }
 
     // Full-size slide pictures for the score (the operator's own are 640×360): rendered once, the next one ahead.
-    private readonly Dictionary<(string Path, int Slide), BitmapSource> _sharp = [];
+    // (kept as the renderer gave them, a few hundred KB each; only the last one used stays decoded, 8 MB)
+    private readonly Dictionary<(string Path, int Slide), byte[]> _sharp = [];
+    private ((string Path, int Slide) Key, BitmapSource Image)? _sharpOpen;
     private readonly HashSet<(string Path, int Slide)> _rendering = [];
 
     private BitmapSource? SharpSlide(CaptionDeck deck, int slide)
     {
         if (_render == null) return null;
         if (slide < deck.Slides.Length) _ = RenderSharpAsync(deck.Path, slide + 1);
-        if (_sharp.TryGetValue((deck.Path, slide), out var image)) return image;
+        var key = (deck.Path, slide);
+        if (_sharpOpen is { } open && open.Key == key) return open.Image;
+        if (_sharp.TryGetValue(key, out var bytes))
+        {
+            var image = Decode(bytes);
+            _sharpOpen = (key, image);
+            return image;
+        }
         _ = RenderSharpAsync(deck.Path, slide);
         return null;
+    }
+
+    private static BitmapSource Decode(byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes);
+        var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile,
+            BitmapCacheOption.OnLoad).Frames[0];
+        frame.Freeze();
+        return frame;
     }
 
     /// <summary>The wait before a failed render of the slide on air is tried again (twice, the second wait double); a test shortens it.</summary>
@@ -818,12 +839,11 @@ public partial class CaptionConsole : UserControl
             failed?.Invoke(new CaptionRenderException(failure));
             return null;
         }
-        using var stream = new MemoryStream(result.Bytes);
-        var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile,
-            BitmapCacheOption.OnLoad).Frames[0];
-        frame.Freeze();
+        var frame = Decode(result.Bytes);
         if (_sharp.Count >= 40) _sharp.Clear();
-        _sharp[(path, slide)] = frame;
+        _sharp[(path, slide)] = result.Bytes;
+        if (_sharpOpen?.Key == (path, slide) || _captions.Deck?.Path == path && _captions.CurrentSlide == slide)
+            _sharpOpen = ((path, slide), frame); // (a slide rendered again is not shown as it was)
         return (frame, result.Bytes, result.ContentType);
     }
 
@@ -832,9 +852,10 @@ public partial class CaptionConsole : UserControl
 
 
     // The followed deck's content pictures: the slides whose picture shows staves and the target all their rows are cut
-    // to. The pictures and their measured rows are kept up to a size in bytes and read and measured again (off the UI
-    // thread) when dropped; each picture is measured from itself alone, so it is cut the same however often it is read.
-    internal const long PictureCache = 256L << 20;
+    // to. The pictures and their measured rows are kept packed (a score of 11.5 MB takes 0.2 MB) up to a size in bytes and
+    // read and measured again (off the UI thread) when dropped; each picture is measured from itself alone, so it is cut
+    // the same however often it is read.
+    internal const long PictureCache = 128L << 20;
     private (CaptionDeck Deck, HashSet<int> Slides, RowExtent Target)? _scoreDeck;
     private (CaptionDeck Deck, HashSet<int> Slides)? _noStaves;
     private CaptionDeck? _preparingScore;
@@ -842,9 +863,6 @@ public partial class CaptionConsole : UserControl
     private CancellationTokenSource? _preparation;
     private readonly ScorePictures _pictures = new(PictureCache);
     private readonly HashSet<(CaptionDeck Deck, int Slide)> _loadingPictures = [];
-
-    /// <summary>The memory a content picture and its measured rows take.</summary>
-    internal static long Bytes(BitmapSource image, ScorePage page) => (long)image.PixelWidth * image.PixelHeight * 4 + page.Bytes;
 
     /// <summary>
     /// The slide's content picture over white and its rows measured once, when staves are found on it; else null (the
@@ -871,28 +889,32 @@ public partial class CaptionConsole : UserControl
     /// <see cref="PictureCache"/>, the rest read when shown) and the deck's row target. A slide whose picture fails is
     /// left out (the render) and told to failed.
     /// </summary>
-    internal static (Dictionary<int, (BitmapSource Image, ScorePage Page)?> Slides, RowExtent Target) PrepareScore(string deckPath,
+    internal static (Dictionary<int, PackedScore?> Slides, RowExtent Target) PrepareScore(string deckPath,
         IReadOnlyList<CaptionSlide> slides, CancellationToken cancellation, Action<int, Exception>? failed = null)
     {
-        var found = new Dictionary<int, (BitmapSource Image, ScorePage Page)?>();
+        var found = new Dictionary<int, PackedScore?>();
         var reach = new List<RowExtent[]>();
         long bytes = 0;
         var gate = new object();
         // A few slides at a time, each read and measured on its own thread; only as many kept as fit (of the others,
         // their reach is all that is needed now).
         int together = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
-        var read = new (BitmapSource Image, ScorePage Page)?[together];
+        var read = new (PackedScore Packed, RowExtent[] Reach)?[together];
         for (int first = 0; first < slides.Count; first += together)
         {
             int count = Math.Min(together, slides.Count - first);
             Parallel.For(0, count, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = together }, i =>
-                read[i] = ScorePicture(deckPath, slides[first + i], error => { lock (gate) failed?.Invoke(first + i + 1, error); }));
+            {
+                void Failed(Exception error) { lock (gate) failed?.Invoke(first + i + 1, error); }
+                try { read[i] = ScorePicture(deckPath, slides[first + i], Failed) is var (image, page) ? (new PackedScore(image, page), page.Reach) : null; }
+                catch (Exception error) { Failed(error); } // (one slide's picture that cannot be packed is not the whole deck's failure)
+            });
             for (int i = 0; i < count; i++)
             {
-                if (read[i] is not var (image, page)) continue;
-                bytes += Bytes(image, page);
-                found[first + i + 1] = bytes <= PictureCache ? (image, page) : null;
-                reach.Add(page.Reach);
+                if (read[i] is not var (packed, rows)) continue;
+                bytes += packed.Bytes;
+                found[first + i + 1] = bytes <= PictureCache ? packed : null;
+                reach.Add(rows);
                 read[i] = null;
             }
         }
@@ -940,6 +962,7 @@ public partial class CaptionConsole : UserControl
     private async Task PrepareScoreCoreAsync(CaptionDeck deck, CancellationToken token)
     {
         _preparingScore = deck;
+        _giveBacks++; // (a give-back that waits is asked for again when this is read)
         _scoreDeck = null;
         _noStaves = null;
         _pictures.Clear();
@@ -950,7 +973,7 @@ public partial class CaptionConsole : UserControl
             var (found, target) = await Task.Run(() => PrepareScore(deck.Path, slides, token, (n, error) => failures.Enqueue((n, error))), token);
             if (_closed || !ReferenceEquals(_captions.Deck, deck)) return;
             foreach (var (slide, error) in failures) _host.WriteError($"read score picture · slide {slide}", error);
-            foreach (var (slide, picture) in found) if (picture is var (image, page)) _pictures.Keep((deck.Path, slide), image, page);
+            foreach (var (slide, picture) in found) if (picture != null) _pictures.Keep((deck.Path, slide), picture);
             _scoreDeck = (deck, [.. found.Keys], target);
             // The slides whose content picture was read and measured and shows no staff (a photo); not one that failed.
             var failed = failures.Select(f => f.Slide).ToHashSet();
@@ -963,8 +986,31 @@ public partial class CaptionConsole : UserControl
             _host.WriteError("read score picture", error);
             _scoreDeck = (deck, [], default);
         }
-        finally { if (ReferenceEquals(_preparingScore, deck)) _preparingScore = null; }
+        finally
+        {
+            if (ReferenceEquals(_preparingScore, deck)) _preparingScore = null;
+            _ = GiveBackMemoryAsync();
+        }
         UpdateScore();
+    }
+
+    /// <summary>The wait after the last reading of a deck before its memory is given back; a test shortens it.</summary>
+    internal TimeSpan GiveBackDelay { get; set; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>Gives the memory no longer used back to Windows (a pause of about 0.1 s); a test puts a stand-in here.</summary>
+    internal Action GiveBack { get; set; } = () => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
+    private int _giveBacks;
+
+    // Reading a deck's score pictures leaves some 400 MB of used arrays, and .NET keeps them as long as the app has little
+    // to do (a softer collection frees them but keeps the memory): given back once, after the last of the readings.
+    private async Task GiveBackMemoryAsync()
+    {
+        if (_closed) return;
+        int asked = ++_giveBacks;
+        try { await Task.Delay(GiveBackDelay, _lifetime.Token); }
+        catch (OperationCanceledException) { return; }
+        if (asked == _giveBacks) await Task.Run(GiveBack);
     }
 
     private (BitmapSource Image, ScorePage Page)? ContentPicture(CaptionDeck deck, int slide)
@@ -983,18 +1029,18 @@ public partial class CaptionConsole : UserControl
         try
         {
             Exception? failure = null;
-            (BitmapSource Image, ScorePage Page)? read;
+            PackedScore? read;
             var page = deck.Slides[slide - 1];
-            try { read = await Task.Run(() => ScorePicture(deck.Path, page, error => failure = error)); }
+            try { read = await Task.Run(() => ScorePicture(deck.Path, page, error => failure = error) is var (image, rows) ? new PackedScore(image, rows) : null); }
             catch (Exception error) { (read, failure) = (null, error); }
             // Kept only for the deck it was read for; another deck may have come meanwhile.
             if (_closed || _scoreDeck is not { } current || !ReferenceEquals(current.Deck, deck)) return;
-            if (read is not var (image, rows))
+            if (read == null)
             {
                 if (failure != null) _host.WriteError($"read score picture · slide {slide}", failure);
                 current.Slides.Remove(slide); // the file changed or went away: the render is used
             }
-            else _pictures.Keep(key, image, rows);
+            else _pictures.Keep(key, read);
             if (ReferenceEquals(_captions.Deck, deck) && _captions.CurrentSlide == slide) UpdateScore();
             else if (ReferenceEquals(_captions.Deck, deck) && _captions.CurrentSlide + 1 == slide) UpdateSteps(); // the next preview's row
         }
@@ -1135,14 +1181,21 @@ public partial class CaptionConsole : UserControl
                 catch (Exception error) { _host.WriteError("read score picture", error); }
             foreach (var slide in slides)
             {
-                if (_closed || !ReferenceEquals(_captions.Deck, deck)) return;
+                if (_closed || !ReferenceEquals(_captions.Deck, deck))
+                {
+                    _ = GiveBackMemoryAsync(); // (the next deck may have nothing to read, which would ask for it)
+                    return;
+                }
+                _giveBacks++; // (as above)
                 DeckLabel.Text = CaptionText.Format("CaptionConsole", "ReadingLyrics", Path.GetFileName(deck.Path), slide, deck.Slides.Length);
                 // The content picture the score rows are cut from, when it shows staves; else the slide's render.
                 var page = deck.Slides[slide - 1];
                 (byte[] Png, ScoreRow[] Rows)? picture = null;
                 if (_scoreDeck is { } prepared && ReferenceEquals(prepared.Deck, deck) && prepared.Slides.Contains(slide))
-                    picture = _pictures.TryGet((deck.Path, slide), out var kept) ? await Task.Run(() => OcrPicture(kept.Image, kept.Page), _lifetime.Token)
-                        : await Task.Run(() => OcrPicture(deck.Path, page), _lifetime.Token);
+                {
+                    var kept = _pictures.Packed((deck.Path, slide));
+                    picture = await Task.Run(() => kept?.Open() is var (image, measured) ? OcrPicture(image, measured) : OcrPicture(deck.Path, page), _lifetime.Token);
+                }
                 string file;
                 if (picture is var (png, rows))
                 {
@@ -1163,6 +1216,7 @@ public partial class CaptionConsole : UserControl
                 }
                 files.Add(file);
             }
+            _ = GiveBackMemoryAsync();
             if (_closed || !ReferenceEquals(_captions.Deck, deck)) return;
             if (files.Count == 0) { DeckLabel.Text = Unread(Path.GetFileName(deck.Path), slides.Length); return; } // (no picture made)
             var pages = await read(files, stop.Token);
@@ -1205,6 +1259,7 @@ public partial class CaptionConsole : UserControl
         catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException
             or InvalidOperationException or UnauthorizedAccessException or OperationCanceledException or TimeoutException)
         {
+            _ = GiveBackMemoryAsync();
             if (_closed) return;
             _host.WriteError("read lyrics in pictures", error);
             if (!ReferenceEquals(_captions.Deck, deck)) return; // (a deck left: the next deck's label and status are its own, design 17)
@@ -1397,27 +1452,32 @@ public partial class CaptionConsole : UserControl
     private void StartAutomatically(object sender, RoutedEventArgs e)
     {
         Loaded -= StartAutomatically;
-        // The console opens following the screen (chosen before it loaded, so started here as a pick of it would be).
-        if (ScreenMode.IsChecked == true)
-        {
-            _captions.Mirror(true);
-            _ = SyncScreenAsync();
-        }
         StartWhenUsed();
+        if (!_started) FollowScreen();
+    }
+
+    // The console opens following the screen (chosen before it loaded, so started here as a pick of it would be).
+    private void FollowScreen()
+    {
+        if (ScreenMode.IsChecked != true) return;
+        _captions.Mirror(true);
+        _ = SyncScreenAsync();
     }
 
     private bool _started;
     private bool _obsFieldsRead; // the settings window was filled from obs.json as read (not its defaults)
 
-    // The tab is there from the app's start, behind the live tab. The caption server starts and OBS is connected with
-    // the saved settings when the captions are first used: the tab seen, or the caption put on air from the live tab.
+    // The tab is there from the app's start, behind the live tab. The caption server starts, OBS is connected with
+    // the saved settings and the screen's decks are read (a145) when the captions are first used: the tab seen, or the
+    // caption put on air from the live tab (the WPF app's tab is not even loaded until it is seen).
     // A tab made before obs.json was read waits for the read (started here if the host has not) and shows its values
     // (a050 design 18). Connecting writes the settings window's values back: not when obs.json could not be read; then
     // only the operator's Connect writes it, and the OBS line and the settings window say so (a050 design 2, 13, 19).
     private async void StartWhenUsed()
     {
-        if (_started || _closed || !IsLoaded || !(IsVisible || _captions.Visible)) return;
+        if (_started || _closed || !(IsLoaded && IsVisible || _captions.Visible)) return;
         _started = true;
+        FollowScreen();
         await StartServerAsync();
         if (!_obsFieldsRead)
         {
@@ -1771,49 +1831,5 @@ public partial class CaptionConsole : UserControl
         // The last write runs on a pool thread. Finish before the process can exit.
         _obs.Changed -= ShowObsStatus;
         await SaveAsync();
-    }
-}
-
-/// <summary>
-/// The followed deck's content pictures and their measured rows, kept up to capacity bytes: the least recently used go
-/// first, never the slide on air nor the one being kept.
-/// </summary>
-internal sealed class ScorePictures(long capacity)
-{
-    private readonly Dictionary<(string Path, int Slide), (BitmapSource Image, ScorePage Page, long Used)> _kept = [];
-    private long _clock;
-
-    /// <summary>The slide whose row is on air: it is not dropped.</summary>
-    public (string Path, int Slide)? OnAir { get; set; }
-
-    public int Count => _kept.Count;
-
-    public bool Contains((string Path, int Slide) key) => _kept.ContainsKey(key);
-
-    public bool TryGet((string Path, int Slide) key, out (BitmapSource Image, ScorePage Page) picture)
-    {
-        if (!_kept.TryGetValue(key, out var kept)) { picture = default; return false; }
-        _kept[key] = kept with { Used = ++_clock };
-        picture = (kept.Image, kept.Page);
-        return true;
-    }
-
-    public void Keep((string Path, int Slide) key, BitmapSource image, ScorePage page)
-    {
-        _kept.Remove(key);
-        long size = CaptionConsole.Bytes(image, page);
-        while (_kept.Count > 0 && _kept.Values.Sum(kept => CaptionConsole.Bytes(kept.Image, kept.Page)) + size > capacity)
-        {
-            var oldest = _kept.Where(kept => !kept.Key.Equals(OnAir)).OrderBy(kept => kept.Value.Used).Select(kept => ((string, int)?)kept.Key).FirstOrDefault();
-            if (oldest is not { } drop) break;
-            _kept.Remove(drop);
-        }
-        _kept[key] = (image, page, ++_clock);
-    }
-
-    public void Clear()
-    {
-        _kept.Clear();
-        OnAir = null;
     }
 }

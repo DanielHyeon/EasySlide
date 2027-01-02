@@ -108,7 +108,7 @@ public class ImageRenderingTests
     {
         MonitorPresentationTests.RunOnSta(() =>
         {
-            using var screen = new ImageTransitionControl();
+            using var screen = new ImageTransitionControl { Size = new Size(32, 24) };
             using var layer = new Bitmap(32, 24);
             using var background = new Bitmap(32, 24);
             screen.NewTextImage = screen.NewPanelImage = layer;

@@ -12,7 +12,8 @@ using Xunit;
 
 namespace Axicultus.Tests;
 
-/// <summary>a144: a PowerPoint slide on the preview and the output pane keeps small pictures; songs keep the output's size.</summary>
+/// <summary>a144, a145: a PowerPoint slide keeps small pictures on any screen, a pane of the main window (SmallPictures) keeps small ones of
+/// every item; songs on the show's own screen keep the output's size.</summary>
 [Collection("Image rendering globals")]
 public class SmallSlidePictureTests
 {
@@ -83,6 +84,100 @@ public class SmallSlidePictureTests
         Assert.Equal(new Size(width, height), screen.NewCombinedImage.Size);
         Assert.Equal(Color.Blue.ToArgb(), ((Bitmap)screen.NewCombinedImage).GetPixel(width - 16, height - 16).ToArgb());
         Assert.All(Held(screen), image => Assert.Equal(new Size(width, height), image.Size));
+    });
+
+    // A song on a pane: small pictures, the same lines at the same places as on the show's screen made small, over the same
+    // background (also a tiled one); a song without a picture has the output's colours.
+    [Theory]
+    [InlineData(ImageMode.BestFit)]
+    [InlineData(ImageMode.Tile)]
+    public void ASongOnAPaneIsTheOutputsMadeSmall(ImageMode mode) => WithSlide(new Size(2560, 1440), (show, slide, song) =>
+    {
+        const int folder = Gf.MAXSONGSFOLDERS - 1;
+        double[] spacing = [.. Gf.Folders[folder].FontSpacingFactor];
+        bool overflow = Gf.TextLayout.AutoTextOverflow, largest = Gf.TextLayout.UseLargestFontSize;
+        var pane = new ImageTransitionControl { Size = show.Size, SmallPictures = true };
+        using var font = new Font("Malgun Gothic", 110);
+        try
+        {
+            Gf.InitializeVerseHeadings();
+            Gf.Folders[folder].FontSpacingFactor[0] = Gf.Folders[folder].FontSpacingFactor[1] = 1.0;
+            (Gf.TextLayout.AutoTextOverflow, Gf.TextLayout.UseLargestFontSize) = (true, false);
+            (song.FolderNo, song.Format.BackgroundMode, song.Format.ShowLyrics) = (folder, mode, 0);
+            using (var picture = new Bitmap(640, 360)) // (two halves: a tile shows where it starts)
+            {
+                using (var g = Graphics.FromImage(picture))
+                {
+                    g.Clear(Color.Blue);
+                    g.FillRectangle(Brushes.DarkGreen, 0, 0, 320, 180);
+                }
+                picture.Save(song.Format.BackgroundPicture, ImageFormat.Png);
+            }
+            song.CompleteLyrics = "[1]\r\nAmazing grace how sweet the sound that saved a wretch like me\r\n나 같은 죄인 살리신";
+            for (int i = 0; i < 4; i++)
+                song.Lyrics[i] = new SongLyrics { Font = font, FS_Font = font, ChorusFont = font, FS_Left = 60, FS_Width = 2440, FS_Top = 100, FS_Height = 1200, FS_Height_R2Bound = 1200, ForeColour = Color.White.ToArgb(), Text = "" };
+            Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: false);
+            song.CurSlide = 1;
+            Gf.SetDefaultBackScreen(ref pane);
+
+            Show(show, song);
+            Show(pane, song);
+
+            Assert.All(Held(pane), image => Assert.Equal(new Size(640, 360), image.Size));
+            Assert.Equal(new Size(640, 360), pane.BackgroundImage.Size);
+            Assert.Equal(new Size(2560, 1440), show.NewCombinedImage.Size);
+            using var made = new Bitmap(640, 360, PixelFormat.Format32bppPArgb);
+            using (var g = Graphics.FromImage(made))
+            {
+                (g.InterpolationMode, g.PixelOffsetMode) = (System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear, System.Drawing.Drawing2D.PixelOffsetMode.Half);
+                g.DrawImage(show.NewCombinedImage, new Rectangle(0, 0, 640, 360));
+            }
+            var seen = (Bitmap)pane.NewCombinedImage;
+            int ink = 0;
+            bool AtAnEdge(int x, int y) => mode == ImageMode.Tile // (between the halves the two ways of shrinking mix the colours differently)
+                ? x % 80 is <= 1 or 79 || y % 45 is <= 1 or 44
+                : x is >= 318 and <= 321 || y is >= 178 and <= 181;
+            for (int y = 2; y < 358; y++)
+                for (int x = 2; x < 638; x++)
+                {
+                    Color large = made.GetPixel(x, y), small = seen.GetPixel(x, y);
+                    if (large.R > 128) ink++; // (white letters over blue)
+                    Assert.True(Math.Abs(large.R - small.R) <= 24 && Math.Abs(large.B - small.B) <= 24 || AtAnEdge(x, y), $"{x},{y}: {large} {small}");
+                }
+            Assert.True(ink > 2000, $"{ink} light pixels");
+
+            song.Format.BackgroundPicture = "";
+            Show(pane, song);
+            Show(pane, slide);
+            Assert.All(Held(pane), image => Assert.Equal(new Size(640, 360), image.Size));
+        }
+        finally
+        {
+            (Gf.Folders[folder].FontSpacingFactor[0], Gf.Folders[folder].FontSpacingFactor[1]) = (spacing[0], spacing[1]);
+            (Gf.TextLayout.AutoTextOverflow, Gf.TextLayout.UseLargestFontSize) = (overflow, largest);
+            pane.Dispose();
+        }
+    });
+
+    // The window minimized or the live picture folded away: the pane has no room, and its item changes all the same.
+    [Fact]
+    public void APaneWithNoRoomTakesTheSlideAndDropsTheSong() => WithSlide(new Size(2560, 1440), (screen, slide, song) =>
+    {
+        Size room = screen.Size;
+        Show(screen, song);
+        screen.Size = Size.Empty;
+        Show(screen, slide);
+        Assert.Equal(new Size(640, 360), screen.NewCombinedImage.Size);
+        Assert.Equal(Color.Red.ToArgb(), ((Bitmap)screen.NewCombinedImage).GetPixel(320, 180).ToArgb());
+        Assert.All(Held(screen), image => Assert.Equal(new Size(640, 360), image.Size));
+        // (nothing is painted without room, so no transition waits for its last paint)
+        Show(screen, song, ImageTransitionControl.TransitionAction.AsFade);
+        Assert.False(screen.TransitionPending);
+        Show(screen, slide);
+        screen.Size = room;
+        using var frame = new Bitmap(screen.Width, screen.Height);
+        screen.DrawToBitmap(frame, screen.ClientRectangle);
+        Assert.Equal(Color.Red.ToArgb(), frame.GetPixel(10, 10).ToArgb());
     });
 
     // The song after a slide can come with a transition, which draws both pictures with one size.
@@ -173,6 +268,36 @@ public class SmallSlidePictureTests
         screen.DrawToBitmap(frame, screen.ClientRectangle);
         foreach (var at in new[] { new Point(0, 0), new Point(1611, 400), new Point(800, 906), new Point(1611, 906) })
             Assert.Equal(Color.Red.ToArgb(), frame.GetPixel(at.X, at.Y).ToArgb());
+    });
+
+    // So it does while a transition is drawn; a picture that moves in is not seen mirrored beside itself.
+    [Fact]
+    public void ATransitionFillsAPaneLargerThanItsPictures() => WithSlide(new Size(2560, 1440), (show, slide, song) =>
+    {
+        using var pane = new ImageTransitionControl { Size = new Size(1612, 907), SmallPictures = true };
+        var screen = pane;
+        Gf.SetDefaultBackScreen(ref screen);
+        using var frame = new Bitmap(pane.Width, pane.Height);
+        using var graphics = Graphics.FromImage(frame);
+        Show(pane, slide);
+        song.Format.ShowItemTransition = song.Format.ShowSlideTransition = (int)ImageTransitionControl.TransitionTypes.Fade;
+        Show(pane, song, ImageTransitionControl.TransitionAction.AsStoredSlide);
+        typeof(ImageTransitionControl).GetField("_currentPercentage", Part)!.SetValue(pane, 0.5f);
+        graphics.Clear(Color.Lime);
+        typeof(ImageTransitionControl).GetMethod("PaintScreen", Part)!.Invoke(pane, [new PaintEventArgs(graphics, pane.ClientRectangle)]);
+        var middle = frame.GetPixel(800, 450);
+        foreach (var at in new[] { new Point(0, 0), new Point(1611, 400), new Point(800, 906), new Point(1611, 906) })
+        {
+            var seen = frame.GetPixel(at.X, at.Y);
+            Assert.True(Math.Abs(seen.R - middle.R) <= 2 && seen.G <= middle.G + 2 && Math.Abs(seen.B - middle.B) <= 2, $"{at}: {seen}, in the middle {middle}");
+        }
+        // (the source goes past the picture: what is outside stays as it was)
+        graphics.Clear(Color.Lime);
+        object[] outside = [new PaintEventArgs(graphics, pane.ClientRectangle), pane.NewCombinedImage, pane.ClientRectangle, new Rectangle(0, 180, 640, 360), null, null];
+        var draw = typeof(ImageTransitionControl).GetMethod("DrawImageToOutput", Part)!;
+        outside[5] = Enum.ToObject(draw.GetParameters()[5].ParameterType, draw.GetParameters()[5].DefaultValue!);
+        draw.Invoke(pane, outside);
+        Assert.Equal(Color.Lime.ToArgb(), frame.GetPixel(800, 800).ToArgb());
     });
 
     // An opaque panel covers the slide up to the left and right edges.

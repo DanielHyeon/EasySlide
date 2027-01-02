@@ -83,7 +83,7 @@ internal static partial class Program
     private static long? OutputAgainstReference(string name, Image picture)
     {
         Directory.CreateDirectory(ReferenceDir);
-        string path = Path.Combine(ReferenceDir, name + ".png");
+        string path = Path.Combine(ReferenceDir, $"{name}-{picture.Width}x{picture.Height}.png");
         using var now = new Bitmap(picture); // (32-bit ARGB, as the PNG reads back)
         if (!File.Exists(path))
         {

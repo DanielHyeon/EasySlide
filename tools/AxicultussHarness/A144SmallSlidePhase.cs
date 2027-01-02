@@ -76,7 +76,7 @@ internal static partial class Program
             foreach (var (name, screen) in new[] { ("preview", preview), ("output", output) })
             {
                 Size size = screen.NewCombinedImage?.Size ?? Size.Empty;
-                A144Check(slide ? size.Width == Math.Min(640, full.Width) && Math.Abs(size.Height - (double)size.Width * full.Height / full.Width) <= 1 : size == full,
+                A144Check(size.Width == Math.Min(640, full.Width) && Math.Abs(size.Height - (double)size.Width * full.Height / full.Width) <= 1, // (songs too since a145)
                     $"{what}: the {name} pane shows {size.Width}x{size.Height} (output {full.Width}x{full.Height})");
                 if (screen.Width <= 0 || screen.Height <= 0) continue;
                 using var seen = new Bitmap(screen.Width, screen.Height);

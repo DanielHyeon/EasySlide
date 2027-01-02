@@ -601,18 +601,22 @@ public partial class CaptionConsole
     {
         if (_rowThumbs.TryGetValue((deck.Path, slide), out var kept)) return kept;
         if (_scoreDeck is not { } prepared || !ReferenceEquals(prepared.Deck, deck) || !prepared.Slides.Contains(slide)
-            || !_pictures.TryGet((deck.Path, slide), out var picture)) return null;
-        return _rowThumbs[(deck.Path, slide)] = [.. picture.Page.Fit(prepared.Target).Select(row => Thumbnail(picture.Image, row.Area))];
+            || _pictures.Packed((deck.Path, slide)) is not { } picture) return null;
+        return _rowThumbs[(deck.Path, slide)] = picture.Thumbs;
     }
 
-    private static BitmapSource? Thumbnail(BitmapSource image, Int32Rect area)
+    internal static BitmapSource? Thumbnail(BitmapSource image, Int32Rect area)
     {
         try
         {
             BitmapSource cut = new CroppedBitmap(image, area);
             double scale = Math.Min(1, 96d / Math.Max(1, area.Height));
             if (scale < 1) cut = new TransformedBitmap(cut, new ScaleTransform(scale, scale));
-            var copy = new WriteableBitmap(cut);
+            // (made on pool threads: a WriteableBitmap would leave each of them a hidden window)
+            int stride = (cut.PixelWidth * cut.Format.BitsPerPixel + 7) / 8;
+            var pixels = new byte[stride * cut.PixelHeight];
+            cut.CopyPixels(pixels, stride, 0);
+            var copy = BitmapSource.Create(cut.PixelWidth, cut.PixelHeight, 96, 96, cut.Format, cut.Palette, pixels, stride);
             copy.Freeze();
             return copy;
         }

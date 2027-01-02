@@ -216,12 +216,13 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 			{
 				// No width fallback: every placement has a size (MonitorLayout gives a disabled output 960 wide), so the
 				// buffer is 0 wide only before DisplayInfo has run, when it is 0 high too and the old fallback never applied.
-				Image image = new Bitmap(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
+				Size size = PictureSizeOf(InScreen);
+				Image image = new Bitmap(size.Width, size.Height);
 				try
 				{
 					using Graphics g = Graphics.FromImage(image);
 					Graphics pattern = g;
-					BackPattern.Fill(ref pattern, ListFormat.ShowScreenColour[0], ListFormat.ShowScreenColour[1], ListFormat.ShowScreenStyle, OutputScreen.BufferWidth, OutputScreen.BufferHeight, ref DefaultBackgroundID);
+					BackPattern.Fill(ref pattern, ListFormat.ShowScreenColour[0], ListFormat.ShowScreenColour[1], ListFormat.ShowScreenStyle, size.Width, size.Height, ref DefaultBackgroundID);
 				}
 				catch
 				{

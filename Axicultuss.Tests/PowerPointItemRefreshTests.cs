@@ -86,8 +86,7 @@ public sealed class PowerPointItemRefreshTests
             (item.Type, item.CompleteLyrics) = ("D", "a line\nanother line");
             Run();
             if (change == "ToggleShowNotations") Assert.Equal((1, 2), (item.TotalSlides, item.LyricsAndNotationsList.Items.Count));
-            // (the drawing ends with the default background here; the picture before it is the item's own)
-            else Assert.NotSame(transparent, screen.CurrentBackgroundPicture);
+            else Assert.NotSame(transparent, screen.NewBackgroundPicture);
         }
         finally
         {

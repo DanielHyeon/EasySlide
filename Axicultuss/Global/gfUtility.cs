@@ -774,7 +774,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				SetImageFormat(ref InPic, backgroundImagePath, picMode, SetTransparent: false, IsSlidePicture(InItem, backgroundImagePath) ? SlidePictureSize : null);
+				SetImageFormat(ref InPic, backgroundImagePath, picMode, SetTransparent: false, IsSlidePicture(InItem, backgroundImagePath) ? SmallPictureSize : null);
 			}
 		}
 
@@ -784,14 +784,14 @@ namespace Axicultus;
 		}
 
 		/// <summary>
-		/// A new background picture of the output size: transparent, or the item's colour pattern (its
+		/// A new background picture of this size: transparent, or the item's colour pattern (its
 		/// background ID in <paramref name="patternID"/>). If drawing it throws, the picture and its Graphics
 		/// are disposed and the exception goes on to the caller, as before.
 		/// </summary>
-		private static Image NewBackgroundBitmap(SongSettings InItem, bool Transparent, out string patternID)
+		private static Image NewBackgroundBitmap(SongSettings InItem, Size size, bool Transparent, out string patternID)
 		{
 			patternID = "";
-			Image image = new Bitmap(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
+			Image image = new Bitmap(size.Width, size.Height);
 			try
 			{
 				Graphics g = Graphics.FromImage(image);
@@ -804,7 +804,7 @@ namespace Axicultus;
 					else
 					{
 						// SongFormat colours are ARGB ints (main); BackPattern.Fill takes Color.
-					BackPattern.Fill(ref g, Color.FromArgb(InItem.Format.ShowScreenColour[0]), Color.FromArgb(InItem.Format.ShowScreenColour[1]), InItem.Format.ShowScreenStyle, OutputScreen.BufferWidth, OutputScreen.BufferHeight, ref patternID);
+					BackPattern.Fill(ref g, Color.FromArgb(InItem.Format.ShowScreenColour[0]), Color.FromArgb(InItem.Format.ShowScreenColour[1]), InItem.Format.ShowScreenStyle, size.Width, size.Height, ref patternID);
 					}
 				}
 				finally
@@ -829,7 +829,7 @@ namespace Axicultus;
 			// finalizer).
 			if (SetTransparent)
 			{
-				Image image = NewBackgroundBitmap(InItem, Transparent: true, out _);
+				Image image = NewBackgroundBitmap(InItem, PictureSizeOf(InPic), Transparent: true, out _);
 				InPic.AdoptImage(image);
 				InPic.NewBackgroundPicture = image;
 				InPic.NewTextImage = InPic.NewBackgroundPicture;
@@ -863,7 +863,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				Image image = NewBackgroundBitmap(InItem, Transparent: false, out string backgroundId);
+				Image image = NewBackgroundBitmap(InItem, PictureSizeOf(InPic), Transparent: false, out string backgroundId);
 				if (InPic.NewBackgroundPicture != null)
 				{
 					InPic.CurrentBackgroundPicture = InPic.NewBackgroundPicture;
@@ -926,25 +926,29 @@ namespace Axicultus;
 
 		// a144: a PowerPoint slide on the preview or the output pane is its exported picture, 640 on its longer side: the pane's
 		// pictures are made that large, in the output's shape (640x360 or 640x480 by the setting), not at the output's size.
-		internal static Size SlidePictureSize => OutputScreen.BufferWidth <= 640
+		// a145: so are the panes' pictures of every other item (SmallPictures): twenty of 14 MB each were kept for the two panes.
+		internal static Size SmallPictureSize => OutputScreen.BufferWidth <= 640
 			? new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight)
 			: new Size(640, Math.Max(1, (int)Math.Round(640.0 * OutputScreen.BufferHeight / OutputScreen.BufferWidth)));
+
+		/// <summary>The size of the pictures this screen is given: the output's, small on a pane.</summary>
+		internal static Size PictureSizeOf(ImageTransitionControl screen) => screen.SmallPictures ? SmallPictureSize : new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
 
 		private static bool IsSlidePicture(SongSettings item, string path) => item.Type == "P" &&
 			new[] { PreviewSlideImages.FullPath, OutputSlideImages.FullPath }.Any(prefix => !string.IsNullOrEmpty(prefix) && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
-		/// <summary>The size texts and panels are laid out for on this picture: the output's, also on a small slide picture.</summary>
-		internal static Size LayoutSizeOf(Size picture) => picture == SlidePictureSize ? new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight) : picture;
+		/// <summary>The size texts and panels are laid out for on this picture: the output's, also on a small picture.</summary>
+		internal static Size LayoutSizeOf(Size picture) => picture == SmallPictureSize ? new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight) : picture;
 
 		public static void SetImageFormat(ref ImageTransitionControl InPic, string File_Name, ImageMode PicMode, bool SetTransparent, Size? pictureSize = null)
 		{
-			if (InPic.Width <= 0 || InPic.Height <= 0)
-				return;
-
 			var file = new FileInfo(File_Name);
-			var size = pictureSize ?? new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
+			var size = pictureSize ?? PictureSizeOf(InPic);
+			// A pane with no room (the window minimized, the live picture folded away) has the item's picture all the same: else it
+			// kept the last item's background (shown when the pane came back) and its large pictures (a145).
+			Size viewport = InPic.Width > 0 && InPic.Height > 0 ? InPic.Size : size;
 			var key = new ImageTransitionControl.BackgroundFileKey(file.FullName, file.LastWriteTimeUtc,
-				file.Length, PicMode, size, InPic.Size);
+				file.Length, PicMode, size, viewport);
 			if (InPic.RenderedBackground == key && InPic.BackgroundID == "")
 			{
 				InPic.CurrentBackgroundPicture = InPic.NewBackgroundPicture;
@@ -958,7 +962,7 @@ namespace Axicultus;
 			using (var decoded = Image.FromStream(stream))
 			using (var source = new Bitmap(decoded))
 			using (var graphics = Graphics.FromImage(image))
-				DrawFileBackground(graphics, source, size, InPic.Size, PicMode);
+				DrawFileBackground(graphics, source, size, viewport, PicMode, pictureSize == null ? (float)size.Width / OutputScreen.BufferWidth : 1f);
 
 			InPic.TransitBackPictureAction = InPic.BackgroundID != "" && InPic.BackgroundID == DefaultBackgroundID
 				? ImageTransitionControl.BackPicturesTransition.NewOnly
@@ -972,12 +976,13 @@ namespace Axicultus;
 			InPic.RenderedBackground = key;
 		}
 
-		private static void DrawFileBackground(Graphics graphics, Image source, Size size, Size viewport, ImageMode mode)
+		private static void DrawFileBackground(Graphics graphics, Image source, Size size, Size viewport, ImageMode mode, float tileScale)
 		{
 			var destination = new Rectangle(Point.Empty, size);
 			if (mode == ImageMode.Tile)
 			{
 				using var tiles = new TextureBrush(source, System.Drawing.Drawing2D.WrapMode.Tile);
+				tiles.ScaleTransform(tileScale, tileScale); // (as many tiles on a small picture as on the output)
 				graphics.FillRectangle(tiles, destination);
 				return;
 			}

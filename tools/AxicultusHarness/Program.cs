@@ -210,6 +210,7 @@ internal static partial class Program
         ["a140"] = A140Phase,
         ["a141"] = A141Phase,
         ["a144"] = A144Phase,
+        ["a145"] = A145Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,

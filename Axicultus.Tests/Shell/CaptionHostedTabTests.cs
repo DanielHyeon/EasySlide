@@ -126,6 +126,29 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal("둘째 절", editor.Held?.PublicText); // hidden by the operator, seen: the dim preview of what would go out
     });
 
+    // a145: a deck's scores are not read behind the live tab while nothing is live; live they are, before the first caption
+    // is put on air from the live tab (else it goes out empty, then with the slide's text, for as long as the deck is read).
+    [Fact]
+    public Task AHiddenTabReadsTheScreensDeckAsSoonAsTheShowIsLive() => WithCollapsedTab(null, async (console, store, host, show) =>
+    {
+        var session = (CaptionSession)typeof(CaptionConsole).GetField("_captions", Private)!.GetValue(console)!;
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = CaptionScorePictureTests.LyricsDeck(folder.FullName, CaptionScorePictureTests.SomewhatSmallerLyrics());
+            console.ScreenDeck = () => (path, 1);
+            host.Raise(CaptionHostChange.Output);
+            await Pump(console, 400);
+            Assert.Null(session.Deck);
+
+            host.LiveSource.Set(CaptionLiveState.Active, path, 1);
+            Assert.True(await Until(console, () => session.Deck?.Path == path));
+            await console.ScorePreparation;
+            Assert.False(session.Visible);
+        }
+        finally { folder.Delete(recursive: true); }
+    });
+
     // a047 review 2: the held (dim) preview is made anew only when what it shows changes: a turn raises several of the
     // session's changes, and each new preview laid its text out again (up to 12 fits a turn on a long Bible page).
     [Fact]

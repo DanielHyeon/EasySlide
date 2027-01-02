@@ -1437,6 +1437,12 @@ internal partial class ImageTransitionControl
 		/// </summary>
 		private void DrawImageToOutput(PaintEventArgs e, Image InImage, Rectangle DestinationRectangle, Rectangle SourceRectangle, ImageAttributes InImageAttributes, PanelType InPanelType = PanelType.NoAction)
 		{
+			// A small picture made larger (a145), as in DrawNewImageOpaque. Not for a source that goes past the picture (a slide that
+			// moves in): there the picture would be seen mirrored.
+			bool enlarged = InImage.Width < base.ClientRectangle.Width && new Rectangle(Point.Empty, InImage.Size).Contains(SourceRectangle);
+			using ImageAttributes edges = enlarged && InImageAttributes == null ? new() : null;
+			InImageAttributes ??= edges;
+			InImageAttributes?.SetWrapMode(enlarged ? WrapMode.TileFlipXY : WrapMode.Clamp);
 			if (InImageAttributes == null)
 			{
 				e.Graphics.DrawImage(InImage, DestinationRectangle, SourceRectangle, GraphicsUnit.Pixel);

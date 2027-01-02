@@ -324,12 +324,13 @@ internal unsafe partial class Gf
 			bool interlaceEnabled = (options.ShowInterlace == 1);
 			bool liveCamOnShow = false;
 			bool fitAllIntoOneScreen = FitWholeLyricPage(InItem);
+			if (InPictureBox.BackgroundImage == null)
+			{
+				return; // (the show window before its start: nothing is set up to draw on)
+			}
 			int width;
 			int height;
-			if (!EnsureBackgroundAndSize(InItem, ref InPictureBox, out width, out height))
-			{
-				return;
-			}
+			EnsureBackgroundAndSize(InItem, ref InPictureBox, out width, out height);
 			ResetLyricsLayout(InItem);
 			EnsureImageBuffers(ref InPictureBox);
 			ComputeTransition(InItem, ref InPictureBox, options.TransitionAction);
@@ -382,21 +383,37 @@ internal unsafe partial class Gf
 			}
 			if (!options.ClearAll && InItem.Lyrics[0].Font != null)
 			{
+				Size layout = LayoutSizeOf(new Size(width, height));
+				bool small = layout.Width != width;
 				if (((ListFormat.ShowDataDisplayMode == 1 && options.HideDisplayPanel == 0) || InItem.Show_LicAdim) && InItem.Type != "G")
 				{
-					Size layout = LayoutSizeOf(new Size(width, height));
-					if (layout.Width == width)
+					if (!small)
 						DrawDisplayPanel(InItem, options.HideDisplayPanel, ref InPictureBox, panelGraphics);
 					else
 						DrawSmallDisplayPanel(InItem, options.HideDisplayPanel, ref InPictureBox, panelGraphics, layout, (float)width / layout.Width);
 				}
-				if (InItem.Type is "D" or "B" or "T" or "I" or "W" or "M")
+				// a145: on a small picture the text too is drawn at the output's size, so its lines are cut as on the output.
+				bool text = InItem.Type is "D" or "B" or "T" or "I" or "W" or "M";
+				bool capo = options.ShowNotations == 1 && InItem.Capo > 0;
+				small &= text || capo; // (nothing on a slide)
+				using Bitmap large = small ? new Bitmap(layout.Width, layout.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb) : null;
+				using Graphics largeGraphics = small ? Graphics.FromImage(large) : null;
+				if (small)
 				{
-					RenderSongRegions(InItem, ref InPictureBox, LyricsAndNotationsList, ref g, options.UseShadowFont, options.UseOutlineFont, options.ShowNotations, options.ShowInterlace, options.ShowVerticalAlign, interlaceEnabled, fitAllIntoOneScreen);
+					largeGraphics.TextRenderingHint = g.TextRenderingHint;
 				}
-				if ((options.ShowNotations == 1) && (InItem.Capo > 0))
+				Graphics lyrics = largeGraphics ?? g;
+				if (text)
 				{
-					DrawCapoSettings(InItem, g);
+					RenderSongRegions(InItem, ref InPictureBox, LyricsAndNotationsList, ref lyrics, options.UseShadowFont, options.UseOutlineFont, options.ShowNotations, options.ShowInterlace, options.ShowVerticalAlign, interlaceEnabled, fitAllIntoOneScreen);
+				}
+				if (capo)
+				{
+					DrawCapoSettings(InItem, lyrics);
+				}
+				if (small)
+				{
+					DrawMadeSmall(g, large, 0, (float)width / layout.Width);
 				}
 			}
 			bool firstShowing = InItem.FirstShowing;
@@ -410,21 +427,15 @@ internal unsafe partial class Gf
 			InPictureBox.Go(options.TransitionAction, firstShowing, options.ClearAll, options.DoActiveIndicator, liveCamOnShow);
 		}
 
-		private static bool EnsureBackgroundAndSize(SongSettings InItem, ref ImageTransitionControl InPictureBox, out int width, out int height)
+		// (also for a pane with no room now: it shows this item when it comes back, and drops the last one's large pictures, a145)
+		private static void EnsureBackgroundAndSize(SongSettings InItem, ref ImageTransitionControl InPictureBox, out int width, out int height)
 		{
-			width = 0;
-			height = 0;
-			if ((InPictureBox.Width <= 0) || (InPictureBox.Height <= 0))
-			{
-				return false;
-			}
 			if (InPictureBox.NewBackgroundPicture == null)
 			{
 				SetShowBackground(InItem, ref InPictureBox);
 			}
 			width = InPictureBox.NewBackgroundPicture.Width;
 			height = InPictureBox.NewBackgroundPicture.Height;
-			return true;
 		}
 
 		private static void ResetLyricsLayout(SongSettings InItem)
@@ -1478,7 +1489,13 @@ internal unsafe partial class Gf
 				panel.TranslateTransform(0, -top);
 				DrawDisplayPanel(item, hidePanel, ref screen, panel);
 			}
-			g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+			DrawMadeSmall(g, strip, top, scale);
+		}
+
+		// A layer drawn at the output's size, from this line of it down, made small (bilinear, prefiltered: see NextSlideThumbnail).
+		private static void DrawMadeSmall(Graphics g, Bitmap strip, int top, float scale)
+		{
+			g.InterpolationMode = InterpolationMode.HighQualityBilinear;
 			g.PixelOffsetMode = PixelOffsetMode.Half;
 			using var edges = new ImageAttributes();
 			edges.SetWrapMode(WrapMode.TileFlipXY); // (else the slide shows through the first and the last column)
